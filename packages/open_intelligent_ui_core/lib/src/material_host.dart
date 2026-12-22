@@ -1,5 +1,8 @@
 import 'package:flutter/cupertino.dart'
-    show CupertinoLocalizations, DefaultCupertinoLocalizations;
+    show
+        CupertinoLocalizations,
+        DefaultCupertinoLocalizations,
+        InheritedCupertinoTheme;
 import 'package:flutter/foundation.dart' show SynchronousFuture;
 import 'package:flutter/material.dart';
 
@@ -10,8 +13,8 @@ import 'package:flutter/material.dart';
 /// [builder]. An app that uses the `material_ui` package has a theme,
 /// localizations and a [Material] of other types, which these widgets can't
 /// find. Such an app gets a transparent [Material], and without
-/// `MaterialUiCompatibilityBridge` also English [MaterialLocalizations] and the
-/// default theme.
+/// `MaterialUiCompatibilityBridge` also English [MaterialLocalizations] and
+/// Flutter's default theme, dark if the app's text is light.
 ///
 /// ai_sdk_flutter_ui has a copy, so change both.
 class MaterialHost extends StatelessWidget {
@@ -36,7 +39,11 @@ class MaterialHost extends StatelessWidget {
           MaterialLocalizations,
         ) ==
         null;
-    if (!addMaterial && !addLocalizations) return builder(context);
+    // The old MaterialApp, CupertinoApp and Theme all provide this one.
+    final addTheme =
+        context.getInheritedWidgetOfExactType<InheritedCupertinoTheme>() ==
+        null;
+    if (!addMaterial && !addLocalizations && !addTheme) return builder(context);
 
     Widget child = Builder(builder: builder);
     if (addMaterial) {
@@ -46,8 +53,27 @@ class MaterialHost extends StatelessWidget {
         child: DefaultTextStyle.of(context).wrap(context, child),
       );
     }
-    if (!addLocalizations) return child;
-    return _localized(context, _CarriedLocalizations(child: child));
+    if (addLocalizations) {
+      child = _localized(context, _CarriedLocalizations(child: child));
+    }
+    if (addTheme) {
+      // With its own icon style, not the app's: an IconButton would take the
+      // color of that one for its icon, whatever its background.
+      child = Theme(
+        data: ThemeData(brightness: _brightness(context)),
+        child: child,
+      );
+    }
+    return child;
+  }
+
+  /// Dark if the app's text is light, as it then sits on a dark background.
+  static Brightness _brightness(BuildContext context) {
+    final text = DefaultTextStyle.of(context).style.color;
+    return text != null &&
+            ThemeData.estimateBrightnessForColor(text) == Brightness.light
+        ? Brightness.dark
+        : Brightness.light;
   }
 }
 

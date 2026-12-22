@@ -4,6 +4,7 @@ import 'package:ai_sdk_dart/ai_sdk_dart.dart';
 import 'package:ai_sdk_flutter_ui/ai_sdk_flutter_ui.dart';
 import 'package:ai_sdk_flutter_ui/src/widgets/material_host.dart';
 import 'package:ai_sdk_provider/ai_sdk_provider.dart';
+import 'package:flutter/cupertino.dart' show CupertinoApp, CupertinoThemeData;
 import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
@@ -204,6 +205,7 @@ void main() {
         host.visitChildren((child) {
           expect(child.widget, isNot(isA<Builder>()));
           expect(child.widget, isNot(isA<Localizations>()));
+          expect(child.widget, isNot(isA<Theme>()));
         });
       }
       expect(
@@ -343,6 +345,124 @@ void main() {
       );
       expect(Material.maybeOf(inside), isNotNull);
     });
+  });
+
+  group('without an old theme', () {
+    final page = Column(
+      children: [
+        const AssistantMessageView(
+          message: ModelMessage(
+            role: ModelMessageRole.assistant,
+            content: 'Sunny today',
+          ),
+        ),
+        ChatComposer(onSend: (_) {}),
+      ],
+    );
+    Widget app(TextStyle style) =>
+        _bareApp(DefaultTextStyle(style: style, child: page));
+    Brightness answer(WidgetTester tester) =>
+        ThemeData.estimateBrightnessForColor(
+          tester.widget<Text>(find.text('Sunny today')).style!.color!,
+        );
+    const white = TextStyle(color: Color(0xFFFFFFFF));
+    const black = TextStyle(color: Color(0xFF000000));
+
+    testWidgets('the text is light where the text of the app is', (
+      tester,
+    ) async {
+      await tester.pumpWidget(app(white));
+      expect(answer(tester), Brightness.light);
+    });
+
+    for (final (name, style) in [
+      ('dark', black),
+      ('without a color', const TextStyle()),
+      // What a MaterialApp shows above its first Scaffold.
+      (
+        'the red and yellow error style',
+        const TextStyle(
+          color: Color(0xD0FF0000),
+          decorationColor: Color(0xFFFFFF00),
+        ),
+      ),
+    ]) {
+      testWidgets('the text is dark where the text of the app is $name', (
+        tester,
+      ) async {
+        await tester.pumpWidget(app(style));
+        expect(answer(tester), Brightness.dark);
+      });
+    }
+
+    testWidgets('it follows the app between light and dark', (tester) async {
+      final style = ValueNotifier(black);
+      addTearDown(style.dispose);
+      await tester.pumpWidget(
+        _bareApp(
+          ValueListenableBuilder(
+            valueListenable: style,
+            builder: (_, value, page) =>
+                DefaultTextStyle(style: value, child: page!),
+            child: page,
+          ),
+        ),
+      );
+      await tester.enterText(find.byType(TextField), 'My draft');
+      style.value = white;
+      await tester.pump();
+      expect(answer(tester), Brightness.light);
+      style.value = black;
+      await tester.pump();
+      expect(answer(tester), Brightness.dark);
+      expect(find.text('My draft'), findsOneWidget);
+    });
+
+    // The icon style of the app would color the arrow like its page.
+    testWidgets('the send arrow fits its button', (tester) async {
+      await tester.pumpWidget(
+        _bareApp(
+          IconTheme(
+            data: const IconThemeData(color: Color(0xFFABCDEF)),
+            child: ChatComposer(onSend: (_) {}),
+          ),
+        ),
+      );
+      final arrow = tester.element(find.byIcon(Icons.arrow_upward_rounded));
+      expect(IconTheme.of(arrow).color, Theme.of(arrow).colorScheme.onPrimary);
+    });
+  });
+
+  testWidgets('an old CupertinoApp keeps its own theme', (tester) async {
+    late ThemeData inside, outside;
+    await tester.pumpWidget(
+      CupertinoApp(
+        theme: const CupertinoThemeData(
+          brightness: Brightness.dark,
+          primaryColor: Color(0xFFABCDEF),
+        ),
+        home: Builder(
+          builder: (context) {
+            outside = Theme.of(context);
+            return MaterialHost(
+              builder: (context) {
+                inside = Theme.of(context);
+                return const SizedBox();
+              },
+            );
+          },
+        ),
+      ),
+    );
+    expect(inside.colorScheme, outside.colorScheme);
+    expect(inside.brightness, Brightness.dark);
+    expect(
+      find.descendant(
+        of: find.byType(MaterialHost),
+        matching: find.byType(Theme),
+      ),
+      findsNothing,
+    );
   });
 
   group('the text menu is the default one', () {

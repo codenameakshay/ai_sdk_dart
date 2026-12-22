@@ -9,25 +9,31 @@ import 'package:open_intelligent_ui_chat/open_intelligent_ui_chat.dart';
 /// Shows [child] in an app without the theme, localizations and Material of
 /// package:flutter/material.dart, as an app that uses material_ui is to our
 /// widgets.
-Future<void> _pump(WidgetTester tester, Widget child) => tester.pumpWidget(
-  WidgetsApp(
-    color: const Color(0xFF00695C),
-    onGenerateRoute: (_) => PageRouteBuilder<void>(
-      pageBuilder: (_, _, _) => DefaultTextStyle(
-        style: const TextStyle(color: Color(0xFF000000)),
-        child: SingleChildScrollView(child: child),
+Future<void> _pump(WidgetTester tester, Widget child, {Color? text}) =>
+    tester.pumpWidget(
+      WidgetsApp(
+        color: const Color(0xFF00695C),
+        onGenerateRoute: (_) => PageRouteBuilder<void>(
+          pageBuilder: (_, _, _) => DefaultTextStyle(
+            style: TextStyle(color: text ?? const Color(0xFF000000)),
+            child: SingleChildScrollView(child: child),
+          ),
+        ),
       ),
-    ),
-  ),
-);
+    );
 
-Future<void> _pumpAnswer(WidgetTester tester, String program) async {
+Future<void> _pumpAnswer(
+  WidgetTester tester,
+  String program, {
+  Color? text,
+}) async {
   final session = OpenUiSession(intelligentUi);
   addTearDown(session.dispose);
   session.update(program, streaming: false);
   await _pump(
     tester,
     OpenUiView(session: session, builders: intelligentUiBuilders),
+    text: text,
   );
   await tester.pump();
 }
@@ -160,6 +166,16 @@ root = Card([DatePicker($due, "Due"), Text($due)])''');
     await tester.pump(const Duration(seconds: 1));
     expect(tester.takeException(), isNull);
     expect(find.text('Expand'), findsOneWidget);
+  });
+
+  testWidgets('text on the page is light in a dark app', (tester) async {
+    await _pumpAnswer(
+      tester,
+      r'root = Col([Text("On the page")])',
+      text: const Color(0xFFFFFFFF),
+    );
+    final view = tester.element(find.text('On the page'));
+    expect(OpenUiTheme.of(view).brightness, Brightness.dark);
   });
 
   testWidgets('a user turn unfolds its form values', (tester) async {

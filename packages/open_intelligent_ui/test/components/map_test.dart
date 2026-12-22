@@ -1354,6 +1354,22 @@ void main() {
     });
   });
 
+  testWidgets('the map background is plain water, with no grid', (
+    tester,
+  ) async {
+    await _pump(tester, _sf);
+    // By name, because flutter_map 8.2.1 has no PlaceholderGridLayer.
+    expect(
+      find.byWidgetPredicate((w) => '${w.runtimeType}'.contains('GridLayer')),
+      findsNothing,
+    );
+    final water = find.byWidgetPredicate(
+      (w) => w is ColoredBox && w.color == OpenUiTheme.light.mapWater,
+    );
+    expect(water, findsOneWidget);
+    expect(tester.getRect(water), tester.getRect(find.byType(fm.FlutterMap)));
+  });
+
   group('Map tiles', () {
     testWidgets('no tiles service shows no tile layer or attribution', (
       tester,

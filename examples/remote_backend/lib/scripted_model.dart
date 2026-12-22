@@ -45,7 +45,10 @@ class ScriptedModel extends LanguageModelV4 {
       yield* _call('list_notes', const {});
     } else if (question.contains('delete')) {
       yield* _text('I need your approval for that.');
-      yield* _call('delete_note', const {'id': 9007199254740993});
+      yield* _call('delete_note', const {
+        'id': 1,
+        'ifModifiedNs': 1766476800123456789,
+      });
     } else if (question.contains('wait')) {
       yield const StreamPartTextStart(id: '0');
       yield const StreamPartTextDelta(id: '0', delta: 'One moment');

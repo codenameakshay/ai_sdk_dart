@@ -24,8 +24,8 @@ Future<HttpServer> startRemoteBackendServer({
 }) async {
   // Every note belongs to the one demo user. A real app looks them up by user.
   final notes = {
-    9007199254740993: {'title': 'Shopping', 'sizeKb': 2.0},
-    9007199254740995: {'title': 'Ideas', 'sizeKb': 0.5},
+    1: {'title': 'Shopping', 'sizeKb': 2.0, 'modifiedNs': 1766476800123456789},
+    2: {'title': 'Ideas', 'sizeKb': 0.5, 'modifiedNs': 1766476800123456788},
   };
   final chat = ChatHandler(
     // A secret that changes at each start is fine for a demo only: chats from
@@ -99,7 +99,7 @@ ToolSet _tools(Map<int, Map<String, Object>> notes) => {
       ],
     },
   ),
-  'delete_note': tool<int, Object?>(
+  'delete_note': tool<Map<String, dynamic>, Object?>(
     description: 'Deletes one note.',
     inputSchema: Schema(
       jsonSchema: const {
@@ -109,12 +109,20 @@ ToolSet _tools(Map<int, Map<String, Object>> notes) => {
         },
         'required': ['id'],
       },
-      fromJson: (json) => json['id'] as int,
+      fromJson: (json) =>
+          json['id'] is int ? json : throw const FormatException('id'),
     ),
     approvalPolicy: ToolApprovalPolicy.always,
-    execute: (id, _) async {
-      final note = notes.remove(id);
+    execute: (input, _) async {
+      final note = notes[input['id']];
       if (note == null) throw const ChatException('There is no such note.');
+      // Only the scripted model sends this. The tests use it to check that a
+      // number beyond the range of JavaScript arrives unchanged.
+      final version = input['ifModifiedNs'];
+      if (version != null && version != note['modifiedNs']) {
+        throw const ChatException('The note has changed.');
+      }
+      notes.remove(input['id']);
       return {'deleted': note['title']};
     },
   ),

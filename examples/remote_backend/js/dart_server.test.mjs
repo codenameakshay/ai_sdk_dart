@@ -129,8 +129,8 @@ for (const [release, ai] of [['7.0.111', pinned], ['7.1.18', current]]) {
     const steps = chat.answer.parts.filter(p => p.type === 'step-start');
     assert.equal(steps.length, 2);
     // This result holds 2.0 and an integer that JavaScript cannot represent.
-    assert.match(chat.text, /"id":9007199254740993,.*"sizeKb":2\.0/);
-    assert.equal(part.output.notes[0].id, 9007199254740992);
+    assert.match(chat.text, /"sizeKb":2\.0,"modifiedNs":1766476800123456789\}/);
+    assert.match(JSON.stringify(part.output), /1766476800123456800/);
     await chat.ask('Hi');
     assert.equal(chat.status, 'ready');
   });
@@ -153,11 +153,12 @@ for (const [release, ai] of [['7.0.111', pinned], ['7.1.18', current]]) {
     assert.equal(chat.status, 'ready');
   });
 
-  test(`${release}: an approved call runs once, with the exact id`, async () => {
+  test(`${release}: an approved call runs once, with the exact input`, async () => {
     const chat = new Chat();
     await chat.ask('Please delete a note');
-    // JavaScript shows this id as ...992. The server has to use ...993.
-    assert.equal(chat.part('tool-delete_note').input.id, 9007199254740992);
+    // JavaScript rounds this number. The tool only accepts the exact one.
+    const { input } = chat.part('tool-delete_note');
+    assert.match(JSON.stringify(input), /1766476800123456800/);
     const pending = structuredClone(chat.messages);
     const { id } = chat.part('tool-delete_note').approval;
     await chat.addToolApprovalResponse({ id, approved: true });

@@ -2435,6 +2435,119 @@ void main() {
       );
     });
 
+    test(
+      'matches gemini-embedding-2 case-insensitively without matching gemini-embedding-20',
+      () async {
+        final mixedCase = FakeGemini([
+          {
+            'embeddings': [
+              {
+                'values': [1],
+              },
+            ],
+          },
+        ]);
+        final mixedCaseResult = await mixedCase
+            .provider()
+            .embedding('models/Gemini-Embedding-2')
+            .doEmbed(
+              const EmbeddingModelV2CallOptions(
+                values: ['a'],
+                providerOptions: {
+                  'google': {'taskType': 'CLUSTERING', 'autoTruncate': false},
+                },
+              ),
+            );
+        expect((mixedCase.body['requests'] as List).single, {
+          'model': 'models/Gemini-Embedding-2',
+          'content': {
+            'parts': [
+              {'text': 'a'},
+            ],
+          },
+          'autoTruncate': false,
+        });
+        expect(
+          mixedCaseResult.warnings.single,
+          contains('does not support taskType'),
+        );
+
+        final v20 = FakeGemini([
+          {
+            'embeddings': [
+              {
+                'values': [1],
+              },
+            ],
+          },
+        ]);
+        final v20Result = await v20
+            .provider()
+            .embedding('gemini-embedding-20')
+            .doEmbed(
+              const EmbeddingModelV2CallOptions(
+                values: ['a'],
+                providerOptions: {
+                  'google': {'taskType': 'CLUSTERING'},
+                },
+              ),
+            );
+        expect((v20.body['requests'] as List).single, {
+          'model': 'models/gemini-embedding-20',
+          'content': {
+            'parts': [
+              {'text': 'a'},
+            ],
+          },
+          'taskType': 'CLUSTERING',
+        });
+        expect(v20Result.warnings, isEmpty);
+      },
+    );
+
+    test(
+      'embedding providerOptions cannot overwrite model or content',
+      () async {
+        final gemini = FakeGemini([
+          {
+            'embeddings': [
+              {
+                'values': [1],
+              },
+            ],
+          },
+        ]);
+        await gemini
+            .provider()
+            .embedding('gemini-embedding-001')
+            .doEmbed(
+              const EmbeddingModelV2CallOptions(
+                values: ['hello'],
+                providerOptions: {
+                  'google': {
+                    'model': 'models/other',
+                    'content': {
+                      'parts': [
+                        {'text': 'overwritten'},
+                      ],
+                    },
+                    'outputDimensionality': 3,
+                  },
+                },
+              ),
+            );
+        expect((gemini.body['requests'] as List).single, {
+          'model': 'models/gemini-embedding-001',
+          'content': {
+            'parts': [
+              {'text': 'hello'},
+            ],
+          },
+          'outputDimensionality': 3,
+        });
+      },
+    );
+
     test('reads promptFeedback and warnings list into warnings', () async {
       final server = await _startServer((request) async {
         request.response.statusCode = 200;

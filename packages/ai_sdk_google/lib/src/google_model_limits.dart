@@ -11,17 +11,21 @@ import 'package:ai_sdk_provider/ai_sdk_provider.dart';
 
 final _gemini3Minor = RegExp(r'^gemini-3\.(\d+)');
 
-String _bareId(String modelId) =>
-    modelId.toLowerCase().replaceFirst('models/', '');
+/// Lowercase [modelId] without a leading `models/` prefix.
+String bareGoogleModelId(String modelId) =>
+    modelId.toLowerCase().replaceFirst(RegExp(r'^models/'), '');
 
 /// Whether [modelId] is Gemini 2.5 or older. These models take a thinking
 /// budget instead of a level, and do not need thought signatures.
 bool isLegacyGemini(String modelId) =>
-    RegExp(r'^gemini-[12](?:\.|-|$)').hasMatch(_bareId(modelId));
+    RegExp(r'^gemini-[12](?:\.|-|$)').hasMatch(bareGoogleModelId(modelId));
 
 /// Whether the API rejects a replayed function call without a signature.
-bool requiresThoughtSignature(String modelId) =>
-    !isLegacyGemini(modelId) && !_bareId(modelId).startsWith('gemma-');
+bool requiresThoughtSignature(String modelId) {
+  final id = bareGoogleModelId(modelId);
+  return (id.startsWith('gemini-') || id.startsWith('nano-banana')) &&
+      !isLegacyGemini(modelId);
+}
 
 /// The thinking levels of a model that is not [isLegacyGemini], lowest first.
 List<LanguageModelV4Reasoning> _thinkingLevels(String id) {
@@ -33,25 +37,32 @@ List<LanguageModelV4Reasoning> _thinkingLevels(String id) {
   bool has(String part) => id.contains(part);
 
   if (has('helium')) return const [minimal, low, medium, high, xhigh];
-  if (has('gemini-3-pro') || has('nano-banana-pro')) return const [low, high];
+  if (has('gemini-3-pro') || has('gemini-3.0-pro') || has('nano-banana-pro')) {
+    return const [low, high];
+  }
   if (has('nano-banana')) return const [minimal, medium, high];
-  if (has('gemma-') || _gemini3Minor.hasMatch(id) && has('-image')) {
+  if (has('gemma-4') || has('3.1-') && has('-image')) {
     return const [minimal, high];
   }
-  if (has('3.1-pro') ||
-      has('3.7-flash') ||
-      has('3.8-flash') ||
-      has('4-carbon') ||
-      has('4-argon') ||
-      id == 'gemini-pro-latest' ||
-      id == 'gemini-flash-latest') {
-    return const [low, medium, high];
-  }
-  if (_gemini3Minor.hasMatch(id) ||
-      has('gemini-3-flash') ||
-      has('robotics-er-2') ||
-      id == 'gemini-flash-lite-latest') {
-    return const [minimal, low, medium, high];
+  if (!has('-image')) {
+    if (has('3.1-pro') ||
+        has('3.7-flash') ||
+        has('3.8-flash') ||
+        has('-carbon') ||
+        has('-argon') ||
+        id == 'gemini-pro-latest' ||
+        id == 'gemini-flash-latest') {
+      return const [low, medium, high];
+    }
+    if (has('3.1-flash') ||
+        has('3.5-flash') ||
+        has('3.6-flash') ||
+        has('gemini-3-flash') ||
+        has('gemini-3.0-flash') ||
+        has('robotics-er-2') ||
+        id == 'gemini-flash-lite-latest') {
+      return const [minimal, low, medium, high];
+    }
   }
   // Neon and Hydrogen. Helium adds "minimal", which those two reject.
   return const [low, medium, high, xhigh];
@@ -74,7 +85,7 @@ bool _ignoresSampling(String id) {
 /// [options], with one warning for each value that was changed or dropped.
 ({Map<String, dynamic> config, List<LanguageModelV4Warning> warnings})
 fitGoogleSettings(String modelId, LanguageModelV4CallOptions options) {
-  final id = _bareId(modelId);
+  final id = bareGoogleModelId(modelId);
   final warnings = <LanguageModelV4Warning>[];
 
   /// Returns null and adds a warning when a set [value] must be dropped.
@@ -111,29 +122,44 @@ Map<String, dynamic>? _thinkingConfig(
 ) {
   final requested = options.reasoning;
   final isSet = requested != LanguageModelV4Reasoning.providerDefault;
-  final native = options.providerOptions?['google']?['thinkingConfig'];
-  if (native is Map) {
+  final googleOptions = options.providerOptions?['google'];
+  final rawTop = googleOptions?['thinkingConfig'];
+  if (rawTop != null && rawTop is! Map) {
+    warnings.add(
+      const LanguageModelV4UnsupportedWarning(
+        feature: 'thinkingConfig',
+        details: 'thinkingConfig in the provider options must be a map.',
+      ),
+    );
+  }
+  final rawGenConfig = googleOptions?['generationConfig'];
+  final rawNested = rawGenConfig is Map ? rawGenConfig['thinkingConfig'] : null;
+  final native = rawTop is Map ? rawTop : (rawNested is Map ? rawNested : null);
+  if (native != null) {
     if (isSet &&
         native['thinkingLevel'] == null &&
         native['thinkingBudget'] == null) {
+      final setting = isLegacyGemini(modelId)
+          ? 'thinkingBudget'
+          : 'thinkingLevel';
       warnings.add(
         LanguageModelV4CompatibilityWarning(
           feature: 'reasoning',
           details:
               'thinkingConfig in the provider options is sent as it is, so '
-              'the "${requested.name}" effort was not applied. Add '
-              'thinkingLevel to thinkingConfig instead.',
+              'the "${requested.name}" effort was not applied. Add $setting '
+              'to thinkingConfig instead.',
         ),
       );
     }
-    return native.cast<String, dynamic>();
+    return rawTop is Map ? rawTop.cast<String, dynamic>() : null;
   }
   if (!isSet) return null;
   if (isLegacyGemini(modelId)) {
     return {'thinkingBudget': _thinkingBudget(modelId, options)};
   }
 
-  final levels = _thinkingLevels(_bareId(modelId));
+  final levels = _thinkingLevels(bareGoogleModelId(modelId));
   // The highest supported level that does not exceed the requested one.
   final level = levels.lastWhere(
     (level) => level.index <= requested.index,
@@ -164,7 +190,7 @@ int _thinkingBudget(String modelId, LanguageModelV4CallOptions options) {
     LanguageModelV4Reasoning.none => 0,
   };
   if (fraction == 0) return 0;
-  final id = _bareId(modelId);
+  final id = bareGoogleModelId(modelId);
   // 2.5 Flash-Lite rejects a budget from 1 to 511.
   final minimum = id.contains('2.5-flash-lite') ? 512 : 0;
   final maximum = id.contains('2.5-pro') ? 32768 : 24576;
@@ -175,9 +201,11 @@ int _thinkingBudget(String modelId, LanguageModelV4CallOptions options) {
 /// Adds a hint to an [error] that says [modelId] does not exist. The API's own
 /// message, status and body are kept.
 AiSdkError withMissingModelHint(AiSdkError error, String modelId) {
+  final bare = bareGoogleModelId(modelId);
   if (error is! AiApiCallError ||
       error.statusCode != 404 && error.statusCode != 410 ||
-      !error.message.contains(modelId)) {
+      bare.isEmpty ||
+      !error.message.toLowerCase().contains(bare)) {
     return error;
   }
   return AiApiCallError(

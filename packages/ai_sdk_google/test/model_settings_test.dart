@@ -65,6 +65,8 @@ void main() {
       'gemini-4-hydrogen': [_low, _medium, _high, _xhigh],
       'gemini-4-carbon': [_low, _medium, _high],
       'gemini-4-argon': [_low, _medium, _high],
+      'gemini-carbon': [_low, _medium, _high],
+      'gemini-argon': [_low, _medium, _high],
       'gemini-3.8-flash': [_low, _medium, _high],
       'gemini-3.7-flash': [_low, _medium, _high],
       'gemini-flash-latest': [_low, _medium, _high],
@@ -80,8 +82,14 @@ void main() {
       'gemini-nano-banana-3': [_minimal, _medium, _high],
       'gemini-3.1-flash-image': [_minimal, _high],
       'gemini-3-pro-image': [_low, _high],
+      'gemini-3.0-pro': [_low, _high],
       'gemma-4-31b-it': [_minimal, _high],
       // Not released yet: treated like the newest models.
+      'gemini-3.9-flash': [_low, _medium, _high, _xhigh],
+      'gemini-3.10-flash': [_low, _medium, _high, _xhigh],
+      'gemini-3.5-pro': [_low, _medium, _high, _xhigh],
+      'gemini-3.5-flash-image': [_low, _medium, _high, _xhigh],
+      'gemma-5-27b-it': [_low, _medium, _high, _xhigh],
       'gemini-5-xenon': [_low, _medium, _high, _xhigh],
       'models/gemini-krypton': [_low, _medium, _high, _xhigh],
     };
@@ -187,6 +195,127 @@ void main() {
         contains('"low" effort was not applied'),
       );
     });
+
+    test('suggests thinkingBudget when a raw thinkingConfig hides effort on '
+        'Gemini 2.5', () async {
+      final (config, warnings) = await _send(
+        'gemini-2.5-flash',
+        const LanguageModelV4CallOptions(
+          prompt: _prompt,
+          reasoning: _low,
+          providerOptions: {
+            'google': {
+              'thinkingConfig': {'includeThoughts': true},
+            },
+          },
+        ),
+      );
+      expect(config['thinkingConfig'], {'includeThoughts': true});
+      expect(
+        _describe(warnings.single),
+        allOf(
+          contains('"low" effort was not applied'),
+          contains('thinkingBudget'),
+          isNot(contains('thinkingLevel')),
+        ),
+      );
+    });
+
+    test(
+      'warns when thinkingConfig in provider options is not a map',
+      () async {
+        final (defaultConfig, defaultWarnings) = await _send(
+          'gemini-4-carbon',
+          const LanguageModelV4CallOptions(
+            prompt: _prompt,
+            reasoning: LanguageModelV4Reasoning.providerDefault,
+            providerOptions: {
+              'google': {'thinkingConfig': 'high'},
+            },
+          ),
+        );
+        expect(defaultConfig, isNot(contains('thinkingConfig')));
+        expect(defaultWarnings.map(_describe), [
+          startsWith('unsupported thinkingConfig: '),
+        ]);
+
+        final (lowConfig, lowWarnings) = await _send(
+          'gemini-4-carbon',
+          const LanguageModelV4CallOptions(
+            prompt: _prompt,
+            reasoning: _low,
+            providerOptions: {
+              'google': {'thinkingConfig': 'high'},
+            },
+          ),
+        );
+        expect(lowConfig['thinkingConfig'], {'thinkingLevel': 'low'});
+        expect(lowWarnings.map(_describe), [
+          startsWith('unsupported thinkingConfig: '),
+        ]);
+      },
+    );
+
+    test(
+      'merges generationConfig provider options over generated settings',
+      () async {
+        final (config, warnings) = await _send(
+          'gemini-4-carbon',
+          const LanguageModelV4CallOptions(
+            prompt: _prompt,
+            maxOutputTokens: 100,
+            seed: 7,
+            reasoning: _low,
+            providerOptions: {
+              'google': {
+                'generationConfig': {
+                  'temperature': 0.5,
+                  'responseModalities': ['TEXT', 'IMAGE'],
+                },
+              },
+            },
+          ),
+        );
+        expect(config, {
+          'maxOutputTokens': 100,
+          'seed': 7,
+          'thinkingConfig': {'thinkingLevel': 'low'},
+          'temperature': 0.5,
+          'responseModalities': ['TEXT', 'IMAGE'],
+        });
+        expect(warnings, isEmpty);
+      },
+    );
+
+    test(
+      'warns once when generationConfig thinkingConfig hides the effort',
+      () async {
+        for (final reasoning in [_low, _xhigh]) {
+          final (config, warnings) = await _send(
+            'gemini-4-carbon',
+            LanguageModelV4CallOptions(
+              prompt: _prompt,
+              reasoning: reasoning,
+              providerOptions: const {
+                'google': {
+                  'generationConfig': {
+                    'thinkingConfig': {'includeThoughts': true},
+                  },
+                },
+              },
+            ),
+          );
+          expect(config['thinkingConfig'], {'includeThoughts': true});
+          expect(
+            _describe(warnings.single),
+            allOf(
+              contains('"${reasoning.name}" effort was not applied'),
+              isNot(contains('was sent')),
+            ),
+          );
+        }
+      },
+    );
   });
 
   group('sampling settings', () {
@@ -347,5 +476,51 @@ void main() {
         ),
       );
     });
+
+    test(
+      'points to the deprecations page regardless of models/ prefix or case',
+      () async {
+        const message = 'This model gemini-2.0-flash is no longer available.';
+        final google = FakeGemini([
+          notFound(message),
+        ], statusCode: 404).provider();
+        const options = LanguageModelV4CallOptions(prompt: _prompt);
+        final matcher = throwsA(
+          isA<AiApiCallError>().having(
+            (e) => e.message,
+            'message',
+            allOf(
+              startsWith(message),
+              contains('https://aistudio.google.com/docs/deprecations'),
+            ),
+          ),
+        );
+        for (final modelId in ['models/gemini-2.0-flash', 'Gemini-2.0-Flash']) {
+          await expectLater(google(modelId).doGenerate(options), matcher);
+          await expectLater(google(modelId).doStream(options), matcher);
+        }
+      },
+    );
+
+    test(
+      'leaves an unrelated 404 unchanged when the model id is empty',
+      () async {
+        final gemini = FakeGemini([
+          notFound('Cached content not found.'),
+        ], statusCode: 404);
+        await expectLater(
+          gemini.provider()('').doGenerate(
+            const LanguageModelV4CallOptions(prompt: _prompt),
+          ),
+          throwsA(
+            isA<AiApiCallError>().having(
+              (e) => e.message,
+              'message',
+              'Cached content not found.',
+            ),
+          ),
+        );
+      },
+    );
   });
 }

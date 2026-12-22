@@ -42,6 +42,11 @@ void main() {
     expect(await _declare(schema), {'name': 't', 'parameters': schema});
   });
 
+  test('keeps sending a top-level empty object schema as parameters', () async {
+    const schema = {'type': 'object'};
+    expect(await _declare(schema), {'name': 't', 'parameters': schema});
+  });
+
   // The API answers each of these with HTTP 400 in `parameters`.
   const string = {'type': 'string'};
   for (final MapEntry(key: name, value: schema) in {
@@ -76,6 +81,54 @@ void main() {
       'type': 'integer',
       'enum': [1, 2],
     },
+    'enum without type': {
+      'type': 'object',
+      'properties': {
+        'unit': {
+          'enum': ['C', 'F'],
+        },
+      },
+    },
+    'string enum on a non-string type': {
+      'type': 'integer',
+      'enum': ['1', '2'],
+    },
+    'null type in anyOf': {
+      'type': 'object',
+      'properties': {
+        'x': {
+          'anyOf': [
+            string,
+            {'type': 'null'},
+          ],
+        },
+      },
+    },
+    'an empty schema': const <String, dynamic>{},
+    'an unknown type': {'type': 'custom'},
+    'an array without items': {
+      'type': 'object',
+      'properties': {
+        'tags': {'type': 'array'},
+      },
+    },
+    'a nested object without properties': {
+      'type': 'object',
+      'properties': {
+        'meta': {'type': 'object'},
+      },
+    },
+    'a nested object with empty properties': {
+      'type': 'object',
+      'properties': {
+        'meta': {'type': 'object', 'properties': const <String, dynamic>{}},
+      },
+    },
+    'tuple array items': {
+      'type': 'array',
+      'items': [string],
+    },
+    'a boolean array items subschema': {'type': 'array', 'items': false},
   }.entries) {
     test('sends a schema with $name as parametersJsonSchema', () async {
       expect(await _declare(schema), {

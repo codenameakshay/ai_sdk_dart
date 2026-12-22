@@ -1,9 +1,11 @@
 import 'dart:async';
+import 'dart:collection';
 import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:ai_sdk_dart/ai_sdk_dart.dart';
 import 'package:ai_sdk_google/ai_sdk_google.dart';
+import 'package:ai_sdk_provider/ai_sdk_provider.dart';
 import 'package:dio/dio.dart';
 import 'package:test/test.dart';
 
@@ -320,6 +322,338 @@ void main() {
     token.cancel();
     await failure;
     await adapter.cancelled.future;
+  });
+
+  test(
+    'parses case-insensitive, quoted and non-substring PCM MIME parameters',
+    () async {
+      for (final (mimeType, rate, channels) in [
+        ('audio/l16; bitrate=128000; rate=16000', 16000, 1),
+        ('audio/L16; RATE=16000; CHANNELS=2', 16000, 2),
+        ('audio/l16; rate="16000"; channels="2"', 16000, 2),
+      ]) {
+        final pcm = [1, 2, 3, 4, 5, 6, 7, 8];
+        final result = await generateSpeech(
+          model: _answer(mimeType, pcm).provider().speech(_model),
+          text: 'Hello!',
+          format: 'wav',
+        );
+
+        expect(result.mediaType, 'audio/wav');
+        final header = ByteData.sublistView(result.audio);
+        expect(header.getUint16(22, Endian.little), channels);
+        expect(header.getUint32(24, Endian.little), rate);
+        expect(header.getUint32(28, Endian.little), rate * channels * 2);
+        expect(header.getUint16(32, Endian.little), channels * 2);
+        expect(result.audio.sublist(44), pcm);
+      }
+    },
+  );
+
+  test('rejects non-numeric or overflowing PCM MIME parameters', () async {
+    for (final mimeType in [
+      'audio/l16; rate=99999999999999999999',
+      'audio/l16; rate=bad',
+    ]) {
+      await expectLater(
+        generateSpeech(
+          model: _answer(mimeType, [1, 2, 3, 4]).provider().speech(_model),
+          text: 'Hello!',
+        ),
+        throwsA(
+          isA<AiApiCallError>().having(
+            (e) => e.message,
+            'message',
+            'Google returned an invalid 2xx response body.',
+          ),
+        ),
+      );
+    }
+  });
+
+  test(
+    'rejects out-of-bounds WAV parameters and unaligned PCM frames',
+    () async {
+      for (final (mimeType, pcm) in <(String, List<int>)>[
+        ('audio/l16; rate=0', [1, 2, 3, 4]),
+        ('audio/l16; rate=24000; channels=0', [1, 2, 3, 4]),
+        ('audio/l16; rate=24000; channels=32768', Uint8List(65536)),
+        ('audio/l16; rate=3000000000; channels=1', [1, 2, 3, 4]),
+        ('audio/l16; rate=24000; channels=1', [1, 2, 3]),
+        ('audio/l16; rate=24000; channels=2', [1, 2]),
+      ]) {
+        await expectLater(
+          generateSpeech(
+            model: _answer(mimeType, pcm).provider().speech(_model),
+            text: 'Hello!',
+          ),
+          throwsA(
+            isA<AiApiCallError>().having(
+              (e) => e.message,
+              'message',
+              'Google returned an invalid 2xx response body.',
+            ),
+          ),
+        );
+      }
+    },
+  );
+
+  test('rejects mixed or inconsistent audio MIME types across parts', () async {
+    for (final parts in [
+      [
+        _audio('audio/wav', [1, 2]),
+        _audio('audio/l16; rate=24000', [3, 4]),
+      ],
+      [
+        _audio('audio/l16; rate=24000', [1, 2]),
+        _audio('audio/l16; rate=16000', [3, 4]),
+      ],
+    ]) {
+      await expectLater(
+        generateSpeech(
+          model: FakeGemini([candidate(parts)]).provider().speech(_model),
+          text: 'Hello!',
+        ),
+        throwsA(
+          isA<AiApiCallError>().having(
+            (e) => e.message,
+            'message',
+            'Google returned an invalid 2xx response body.',
+          ),
+        ),
+      );
+    }
+  });
+
+  test('ignores trailing empty audio part after a valid WAV part', () async {
+    final wav = ascii.encode('RIFF....WAVE');
+    final gemini = FakeGemini([
+      candidate([_audio('audio/wav', wav), _audio('audio/wav', [])]),
+    ]);
+    final result = await generateSpeech(
+      model: gemini.provider().speech(_model),
+      text: 'Hello!',
+    );
+    expect(result.audio, wav);
+    expect(result.mediaType, 'audio/wav');
+  });
+
+  test('rejects empty or non-audio MIME types', () async {
+    for (final mimeType in ['', 'image/png']) {
+      await expectLater(
+        generateSpeech(
+          model: _answer(mimeType, [1, 2, 3, 4]).provider().speech(_model),
+          text: 'Hello!',
+        ),
+        throwsA(
+          isA<AiApiCallError>().having(
+            (e) => e.message,
+            'message',
+            'Google returned an invalid 2xx response body.',
+          ),
+        ),
+      );
+    }
+  });
+
+  test('joins multi-part headerless mulaw and alaw audio', () async {
+    for (final (format, mimeType) in [
+      ('mulaw', 'audio/mulaw; rate=8000'),
+      ('alaw', 'audio/alaw; rate=8000'),
+    ]) {
+      final gemini = FakeGemini([
+        candidate([
+          _audio(mimeType, [1, 2]),
+          _audio(mimeType, [3, 4]),
+        ]),
+      ]);
+      final result = await generateSpeech(
+        model: gemini.provider().speech(_model),
+        text: 'Hello!',
+        format: format,
+      );
+      expect(result.audio, [1, 2, 3, 4]);
+      expect(result.mediaType, mimeType);
+    }
+  });
+
+  test(
+    'returns raw PCM unchanged when a non-WAV format was requested',
+    () async {
+      final gemini = _answer('audio/l16; rate=24000', [1, 2, 3, 4]);
+      final result = await generateSpeech(
+        model: gemini.provider().speech(_model),
+        text: 'Hello!',
+        format: 'mp3',
+      );
+      expect(result.audio, [1, 2, 3, 4]);
+      expect(result.mediaType, 'audio/l16; rate=24000');
+    },
+  );
+
+  test('normalizes mpeg and wav media type aliases', () async {
+    for (final (returned, expected) in [
+      ('audio/mpeg; rate=44100; channels=1', 'audio/mpeg'),
+      ('audio/x-wav', 'audio/wav'),
+      ('audio/wave', 'audio/wav'),
+    ]) {
+      final result = await generateSpeech(
+        model: _answer(returned, [1, 2, 3, 4]).provider().speech(_model),
+        text: 'Hello!',
+      );
+      expect(result.audio, [1, 2, 3, 4]);
+      expect(result.mediaType, expected);
+    }
+  });
+
+  test('omits empty finishReason from no-audio errors', () async {
+    await expectLater(
+      generateSpeech(
+        model: FakeGemini([
+          candidate([], finishReason: ''),
+        ]).provider().speech(_model),
+        text: 'Hello!',
+      ),
+      throwsA(
+        isA<AiApiCallError>().having(
+          (e) => e.message,
+          'message',
+          'Google returned no audio.',
+        ),
+      ),
+    );
+  });
+
+  test('rejects null and empty 200 response bodies', () async {
+    for (final body in ['', 'null']) {
+      final client = Dio(BaseOptions(baseUrl: 'https://gemini.test/v1beta'))
+        ..httpClientAdapter = _RawBodyAdapter(body);
+      addTearDown(() => client.close(force: true));
+      await expectLater(
+        generateSpeech(
+          model: GoogleGenerativeAIProvider(
+            apiKey: 'secret',
+            client: client,
+          ).speech(_model),
+          text: 'Hello!',
+        ),
+        throwsA(
+          isA<AiApiCallError>().having(
+            (e) => e.message,
+            'message',
+            'Google returned an invalid 2xx response body.',
+          ),
+        ),
+      );
+    }
+  });
+
+  test('overrides caller x-goog-api-key headers case-insensitively', () async {
+    final wav = ascii.encode('RIFF....WAVE');
+    for (final headers in [
+      {'x-goog-api-key': 'a', 'X-Goog-Api-Key': 'b', 'x-trace': '1'},
+      {'X-Goog-Api-Key': 'b', 'x-trace': '1'},
+    ]) {
+      final gemini = _answer('audio/wav', wav);
+      await generateSpeech(
+        model: gemini.provider().speech(_model),
+        text: 'Hello!',
+        headers: headers,
+      );
+      final request = gemini.requests.single;
+      expect(request.headers['x-goog-api-key'], 'secret');
+      expect(request.headers['x-trace'], '1');
+      expect(request.headers.keys.toList(), isNot(contains('X-Goog-Api-Key')));
+    }
+  });
+
+  test(
+    'detaches cancellation listener on request construction failure',
+    () async {
+      for (final generationConfig in <Object>[
+        {1: 'bad'},
+        _ThrowingMap(),
+      ]) {
+        final signal = _ObservableSignal();
+        addTearDown(signal.events.close);
+        final model = _answer('audio/wav', [1]).provider().speech(_model);
+        await expectLater(
+          model.doGenerate(
+            SpeechModelV1CallOptions(
+              text: 'Hello!',
+              abortSignal: signal,
+              providerOptions: {
+                'google': {'generationConfig': generationConfig},
+              },
+            ),
+          ),
+          throwsA(anything),
+        );
+        expect(signal.active, 0);
+      }
+    },
+  );
+}
+
+class _ThrowingMap extends MapBase<String, Object?> {
+  @override
+  Object? operator [](Object? key) => null;
+
+  @override
+  void operator []=(String key, Object? value) {}
+
+  @override
+  void clear() {}
+
+  @override
+  Iterable<String> get keys => throw StateError('bad generationConfig');
+
+  @override
+  Object? remove(Object? key) => null;
+}
+
+class _RawBodyAdapter implements HttpClientAdapter {
+  _RawBodyAdapter(this.body);
+
+  final String body;
+
+  @override
+  Future<ResponseBody> fetch(
+    RequestOptions options,
+    Stream<Uint8List>? requestStream,
+    Future<void>? cancelFuture,
+  ) async => ResponseBody.fromString(
+    body,
+    200,
+    headers: {
+      'content-type': ['application/json'],
+    },
+  );
+
+  @override
+  void close({bool force = false}) {}
+}
+
+class _ObservableSignal implements ObservableAbortSignal {
+  final events = StreamController<void>.broadcast();
+  final _cancelled = Completer<void>();
+  int active = 0;
+
+  @override
+  bool get isCancelled => false;
+
+  @override
+  Future<void> get onCancelled => _cancelled.future;
+
+  @override
+  Stream<void> get cancellationEvents => Stream.multi((controller) {
+    active++;
+    final subscription = events.stream.listen(controller.addSync);
+    controller.onCancel = () async {
+      active--;
+      await subscription.cancel();
+    };
   });
 }
 

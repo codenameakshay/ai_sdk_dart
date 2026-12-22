@@ -230,6 +230,7 @@ class RemoteConversationTransport {
     required Future<void> abortTrigger,
     required StreamSubscription<void>? cancellationSubscription,
   }) async* {
+    bool stopped() => _closed || (cancellation?.isCancelled ?? false);
     try {
       // Validate and materialize media before obtaining auth or opening the
       // HTTP request. Provider-scoped references cannot be represented by the
@@ -243,7 +244,7 @@ class RemoteConversationTransport {
         'content-type': 'application/json',
         'x-vercel-ai-ui-message-stream': remoteUiMessageStreamVersion,
       };
-      if (_closed || (cancellation?.isCancelled ?? false)) {
+      if (stopped()) {
         throw const RemoteCancelledException();
       }
       final request =
@@ -272,7 +273,7 @@ class RemoteConversationTransport {
       var done = false;
       try {
         await for (final frame in _sseFrames(response.stream)) {
-          if (cancellation?.isCancelled ?? false) return;
+          if (stopped()) return;
           if (frame['__done__'] == true) {
             done = true;
             if (!reducer.hasTerminalEvent) {
@@ -284,8 +285,10 @@ class RemoteConversationTransport {
           }
           yield reducer.apply(frame);
         }
-      } on http.RequestAbortedException {
-        if ((cancellation?.isCancelled ?? false) || _closed) return;
+      } on http.ClientException {
+        // Closing the client can break the connection before the abort trigger
+        // runs, so the error is not always a RequestAbortedException.
+        if (stopped()) return;
         rethrow;
       } on FormatException catch (error) {
         throw RemoteProtocolException('Malformed SSE or JSON frame: $error');
@@ -294,12 +297,12 @@ class RemoteConversationTransport {
           'Invalid conversation frame: ${error.message}',
         );
       }
-      if (cancellation?.isCancelled ?? false) return;
+      if (stopped()) return;
       if (!done) {
         throw const RemoteProtocolException('Truncated UI message stream');
       }
-    } on http.RequestAbortedException {
-      if ((cancellation?.isCancelled ?? false) || _closed) {
+    } on http.ClientException {
+      if (stopped()) {
         throw const RemoteCancelledException();
       }
       rethrow;
@@ -316,7 +319,9 @@ class RemoteConversationTransport {
 
   /// Aborts the active requests and closes the client if the transport made it.
   ///
-  /// An aborted stream can end with an error. Later calls do nothing.
+  /// A stream that already has its response ends without an error, and the last
+  /// answer keeps the status it had. One that still waits for its response ends
+  /// with a [RemoteCancelledException]. Later calls do nothing.
   void dispose() {
     if (_closed) return;
     _closed = true;
@@ -721,7 +726,7 @@ class _ConversationReducer {
 
   void _start(Map<String, dynamic> event) {
     _assistantId =
-        (event['messageId'] as String?) ?? 'remote-${_messages.length + 1}';
+        _optionalString(event, 'messageId') ?? 'remote-${_messages.length + 1}';
     _parts.clear();
     _partIndexes.clear();
     _toolIndexes.clear();
@@ -1025,9 +1030,9 @@ class _ConversationReducer {
         callId: callId,
         output: error ? _string(e, 'errorText') : e['output'],
         isError: error,
-        toolName: e['toolName'] as String? ?? previousResult?.toolName,
+        toolName: _optionalString(e, 'toolName') ?? previousResult?.toolName,
         outputKind:
-            e['outputKind'] as String? ?? (error ? 'error_text' : 'json'),
+            _optionalString(e, 'outputKind') ?? (error ? 'error_text' : 'json'),
         preliminary: e['preliminary'] == true,
         isDynamic: e['dynamic'] == true,
         providerOptions: _mergeProviderMetadata(
@@ -1054,11 +1059,11 @@ class _ConversationReducer {
         callId: callId,
         output: null,
         isError: true,
-        toolName: e['toolName'] as String? ?? previousResult?.toolName,
+        toolName: _optionalString(e, 'toolName') ?? previousResult?.toolName,
         outputKind: 'execution_denied',
         executionDeniedReason:
-            e['reason'] as String? ?? 'Tool execution denied',
-        executionDeniedApprovalId: e['approvalId'] as String?,
+            _optionalString(e, 'reason') ?? 'Tool execution denied',
+        executionDeniedApprovalId: _optionalString(e, 'approvalId'),
         preliminary: e['preliminary'] == true,
         isDynamic: e['dynamic'] == true,
         providerOptions: _mergeProviderMetadata(
@@ -1081,7 +1086,7 @@ class _ConversationReducer {
         id: previous?.id ?? _uniqueId('source-url-$sourceId'),
         sourceId: sourceId,
         uri: _string(e, 'url'),
-        title: e['title'] as String?,
+        title: _optionalString(e, 'title'),
         providerMetadata: _optionalMap(e, 'providerMetadata'),
       ),
     );
@@ -1099,14 +1104,14 @@ class _ConversationReducer {
         sourceId: sourceId,
         mediaType: _string(e, 'mediaType'),
         title: _string(e, 'title'),
-        name: e['filename'] as String?,
+        name: _optionalString(e, 'filename'),
         providerMetadata: _optionalMap(e, 'providerMetadata'),
       ),
     );
   }
 
   void _file(Map<String, dynamic> e, {required bool reasoning}) {
-    final url = e['url'] as String?;
+    final url = _optionalString(e, 'url');
     final typedData = _fileData(e['data']);
     final data = typedData ?? (url == null ? null : _fileDataFromUrl(url));
     final uri = data == null && url != null ? url : null;
@@ -1118,7 +1123,7 @@ class _ConversationReducer {
           uri: uri,
           data: data,
           mimeType: _string(e, 'mediaType'),
-          name: e['filename'] as String?,
+          name: _optionalString(e, 'filename'),
           providerOptions: _optionalMap(e, 'providerMetadata'),
         ),
       );
@@ -1129,7 +1134,7 @@ class _ConversationReducer {
           uri: uri,
           data: data,
           mimeType: _string(e, 'mediaType'),
-          name: e['filename'] as String?,
+          name: _optionalString(e, 'filename'),
           providerOptions: _optionalMap(e, 'providerMetadata'),
         ),
       );
@@ -1287,6 +1292,12 @@ String _string(Map<String, dynamic> e, String key) {
   if (value is! String || value.isEmpty) {
     throw RemoteProtocolException('Expected non-empty $key');
   }
+  return value;
+}
+
+String? _optionalString(Map<String, dynamic> e, String key) {
+  final value = e[key];
+  if (value is! String?) throw RemoteProtocolException('Expected string $key');
   return value;
 }
 

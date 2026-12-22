@@ -11,7 +11,7 @@ class _Provider extends OpenAIProvider {
   bool disposed = false;
 
   @override
-  LanguageModelV4 call(String modelId) => _Model(fails);
+  LanguageModelV4 responses(String modelId) => _Model(fails);
 
   @override
   void dispose({bool force = true}) {

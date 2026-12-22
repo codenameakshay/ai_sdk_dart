@@ -41,7 +41,7 @@ The provider has two language-model entry points:
 - `openai(modelId)` and `openai.chat(modelId)` send Chat Completions requests.
   This package has not qualified the GPT-6 models on that path, so a `gpt-6*`
   ID adds a `compatibility` warning to `result.warnings`. Use it for
-  models that support Chat Completions, such as `gpt-4.1`.
+  models that support Chat Completions, such as `gpt-5.4-mini`.
 
 ### Streaming
 
@@ -74,7 +74,7 @@ import 'package:ai_sdk_dart/ai_sdk_dart.dart';
 import 'package:ai_sdk_openai/ai_sdk_openai.dart';
 
 final result = await generateImage(
-  model: openai.image('dall-e-3'),
+  model: openai.image('gpt-image-2.6-flare'),
   prompt: 'A futuristic city at sunset.',
 );
 ```
@@ -129,7 +129,7 @@ structured output instead:
 
 ```dart
 final result = await generateObject(
-  model: openai.chat('gpt-4.1'),
+  model: openai.chat('gpt-5.4-mini'),
   schema: Schema<Map<String, dynamic>>(
     jsonSchema: const {
       'type': 'object',

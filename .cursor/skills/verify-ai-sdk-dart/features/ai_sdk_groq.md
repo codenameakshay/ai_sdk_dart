@@ -14,7 +14,7 @@ The Groq provider. `GroqProvider` (and the default `groq` instance) gives a deve
 
 ## How to get to it (user POV)
 
-- Call `groq('llama-3.3-70b-versatile')` or `GroqProvider(apiKey: ...)('...')` and pass the model to `generateText` or `streamText` from `ai_sdk_dart`.
+- Call `groq('openai/gpt-oss-20b')` or `GroqProvider(apiKey: ...)('...')` and pass the model to `generateText` or `streamText` from `ai_sdk_dart`.
 
 ## Driving it with verify
 

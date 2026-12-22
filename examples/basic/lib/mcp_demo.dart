@@ -134,7 +134,7 @@ Future<void> main() async {
     } else {
       header('generateText with MCP tools');
       final result = await generateText(
-        model: openai('gpt-4.1-mini'),
+        model: openai.responses('gpt-6-luna'),
         prompt: 'What is the weather in Paris, and roll a 6-sided die for me?',
         tools: tools,
         maxSteps: 5,

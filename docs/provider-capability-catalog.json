@@ -1,8 +1,34 @@
 {
   "schemaVersion": 1,
-  "retrievedOn": "2026-09-23",
+  "retrievedOn": "2026-12-22",
   "generatedMarkdown": "docs/provider-capability-catalog.generated.md",
   "records": [
+    {
+      "provider": "openai",
+      "modelId": "gpt-6-luna",
+      "apiSurface": "responses",
+      "scope": "model",
+      "feature": "reasoning",
+      "lifecycle": "stable",
+      "confidence": "catalog",
+      "source": "https://developers.openai.com/api/docs/models/gpt-6-luna",
+      "evidenceId": "official-catalog-excerpts.openai.gpt-6-luna.2026-12-22",
+      "evidenceRetrievedOn": "2026-12-22",
+      "evidence": "Model page: \"most efficient model for focused, high-volume tasks\". Lists reasoning effort none to max, the Responses endpoint, structured outputs, function calling, web search and file search."
+    },
+    {
+      "provider": "openai",
+      "modelId": "gpt-6-sol",
+      "apiSurface": "responses",
+      "scope": "model",
+      "feature": "reasoning",
+      "lifecycle": "stable",
+      "confidence": "catalog",
+      "source": "https://developers.openai.com/api/docs/models/gpt-6-sol",
+      "evidenceId": "official-catalog-excerpts.openai.gpt-6-sol.2026-12-22",
+      "evidenceRetrievedOn": "2026-12-22",
+      "evidence": "Model page lists reasoning effort none to max, the Responses endpoint, function calling, and the web search, file search and computer use tools."
+    },
     {
       "provider": "openai",
       "modelId": "gpt-6-astra",
@@ -11,23 +37,62 @@
       "feature": "reasoning",
       "lifecycle": "stable",
       "confidence": "catalog",
-      "source": "https://platform.openai.com/docs/models",
-      "evidenceId": "official-catalog-excerpts.openai.2026-09-23",
-      "evidenceRetrievedOn": "2026-09-23",
-      "evidence": "Official model catalog lists gpt-6-astra with reasoning levels and Functions, Web search, File search, and Computer use tools."
+      "source": "https://developers.openai.com/api/docs/models/gpt-6-astra",
+      "evidenceId": "official-catalog-excerpts.openai.gpt-6-astra.2026-12-22",
+      "evidenceRetrievedOn": "2026-12-22",
+      "evidence": "Model page lists reasoning effort low to max, the Responses endpoint, function calling, and the web search, file search and computer use tools."
     },
     {
       "provider": "anthropic",
-      "modelId": "claude-opus-5-5",
+      "modelId": "claude-haiku-5-5",
+      "apiSurface": "messages",
+      "scope": "model",
+      "feature": "text-generation",
+      "lifecycle": "stable",
+      "confidence": "catalog",
+      "source": "https://platform.claude.com/docs/en/models/overview",
+      "evidenceId": "official-catalog-excerpts.anthropic.claude-haiku-5-5.2026-12-22",
+      "evidenceRetrievedOn": "2026-12-22",
+      "evidence": "Models overview lists claude-haiku-5-5 among the latest models. The deprecations page shows it as active, with retirement not sooner than October 7, 2027."
+    },
+    {
+      "provider": "anthropic",
+      "modelId": "claude-opus-5-6",
       "apiSurface": "messages",
       "scope": "model",
       "feature": "tool-use",
       "lifecycle": "stable",
       "confidence": "catalog",
-      "source": "https://docs.anthropic.com/en/docs/about-claude/models/overview",
-      "evidenceId": "official-catalog-excerpts.anthropic.2026-09-23",
-      "evidenceRetrievedOn": "2026-09-23",
-      "evidence": "Official overview lists claude-opus-5-5 and says current models support text and image input, vision, and tool use."
+      "source": "https://platform.claude.com/docs/en/models/overview",
+      "evidenceId": "official-catalog-excerpts.anthropic.claude-opus-5-6.2026-12-22",
+      "evidenceRetrievedOn": "2026-12-22",
+      "evidence": "Models overview lists claude-opus-5-6 among the latest models and says that all current models support text and image input and tool use."
+    },
+    {
+      "provider": "anthropic",
+      "modelId": "claude-fable-5-2",
+      "apiSurface": "messages",
+      "scope": "model",
+      "feature": "thinking",
+      "lifecycle": "stable",
+      "confidence": "catalog",
+      "source": "https://platform.claude.com/docs/en/models/overview",
+      "evidenceId": "official-catalog-excerpts.anthropic.claude-fable-5-2.2026-12-22",
+      "evidenceRetrievedOn": "2026-12-22",
+      "evidence": "Models overview lists claude-fable-5-2 for demanding reasoning and long-horizon agentic work, with adaptive thinking that is always on."
+    },
+    {
+      "provider": "google",
+      "modelId": "gemini-3.5-flash-lite",
+      "apiSurface": "generate-content",
+      "scope": "model",
+      "feature": "function-calling",
+      "lifecycle": "stable",
+      "confidence": "catalog",
+      "source": "https://ai.google.dev/gemini-api/docs/models/gemini-3.5-flash-lite",
+      "evidenceId": "official-catalog-excerpts.google.gemini-3.5-flash-lite.2026-12-22",
+      "evidenceRetrievedOn": "2026-12-22",
+      "evidence": "Model page lists gemini-3.5-flash-lite as stable, with function calling, structured outputs and thinking supported. The deprecations page shows no shutdown date."
     },
     {
       "provider": "google",
@@ -37,10 +102,23 @@
       "feature": "function-calling",
       "lifecycle": "stable",
       "confidence": "catalog",
+      "source": "https://ai.google.dev/gemini-api/docs/models/gemini-3.8-flash",
+      "evidenceId": "official-catalog-excerpts.google.gemini-3.8-flash.2026-12-22",
+      "evidenceRetrievedOn": "2026-12-22",
+      "evidence": "Model page lists gemini-3.8-flash as stable, with function calling supported. The deprecations page shows no shutdown date."
+    },
+    {
+      "provider": "google",
+      "modelId": "gemini-3.1-pro-preview",
+      "apiSurface": "generate-content",
+      "scope": "model",
+      "feature": "multimodal",
+      "lifecycle": "preview",
+      "confidence": "catalog",
       "source": "https://ai.google.dev/gemini-api/docs/models",
-      "evidenceId": "official-catalog-excerpts.google.2026-09-23",
-      "evidenceRetrievedOn": "2026-09-23",
-      "evidence": "Official Gemini model catalog lists gemini-3.8-flash as a stable model for long-horizon engineering and agents."
+      "evidenceId": "official-catalog-excerpts.google.gemini-3.1-pro-preview.2026-12-22",
+      "evidenceRetrievedOn": "2026-12-22",
+      "evidence": "Models page lists gemini-3.1-pro-preview. The deprecations page has it under preview models with no shutdown date."
     },
     {
       "provider": "azure",
@@ -51,10 +129,10 @@
       "lifecycle": "stable",
       "confidence": "fixture",
       "fixture": "packages/ai_sdk_azure/test/azure_provider_test.dart:Azure provider",
-      "source": "https://learn.microsoft.com/azure/ai-services/openai/concepts/models",
+      "source": "https://learn.microsoft.com/en-us/azure/foundry/foundry-models/concepts/models-sold-directly-by-azure",
       "evidenceId": "providers-models.azure-deployments",
-      "evidenceRetrievedOn": "2026-09-23",
-      "evidence": "Azure model availability is deployment and region specific; the SDK keeps deployment IDs caller-defined and covers the shared wire fixtures."
+      "evidenceRetrievedOn": "2026-12-22",
+      "evidence": "Azure model availability varies by region and cloud, and the page still lists the OpenAI embedding models. The SDK keeps deployment IDs caller-defined and covers the shared wire fixtures."
     },
     {
       "provider": "cohere",
@@ -65,35 +143,61 @@
       "lifecycle": "stable",
       "confidence": "catalog",
       "source": "https://docs.cohere.com/docs/models",
-      "evidenceId": "official-catalog-excerpts.cohere.2026-09-23",
-      "evidenceRetrievedOn": "2026-09-23",
-      "evidence": "Official model catalog lists command-a-plus-05-2026 as Live with text and image input and agentic/tool use capabilities."
+      "evidenceId": "official-catalog-excerpts.cohere.command-a-plus-05-2026.2026-12-22",
+      "evidenceRetrievedOn": "2026-12-22",
+      "evidence": "Models page lists command-a-plus-05-2026 as Live on the Chat endpoint, with text and image input and agentic use."
+    },
+    {
+      "provider": "cohere",
+      "modelId": "embed-v4.0",
+      "apiSurface": "embed",
+      "scope": "model",
+      "feature": "embeddings",
+      "lifecycle": "stable",
+      "confidence": "catalog",
+      "source": "https://docs.cohere.com/docs/models",
+      "evidenceId": "official-catalog-excerpts.cohere.embed-v4.0.2026-12-22",
+      "evidenceRetrievedOn": "2026-12-22",
+      "evidence": "Models page lists embed-v4.0 on the Embed endpoint for text, images and mixed text and images. embed-v5.0-pro and embed-v5.0-fast are newer."
     },
     {
       "provider": "groq",
-      "modelId": "openai/gpt-oss-120b",
+      "modelId": "openai/gpt-oss-20b",
       "apiSurface": "chat-completions",
       "scope": "model",
       "feature": "tool-use",
       "lifecycle": "stable",
       "confidence": "catalog",
+      "source": "https://console.groq.com/docs/model/openai/gpt-oss-20b",
+      "evidenceId": "official-catalog-excerpts.groq.openai/gpt-oss-20b.2026-12-22",
+      "evidenceRetrievedOn": "2026-12-22",
+      "evidence": "Production model table lists openai/gpt-oss-20b, and its model page lists tool use. The deprecations page names it as a replacement model."
+    },
+    {
+      "provider": "groq",
+      "modelId": "canopylabs/orpheus-arabic-saudi",
+      "apiSurface": "audio",
+      "scope": "model",
+      "feature": "preview-audio",
+      "lifecycle": "preview",
+      "confidence": "catalog",
       "source": "https://console.groq.com/docs/models",
-      "evidenceId": "official-catalog-excerpts.groq.2026-09-23",
-      "evidenceRetrievedOn": "2026-09-23",
-      "evidence": "Official production model table lists openai/gpt-oss-120b. Per-model vision and audio support remains unspecified here."
+      "evidenceId": "official-catalog-excerpts.groq.canopylabs/orpheus-arabic-saudi.2026-12-22",
+      "evidenceRetrievedOn": "2026-12-22",
+      "evidence": "Models page lists canopylabs/orpheus-arabic-saudi under Preview Models."
     },
     {
       "provider": "mistral",
-      "modelId": "mistral-medium-3-5",
+      "modelId": "mistral-small-latest",
       "apiSurface": "chat-completions",
       "scope": "model",
       "feature": "structured-output",
       "lifecycle": "stable",
       "confidence": "catalog",
-      "source": "https://docs.mistral.ai/models/mistral-medium-3-5-26-04",
-      "evidenceId": "official-catalog-excerpts.mistral-medium-3-5.2026-09-23",
-      "evidenceRetrievedOn": "2026-09-23",
-      "evidence": "Official model card lists API ID mistral-medium-3-5 and features Structured Outputs and Function Calling on chat completions."
+      "source": "https://docs.mistral.ai/models/mistral-small-4-0-26-03",
+      "evidenceId": "official-catalog-excerpts.mistral.mistral-small-latest.2026-12-22",
+      "evidenceRetrievedOn": "2026-12-22",
+      "evidence": "Model card for Mistral Small 4: status GA, API IDs mistral-small-2603 and mistral-small-latest, with Structured Outputs and Function Calling on Chat Completions."
     },
     {
       "provider": "ollama",
@@ -106,8 +210,8 @@
       "fixture": "packages/ai_sdk_ollama/test/ollama_provider_test.dart:Ollama provider",
       "source": "https://github.com/ollama/ollama/blob/main/docs/api.md",
       "evidenceId": "providers-models.ollama-installed-tags",
-      "evidenceRetrievedOn": "2026-09-23",
-      "evidence": "Ollama model tags are installed locally and vary by server; the adapter documents the native chat and embed endpoints without an allowlist."
+      "evidenceRetrievedOn": "2026-12-22",
+      "evidence": "Ollama model tags are pulled to the local server and vary by machine. The API document describes the native /api/chat and /api/embed endpoints, and the adapter has no allowlist."
     },
     {
       "provider": "openai-compatible",
@@ -118,101 +222,10 @@
       "lifecycle": "stable",
       "confidence": "fixture",
       "fixture": "packages/ai_sdk_openai_compatible/test/openai_compatible_chat_language_model_test.dart:OpenAI-compatible",
-      "source": "https://platform.openai.com/docs/api-reference/chat",
+      "source": "https://developers.openai.com/api/reference/resources/chat/subresources/completions/methods/create",
       "evidenceId": "providers-models.openai-compatible-seam",
-      "evidenceRetrievedOn": "2026-09-23",
-      "evidence": "The compatibility seam accepts caller-defined endpoints and model IDs; deterministic wire fixtures cover the configured OpenAI-shaped features."
-    },
-    {
-      "provider": "openai",
-      "modelId": "gpt-6-sol",
-      "apiSurface": "responses",
-      "scope": "model",
-      "feature": "reasoning",
-      "lifecycle": "stable",
-      "confidence": "catalog",
-      "source": "https://platform.openai.com/docs/models",
-      "evidenceId": "official-catalog-excerpts.openai.gpt-6-sol.2026-09-23",
-      "evidenceRetrievedOn": "2026-09-23",
-      "evidence": "Official catalog lists gpt-6-sol with reasoning levels and hosted Functions, Web search, File search, and Computer use tools."
-    },
-    {
-      "provider": "openai",
-      "modelId": "gpt-6-luna",
-      "apiSurface": "responses",
-      "scope": "model",
-      "feature": "reasoning",
-      "lifecycle": "stable",
-      "confidence": "catalog",
-      "source": "https://platform.openai.com/docs/models",
-      "evidenceId": "official-catalog-excerpts.openai.gpt-6-luna.2026-09-23",
-      "evidenceRetrievedOn": "2026-09-23",
-      "evidence": "Official catalog lists gpt-6-luna as a current flagship family model with reasoning levels and hosted tools."
-    },
-    {
-      "provider": "anthropic",
-      "modelId": "claude-fable-5-1",
-      "apiSurface": "messages",
-      "scope": "model",
-      "feature": "thinking",
-      "lifecycle": "stable",
-      "confidence": "catalog",
-      "source": "https://docs.anthropic.com/en/docs/about-claude/models/overview",
-      "evidenceId": "official-catalog-excerpts.anthropic.claude-fable.2026-09-23",
-      "evidenceRetrievedOn": "2026-09-23",
-      "evidence": "Official overview lists claude-fable-5-1 with adaptive thinking for demanding reasoning and long-horizon agentic work."
-    },
-    {
-      "provider": "anthropic",
-      "modelId": "claude-haiku-4-5-20251001",
-      "apiSurface": "messages",
-      "scope": "model",
-      "feature": "text-generation",
-      "lifecycle": "stable",
-      "confidence": "catalog",
-      "source": "https://docs.anthropic.com/en/docs/about-claude/models/overview",
-      "evidenceId": "official-catalog-excerpts.anthropic.claude-haiku.2026-09-23",
-      "evidenceRetrievedOn": "2026-09-23",
-      "evidence": "Official overview lists the dated claude-haiku-4-5-20251001 API ID as a current model."
-    },
-    {
-      "provider": "google",
-      "modelId": "gemini-3.1-pro-preview",
-      "apiSurface": "generate-content",
-      "scope": "model",
-      "feature": "multimodal",
-      "lifecycle": "preview",
-      "confidence": "catalog",
-      "source": "https://ai.google.dev/gemini-api/docs/models",
-      "evidenceId": "official-catalog-excerpts.google.gemini-3.1-pro-preview.2026-09-23",
-      "evidenceRetrievedOn": "2026-09-23",
-      "evidence": "Official catalog lists gemini-3.1-pro-preview in the preview model family."
-    },
-    {
-      "provider": "cohere",
-      "modelId": "embed-v4.0",
-      "apiSurface": "embed",
-      "scope": "model",
-      "feature": "embeddings",
-      "lifecycle": "stable",
-      "confidence": "catalog",
-      "source": "https://docs.cohere.com/docs/models",
-      "evidenceId": "official-catalog-excerpts.cohere.embed-v4.0.2026-09-23",
-      "evidenceRetrievedOn": "2026-09-23",
-      "evidence": "Official Embed catalog lists embed-v4.0 for text, images, and mixed text/images."
-    },
-    {
-      "provider": "groq",
-      "modelId": "canopylabs/orpheus-arabic-saudi",
-      "apiSurface": "audio",
-      "scope": "model",
-      "feature": "preview-audio",
-      "lifecycle": "preview",
-      "confidence": "catalog",
-      "source": "https://console.groq.com/docs/models",
-      "evidenceId": "official-catalog-excerpts.groq.orpheus-preview.2026-09-23",
-      "evidenceRetrievedOn": "2026-09-23",
-      "evidence": "Official Groq catalog marks Canopy Labs Orpheus Arabic Saudi under Preview Models."
+      "evidenceRetrievedOn": "2026-12-22",
+      "evidence": "The Chat Completions reference documents response_format with json_schema. The compatibility seam accepts caller-defined endpoints and model IDs; deterministic wire fixtures cover the configured features."
     }
   ]
 }

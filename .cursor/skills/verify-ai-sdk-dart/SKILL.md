@@ -61,8 +61,8 @@ Run it first, and again whenever a run behaves strangely.
 - **Live mode** (`--live`) also runs the live checks for OpenAI (10) and Anthropic (7).
   - The live checks use the real APIs through a recording Dio client. Live traffic is in the evidence, with headers redacted.
   - Keys come from `OPENAI_API_KEY` / `ANTHROPIC_API_KEY`, or from `*_API_KEY_FILE` (a file that holds only the key).
-  - Models are `OPENAI_VERIFY_MODEL` (default `gpt-4.1-mini`) and `ANTHROPIC_VERIFY_MODEL` (default `claude-haiku-5-5`). There are per-modality overrides (`OPENAI_VERIFY_EMBEDDING_MODEL`, `OPENAI_VERIFY_IMAGE_MODEL`, `ANTHROPIC_VERIFY_REASONING_MODEL`) that are listed in the feature files.
-  - Calls use small token limits and one low-quality `gpt-image-1-mini` image by default. Get approval for live spend. Cost depends on model overrides and current vendor pricing.
+  - Models are `OPENAI_VERIFY_MODEL` (default `gpt-5.4-mini`) and `ANTHROPIC_VERIFY_MODEL` (default `claude-haiku-5-5`). There are per-modality overrides (`OPENAI_VERIFY_EMBEDDING_MODEL`, `OPENAI_VERIFY_IMAGE_MODEL`, `ANTHROPIC_VERIFY_REASONING_MODEL`) that are listed in the feature files.
+  - Calls use small token limits and one low-quality `gpt-image-2.6-flare` image by default. Get approval for live spend. Cost depends on model overrides and current vendor pricing.
   - A live check without its key reports `SKIP ... missing <KEY>`, not a failure.
 - `$V list` is the source of truth for check ids. The `Driving it with verify` section of each feature file names the evidence fields that prove each sub-feature.
 

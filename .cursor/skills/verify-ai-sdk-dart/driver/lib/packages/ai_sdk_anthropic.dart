@@ -779,7 +779,7 @@ final checks = PackageChecks(_package, [
         ).toMap(),
       );
       final legacy = await send(
-        modelId: 'claude-sonnet-4-5',
+        modelId: 'claude-haiku-4-5',
         reasoning: LanguageModelV4Reasoning.high,
       );
       final modern = await send(

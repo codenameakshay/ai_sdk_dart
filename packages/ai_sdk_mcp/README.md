@@ -53,7 +53,7 @@ await client.initialize();
 final tools = await client.tools();
 
 final result = await generateText(
-  model: openai('gpt-4.1-mini'),
+  model: openai.responses('gpt-6-luna'),
   prompt: 'Search for "Dart programming"',
   tools: tools,
   maxSteps: 3,

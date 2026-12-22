@@ -8,11 +8,11 @@ A comprehensive Flutter app demonstrating all major AI SDK capabilities: multipl
 |---------|-----|------------------|-------------|
 | Provider Chat | `ChatController` + `createProviderRegistry` + `instructions` | `AiChatScaffold`, `PromptSuggestions` | OpenAI, Anthropic, Google |
 | Tools Chat | `ToolLoopAgent` + `toolWithContext` + `maxToolConcurrency` + request-level `approvalPolicyFor` | `ChatComposer`, `ChatMessageBubble`, `ToolCallCard`, `ReasoningView`, `SourceCitations`, `ToolApprovalCard`, `UsageView` | OpenAI |
-| Image Generation | `generateImage` | — | OpenAI (`gpt-image-1`) |
+| Image Generation | `generateImage` | — | OpenAI (`gpt-image-2.6-flare`) |
 | Multimodal | `streamText` + `LanguageModelV4ImagePart` | `StreamingTextView` | OpenAI |
 | Embeddings | `embed`, `cosineSimilarity`, `embedMany` (`maxEmbeddingsPerCall`/`maxParallelCalls`) | — | OpenAI, Google |
-| Text-to-Speech | `generateSpeech` | — | OpenAI |
-| Speech-to-Text | `transcribe` | — | OpenAI |
+| Text-to-Speech | `generateSpeech` | — | A server with OpenAI's speech endpoint, such as Groq ([setup](#text-to-speech)) |
+| Speech-to-Text | `transcribe` | — | OpenAI (`gpt-transcribe`) |
 | Completion | `CompletionController` | `StreamingTextView` | OpenAI |
 | Object Stream | `streamObject` — `partialObjectStream`, `patchStream`, `validatedJsonSchema` | — | OpenAI |
 | Conversation | `ConversationController` + `LocalConversationBackend` + `ConversationCodec` + `ConversationRetryInfo` | `AiChatScaffold.conversation`, `AiSdkUiStrings` (+ RTL) | OpenAI |
@@ -76,6 +76,25 @@ Drives the OpenAI Responses API (`OpenAIProvider.responses`) with a hosted
 selector lets Anthropic and Google join in through the shared top-level
 `reasoning:` option; any reasoning text renders with `ReasoningView`.
 
+### Text-to-Speech
+
+OpenAI [shuts down](https://developers.openai.com/api/docs/deprecations#2026-10-01-text-to-speech-models)
+every hosted text-to-speech model on January 6, 2027. The replacement needs the
+Realtime API, which `generateSpeech` does not use. The page has no default model
+for this reason. It calls any server that has OpenAI's `/audio/speech` endpoint,
+for example [Groq](https://console.groq.com/docs/text-to-speech):
+
+```bash
+fvm flutter run \
+  --dart-define=SPEECH_BASE_URL=https://api.groq.com/openai/v1 \
+  --dart-define=SPEECH_API_KEY=gsk_... \
+  --dart-define=SPEECH_MODEL=canopylabs/orpheus-v1-english \
+  --dart-define=SPEECH_VOICE=troy
+```
+
+The image, speech and transcription pages show a plain message when the provider
+no longer serves the model, and stop waiting after three minutes.
+
 ## Tests
 
 `test/widget_test.dart` holds widget tests driven by scripted models, so no API
@@ -104,7 +123,7 @@ fvm flutter run \
 > local demos only. Production apps should call a trusted backend or fetch
 > short-lived provider credentials instead of embedding long-lived secrets.
 
-- **OPENAI_API_KEY** — Required for: Chat, Tools, Image Gen, Multimodal, Embeddings, TTS, STT, Completion, Object Stream, Conversation, Responses
+- **OPENAI_API_KEY** — Required for: Chat, Tools, Image Gen, Multimodal, Embeddings, STT, Completion, Object Stream, Conversation, Responses
 - **ANTHROPIC_API_KEY** — Required for: Provider Chat (Anthropic), Responses (Anthropic)
 - **GOOGLE_API_KEY** — Required for: Provider Chat (Google), Embeddings (Google), Responses (Google)
 

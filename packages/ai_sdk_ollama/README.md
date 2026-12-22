@@ -16,7 +16,7 @@ Install and start Ollama, then pull a model:
 
 ```sh
 # Install: https://ollama.com/download
-ollama pull llama3
+ollama pull llama3.2
 ollama pull nomic-embed-text  # for embeddings
 ```
 
@@ -31,7 +31,7 @@ import 'package:ai_sdk_dart/ai_sdk_dart.dart';
 import 'package:ai_sdk_ollama/ai_sdk_ollama.dart';
 
 final result = await generateText(
-  model: ollama('llama3'),
+  model: ollama('llama3.2'),
   prompt: 'What is the Dart programming language?',
 );
 print(result.text);
@@ -43,7 +43,7 @@ print(result.text);
 import 'dart:io';
 
 final result = await streamText(
-  model: ollama('llama3'),
+  model: ollama('llama3.2'),
   prompt: 'Write a short poem about local AI.',
 );
 await for (final chunk in result.textStream) {
@@ -63,11 +63,11 @@ print(result.embedding); // List<double>
 
 ### Tool use
 
-Models that support function calling (e.g. `llama3.1`, `mistral`):
+Models that support function calling (e.g. `llama3.2`, `mistral`):
 
 ```dart
 final result = await generateText(
-  model: ollama('llama3.1'),
+  model: ollama('llama3.2'),
   prompt: 'What is 42 * 17?',
   maxSteps: 3,
   tools: {
@@ -95,7 +95,7 @@ print(result.text);
 ```dart
 final myOllama = OllamaProvider(baseUrl: 'http://192.168.1.100:11434/api');
 final result = await generateText(
-  model: myOllama('llama3'),
+  model: myOllama('llama3.2'),
   prompt: 'Hello from a remote Ollama instance!',
 );
 ```
@@ -110,7 +110,7 @@ final registry = createProviderRegistry({
   ),
 });
 
-final model = registry.languageModel('ollama:llama3');
+final model = registry.languageModel('ollama:llama3.2');
 ```
 
 ## License

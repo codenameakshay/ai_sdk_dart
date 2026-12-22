@@ -25,7 +25,7 @@ import 'package:ai_sdk_dart/ai_sdk_dart.dart';
 import 'package:ai_sdk_google/ai_sdk_google.dart';
 
 final result = await generateText(
-  model: google('gemini-2.0-flash'),
+  model: google('gemini-3.5-flash-lite'),
   prompt: 'What is the speed of light?',
 );
 print(result.text);
@@ -37,7 +37,7 @@ print(result.text);
 import 'dart:io';
 
 final result = await streamText(
-  model: google('gemini-2.0-flash'),
+  model: google('gemini-3.5-flash-lite'),
   prompt: 'Tell me about the history of the internet.',
 );
 await for (final chunk in result.textStream) {
@@ -49,13 +49,13 @@ await for (final chunk in result.textStream) {
 
 The core `reasoning:` parameter (`LanguageModelV4Reasoning`, from
 `package:ai_sdk_provider`) is mapped internally to Gemini's
-`thinkingConfig`/`thinkingBudget`:
+`thinkingConfig` (`thinkingLevel` on Gemini 3 models):
 
 ```dart
 import 'package:ai_sdk_provider/ai_sdk_provider.dart';
 
 final result = await generateText(
-  model: google('gemini-2.5-pro'),
+  model: google('gemini-3.5-flash-lite'),
   reasoning: LanguageModelV4Reasoning.high,
   prompt: 'Solve step by step: if 3x + 5 = 20, what is x?',
 );
@@ -71,7 +71,7 @@ follow-up call and it round-trips automatically.
 
 ```dart
 final result = await embed(
-  model: google.embedding('text-embedding-004'),
+  model: google.embedding('gemini-embedding-2'),
   value: 'Hello, world!',
 );
 print(result.embedding); // List<double>
@@ -82,7 +82,7 @@ print(result.embedding); // List<double>
 ```dart
 final myGoogle = GoogleGenerativeAIProvider(apiKey: 'AIza...');
 final result = await generateText(
-  model: myGoogle('gemini-2.0-flash'),
+  model: myGoogle('gemini-3.5-flash-lite'),
   prompt: 'Hello!',
 );
 ```

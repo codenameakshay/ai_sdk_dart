@@ -21,7 +21,7 @@ import 'package:ai_sdk_dart/ai_sdk_dart.dart';
 import 'package:ai_sdk_anthropic/ai_sdk_anthropic.dart';
 
 final result = await generateText(
-  model: anthropic('claude-sonnet-4-5'),
+  model: anthropic('claude-haiku-5-5'),
   prompt: 'Explain quantum entanglement in one sentence.',
 );
 print(result.text);
@@ -36,7 +36,7 @@ print('tokens used: ${result.usage}');
 import 'dart:io';
 
 final result = await streamText(
-  model: anthropic('claude-sonnet-4-5'),
+  model: anthropic('claude-haiku-5-5'),
   prompt: 'Write a short poem about Dart.',
 );
 await for (final chunk in result.textStream) {
@@ -50,7 +50,7 @@ await for (final chunk in result.textStream) {
 
 ```dart
 final result = await generateText(
-  model: anthropic('claude-sonnet-4-5'),
+  model: anthropic('claude-haiku-5-5'),
   system: 'You are a concise assistant. Reply in at most two sentences.',
   prompt: 'What is the Dart programming language?',
 );
@@ -63,7 +63,7 @@ older code. Prefer `instructions` in new code:
 
 ```dart
 final result = await generateText(
-  model: anthropic('claude-sonnet-4-5'),
+  model: anthropic('claude-haiku-5-5'),
   instructions: 'You are a concise assistant. Reply in at most two sentences.',
   prompt: 'What is the Dart programming language?',
 );
@@ -81,51 +81,53 @@ The core `reasoning:` parameter (`LanguageModelV4Reasoning`, from
 import 'package:ai_sdk_provider/ai_sdk_provider.dart';
 
 final result = await generateText(
-  model: anthropic('claude-fable-5-1'),
+  model: anthropic('claude-haiku-5-5'),
   reasoning: LanguageModelV4Reasoning.high,
   prompt: 'Solve step by step: if 3x + 5 = 20, what is x?',
 );
 print(result.text);
-print(result.reasoningText);
 ```
 
-For Anthropic-specific control over the thinking budget, use
-`AnthropicThinkingOptions` via `providerOptions`:
+Current Claude models use adaptive thinking and return an error for a token
+budget (`budgetTokens`). `AnthropicLanguageModelOptions` sets adaptive thinking,
+effort and prompt caching together:
 
 ```dart
 final result = await generateText(
-  model: anthropic('claude-sonnet-4-5'),
+  model: anthropic('claude-haiku-5-5'),
   prompt: 'Solve step by step: if 3x + 5 = 20, what is x?',
-  maxOutputTokens: 16000,
-  providerOptions: {
-    'anthropic': AnthropicThinkingOptions(budgetTokens: 10000).toMap(),
-  },
-);
-print(result.reasoningText);
-```
-
-`AnthropicLanguageModelOptions` wraps thinking, prompt caching, and adaptive
-effort together:
-
-```dart
-final result = await generateText(
-  model: anthropic('claude-sonnet-4-5'),
-  prompt: 'Solve step by step: if 3x + 5 = 20, what is x?',
-  maxOutputTokens: 16000,
   providerOptions: {
     'anthropic': AnthropicLanguageModelOptions(
-      thinking: AnthropicThinkingOptions(budgetTokens: 10000),
+      thinking: AnthropicThinkingOptions(adaptive: true),
+      effort: 'high',
       cacheControl: AnthropicCacheControlOptions(ttl: '5m'),
     ).toMap(),
   },
 );
+print(result.text);
+```
+
+The thinking text is empty by default. To read a summary, pass the raw
+`thinking` map:
+
+```dart
+final result = await generateText(
+  model: anthropic('claude-haiku-5-5'),
+  prompt: 'Solve step by step: if 3x + 5 = 20, what is x?',
+  providerOptions: {
+    'anthropic': {
+      'thinking': {'type': 'adaptive', 'display': 'summarized'},
+    },
+  },
+);
+print(result.reasoningText);
 ```
 
 ---
 
 ## Signed reasoning replay
 
-Anthropic's extended-thinking blocks carry a `signature` on
+Anthropic's thinking blocks carry a `signature` on
 `LanguageModelV4ReasoningPart` so the model can verify its own prior reasoning
 in a follow-up turn. Don't read or reconstruct the signature yourself — carry
 `result.responseMessages` through unchanged as history and Anthropic verifies
@@ -137,13 +139,13 @@ const question = ModelMessage(
   content: 'Solve step by step: if 3x + 5 = 20, what is x?',
 );
 final first = await generateText(
-  model: anthropic('claude-fable-5-1'),
+  model: anthropic('claude-haiku-5-5'),
   reasoning: LanguageModelV4Reasoning.high,
   messages: [question],
 );
 
 final second = await generateText(
-  model: anthropic('claude-fable-5-1'),
+  model: anthropic('claude-haiku-5-5'),
   reasoning: LanguageModelV4Reasoning.high,
   messages: [
     question,
@@ -156,32 +158,11 @@ print(second.text);
 
 ---
 
-## Tagged reasoning middleware
-
-`extractReasoningMiddleware` extracts `<think>` tags from text. It does not
-enable Claude's native thinking API, which the adapter handles directly:
-
-```dart
-final model = wrapLanguageModel(
-  model: anthropic('claude-sonnet-4-5'),
-  middleware: extractReasoningMiddleware(tagName: 'think'),
-);
-
-final result = await generateText(
-  model: model,
-  prompt: 'Solve step by step: if 3x + 5 = 20, what is x?',
-);
-print('Answer   : ${result.text}');
-print('Reasoning: ${result.reasoningText}');
-```
-
----
-
 ## Tools (multi-step agent)
 
 ```dart
 final result = await generateText(
-  model: anthropic('claude-sonnet-4-5'),
+  model: anthropic('claude-haiku-5-5'),
   prompt: 'What is the weather in London?',
   maxSteps: 5,
   tools: {
@@ -208,7 +189,7 @@ print(result.text);
 
 ```dart
 final result = await generateText<Map<String, dynamic>>(
-  model: anthropic('claude-haiku-4-5'),
+  model: anthropic('claude-haiku-5-5'),
   prompt: 'Give me the capital and population of France as JSON.',
   output: Output.object(
     schema: Schema<Map<String, dynamic>>(
@@ -218,6 +199,8 @@ final result = await generateText<Map<String, dynamic>>(
           'capital': {'type': 'string'},
           'population': {'type': 'number'},
         },
+        'required': ['capital', 'population'],
+        'additionalProperties': false,
       },
       fromJson: (json) => json,
     ),
@@ -232,11 +215,9 @@ print(result.output); // {capital: Paris, population: 68000000}
 
 ```dart
 final model = wrapLanguageModel(
-  model: anthropic('claude-sonnet-4-5'),
-  middleware: defaultSettingsMiddleware(
-    temperature: 0.3,
-    maxOutputTokens: 512,
-  ),
+  model: anthropic('claude-haiku-5-5'),
+  // Current Claude models return an error for temperature and topP.
+  middleware: defaultSettingsMiddleware(maxOutputTokens: 4096),
 );
 
 final result = await generateText(

@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:advanced_app/config.dart';
+import 'package:advanced_app/media_error.dart';
 import 'package:advanced_app/pages/conversation_page.dart';
 import 'package:advanced_app/pages/completion_page.dart';
 import 'package:advanced_app/pages/embeddings_page.dart';
@@ -26,41 +27,12 @@ void main() {
     'provider chat': const ProviderChatPage(),
     'completion': const CompletionPage(),
     'image generation': const ImageGenPage(),
-    'text to speech': const TtsPage(),
+    'text to speech': const TtsPage(modelId: 'speech-model'),
   }.entries) {
     testWidgets(
       '${page.key} closes its provider connection when removed',
       (tester) async {
-        if (page.key == 'text to speech') {
-          final channels = <String>{
-            'xyz.luan/audioplayers.global',
-            'xyz.luan/audioplayers.global/events',
-            'xyz.luan/audioplayers',
-          };
-          final messenger = tester.binding.defaultBinaryMessenger;
-          Future<void> mock(String name) async {
-            messenger.setMockMethodCallHandler(MethodChannel(name), (
-              call,
-            ) async {
-              if (call.method == 'create') {
-                final events =
-                    'xyz.luan/audioplayers/events/${call.arguments['playerId']}';
-                channels.add(events);
-                await mock(events);
-              }
-              return null;
-            });
-          }
-
-          for (final name in channels.toList()) {
-            await mock(name);
-          }
-          addTearDown(() {
-            for (final name in channels) {
-              messenger.setMockMethodCallHandler(MethodChannel(name), null);
-            }
-          });
-        }
+        if (page.key == 'text to speech') await _mockAudioPlayer(tester);
         await _withHttpClient(tester, page.value, (client) async {
           final send = find.byKey(const ValueKey('chat-composer-send'));
           if (send.evaluate().isNotEmpty) {
@@ -103,6 +75,77 @@ void main() {
           }.contains(page.key),
     );
   }
+
+  for (final (name, page, action) in <(String, Widget, String)>[
+    ('gpt-image-2.6-flare', const ImageGenPage(), 'Generate'),
+    ('speech-model', const TtsPage(modelId: 'speech-model'), 'Speak'),
+  ]) {
+    testWidgets('$action says so when its model was shut down', (tester) async {
+      await _mockAudioPlayer(tester);
+      await _withHttpClient(tester, page, (client) async {
+        await tester.enterText(find.byType(TextField).first, 'Hello');
+        await tester.tap(find.text(action));
+        await _waitForRequest(tester, client);
+        client.requests.single.reply(404, {
+          'error': {
+            'message': 'The model `$name` does not exist.',
+            'type': 'invalid_request_error',
+            'code': 'model_not_found',
+          },
+        });
+        await _pumpUntil(tester, find.textContaining('is not available'));
+        expect(find.textContaining('The model "$name"'), findsOneWidget);
+        expect(find.textContaining('AiApiCallError'), findsNothing);
+        expect(find.byType(CircularProgressIndicator), findsNothing);
+        expect(find.text(action), findsOneWidget);
+      });
+    }, skip: openAiApiKey.isEmpty);
+
+    testWidgets(
+      '$action stops waiting for a provider that never answers',
+      (tester) async {
+        await _mockAudioPlayer(tester);
+        final client = _PendingHttpClient();
+        await HttpOverrides.runZoned(() async {
+          await tester.pumpWidget(MaterialApp(home: page));
+          await tester.enterText(find.byType(TextField).first, 'Hello');
+          await tester.tap(find.text(action));
+          await tester.pump();
+          expect(find.byType(CircularProgressIndicator), findsOneWidget);
+          await tester.pump(mediaRequestTimeout);
+          await tester.pump();
+          expect(find.textContaining('did not answer in time'), findsOneWidget);
+          expect(find.byType(CircularProgressIndicator), findsNothing);
+          await tester.pumpWidget(const SizedBox());
+        }, createHttpClient: (_) => client);
+      },
+      skip: openAiApiKey.isEmpty,
+    );
+  }
+
+  testWidgets('image generation explains an empty answer', (tester) async {
+    await _withHttpClient(tester, const ImageGenPage(), (client) async {
+      await tester.enterText(find.byType(TextField), 'Hello');
+      await tester.tap(find.text('Generate'));
+      await _waitForRequest(tester, client);
+      client.requests.single.reply(200, {'data': <Object>[]});
+      await _pumpUntil(tester, find.textContaining('returned an empty'));
+      expect(find.textContaining('returned an empty response'), findsOneWidget);
+      expect(find.byType(CircularProgressIndicator), findsNothing);
+    });
+  }, skip: openAiApiKey.isEmpty);
+
+  testWidgets('text to speech without a model explains how to set one', (
+    tester,
+  ) async {
+    await _mockAudioPlayer(tester);
+    await tester.pumpWidget(const MaterialApp(home: TtsPage(modelId: '')));
+    expect(find.textContaining('January 6, 2027'), findsOneWidget);
+    await tester.tap(find.text('Speak'));
+    await tester.pump();
+    expect(find.textContaining('SPEECH_MODEL'), findsNWidgets(2));
+    expect(find.byType(CircularProgressIndicator), findsNothing);
+  });
 
   for (final action in ['Compare', 'Run batch embed']) {
     testWidgets(
@@ -159,11 +202,14 @@ void main() {
               expect(body['model'], 'gpt-6-luna');
               expect(body['reasoning'], {'effort': 'medium'});
             case 'Anthropic':
-              expect(body['model'], 'claude-fable-5-1');
+              expect(body['model'], 'claude-haiku-5-5');
               expect(body['thinking'], {'type': 'adaptive'});
               expect(body['output_config'], {'effort': 'medium'});
             case 'Google':
-              expect(request.uri.path, contains('models/gemini-3.8-flash:'));
+              expect(
+                request.uri.path,
+                contains('models/gemini-3.5-flash-lite:'),
+              );
               expect(body['generationConfig']['thinkingConfig'], {
                 'thinkingLevel': 'medium',
               });
@@ -197,6 +243,40 @@ Future<void> _withHttpClient(
       }
     }, createHttpClient: (_) => client);
   });
+}
+
+Future<void> _mockAudioPlayer(WidgetTester tester) async {
+  final channels = <String>{
+    'xyz.luan/audioplayers.global',
+    'xyz.luan/audioplayers.global/events',
+    'xyz.luan/audioplayers',
+  };
+  final messenger = tester.binding.defaultBinaryMessenger;
+  void mock(String name) {
+    messenger.setMockMethodCallHandler(MethodChannel(name), (call) async {
+      if (call.method == 'create') {
+        final events =
+            'xyz.luan/audioplayers/events/${call.arguments['playerId']}';
+        channels.add(events);
+        mock(events);
+      }
+      return null;
+    });
+  }
+
+  channels.toList().forEach(mock);
+  addTearDown(() {
+    for (final name in channels) {
+      messenger.setMockMethodCallHandler(MethodChannel(name), null);
+    }
+  });
+}
+
+Future<void> _pumpUntil(WidgetTester tester, Finder finder) async {
+  for (var i = 0; i < 50 && finder.evaluate().isEmpty; i++) {
+    await Future<void>.delayed(const Duration(milliseconds: 20));
+    await tester.pump();
+  }
 }
 
 Future<void> _waitForRequest(
@@ -263,6 +343,9 @@ class _PendingRequest extends Fake implements HttpClientRequest {
   @override
   Future<HttpClientResponse> close() => _response.future;
 
+  void reply(int statusCode, Map<String, Object?> body) =>
+      _response.complete(_JsonResponse(statusCode, body));
+
   @override
   void abort([Object? exception, StackTrace? stackTrace]) {
     if (!_response.isCompleted) {
@@ -271,7 +354,31 @@ class _PendingRequest extends Fake implements HttpClientRequest {
   }
 }
 
+class _JsonResponse extends StreamView<List<int>>
+    implements HttpClientResponse {
+  _JsonResponse(this.statusCode, Map<String, Object?> body)
+    : super(Stream.value(utf8.encode(jsonEncode(body))));
+
+  @override
+  final int statusCode;
+  @override
+  String get reasonPhrase => '';
+  @override
+  bool get isRedirect => false;
+  @override
+  List<RedirectInfo> get redirects => const [];
+  @override
+  X509Certificate? get certificate => null;
+  @override
+  HttpHeaders get headers => _Headers();
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
 class _Headers extends Fake implements HttpHeaders {
   @override
   void set(String name, Object value, {bool preserveHeaderCase = false}) {}
+  @override
+  void forEach(void Function(String name, List<String> values) action) =>
+      action('content-type', const ['application/json']);
 }

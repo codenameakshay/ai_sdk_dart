@@ -4,17 +4,34 @@ import 'package:audioplayers/audioplayers.dart';
 import 'package:flutter/material.dart';
 
 import '../config.dart';
+import '../media_error.dart';
 
-/// Text-to-speech via [generateSpeech] (OpenAI TTS).
+/// Text-to-speech via [generateSpeech] and an OpenAI-style speech server.
+///
+/// OpenAI shuts down its hosted text-to-speech models on January 6, 2027, so
+/// the page needs a model from the build settings in `config.dart`.
 class TtsPage extends StatefulWidget {
-  const TtsPage({super.key});
+  const TtsPage({super.key, this.modelId = speechModel});
+
+  /// Speech model to call. When it is empty, the page explains how to set one.
+  final String modelId;
 
   @override
   State<TtsPage> createState() => _TtsPageState();
 }
 
 class _TtsPageState extends State<TtsPage> {
-  late final _openAi = OpenAIProvider(apiKey: openAiApiKey);
+  static const _setupAdvice =
+      'Set SPEECH_BASE_URL, SPEECH_API_KEY, SPEECH_MODEL and SPEECH_VOICE to '
+      'use a server with the same API, such as Groq. The app README has the '
+      'full command.';
+
+  late final _speech = OpenAIProvider(
+    apiKey: speechApiKey.isEmpty && speechBaseUrl.isEmpty
+        ? openAiApiKey
+        : speechApiKey,
+    baseUrl: speechBaseUrl.isEmpty ? null : speechBaseUrl,
+  );
   CancellationToken? _cancellation;
   final _textController = TextEditingController(
     text: 'Hello! This is a sample of text-to-speech from the AI SDK.',
@@ -25,8 +42,12 @@ class _TtsPageState extends State<TtsPage> {
 
   Future<void> _speak() async {
     if (_loading) return;
-    if (openAiApiKey.isEmpty) {
-      setState(() => _error = 'Set OPENAI_API_KEY to use TTS.');
+    if (speechBaseUrl.isEmpty && speechApiKey.isEmpty && openAiApiKey.isEmpty) {
+      setState(() => _error = 'Set OPENAI_API_KEY to use TTS. $_setupAdvice');
+      return;
+    }
+    if (widget.modelId.isEmpty) {
+      setState(() => _error = 'No speech model is set. $_setupAdvice');
       return;
     }
 
@@ -42,9 +63,10 @@ class _TtsPageState extends State<TtsPage> {
     _cancellation = cancellation;
     try {
       final result = await generateSpeech(
-        model: _openAi.speech('tts-1'),
+        model: _speech.speech(widget.modelId),
         text: text,
-        voice: 'alloy',
+        voice: speechVoice,
+        timeout: mediaRequestTimeout,
         abortSignal: cancellation,
       );
       if (!mounted || cancellation.isCancelled) return;
@@ -56,7 +78,13 @@ class _TtsPageState extends State<TtsPage> {
     } catch (e) {
       if (!mounted || cancellation.isCancelled) return;
       setState(() {
-        _error = e.toString();
+        _error = mediaErrorMessage(
+          e,
+          modelId: widget.modelId,
+          unavailableAdvice:
+              'OpenAI shuts down its text-to-speech models on January 6, '
+              '2027. $_setupAdvice',
+        );
         _loading = false;
       });
     } finally {
@@ -71,7 +99,7 @@ class _TtsPageState extends State<TtsPage> {
   @override
   void dispose() {
     _cancellation?.cancel();
-    _openAi.dispose();
+    _speech.dispose();
     _textController.dispose();
     _player.dispose();
     super.dispose();
@@ -90,12 +118,32 @@ class _TtsPageState extends State<TtsPage> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Text(
-              'Convert text to speech with OpenAI TTS.',
+              widget.modelId.isEmpty
+                  ? 'Convert text to speech. This demo needs a speech server.'
+                  : 'Convert text to speech with ${widget.modelId}.',
               style: textTheme.bodySmall?.copyWith(
                 color: scheme.onSurfaceVariant,
               ),
             ),
             const SizedBox(height: 16),
+            if (widget.modelId.isEmpty) ...[
+              Card(
+                color: scheme.surfaceContainerHighest,
+                margin: EdgeInsets.zero,
+                child: Padding(
+                  padding: const EdgeInsets.all(12),
+                  child: Text(
+                    'OpenAI shuts down its text-to-speech models on January 6, '
+                    '2027. The replacement needs the Realtime API, which this '
+                    'demo does not use. $_setupAdvice',
+                    style: textTheme.bodyMedium?.copyWith(
+                      color: scheme.onSurfaceVariant,
+                    ),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 16),
+            ],
             TextField(
               controller: _textController,
               maxLines: 4,

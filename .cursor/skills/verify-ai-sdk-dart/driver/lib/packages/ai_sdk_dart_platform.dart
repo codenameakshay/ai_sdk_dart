@@ -530,6 +530,7 @@ final List<Check> platformChecks = [
         }
         return _imagesReply(2);
       });
+      // retired-model-ok: dall-e-2
       final model = _openai(ctx, server).image('dall-e-2');
       final result = await generateImage(
         model: model,
@@ -545,6 +546,7 @@ final List<Check> platformChecks = [
         'Bearer verify-key',
         'auth header',
       );
+      // retired-model-ok: dall-e-2
       ctx.expectEquals(body.jsonObject['model'], 'dall-e-2', 'model');
       ctx.expectEquals(body.jsonObject['prompt'], 'a red square', 'prompt');
       ctx.expectEquals(body.jsonObject['n'], 2, 'n');
@@ -587,7 +589,7 @@ final List<Check> platformChecks = [
         }
         return FixtureResponse.bytes(_mp3Bytes, contentType: 'audio/mpeg');
       });
-      final model = _openai(ctx, server).speech('tts-1');
+      final model = _openai(ctx, server).speech('speech-verify');
       final result = await generateSpeech(
         model: model,
         text: 'Hello there.',
@@ -604,7 +606,7 @@ final List<Check> platformChecks = [
         'Bearer verify-key',
         'auth header',
       );
-      ctx.expectEquals(body['model'], 'tts-1', 'model');
+      ctx.expectEquals(body['model'], 'speech-verify', 'model');
       ctx.expectEquals(body['input'], 'Hello there.', 'input');
       ctx.expectEquals(body['voice'], 'alloy', 'voice');
       ctx.expectEquals(body['response_format'], 'mp3', 'response_format');
@@ -630,7 +632,7 @@ final List<Check> platformChecks = [
         }
         return FixtureResponse.json({'text': 'hello from the audio'});
       });
-      final model = _openai(ctx, server).transcription('whisper-1');
+      final model = _openai(ctx, server).transcription('gpt-transcribe');
       final result = await transcribe(
         model: model,
         audio: _audio(),
@@ -655,7 +657,10 @@ final List<Check> platformChecks = [
         ),
         'request is not multipart',
       );
-      ctx.expect(text.contains('name="model"\r\n\r\nwhisper-1'), 'model field');
+      ctx.expect(
+        text.contains('name="model"\r\n\r\ngpt-transcribe'),
+        'model field',
+      );
       ctx.expect(text.contains('name="language"\r\n\r\nen'), 'language field');
       ctx.expect(
         text.contains('name="prompt"\r\n\r\ngreeting'),
@@ -1131,7 +1136,7 @@ final List<Check> platformChecks = [
       );
       final embedded = await embed(model: embedModel, value: 'abc');
       final imageModel = wrapImageModel(
-        model: openai.image('dall-e-2'),
+        model: openai.image('gpt-image-2.6-flare'),
         middleware: _FirstImageMiddleware(),
       );
       final image = await generateImage(model: imageModel, prompt: 'cat');
@@ -1194,15 +1199,15 @@ final List<Check> platformChecks = [
         value: 'abc',
       );
       final image = await generateImage(
-        model: registry.imageModel('openai:dall-e-3'),
+        model: registry.imageModel('openai:gpt-image-2.6-flare'),
         prompt: 'cat',
       );
       final speech = await generateSpeech(
-        model: registry.speechModel('openai:tts-1'),
+        model: registry.speechModel('openai:speech-verify'),
         text: 'hi',
       );
       final transcript = await transcribe(
-        model: registry.transcriptionModel('openai:whisper-1'),
+        model: registry.transcriptionModel('openai:gpt-transcribe'),
         audio: _audio(),
       );
       final ranked = await rerank(
@@ -1310,9 +1315,9 @@ final List<Check> platformChecks = [
           'fast': MockLanguageModelV4(response: [mockText('mock reply')]),
         },
         embeddingModels: {'embed': openai.embedding('text-embedding-3-small')},
-        imageModels: {'img': openai.image('dall-e-3')},
-        speechModels: {'voice': openai.speech('tts-1')},
-        transcriptionModels: {'ears': openai.transcription('whisper-1')},
+        imageModels: {'img': openai.image('gpt-image-2.6-flare')},
+        speechModels: {'voice': openai.speech('speech-verify')},
+        transcriptionModels: {'ears': openai.transcription('gpt-transcribe')},
         fallbackLanguageModel: (id) => MockLanguageModelV4(
           modelId: id,
           response: [mockText('fallback $id')],

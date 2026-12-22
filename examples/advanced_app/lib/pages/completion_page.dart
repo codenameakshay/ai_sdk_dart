@@ -30,7 +30,7 @@ class _CompletionPageState extends State<CompletionPage> {
     super.initState();
     _completion = CompletionController(
       agent: ToolLoopAgent(
-        model: _openAi('gpt-4.1-mini'),
+        model: _openAi.responses('gpt-6-luna'),
         instructions: 'You are a helpful assistant. Be concise.',
       ),
       onError: (err) => _showSnackBar('Error: $err'),

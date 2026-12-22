@@ -11,7 +11,7 @@ import 'package:dio/dio.dart';
 ///
 /// Example:
 /// ```dart
-/// final model = ollama('llama3');
+/// final model = ollama('llama3.2');
 /// final embedder = ollama.embedding('nomic-embed-text');
 /// ```
 class OllamaProvider {

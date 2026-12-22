@@ -7,8 +7,11 @@ import 'package:flutter/material.dart';
 import 'package:record/record.dart';
 
 import '../config.dart';
+import '../media_error.dart';
 
-/// Speech-to-text via [transcribe] (OpenAI Whisper).
+const _modelId = 'gpt-transcribe';
+
+/// Speech-to-text via [transcribe] with OpenAI.
 class SttPage extends StatefulWidget {
   const SttPage({super.key});
 
@@ -45,8 +48,9 @@ class _SttPageState extends State<SttPage> {
         if (!mounted) return;
         final abortSignal = _abortSignal = CancellationToken();
         final result = await transcribe(
-          model: _provider.transcription('whisper-1'),
+          model: _provider.transcription(_modelId),
           audio: bytes,
+          timeout: mediaRequestTimeout,
           abortSignal: abortSignal,
         );
         if (!mounted) return;
@@ -57,7 +61,14 @@ class _SttPageState extends State<SttPage> {
       } catch (e) {
         if (!mounted) return;
         setState(() {
-          _error = e.toString();
+          _error = mediaErrorMessage(
+            e,
+            modelId: _modelId,
+            unavailableAdvice:
+                'Pick a current transcription model from '
+                'developers.openai.com/api/docs/models and change it in '
+                'stt_page.dart.',
+          );
           _loading = false;
         });
       } finally {
@@ -108,7 +119,7 @@ class _SttPageState extends State<SttPage> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Text(
-              'Record audio and transcribe with OpenAI Whisper.',
+              'Record audio and transcribe it with $_modelId (OpenAI).',
               style: textTheme.bodySmall?.copyWith(
                 color: scheme.onSurfaceVariant,
               ),

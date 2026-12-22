@@ -25,7 +25,7 @@ import 'package:ai_sdk_dart/ai_sdk_dart.dart';
 import 'package:ai_sdk_anthropic/ai_sdk_anthropic.dart';
 
 final result = await generateText(
-  model: anthropic('claude-sonnet-4-5'),
+  model: anthropic('claude-haiku-5-5'),
   prompt: 'Explain quantum entanglement simply.',
 );
 print(result.text);
@@ -37,7 +37,7 @@ print(result.text);
 import 'dart:io';
 
 final result = await streamText(
-  model: anthropic('claude-sonnet-4-5'),
+  model: anthropic('claude-haiku-5-5'),
   prompt: 'Write a haiku about Dart.',
 );
 await for (final chunk in result.textStream) {
@@ -45,52 +45,52 @@ await for (final chunk in result.textStream) {
 }
 ```
 
-### Extended thinking (reasoning)
+### Thinking (reasoning)
 
 Claude's native thinking blocks become `LanguageModelV4ReasoningPart`s without
-middleware. Enable thinking and give the output more tokens than the thinking
-budget:
+middleware. Current models use adaptive thinking: Claude decides how much to
+think, and `effort` steers it. They return an error for a token budget
+(`budgetTokens`) and for `temperature` or `topP`.
+
+The core `reasoning:` parameter works across providers and picks the right
+request format for the model:
 
 ```dart
-import 'package:ai_sdk_dart/ai_sdk_dart.dart';
-import 'package:ai_sdk_anthropic/ai_sdk_anthropic.dart';
+import 'package:ai_sdk_provider/ai_sdk_provider.dart';
 
 final result = await generateText(
-  model: anthropic('claude-sonnet-4-5'),
-  maxOutputTokens: 8192,
-  providerOptions: {
-    'anthropic': AnthropicThinkingOptions(budgetTokens: 5000).toMap(),
-  },
+  model: anthropic('claude-haiku-5-5'),
+  reasoning: LanguageModelV4Reasoning.high,
   prompt: 'Solve: if 3x + 5 = 20, what is x?',
 );
-print('Answer   : ${result.text}');
-print('Reasoning: ${result.reasoning.map((r) => r.text).join()}');
+print(result.text);
 ```
 
-### Thinking options (`AnthropicThinkingOptions`)
+### Thinking options
 
-For Claude models that support the native `thinking` API block:
+Pass Anthropic's own `thinking` settings through `providerOptions`. The thinking
+text is empty by default. Ask for a summary to read it:
 
 ```dart
 import 'package:ai_sdk_dart/ai_sdk_dart.dart';
 import 'package:ai_sdk_anthropic/ai_sdk_anthropic.dart';
 
-// Enable thinking with a 5000-token budget
 final result = await generateText(
-  model: anthropic('claude-opus-4-5'),
-  maxOutputTokens: 8192,
+  model: anthropic('claude-haiku-5-5'),
   prompt: 'Prove that √2 is irrational.',
   providerOptions: {
-    'anthropic': AnthropicThinkingOptions(
-      budgetTokens: 5000,
-    ).toMap(),
+    'anthropic': {
+      'thinking': {'type': 'adaptive', 'display': 'summarized'},
+      'effort': 'high',
+    },
   },
 );
-print(result.text);
+print('Answer   : ${result.text}');
+print('Reasoning: ${result.reasoningText}');
 
-// Disable thinking for fast, low-latency responses
+// Turn thinking off for a fast response
 final fast = await generateText(
-  model: anthropic('claude-sonnet-4-5'),
+  model: anthropic('claude-haiku-5-5'),
   prompt: 'What is 2 + 2?',
   providerOptions: {
     'anthropic': AnthropicThinkingOptions(speed: 'fast').toMap(),
@@ -99,7 +99,7 @@ final fast = await generateText(
 print(fast.text);
 ```
 
-Extended-thinking blocks carry a `signature` on `LanguageModelV4ReasoningPart`
+Thinking blocks carry a `signature` on `LanguageModelV4ReasoningPart`
 so Claude can verify its own prior reasoning in a follow-up turn. Don't read
 or reconstruct it yourself — reuse `result.responseMessages.map(ModelMessage.fromProvider)`
 as history in the next call and it round-trips automatically.
@@ -109,7 +109,7 @@ as history in the next call and it round-trips automatically.
 ```dart
 final myAnthropic = AnthropicProvider(apiKey: 'sk-ant-...');
 final result = await generateText(
-  model: myAnthropic('claude-haiku-4-5'),
+  model: myAnthropic('claude-haiku-5-5'),
   prompt: 'Hello!',
 );
 ```

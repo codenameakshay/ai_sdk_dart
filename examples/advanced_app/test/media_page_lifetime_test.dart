@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:advanced_app/config.dart';
@@ -9,9 +10,15 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
-  for (final speech in [false, true]) {
+  for (final (speech, outcome) in [
+    (false, 'removed'),
+    (true, 'removed'),
+    (true, 'model shut down'),
+  ]) {
     testWidgets(
-      '${speech ? "transcription" : "multimodal"} closes its owned provider when removed',
+      outcome == 'removed'
+          ? '${speech ? "transcription" : "multimodal"} closes its owned provider when removed'
+          : 'transcription says so when its model was shut down',
       (tester) async {
         final client = _Client();
         await tester.runAsync(() async {
@@ -88,6 +95,22 @@ void main() {
                 await tester.pump();
               }
               expect(client.requests, hasLength(1));
+              if (outcome == 'model shut down') {
+                client.requests.single.replyModelNotFound();
+                final message = find.textContaining('is not available');
+                for (var i = 0; i < 50 && message.evaluate().isEmpty; i++) {
+                  await Future<void>.delayed(const Duration(milliseconds: 20));
+                  await tester.pump();
+                }
+                expect(
+                  find.textContaining('The model "gpt-transcribe"'),
+                  findsOneWidget,
+                );
+                expect(find.textContaining('AiApiCallError'), findsNothing);
+                expect(find.byType(CircularProgressIndicator), findsNothing);
+                expect(find.text('Start Recording'), findsOneWidget);
+                return;
+              }
               await tester.pumpWidget(const SizedBox());
               await Future<void>.delayed(const Duration(milliseconds: 20));
               expect(client.closes, 1);
@@ -157,6 +180,8 @@ class _Request extends Fake implements HttpClientRequest {
       await stream.drain<void>();
   @override
   Future<HttpClientResponse> close() => _response.future;
+
+  void replyModelNotFound() => _response.complete(_ModelNotFound());
   @override
   void abort([Object? exception, StackTrace? stackTrace]) {
     aborted = true;
@@ -167,7 +192,39 @@ class _Request extends Fake implements HttpClientRequest {
   }
 }
 
+class _ModelNotFound extends StreamView<List<int>>
+    implements HttpClientResponse {
+  _ModelNotFound()
+    : super(
+        Stream.value(
+          utf8.encode(
+            jsonEncode({
+              'error': {'message': 'No such model.', 'code': 'model_not_found'},
+            }),
+          ),
+        ),
+      );
+
+  @override
+  int get statusCode => 404;
+  @override
+  String get reasonPhrase => 'Not Found';
+  @override
+  bool get isRedirect => false;
+  @override
+  List<RedirectInfo> get redirects => const [];
+  @override
+  X509Certificate? get certificate => null;
+  @override
+  HttpHeaders get headers => _Headers();
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
 class _Headers extends Fake implements HttpHeaders {
   @override
   void set(String name, Object value, {bool preserveHeaderCase = false}) {}
+  @override
+  void forEach(void Function(String name, List<String> values) action) =>
+      action('content-type', const ['application/json']);
 }

@@ -11,6 +11,8 @@ Checked on 23 December 2026 with Flutter 3.50.4, `material_ui` 1.14.0 and `cuper
 | `package:flutter/material.dart` | Nothing. Our widgets use your theme as before. |
 | `package:material_ui/material_ui.dart` | Add the two wrappers below. |
 
+A new app from `flutter create` in Flutter 3.50 uses `material_ui`, so it needs the wrappers too.
+
 The two libraries have separate `Theme`, `Material` and `MaterialLocalizations` classes, so widgets from one do not find the other's. Without the wrappers, in a `material_ui` app:
 
 - text fields, chips, sliders, date pickers and selectable text fail to build in debug builds, with "No MaterialLocalizations found" or "No Material widget found". In release builds, text fields and date pickers show a grey box, and other controls fail when interacted with.

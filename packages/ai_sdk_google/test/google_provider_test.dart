@@ -14,6 +14,7 @@ import '../../ai_sdk_provider/test/support/cancellation_adapter.dart';
 import '../../ai_sdk_provider/test/support/prompts.dart';
 import '../../ai_sdk_provider/test/support/test_server.dart';
 import '../../ai_sdk_provider/test/support/tracking_http_client_adapter.dart';
+import 'support/fake_gemini.dart';
 
 void main() {
   group('GoogleGenerativeAIProvider', () {
@@ -312,7 +313,7 @@ void main() {
           request.uri.path,
           '/v1beta/models/gemini-2.0-flash:generateContent',
         );
-        expect(request.uri.queryParameters['key'], 'test');
+        expect(request.headers.value('x-goog-api-key'), 'test');
         request.response.statusCode = 200;
         request.response.headers.contentType = ContentType.json;
         request.response.write(
@@ -426,7 +427,7 @@ void main() {
     test('credentials are resolved immediately before each request', () async {
       final apiKeys = <String?>[];
       final server = await _startServer((request) async {
-        apiKeys.add(request.uri.queryParameters['key']);
+        apiKeys.add(request.headers.value('x-goog-api-key'));
         request.response.statusCode = 200;
         request.response.headers.contentType = ContentType.json;
         request.response.write(
@@ -600,7 +601,7 @@ void main() {
       () async {
         final apiKeys = <String, String?>{};
         final server = await _startServer((request) async {
-          apiKeys[request.uri.path] = request.uri.queryParameters['key'];
+          apiKeys[request.uri.path] = request.headers.value('x-goog-api-key');
           switch (request.uri.path) {
             case '/v1beta/models/gemini-2.0-flash:streamGenerateContent':
               request.response.statusCode = 200;
@@ -790,7 +791,7 @@ void main() {
           request.uri.path,
           '/v1beta/models/gemini-2.0-flash:streamGenerateContent',
         );
-        expect(request.uri.queryParameters['key'], 'test');
+        expect(request.headers.value('x-goog-api-key'), 'test');
         expect(request.uri.queryParameters['alt'], 'sse');
         request.response.statusCode = 200;
         request.response.headers.set('content-type', 'text/event-stream');
@@ -1129,7 +1130,7 @@ void main() {
           request.uri.path,
           '/v1beta/models/text-embedding-004:batchEmbedContents',
         );
-        expect(request.uri.queryParameters['key'], 'test');
+        expect(request.headers.value('x-goog-api-key'), 'test');
         request.response.statusCode = 200;
         request.response.headers.contentType = ContentType.json;
         request.response.write(
@@ -2353,6 +2354,9 @@ void main() {
                 {
                   'values': [0.5, 0.6, 0.7],
                 },
+                {
+                  'values': [0.7, 0.6, 0.5],
+                },
               ],
             }),
           );
@@ -2363,26 +2367,184 @@ void main() {
         final model = GoogleGenerativeAIProvider(
           apiKey: 'test',
           baseUrl: server.baseUrl,
-        ).embedding('text-embedding-004');
+        ).embedding('gemini-embedding-001');
 
         final result = await model.doEmbed(
           const EmbeddingModelV2CallOptions(
-            values: ['only'],
+            values: ['only', 'other'],
             providerOptions: {
-              'google': {'taskType': 'RETRIEVAL_QUERY'},
+              'google': {
+                'taskType': 'RETRIEVAL_QUERY',
+                'outputDimensionality': 3,
+              },
             },
           ),
         );
 
-        expect(captured['taskType'], 'RETRIEVAL_QUERY');
+        // The API rejects these options next to `requests`.
+        expect(captured.keys, ['requests']);
         final requests = (captured['requests'] as List)
             .cast<Map<String, dynamic>>();
-        expect(requests.single['model'], 'models/text-embedding-004');
-        expect(((requests.single['content'] as Map)['parts'] as List).single, {
+        for (final request in requests) {
+          expect(request['taskType'], 'RETRIEVAL_QUERY');
+          expect(request['outputDimensionality'], 3);
+        }
+        expect(requests.first['model'], 'models/gemini-embedding-001');
+        expect(((requests.first['content'] as Map)['parts'] as List).single, {
           'text': 'only',
         });
-        expect(result.embeddings.single.value, 'only');
-        expect(result.embeddings.single.embedding, [0.5, 0.6, 0.7]);
+        expect(result.embeddings.first.value, 'only');
+        expect(result.embeddings.first.embedding, [0.5, 0.6, 0.7]);
+        expect(result.warnings, isEmpty);
+      },
+    );
+
+    test('gemini-embedding-2 drops taskType with a warning', () async {
+      final gemini = FakeGemini([
+        {
+          'embeddings': [
+            {
+              'values': [1],
+            },
+          ],
+        },
+      ]);
+      final result = await gemini
+          .provider()
+          .embedding('gemini-embedding-2')
+          .doEmbed(
+            const EmbeddingModelV2CallOptions(
+              values: ['a'],
+              providerOptions: {
+                'google': {'taskType': 'CLUSTERING', 'autoTruncate': false},
+              },
+            ),
+          );
+      expect((gemini.body['requests'] as List).single, {
+        'model': 'models/gemini-embedding-2',
+        'content': {
+          'parts': [
+            {'text': 'a'},
+          ],
+        },
+        'autoTruncate': false,
+      });
+      expect(
+        result.warnings.single,
+        startsWith('gemini-embedding-2 does not support taskType'),
+      );
+    });
+
+    test(
+      'matches gemini-embedding-2 case-insensitively without matching gemini-embedding-20',
+      () async {
+        final mixedCase = FakeGemini([
+          {
+            'embeddings': [
+              {
+                'values': [1],
+              },
+            ],
+          },
+        ]);
+        final mixedCaseResult = await mixedCase
+            .provider()
+            .embedding('models/Gemini-Embedding-2')
+            .doEmbed(
+              const EmbeddingModelV2CallOptions(
+                values: ['a'],
+                providerOptions: {
+                  'google': {'taskType': 'CLUSTERING', 'autoTruncate': false},
+                },
+              ),
+            );
+        expect((mixedCase.body['requests'] as List).single, {
+          'model': 'models/Gemini-Embedding-2',
+          'content': {
+            'parts': [
+              {'text': 'a'},
+            ],
+          },
+          'autoTruncate': false,
+        });
+        expect(
+          mixedCaseResult.warnings.single,
+          contains('does not support taskType'),
+        );
+
+        final v20 = FakeGemini([
+          {
+            'embeddings': [
+              {
+                'values': [1],
+              },
+            ],
+          },
+        ]);
+        final v20Result = await v20
+            .provider()
+            .embedding('gemini-embedding-20')
+            .doEmbed(
+              const EmbeddingModelV2CallOptions(
+                values: ['a'],
+                providerOptions: {
+                  'google': {'taskType': 'CLUSTERING'},
+                },
+              ),
+            );
+        expect((v20.body['requests'] as List).single, {
+          'model': 'models/gemini-embedding-20',
+          'content': {
+            'parts': [
+              {'text': 'a'},
+            ],
+          },
+          'taskType': 'CLUSTERING',
+        });
+        expect(v20Result.warnings, isEmpty);
+      },
+    );
+
+    test(
+      'embedding providerOptions cannot overwrite model or content',
+      () async {
+        final gemini = FakeGemini([
+          {
+            'embeddings': [
+              {
+                'values': [1],
+              },
+            ],
+          },
+        ]);
+        await gemini
+            .provider()
+            .embedding('gemini-embedding-001')
+            .doEmbed(
+              const EmbeddingModelV2CallOptions(
+                values: ['hello'],
+                providerOptions: {
+                  'google': {
+                    'model': 'models/other',
+                    'content': {
+                      'parts': [
+                        {'text': 'overwritten'},
+                      ],
+                    },
+                    'outputDimensionality': 3,
+                  },
+                },
+              ),
+            );
+        expect((gemini.body['requests'] as List).single, {
+          'model': 'models/gemini-embedding-001',
+          'content': {
+            'parts': [
+              {'text': 'hello'},
+            ],
+          },
+          'outputDimensionality': 3,
+        });
       },
     );
 

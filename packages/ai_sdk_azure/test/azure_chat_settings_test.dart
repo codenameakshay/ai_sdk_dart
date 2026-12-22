@@ -9,31 +9,66 @@ import 'package:test/test.dart';
 import '../../ai_sdk_provider/test/support/prompts.dart';
 
 void main() {
-  test('the output token limit uses the field of the API version', () async {
-    for (final (version, field) in [
-      (null, 'max_tokens'),
-      ('2024-06-01', 'max_tokens'),
-      ('2024-08-01-preview', 'max_tokens'),
-      ('2024-09-01-preview', 'max_completion_tokens'),
-      ('2024-10-21', 'max_completion_tokens'),
-      ('2025-04-01-preview', 'max_completion_tokens'),
-    ]) {
+  for (final version in [
+    '2024-02-15-preview',
+    '2024-10-21',
+    '2024-12-01-preview',
+  ]) {
+    Future<Map<String, dynamic>> limits({
+      int? maxOutputTokens,
+      Map<String, dynamic>? azure,
+    }) async {
       final (body, _) = await _chat(
         LanguageModelV4CallOptions(
           prompt: userPrompt('hi'),
-          maxOutputTokens: 24,
+          maxOutputTokens: maxOutputTokens,
+          providerOptions: azure == null ? null : {'azure': azure},
         ),
         apiVersion: version,
       );
-      expect(
-        {
-          for (final key in body.keys)
-            if (key.startsWith('max')) key: body[key],
-        },
-        {field: 24},
-        reason: '$version',
-      );
+      return {
+        for (final key in body.keys)
+          if (key.startsWith('max')) key: body[key],
+      };
     }
+
+    test('$version sends maxOutputTokens as max_tokens', () async {
+      expect(await limits(maxOutputTokens: 24), {'max_tokens': 24});
+      expect(await limits(maxOutputTokens: 24, azure: {'user': 'u'}), {
+        'max_tokens': 24,
+      });
+    });
+
+    test('$version sends max_completion_tokens from provider options and '
+        'never both limits', () async {
+      const azure = {'max_completion_tokens': 50};
+      expect(await limits(azure: azure), azure);
+      expect(await limits(maxOutputTokens: 24, azure: azure), azure);
+    });
+  }
+
+  test('streaming sends one output token limit', () async {
+    late Map<String, dynamic> body;
+    final result =
+        await _provider((request) {
+          body = request;
+          return {
+            'choices': [
+              {'delta': <String, Object>{}, 'finish_reason': 'stop'},
+            ],
+          };
+        }, stream: true)('deployment').doStream(
+          LanguageModelV4CallOptions(
+            prompt: userPrompt('hi'),
+            maxOutputTokens: 24,
+            providerOptions: const {
+              'azure': {'max_completion_tokens': 50},
+            },
+          ),
+        );
+    await result.stream.drain<void>();
+    expect(body['max_completion_tokens'], 50);
+    expect(body, isNot(contains('max_tokens')));
   });
 
   test(

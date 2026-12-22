@@ -52,10 +52,9 @@ class AzureOpenAIProvider {
   /// Responses uses v1 without an `api-version` query parameter.
   ///
   /// Defaults to `2024-02-15-preview`, which predates reasoning models. For a
-  /// reasoning deployment (GPT-5 or later, or the o-series) set
-  /// `2024-12-01-preview` or later: from `2024-09-01-preview` on, the output
-  /// token limit is sent as `max_completion_tokens`, because those deployments
-  /// reject `max_tokens`.
+  /// reasoning deployment (GPT-5 or later, or the o-series), use [responses],
+  /// which does not need a version. To call one with Chat Completions, set
+  /// `2024-12-01-preview` or later, and see [call] for the output token limit.
   final String apiVersion;
 
   final CredentialProvider _credentialProvider;
@@ -75,6 +74,18 @@ class AzureOpenAIProvider {
 
   /// Returns a language model for the given Azure deployment [deploymentId].
   ///
+  /// For a reasoning deployment (GPT-5 or later, or the o-series), prefer
+  /// [responses]. On this path `maxOutputTokens` is always sent as
+  /// `max_tokens`, which those deployments reject. If you must use Chat
+  /// Completions with one, set the limit in the provider options instead. It
+  /// then replaces `max_tokens`, even when `maxOutputTokens` is also set:
+  ///
+  /// ```dart
+  /// providerOptions: {
+  ///   'azure': {'max_completion_tokens': 1000},
+  /// }
+  /// ```
+  ///
   /// The provider-neutral `reasoning` setting is not sent on this path, and
   /// adds a warning to the result. Set `reasoning_effort` in
   /// `providerOptions['azure']`, or use [responses].
@@ -87,11 +98,9 @@ class AzureOpenAIProvider {
       client: _client,
       queryParameters: {'api-version': apiVersion},
       extraBody: (options) => options.providerOptions?['azure'],
-      // max_completion_tokens arrived in 2024-09-01-preview; dated API versions
-      // are ISO dates and sort lexicographically.
-      maxTokensKey: apiVersion.compareTo('2024-09-01') < 0
-          ? 'max_tokens'
-          : 'max_completion_tokens',
+      // Several API versions support `max_completion_tokens` only for reasoning
+      // models, and a deployment name does not say whether it runs one.
+      maxTokensKey: 'max_tokens',
     ),
   );
 
@@ -128,7 +137,8 @@ final azureOpenAI = AzureOpenAIProvider(endpoint: '');
 // Chat model
 // ---------------------------------------------------------------------------
 
-/// Chat Completions model that warns about call settings it does not send.
+/// Chat Completions model that warns about call settings it does not send, and
+/// lets a caller's `max_completion_tokens` replace `max_tokens`.
 class _AzureChatLanguageModel extends OpenAICompatibleChatLanguageModel {
   const _AzureChatLanguageModel({
     required super.config,
@@ -138,14 +148,14 @@ class _AzureChatLanguageModel extends OpenAICompatibleChatLanguageModel {
   @override
   Future<LanguageModelV4GenerateResult> doGenerate(
     LanguageModelV4CallOptions options,
-  ) => _withWarnings(options).doGenerate(options);
+  ) => _forCall(options).doGenerate(options);
 
   @override
   Future<LanguageModelV4StreamResult> doStream(
     LanguageModelV4CallOptions options,
-  ) => _withWarnings(options).doStream(options);
+  ) => _forCall(options).doStream(options);
 
-  OpenAICompatibleChatLanguageModel _withWarnings(
+  OpenAICompatibleChatLanguageModel _forCall(
     LanguageModelV4CallOptions options,
   ) => OpenAICompatibleChatLanguageModel(
     modelId: modelId,
@@ -156,7 +166,11 @@ class _AzureChatLanguageModel extends OpenAICompatibleChatLanguageModel {
       client: config.client,
       queryParameters: config.queryParameters,
       extraBody: config.extraBody,
-      maxTokensKey: config.maxTokensKey,
+      // The provider option is merged over this key, so only one limit is sent.
+      maxTokensKey:
+          options.providerOptions?['azure']?['max_completion_tokens'] == null
+          ? config.maxTokensKey
+          : 'max_completion_tokens',
       warnings: [
         if (options.reasoning != LanguageModelV4Reasoning.providerDefault)
           const LanguageModelV4UnsupportedWarning(

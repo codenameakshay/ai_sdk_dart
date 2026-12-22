@@ -437,6 +437,7 @@ const canaryChecks = <String, Future<String> Function(CanaryContext context)>{
   'structured-output': _structuredOutput,
   'tool-loop': _toolLoop,
   'stream-tool-loop': _streamToolLoop,
+  'stream-no-argument-tool': _streamNoArgumentTool,
   'reasoning-replay': _reasoningReplay,
   'cancel-stream': _cancelStream,
   'unknown-model': _unknownModel,
@@ -534,7 +535,7 @@ Future<String> _structuredOutput(CanaryContext context) async {
 }
 
 const _question =
-    'Which seat do I have? First get my ticket number, then find the seat for '
+    'My name is Ada. Which seat do I have? First get my ticket number, then find the seat for '
     'that ticket. Call each tool once. Reply with the seat exactly as the '
     'tool gave it.';
 const _ticket = 'TK-7319';
@@ -542,16 +543,28 @@ const _seat = '14F-heron';
 
 /// Two tools, where the second needs the result of the first. The model cannot
 /// know either result, so the final text proves that both calls worked.
+///
+/// The first tool takes no arguments, or the passenger's name when
+/// [ticketNeedsName] is set.
 class _SeatTools {
+  _SeatTools({this.ticketNeedsName = false});
+
+  final bool ticketNeedsName;
+
   /// The calls that ran, in order.
   final calls = <String>[];
 
+  late final ticketCall = ticketNeedsName ? 'get_ticket Ada' : 'get_ticket';
+  late final bothCalls = [ticketCall, 'find_seat $_ticket'];
+
   late final ToolSet tools = {
     'get_ticket': tool<Map<String, dynamic>, String>(
-      description: 'Returns the ticket number. Takes no arguments.',
-      inputSchema: _schema(const {}),
-      execute: (_, _) async {
-        calls.add('get_ticket');
+      description: 'Returns the ticket number of the user.',
+      inputSchema: _schema({
+        if (ticketNeedsName) 'passenger': {'type': 'string'},
+      }),
+      execute: (input, _) async {
+        calls.add(['get_ticket', ...input.values].join(' '));
         return _ticket;
       },
     ),
@@ -590,8 +603,6 @@ class _SeatTools {
   );
 }
 
-const _bothCalls = ['get_ticket', 'find_seat $_ticket'];
-
 Future<String> _toolLoop(CanaryContext context) async {
   final seat = _SeatTools();
   final result = await generateText(
@@ -603,13 +614,13 @@ Future<String> _toolLoop(CanaryContext context) async {
     maxRetries: 0,
     timeout: _timeout,
   );
-  seat.requireCalls(_bothCalls, result.toolResults);
+  seat.requireCalls(seat.bothCalls, result.toolResults);
   seat.requireAnswer(result.text);
   return 'steps=${result.steps.length}';
 }
 
 Future<String> _streamToolLoop(CanaryContext context) async {
-  final seat = _SeatTools();
+  final seat = _SeatTools(ticketNeedsName: true);
   final result = await streamText(
     model: context.model,
     prompt: _question,
@@ -620,11 +631,33 @@ Future<String> _streamToolLoop(CanaryContext context) async {
     timeout: _timeout,
   );
   final streamed = await result.textStream.join();
-  seat.requireCalls(_bothCalls, await result.toolResults);
+  seat.requireCalls(seat.bothCalls, await result.toolResults);
   seat.requireAnswer(streamed);
   _require(
     streamed.endsWith(await result.text),
     'the streamed text did not end with the final text',
+  );
+  return 'steps=${(await result.steps).length}';
+}
+
+/// Streams a call that has no arguments, which some providers send as no JSON
+/// at all.
+Future<String> _streamNoArgumentTool(CanaryContext context) async {
+  final seat = _SeatTools();
+  final result = await streamText(
+    model: context.model,
+    prompt: 'What is my ticket number? Use the tool.',
+    tools: {'get_ticket': seat.tools['get_ticket']!},
+    maxSteps: 2,
+    maxOutputTokens: _maxOutputTokens,
+    maxRetries: 0,
+    timeout: _timeout,
+  );
+  final text = await result.textStream.join();
+  seat.requireCalls([seat.ticketCall], await result.toolResults);
+  _require(
+    text.contains(_ticket),
+    'the answer did not have the ticket: ${jsonEncode(text)}',
   );
   return 'steps=${(await result.steps).length}';
 }
@@ -636,7 +669,7 @@ Future<String> _streamToolLoop(CanaryContext context) async {
 /// The provider checks its signature when the history comes back, so this
 /// fails when the SDK loses or changes one.
 Future<String> _reasoningReplay(CanaryContext context) async {
-  final seat = _SeatTools();
+  final seat = _SeatTools(ticketNeedsName: true);
   // Only OpenAI needs a native option: it returns no reasoning without it.
   final providerOptions = context.config.name == 'openai'
       ? {
@@ -657,7 +690,7 @@ Future<String> _reasoningReplay(CanaryContext context) async {
     timeout: _timeout,
   );
   await first.textStream.drain<void>();
-  seat.requireCalls(['get_ticket'], await first.toolResults);
+  seat.requireCalls([seat.ticketCall], await first.toolResults);
   final history = [
     const LanguageModelV4Message(
       role: LanguageModelV4Role.user,
@@ -687,7 +720,7 @@ Future<String> _reasoningReplay(CanaryContext context) async {
     signatures.every(context.requestBodies[sentBefore].contains),
     'the replayed request did not have every signature',
   );
-  seat.requireCalls(_bothCalls, second.toolResults);
+  seat.requireCalls(seat.bothCalls, second.toolResults);
   seat.requireAnswer(second.text);
 
   final third = await generateText(

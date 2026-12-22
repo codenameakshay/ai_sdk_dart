@@ -99,15 +99,16 @@ void main() {
       expect(run.passed, canaryChecks.keys);
       expect(run.exitCode, 0);
       expect(provider.disposals, 1);
-      // text 1, stream 1, object 1, two loops of 3, replay 1 + 2 + 1. The
+      // text 1, stream 1, object 1, two loops of 3, no-argument tool 2, replay
+      // 1 + 2 + 1. The
       // cancelled stream, the unknown model and the speech report no usage. The
       // embedding call reports 5 input tokens.
       expect(
         run.lines.last,
         allOf(
-          contains('passed=10 failed=0'),
-          contains('requests=17 requestsWithoutUsage=3'),
-          contains('inputTokens=135 outputTokens=91 reasoningTokens=39'),
+          contains('passed=11 failed=0'),
+          contains('requests=19 requestsWithoutUsage=3'),
+          contains('inputTokens=155 outputTokens=105 reasoningTokens=45'),
         ),
       );
     },
@@ -203,13 +204,13 @@ void main() {
       });
     }
 
-    final toolFaults = <String, (List<_Call> Function(int results), String)>{
+    final toolFaults = <String, (List<_Call> Function(int results), Pattern)>{
       'no tool is called': ((_) => const [], 'the tool calls were []'),
       'the first tool runs twice': (
         (results) => results == 0
             ? const [('get_ticket', {}), ('get_ticket', {})]
             : _healthyCalls(results - 1),
-        'get_ticket, get_ticket',
+        RegExp('get_ticket.*get_ticket.*, not'),
       ),
       'the second tool gets a wrong ticket': (
         (results) => results == 1
@@ -238,6 +239,20 @@ void main() {
         expect(run.passed, ['text']);
       });
     }
+
+    test('a streamed call without arguments has no input object', () async {
+      final run = await _run(
+        _FakeProvider(
+          toolCalls: (results) =>
+              results == 0 ? const [('get_ticket', '')] : const [],
+        ),
+        arguments: ['--live', '--checks=stream-no-argument-tool,text'],
+      );
+
+      expect(run.failures.keys, ['stream-no-argument-tool']);
+      expect(run.failures.values.single, contains('not a JSON object'));
+      expect(run.passed, ['text']);
+    });
   });
 
   group('failure output', () {
@@ -479,7 +494,20 @@ class _FakeProvider {
     final question = parts.whereType<LanguageModelV4TextPart>().last.text;
     if (options.tools.isNotEmpty && !question.contains('from memory')) {
       final results = parts.whereType<LanguageModelV4ToolResultPart>().length;
-      final next = toolCalls(results);
+      final next = [
+        for (final (name, input) in toolCalls(results))
+          if (options.tools.whereType<LanguageModelV4FunctionTool>().where(
+                (tool) => tool.name == name,
+              )
+              case final found when found.isNotEmpty)
+            (
+              name,
+              input is Map &&
+                      '${found.single.inputSchema}'.contains('passenger')
+                  ? {'passenger': 'Ada'}
+                  : input,
+            ),
+      ];
       if (next.isNotEmpty) {
         return [
           if (options.reasoning != LanguageModelV4Reasoning.providerDefault)
@@ -495,6 +523,7 @@ class _FakeProvider {
     }
     final text = switch (question) {
       _ when question.contains('from memory') => 'It was TK-7319.',
+      _ when options.tools.length == 1 => 'It is TK-7319.',
       _ when options.tools.isNotEmpty => '14F-heron',
       _ when question.contains('400') => 'one two three',
       _ when question.contains('4417') =>

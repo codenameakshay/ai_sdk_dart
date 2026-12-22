@@ -26,7 +26,7 @@ AnthropicProvider _provider(
 }
 
 LanguageModelV4 _model(CheckContext ctx, FixtureServer server) =>
-    _provider(ctx, server)('claude-verify');
+    _provider(ctx, server)('claude-sonnet-4-6');
 
 Map<String, Object?> _message({
   required List<Map<String, Object?>> content,
@@ -37,7 +37,7 @@ Map<String, Object?> _message({
   'id': 'msg_01VerifyFixture',
   'type': 'message',
   'role': 'assistant',
-  'model': 'claude-verify',
+  'model': 'claude-sonnet-4-6',
   'content': content,
   'stop_reason': stopReason,
   'stop_sequence': stopSequence,
@@ -60,7 +60,7 @@ SseEvent _messageStart({Map<String, Object?>? usage}) => _ev('message_start', {
     'id': 'msg_01VerifyStream',
     'type': 'message',
     'role': 'assistant',
-    'model': 'claude-verify',
+    'model': 'claude-sonnet-4-6',
     'content': <Object>[],
     'stop_reason': null,
     'stop_sequence': null,
@@ -152,7 +152,7 @@ final checks = PackageChecks(_package, [
         client: dio,
       );
       await generateText(
-        model: lazy('claude-verify'),
+        model: lazy('claude-sonnet-4-6'),
         prompt: 'hi',
         maxOutputTokens: 16,
       );
@@ -197,7 +197,7 @@ final checks = PackageChecks(_package, [
         baseUrl: server.url('/proxy/v1'),
       );
       final result = await generateText(
-        model: owned('claude-verify'),
+        model: owned('claude-sonnet-4-6'),
         prompt: 'hi',
         maxOutputTokens: 16,
       );
@@ -247,11 +247,13 @@ final checks = PackageChecks(_package, [
       ctx.observe('finishReason', '${result.finishReason}');
       final request = ctx.singleRequest(server, '/v1/messages', method: 'POST');
       final body = request.jsonObject;
-      ctx.expectEquals(body['model'], 'claude-verify', 'model');
+      ctx.expectEquals(body['model'], 'claude-sonnet-4-6', 'model');
       ctx.expectEquals(body['max_tokens'], 64, 'max_tokens');
       ctx.expectEquals(body['system'], 'Be brief.', 'system prompt');
       ctx.expectEquals(body['temperature'], 0.2, 'temperature');
-      ctx.expectEquals(body['top_p'], 0.9, 'top_p');
+      // Claude rejects top_p next to temperature.
+      ctx.expect(!body.containsKey('top_p'), 'top_p was sent');
+      ctx.expectEquals(result.warnings.length, 1, 'topP warning');
       ctx.expectEquals(body['stop_sequences'], ['STOP'], 'stop_sequences');
       ctx.expect(body['stream'] != true, 'non-streaming call sent stream=true');
       final messages = _messagesOf(request);
@@ -750,7 +752,7 @@ final checks = PackageChecks(_package, [
         (_) => FixtureResponse.json(_message(content: [_text('ok')])),
       );
       Future<Map<String, dynamic>> send({
-        String modelId = 'claude-verify',
+        String modelId = 'claude-sonnet-4-6',
         Map<String, dynamic>? options,
         LanguageModelV4Reasoning reasoning =
             LanguageModelV4Reasoning.providerDefault,
@@ -807,6 +809,71 @@ final checks = PackageChecks(_package, [
         'high',
         'modern effort',
       );
+    },
+  ),
+  Check(
+    id: 'unknown-model-settings',
+    feature: 'anthropic-model-settings',
+    description:
+        'An unknown Claude id gets the limits of the newest models: a thinking '
+        'budget becomes adaptive thinking and temperature is dropped, each '
+        'with a warning, for generate and stream.',
+    run: (ctx) async {
+      final server = await ctx.server(
+        (request) => request.jsonObject['stream'] == true
+            ? FixtureResponse.sse([
+                _messageStart(),
+                _ev('message_delta', {
+                  'delta': {'stop_reason': 'end_turn'},
+                  'usage': {'output_tokens': 1},
+                }),
+                _ev('message_stop'),
+              ])
+            : FixtureResponse.json(_message(content: [_text('ok')])),
+      );
+      final model = _provider(ctx, server)('claude-verify');
+      final options = {
+        'anthropic': const AnthropicThinkingOptions(budgetTokens: 2048).toMap(),
+      };
+      final generated = await generateText(
+        model: model,
+        prompt: 'x',
+        temperature: 0.2,
+        providerOptions: options,
+      );
+      final streamed = await streamText(
+        model: model,
+        prompt: 'x',
+        temperature: 0.2,
+        providerOptions: options,
+      );
+      await streamed.stream.drain<void>();
+      final warnings = {
+        'generate': generated.warnings,
+        'stream': await streamed.warnings,
+      };
+      for (final MapEntry(key: path, value: list) in warnings.entries) {
+        final features = [
+          for (final warning in list)
+            switch (warning) {
+              LanguageModelV4UnsupportedWarning(:final feature) ||
+              LanguageModelV4CompatibilityWarning(:final feature) => feature,
+              _ => warning.type,
+            },
+        ];
+        ctx.observe('$path warnings', features);
+        ctx.expectEquals(features, [
+          'thinking',
+          'temperature',
+        ], '$path warnings');
+      }
+      final requests = ctx.requestsTo(server, '/v1/messages');
+      ctx.expectEquals(requests.length, 2, 'request count');
+      for (final request in requests) {
+        final body = request.jsonObject;
+        ctx.expectEquals(body['thinking'], {'type': 'adaptive'}, 'thinking');
+        ctx.expect(!body.containsKey('temperature'), 'temperature was sent');
+      }
     },
   ),
   Check(
@@ -1071,8 +1138,9 @@ final checks = PackageChecks(_package, [
     id: 'stop-reasons',
     feature: 'anthropic-finish-reasons',
     description:
-        'end_turn, max_tokens, stop_sequence, tool_use and an unknown reason '
-        'map to stop, length, stop, toolCalls and other; the raw reason is kept.',
+        'end_turn, max_tokens, stop_sequence, tool_use, refusal and an unknown '
+        'reason map to stop, length, stop, toolCalls, contentFilter and other; '
+        'the raw reason is kept.',
     run: (ctx) async {
       const reasons = [
         'end_turn',
@@ -1080,6 +1148,7 @@ final checks = PackageChecks(_package, [
         'stop_sequence',
         'tool_use',
         'refusal',
+        'pause_turn',
       ];
       final server = await ctx.server(
         (request) => FixtureResponse.json(
@@ -1105,6 +1174,7 @@ final checks = PackageChecks(_package, [
           'end_turn' || 'stop_sequence' => LanguageModelV4FinishReason.stop,
           'max_tokens' => LanguageModelV4FinishReason.length,
           'tool_use' => LanguageModelV4FinishReason.toolCalls,
+          'refusal' => LanguageModelV4FinishReason.contentFilter,
           _ => LanguageModelV4FinishReason.other,
         };
         ctx.expectEquals(result.finishReason, expected, 'finish for $reason');

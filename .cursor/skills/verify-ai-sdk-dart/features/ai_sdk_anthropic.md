@@ -15,7 +15,8 @@ The Anthropic provider for AI SDK Dart. A developer builds an `AnthropicProvider
 - `anthropic-usage` reports cache read and cache creation tokens separately and adds them to the input total, for generate and for stream.
 - `anthropic-multimodal` sends image and file parts as `image` and `document` blocks with base64 or url sources, media types and document titles.
 - `anthropic-provider-tools` sends a provider-defined tool by its versioned `type` (for example `web_search_20250305`) with its args, and turns `citations` into source parts.
-- `anthropic-finish-reasons` maps `end_turn`, `max_tokens`, `stop_sequence`, `tool_use` and unknown reasons, and keeps the raw reason.
+- `anthropic-model-settings` drops or maps typed settings that the model id rejects (a thinking budget, `temperature`, `topP`, `topK`, effort), with a warning for each. An unknown Claude id gets the limits of the newest models. Raw provider option fields are sent unchanged.
+- `anthropic-finish-reasons` maps `end_turn`, `max_tokens`, `stop_sequence`, `tool_use`, `refusal` (to `contentFilter`) and unknown reasons, and keeps the raw reason.
 - `anthropic-errors` maps Anthropic error JSON to `AiApiCallError` with status, type, message and `isRetryable`. It treats 529 `overloaded_error` as retryable. It reports a mid-stream `error` event and a stream cut off before `message_delta` as typed errors.
 
 ## How to get to it (user POV)
@@ -32,7 +33,7 @@ Preconditions:
 - Fixture checks need no key. They use an in-process server that answers in the Messages API wire format.
 - Live checks need `ANTHROPIC_API_KEY` (or `ANTHROPIC_API_KEY_FILE=<file>` with the wrapper). Optional: `ANTHROPIC_VERIFY_MODEL` (default `claude-haiku-5-5`) and `ANTHROPIC_VERIFY_REASONING_MODEL` (default: the same model).
 
-- **All fixture checks.** Run `$V run anthropic`. Output `19 passed, 0 failed, 7 skipped`. The 7 skips are the live checks.
+- **All fixture checks.** Run `$V run anthropic`. Output `20 passed, 0 failed, 7 skipped`. The 7 skips are the live checks.
 - **Live skip proof.** Run `$V run anthropic --live` with no key. The seven `live-*` checks print `SKIP ... missing ANTHROPIC_API_KEY`.
 - **Headers.** Run `$V run anthropic --check provider-headers`. In `ai_sdk_anthropic/provider-headers.json`, `exchanges[0].requestHeaders` has `x-api-key: <redacted>`, `anthropic-version: 2023-06-01` and `x-verify-trace: trace-1`. `exchanges[1]` was sent with the key from the `credentialProvider`.
 - **Base URL and dispose.** Run `$V run anthropic --check provider-base-url-dispose`. The first exchange URL is `/proxy/v1/messages`. `observed.injectedClientStatusAfterDispose` is `200`.
@@ -42,11 +43,12 @@ Preconditions:
 - **Tool choice.** Run `$V run anthropic --check tool-choice`. `observed.tool_choice` is `auto`, `any`, `none` and `tool/getWeather`.
 - **Structured output.** Run `$V run anthropic --check structured-output`. The request has `output_config.format.type: json_schema`. `observed.output` is `{capital: Tokyo, currency: JPY}`.
 - **Thinking.** Run `$V run anthropic --check thinking-generate`, `thinking-continuation`, `thinking-stream` and `reasoning-options`. The request has `thinking: {type: enabled, budget_tokens: 1024}`. The second request of `thinking-continuation` has an assistant message with blocks `thinking` (signature `sig-continuation-1`) then `tool_use`. `observed.adaptive` in `reasoning-options` is `{type: adaptive}`.
+- **Model settings.** Run `$V run anthropic --check unknown-model-settings`. Both requests have `thinking: {type: adaptive}` and no `temperature`. `observed` lists the warnings `thinking` and `temperature` for generate and stream.
 - **Cache.** Run `$V run anthropic --check prompt-cache-control`, then `usage-cache-tokens`. The first request has `cache_control: {type: ephemeral, ttl: 1h}`. The second reports input total 310, cache read 200 and cache write 100 for generate and stream.
 - **Multimodal and provider tools.** Run `$V run anthropic --check image-document-input`, then `provider-defined-tool-citations`. `observed.blocks` lists `text, image, image, document, document`. The tool entry is `{type: web_search_20250305, name: web_search, max_uses: 2}`. `observed.sources` has `https://dart.dev`.
-- **Finish reasons.** Run `$V run anthropic --check stop-reasons`. `observed.mapping` has five raw reasons.
+- **Finish reasons.** Run `$V run anthropic --check stop-reasons`. `observed.mapping` has six raw reasons.
 - **Errors.** Run `$V run anthropic --check api-errors`, then `stream-errors`. `observed.401` is `[401, authentication_error]` and `observed.529` is `[529, overloaded_error]`. The 5th request returns `recovered` after a retry.
-- **Live.** Run `ANTHROPIC_API_KEY_FILE=<file> $V run anthropic --live`. Expect `26 passed`. In `live-generate.json`, `exchanges[0].status` is `200` and `observed.text` is not empty. In `live-reasoning.json`, `observed.rawThinkingBlocks` must equal `observed.reasoningParts`. `live-thinking-tool-loop` runs a tool loop with adaptive thinking. When the first response has a thinking block, `observed.replayedAssistantBlocks` must contain `thinking`. In `live-invalid-key.json`, `observed.statusCode` is `401` and `observed.type` is `authentication_error`.
+- **Live.** Run `ANTHROPIC_API_KEY_FILE=<file> $V run anthropic --live`. Expect `27 passed`. In `live-generate.json`, `exchanges[0].status` is `200` and `observed.text` is not empty. In `live-reasoning.json`, `observed.rawThinkingBlocks` must equal `observed.reasoningParts`. `live-thinking-tool-loop` runs a tool loop with adaptive thinking. When the first response has a thinking block, `observed.replayedAssistantBlocks` must contain `thinking`. In `live-invalid-key.json`, `observed.statusCode` is `401` and `observed.type` is `authentication_error`.
 
 ## Gotchas
 

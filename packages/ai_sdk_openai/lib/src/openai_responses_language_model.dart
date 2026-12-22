@@ -456,7 +456,10 @@ class OpenAIResponsesLanguageModel extends LanguageModelV4 {
                   toolCall: LanguageModelV4ToolCallPart(
                     toolCallId: callId,
                     toolName: name,
-                    input: _parse(item['arguments']),
+                    input: _parse(
+                      item['arguments'] ??
+                          functionArguments[itemId]?.toString(),
+                    ),
                     providerOptions: {'item_id': itemId},
                   ),
                 ),

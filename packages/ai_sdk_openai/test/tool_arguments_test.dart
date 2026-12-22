@@ -14,6 +14,15 @@ void main() {
     test('a streamed call with $name that has no item end has it', () async {
       expect(await _streamedInput(_model(pieces, itemDone: false)), input);
     });
+    test('a streamed call with $name ended only by output_item.done without '
+        'arguments keeps buffered deltas', () async {
+      expect(
+        await _streamedInput(
+          _model(pieces, argumentsDone: false, omitDoneArguments: true),
+        ),
+        input,
+      );
+    });
     test('a generated tool call with $name has the input $input', () async {
       expect(await _generatedInput(_model(pieces)), input);
     });
@@ -31,7 +40,12 @@ const _cases = <String, (List<String>, Object)>{
   'a cut object': (['{"city":"Par'], '{"city":"Par'),
 };
 
-LanguageModelV4 _model(List<String> pieces, {bool itemDone = true}) {
+LanguageModelV4 _model(
+  List<String> pieces, {
+  bool itemDone = true,
+  bool argumentsDone = true,
+  bool omitDoneArguments = false,
+}) {
   final call = {
     'type': 'function_call',
     'id': 'item-1',
@@ -39,6 +53,9 @@ LanguageModelV4 _model(List<String> pieces, {bool itemDone = true}) {
     'name': 'now',
     'arguments': pieces.join(),
   };
+  final doneCall = omitDoneArguments
+      ? (Map<String, Object?>.from(call)..remove('arguments'))
+      : call;
   final response = {
     'id': 'response-1',
     'status': 'completed',
@@ -62,13 +79,14 @@ LanguageModelV4 _model(List<String> pieces, {bool itemDone = true}) {
                       'item_id': 'item-1',
                       'delta': piece,
                     },
-                  {
-                    'type': 'response.function_call_arguments.done',
-                    'item_id': 'item-1',
-                    'arguments': pieces.join(),
-                  },
+                  if (argumentsDone)
+                    {
+                      'type': 'response.function_call_arguments.done',
+                      'item_id': 'item-1',
+                      'arguments': pieces.join(),
+                    },
                   if (itemDone)
-                    {'type': 'response.output_item.done', 'item': call},
+                    {'type': 'response.output_item.done', 'item': doneCall},
                   {
                     'type': 'response.completed',
                     'response': {...response, 'output': <Object>[]},

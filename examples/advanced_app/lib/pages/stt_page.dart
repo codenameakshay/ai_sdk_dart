@@ -25,41 +25,64 @@ class _SttPageState extends State<SttPage> {
   CancellationToken? _abortSignal;
   bool _recording = false;
   bool _loading = false;
+  bool _recorderBusy = false;
   String? _transcription;
   String? _error;
 
   Future<void> _toggleRecord() async {
+    if (_loading || _recorderBusy) return;
     if (openAiApiKey.isEmpty) {
       setState(() => _error = 'Set OPENAI_API_KEY to use STT.');
       return;
     }
 
     if (_recording) {
-      final path = await _recorder.stop();
-      if (!mounted || path == null) return;
+      _recorderBusy = true;
+      final String? path;
+      try {
+        path = await _recorder.stop();
+      } catch (_) {
+        if (!mounted) return;
+        setState(() {
+          _recording = false;
+          _error = 'Could not stop the recording. Try again.';
+        });
+        return;
+      } finally {
+        _recorderBusy = false;
+      }
+      if (!mounted) return;
+      if (path == null) {
+        setState(() {
+          _recording = false;
+          _error = 'No audio was recorded. Try again.';
+        });
+        return;
+      }
       setState(() {
         _recording = false;
         _loading = true;
         _error = null;
       });
 
+      final abortSignal = _abortSignal = CancellationToken();
       try {
         final bytes = await _readFile(path);
-        if (!mounted) return;
-        final abortSignal = _abortSignal = CancellationToken();
+        if (!mounted || abortSignal.isCancelled) return;
         final result = await transcribe(
           model: _provider.transcription(_modelId),
           audio: bytes,
+          audioMediaType: 'audio/mp4',
           timeout: mediaRequestTimeout,
           abortSignal: abortSignal,
         );
-        if (!mounted) return;
+        if (!mounted || abortSignal.isCancelled) return;
         setState(() {
           _transcription = result.text;
           _loading = false;
         });
       } catch (e) {
-        if (!mounted) return;
+        if (!mounted || abortSignal.isCancelled) return;
         setState(() {
           _error = mediaErrorMessage(
             e,
@@ -72,24 +95,35 @@ class _SttPageState extends State<SttPage> {
           _loading = false;
         });
       } finally {
-        _abortSignal = null;
+        if (identical(_abortSignal, abortSignal)) _abortSignal = null;
       }
     } else {
-      final hasPermission = await _recorder.hasPermission();
-      if (!mounted) return;
-      if (hasPermission) {
-        final tempDir = Directory.systemTemp;
-        final path =
-            '${tempDir.path}/recording_${DateTime.now().millisecondsSinceEpoch}.m4a';
-        await _recorder.start(const RecordConfig(), path: path);
+      _recorderBusy = true;
+      try {
+        final hasPermission = await _recorder.hasPermission();
+        if (!mounted) return;
+        if (hasPermission) {
+          final tempDir = Directory.systemTemp;
+          final path =
+              '${tempDir.path}/recording_${DateTime.now().millisecondsSinceEpoch}.m4a';
+          await _recorder.start(const RecordConfig(), path: path);
+          if (!mounted) return;
+          setState(() {
+            _recording = true;
+            _error = null;
+            _transcription = null;
+          });
+        } else {
+          setState(() => _error = 'Microphone permission denied.');
+        }
+      } catch (_) {
         if (!mounted) return;
         setState(() {
-          _recording = true;
-          _error = null;
-          _transcription = null;
+          _recording = false;
+          _error = 'Could not start recording. Check microphone access.';
         });
-      } else {
-        setState(() => _error = 'Microphone permission denied.');
+      } finally {
+        _recorderBusy = false;
       }
     }
   }

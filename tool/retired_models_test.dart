@@ -130,10 +130,57 @@ models/gemini-2.0-flash:generateContent
 gpt-4o dall-e-2 whisper-1
 gpt-4o
 whisper-1 <!-- retired-model-ok: whisper-1 -->
+whisper-1
+<!-- retired-model-ok: dall-e-2 --> dall-e-2
+dall-e-2
 ''');
       expect(
         [for (final problem in find()) problem.split(' (').first],
-        ['README.md:2: whisper-1', 'README.md:3: gpt-4o'],
+        [
+          'README.md:2: whisper-1',
+          'README.md:3: gpt-4o',
+          'README.md:5: whisper-1',
+          'README.md:7: dall-e-2',
+        ],
+      );
+    });
+
+    test(
+      'exception comments work without spaces before closing markers or with trailing punctuation',
+      () {
+        write('README.md', '''
+<!-- retired-model-ok: dall-e-2-->
+dall-e-2
+/* retired-model-ok: gpt-4o*/
+gpt-4o
+// retired-model-ok: whisper-1.
+whisper-1
+''');
+        expect(find(), isEmpty);
+      },
+    );
+
+    test('includes retired Groq, OpenAI and Gemini 1.5 ids', () {
+      write('README.md', '''
+llama3-groq-70b-8192-tool-use-preview
+llama3-groq-8b-8192-tool-use-preview
+babbage-002
+davinci-002
+ft-o4-mini-2025-04-16
+gemini-1.5-flash
+gemini-1.5-pro
+''');
+      expect(
+        [for (final problem in find()) problem.split(' ')[1]],
+        [
+          'llama3-groq-70b-8192-tool-use-preview',
+          'llama3-groq-8b-8192-tool-use-preview',
+          'babbage-002',
+          'davinci-002',
+          'ft-o4-mini-2025-04-16',
+          'gemini-1.5-flash',
+          'gemini-1.5-pro',
+        ],
       );
     });
 

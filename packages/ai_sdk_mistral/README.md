@@ -69,6 +69,8 @@ final result = await generateText<Map<String, dynamic>>(
           'capital': {'type': 'string'},
           'population': {'type': 'number'},
         },
+        'required': ['capital', 'population'],
+        'additionalProperties': false,
       },
       fromJson: (json) => json,
     ),

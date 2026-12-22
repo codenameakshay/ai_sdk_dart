@@ -50,7 +50,9 @@ const _textExtensions = {
 /// Every file here is example code or a guide, so all of its lines count.
 final _examples = RegExp(r'^examples/|^packages/[^/]+/example/|^\.cursor/');
 final _packageLibrary = RegExp(r'^packages/[^/]+/lib/.*\.dart$');
-final _exception = RegExp(r'retired-model-ok:([^>]*)');
+final _exception = RegExp(r'retired-model-ok:(.*?)(?=-->|\*/|$)');
+final _commentPrefix = RegExp(r'^\s*(?:///?|<!--|#|/\*+|\*)\s*$');
+final _commentSuffix = RegExp(r'^(?:-->|\*/)?\s*$');
 
 typedef RetiredModel = ({
   String id,
@@ -109,12 +111,22 @@ List<String> findRetiredModels(
     final lines = const LineSplitter().convert(file.readAsStringSync());
     var allowedAbove = const <String>{};
     for (final (index, line) in lines.indexed) {
+      final exceptionMatches = _exception.allMatches(line).toList();
       final allowedHere = {
-        for (final match in _exception.allMatches(line))
-          for (final id in match[1]!.split(RegExp(r'[,\s]+'))) id,
+        for (final match in exceptionMatches)
+          for (final raw in match[1]!.split(RegExp(r'[,\s]+')))
+            if (raw.replaceAll(RegExp(r'[.;]+$'), '') case final id
+                when id.isNotEmpty)
+              id,
       };
       final allowed = {...allowedAbove, ...allowedHere};
-      allowedAbove = allowedHere;
+      final coversNextLine =
+          exceptionMatches.length == 1 &&
+          _commentPrefix.hasMatch(
+            line.substring(0, exceptionMatches.first.start),
+          ) &&
+          _commentSuffix.hasMatch(line.substring(exceptionMatches.first.end));
+      allowedAbove = coversNextLine ? allowedHere : const <String>{};
       if (dartdocOnly && !line.trimLeft().startsWith('///')) continue;
       for (final match in pattern.allMatches(line)) {
         final model = byId[match[0]]!;

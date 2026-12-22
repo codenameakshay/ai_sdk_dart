@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:advanced_app/config.dart';
 import 'package:advanced_app/media_error.dart';
 import 'package:ai_sdk_provider/ai_sdk_provider.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -50,6 +51,74 @@ void main() {
     expect(
       message(TimeoutException('late')),
       contains('did not answer in time'),
+    );
+  });
+
+  test(
+    'formats empty media outputs and retries without raw exception names',
+    () {
+      final noSpeech = message(
+        const AiNoSpeechGeneratedError(message: 'No speech was generated.'),
+      );
+      expect(noSpeech, contains('no audio'));
+      expect(noSpeech, isNot(contains('AiNoSpeechGeneratedError')));
+
+      final noTranscript = message(
+        const AiNoTranscriptGeneratedError(
+          message: 'No transcript was generated.',
+        ),
+      );
+      expect(noTranscript, contains('No speech was heard'));
+      expect(noTranscript, isNot(contains('AiNoTranscriptGeneratedError')));
+
+      final retriedMissingModel = message(
+        const AiRetryError(
+          message: 'failed after 2 attempts',
+          attempts: 2,
+          lastError: AiApiCallError('gone', statusCode: 404),
+        ),
+      );
+      expect(retriedMissingModel, contains('"old-model" is not available'));
+      expect(retriedMissingModel, isNot(contains('AiRetryError')));
+
+      final unknown = message(Exception('raw internal detail'));
+      expect(unknown, isNot(contains('Exception')));
+      expect(unknown, isNot(contains('raw internal detail')));
+    },
+  );
+
+  test('speech server config keeps each API key on its own server', () {
+    expect(
+      resolveSpeechServerConfig(
+        baseUrl: 'https://api.groq.com/openai/v1',
+        apiKey: '',
+        openAiKey: 'sk-openai',
+      ),
+      (apiKey: '', baseUrl: 'https://api.groq.com/openai/v1'),
+    );
+    expect(
+      resolveSpeechServerConfig(
+        baseUrl: 'https://api.groq.com/openai/v1',
+        apiKey: 'gsk-speech',
+        openAiKey: 'sk-openai',
+      ),
+      (apiKey: 'gsk-speech', baseUrl: 'https://api.groq.com/openai/v1'),
+    );
+    expect(
+      resolveSpeechServerConfig(
+        baseUrl: '',
+        apiKey: 'gsk-speech',
+        openAiKey: 'sk-openai',
+      ),
+      (apiKey: 'sk-openai', baseUrl: null),
+    );
+    expect(
+      resolveSpeechServerConfig(
+        baseUrl: '   ',
+        apiKey: 'gsk-speech',
+        openAiKey: '',
+      ),
+      (apiKey: '', baseUrl: null),
     );
   });
 }

@@ -16,6 +16,11 @@ String mediaErrorMessage(
   required String modelId,
   required String unavailableAdvice,
 }) => switch (error) {
+  AiRetryError(:final lastError) => mediaErrorMessage(
+    lastError,
+    modelId: modelId,
+    unavailableAdvice: unavailableAdvice,
+  ),
   AiApiCallError(:final statusCode, :final code, isRetryable: false)
       when statusCode == 404 ||
           statusCode == 410 ||
@@ -26,7 +31,15 @@ String mediaErrorMessage(
     'Could not reach the provider. Check your connection and try again.',
   AiApiCallError(:final statusCode, :final message) =>
     'The provider rejected the request ($statusCode): $message',
+  AiNoImageGeneratedError() =>
+    'The model returned no image. Try a different prompt.',
+  AiNoSpeechGeneratedError() =>
+    'The model returned no audio. Try different text or check the speech '
+        'server settings.',
+  AiNoTranscriptGeneratedError() =>
+    'No speech was heard in the recording. Try recording again.',
+  AiSdkError(:final message) => message,
   TimeoutException() =>
     'The provider did not answer in time. Try again in a moment.',
-  _ => 'Something went wrong: $error',
+  _ => 'The request failed. Try again.',
 };

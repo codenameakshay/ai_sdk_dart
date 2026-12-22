@@ -32,3 +32,18 @@ const String speechVoice = String.fromEnvironment(
   'SPEECH_VOICE',
   defaultValue: 'alloy',
 );
+
+/// Resolves the speech server endpoint and API key so each key stays on its
+/// own server: `OPENAI_API_KEY` is never sent to `SPEECH_BASE_URL`, and
+/// `SPEECH_API_KEY` is never sent to OpenAI when `SPEECH_BASE_URL` is empty.
+({String apiKey, String? baseUrl}) resolveSpeechServerConfig({
+  String baseUrl = speechBaseUrl,
+  String apiKey = speechApiKey,
+  String openAiKey = openAiApiKey,
+}) {
+  final trimmedUrl = baseUrl.trim();
+  if (trimmedUrl.isEmpty) {
+    return (apiKey: openAiKey, baseUrl: null);
+  }
+  return (apiKey: apiKey, baseUrl: trimmedUrl);
+}

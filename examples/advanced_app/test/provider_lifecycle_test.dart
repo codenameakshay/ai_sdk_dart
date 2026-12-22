@@ -147,6 +147,21 @@ void main() {
     expect(find.byType(CircularProgressIndicator), findsNothing);
   });
 
+  testWidgets('text to speech treats a blank model id as unset', (
+    tester,
+  ) async {
+    await _mockAudioPlayer(tester);
+    await _withHttpClient(tester, const TtsPage(modelId: '   '), (
+      client,
+    ) async {
+      expect(find.textContaining('January 6, 2027'), findsOneWidget);
+      await tester.tap(find.text('Speak'));
+      await tester.pump();
+      expect(client.requests, isEmpty);
+      expect(find.textContaining('SPEECH_MODEL'), findsNWidgets(2));
+    });
+  });
+
   for (final action in ['Compare', 'Run batch embed']) {
     testWidgets(
       'embeddings keeps the provider fixed during $action',

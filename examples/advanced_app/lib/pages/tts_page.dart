@@ -26,11 +26,10 @@ class _TtsPageState extends State<TtsPage> {
       'use a server with the same API, such as Groq. The app README has the '
       'full command.';
 
+  late final _server = resolveSpeechServerConfig();
   late final _speech = OpenAIProvider(
-    apiKey: speechApiKey.isEmpty && speechBaseUrl.isEmpty
-        ? openAiApiKey
-        : speechApiKey,
-    baseUrl: speechBaseUrl.isEmpty ? null : speechBaseUrl,
+    apiKey: _server.apiKey,
+    baseUrl: _server.baseUrl,
   );
   CancellationToken? _cancellation;
   final _textController = TextEditingController(
@@ -40,13 +39,15 @@ class _TtsPageState extends State<TtsPage> {
   String? _error;
   final _player = AudioPlayer();
 
+  String get _modelId => widget.modelId.trim();
+
   Future<void> _speak() async {
     if (_loading) return;
-    if (speechBaseUrl.isEmpty && speechApiKey.isEmpty && openAiApiKey.isEmpty) {
+    if (_server.baseUrl == null && _server.apiKey.isEmpty) {
       setState(() => _error = 'Set OPENAI_API_KEY to use TTS. $_setupAdvice');
       return;
     }
-    if (widget.modelId.isEmpty) {
+    if (_modelId.isEmpty) {
       setState(() => _error = 'No speech model is set. $_setupAdvice');
       return;
     }
@@ -63,7 +64,7 @@ class _TtsPageState extends State<TtsPage> {
     _cancellation = cancellation;
     try {
       final result = await generateSpeech(
-        model: _speech.speech(widget.modelId),
+        model: _speech.speech(_modelId),
         text: text,
         voice: speechVoice,
         timeout: mediaRequestTimeout,
@@ -80,10 +81,12 @@ class _TtsPageState extends State<TtsPage> {
       setState(() {
         _error = mediaErrorMessage(
           e,
-          modelId: widget.modelId,
-          unavailableAdvice:
-              'OpenAI shuts down its text-to-speech models on January 6, '
-              '2027. $_setupAdvice',
+          modelId: _modelId,
+          unavailableAdvice: _server.baseUrl == null
+              ? 'OpenAI shuts down its text-to-speech models on January 6, '
+                    '2027. $_setupAdvice'
+              : 'Check the model id supported by your speech server. '
+                    '$_setupAdvice',
         );
         _loading = false;
       });
@@ -118,15 +121,15 @@ class _TtsPageState extends State<TtsPage> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Text(
-              widget.modelId.isEmpty
+              _modelId.isEmpty
                   ? 'Convert text to speech. This demo needs a speech server.'
-                  : 'Convert text to speech with ${widget.modelId}.',
+                  : 'Convert text to speech with $_modelId.',
               style: textTheme.bodySmall?.copyWith(
                 color: scheme.onSurfaceVariant,
               ),
             ),
             const SizedBox(height: 16),
-            if (widget.modelId.isEmpty) ...[
+            if (_modelId.isEmpty) ...[
               Card(
                 color: scheme.surfaceContainerHighest,
                 margin: EdgeInsets.zero,

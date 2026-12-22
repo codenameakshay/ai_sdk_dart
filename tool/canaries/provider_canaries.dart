@@ -875,10 +875,12 @@ Future<String> _cancelStream(CanaryContext context) async {
     onError: (Object error) => error,
   );
   var characters = 0;
+  final sinceCancel = Stopwatch();
   try {
     await for (final chunk in result.textStream) {
       characters += chunk.length;
       token.cancel();
+      sinceCancel.start();
     }
   } on AiOperationCancelledError {
     // Expected. The final text below says how the stream ended.
@@ -892,7 +894,8 @@ Future<String> _cancelStream(CanaryContext context) async {
     throw const _CheckFailed('the stream did not end as cancelled');
   }
   if (end is! AiOperationCancelledError) throw end;
-  return 'charactersBeforeCancel=$characters';
+  return 'charactersBeforeCancel=$characters '
+      'endedAfterMs=${sinceCancel.elapsedMilliseconds}';
 }
 
 Future<String> _unknownModel(CanaryContext context) async {

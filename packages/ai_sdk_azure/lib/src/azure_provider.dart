@@ -158,12 +158,10 @@ class _AzureChatLanguageModel extends OpenAICompatibleChatLanguageModel {
   OpenAICompatibleChatLanguageModel _forCall(
     LanguageModelV4CallOptions options,
   ) {
-    final extra = config.extraBody?.call(options);
-    final useCompletionTokens = extra?['max_completion_tokens'] != null;
-    final bodyExtra = _azureExtraBody(
-      extra,
-      useCompletionTokens: useCompletionTokens,
-    );
+    // The provider option replaces `max_tokens`, so only one limit is sent.
+    final extra = {...?config.extraBody?.call(options)};
+    final useCompletionTokens = extra['max_completion_tokens'] != null;
+    extra.remove(useCompletionTokens ? 'max_tokens' : 'max_completion_tokens');
     return OpenAICompatibleChatLanguageModel(
       modelId: modelId,
       config: OpenAICompatibleConfig(
@@ -172,8 +170,7 @@ class _AzureChatLanguageModel extends OpenAICompatibleChatLanguageModel {
         headers: config.headers,
         client: config.client,
         queryParameters: config.queryParameters,
-        extraBody: bodyExtra == null ? null : (_) => bodyExtra,
-        // The provider option replaces `max_tokens`, so only one limit is sent.
+        extraBody: (_) => extra,
         maxTokensKey: useCompletionTokens
             ? 'max_completion_tokens'
             : config.maxTokensKey,
@@ -191,16 +188,6 @@ class _AzureChatLanguageModel extends OpenAICompatibleChatLanguageModel {
       ),
     );
   }
-}
-
-Map<String, dynamic>? _azureExtraBody(
-  Map<String, dynamic>? extra, {
-  required bool useCompletionTokens,
-}) {
-  if (extra == null) return null;
-  final dropKey = useCompletionTokens ? 'max_tokens' : 'max_completion_tokens';
-  if (!extra.containsKey(dropKey)) return extra;
-  return {...extra}..remove(dropKey);
 }
 
 // ---------------------------------------------------------------------------

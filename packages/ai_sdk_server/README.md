@@ -120,6 +120,10 @@ that changes or invents such a part gets a 400.
 - **The assistant's text.** An answer that the user stopped has no signature, so
   unsigned text is accepted. Treat it like user input.
 - **Missing messages.** A client can leave messages out or start over.
+- **Order.** A signature covers what a part says, not where it stands. A client
+  can move a signed tool call and its result to another place in the same chat,
+  or repeat them. Do not let a tool result alone prove that something happened
+  just now: check it on the server.
 
 The chat id is the `id` that `useChat` sends. `ai_sdk_remote` sends none. Without
 one, a user can move their own signed parts from one of their chats to another.
@@ -180,6 +184,12 @@ read.
 
 `dart:io` notices a lost client only when it writes. While the model is silent,
 that can take up to two `keepAlive` periods.
+
+`dart:io` also decides when a refusal reaches the client. It sends a 401, 405,
+415 or a 413 for a declared length only after the client has sent its whole
+body, which it reads and throws away. `serve` waits `bodyTimeout` for that and
+then closes the connection. When the handler stops in the middle of a body, for
+a 408 or a 413, `dart:io` closes the connection and the client gets no status.
 
 ## Other servers
 

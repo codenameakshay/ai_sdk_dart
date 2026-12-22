@@ -73,6 +73,8 @@ run, or that its outcome is unknown, and can ask again.
 - Assistant text. A stopped answer never got a signature, and refusing it would break
   every chat in which the user pressed stop. It counts as user input.
 - Completeness. A client can drop messages.
+- Order. A signature does not cover the place of a part. A client can move or
+  repeat a signed tool call with its result within a chat.
 - Parts moved between two chats of the same user, when the client sends no chat id.
 
 **URLs.** No adapter in this repository downloads a file URL; it goes to the provider. The

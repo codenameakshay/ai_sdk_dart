@@ -509,7 +509,69 @@ void main() {
     expect(errors, isEmpty);
   });
 
-  test('a call that the user never denied cannot be called denied', () async {
+  test('calls with one provider id keep their result and approval', () async {
+    final deleted = <Object?>[];
+    var clock = 0;
+    final handler = handlerFor(
+      ScriptedModel([
+        for (var i = 0; i < 2; i++) ...[
+          [...callParts('call_0', 'now', {}), finishTools],
+          [
+            ...callParts('call_0', 'delete', {'n': 1}),
+            finishTools,
+          ],
+          [...textParts('Done.'), finishStop],
+        ],
+      ]),
+      tools: {
+        'delete': simpleTool((input) {
+          deleted.add(input['n']);
+          return 'deleted';
+        }, approval: true),
+        'now': simpleTool((_) => 'time ${++clock}'),
+      },
+    );
+    final bench = _Bench();
+    var chat = await bench.send(conversation().ask('First'), to: handler);
+    chat = await bench.send(chat.answer(approved: true), to: handler);
+    final asked = await bench.send(chat.ask('Second'), to: handler);
+    // In order: now, delete, now, delete. Only the wire ids differ.
+    List<Map<String, dynamic>> calls(Map<String, dynamic> body) => [
+      for (final message in body['messages'] as List)
+        for (final part in (message as Map)['parts'] as List)
+          if ('${(part as Map)['type']}'.startsWith('tool-'))
+            part as Map<String, dynamic>,
+    ];
+    await expectLater(
+      bench.send(
+        asked.answer(approved: true),
+        to: handler,
+        tamper: (body) {
+          final [_, first, _, second] = calls(body);
+          second['approval'] = first['approval'];
+        },
+      ),
+      _refusedRequest,
+      reason: 'the answer to the first request',
+    );
+    await expectLater(
+      bench.send(
+        asked.ask('Well?'),
+        to: handler,
+        tamper: (body) {
+          final [first, _, second, _] = calls(body);
+          for (final key in ['output', 'resultProviderMetadata']) {
+            second[key] = first[key];
+          }
+        },
+      ),
+      _refusedRequest,
+      reason: 'the result of the first call',
+    );
+    expect(deleted, [1]);
+  });
+
+  test('only a call with an approval request can be called denied', () async {
     final bench = _Bench();
     final done = await bench.send((await bench.ask()).answer(approved: true));
     for (final approval in [
@@ -534,6 +596,14 @@ void main() {
       _refusedRequest,
       reason: 'the answer to this approval was yes',
     );
+    // The answer itself is the client's word, as the ADR says.
+    await bench.send(
+      done.ask('Well?'),
+      tamper: (body) => _toolPart(body)
+        ..['state'] = 'output-denied'
+        ..['approval']['approved'] = false,
+    );
+    expect(bench.lastResult['output'], ['text', contains('denied')]);
   });
 
   test('an approved tool gets its context, the history and a stream', () async {

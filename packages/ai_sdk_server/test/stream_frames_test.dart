@@ -269,6 +269,43 @@ void main() {
     }
   });
 
+  test(
+    'an id that the client holds from a cut-off call is not reused',
+    () async {
+      final response =
+          await handlerFor(
+            ScriptedModel([
+              [...callParts('call_0', 'next', {}), finishTools],
+              [...textParts('Done.'), finishStop],
+            ]),
+            tools: {'next': simpleTool((_) => 'ok')},
+          ).handle(
+            jsonRequest({
+              'messages': [
+                userMessage('Go'),
+                {
+                  'id': 'a1',
+                  'role': 'assistant',
+                  'parts': [
+                    // The `ai` client sends back a call whose input never ended.
+                    {
+                      'type': 'tool-next',
+                      'toolCallId': 'call_0',
+                      'state': 'input-streaming',
+                    },
+                  ],
+                },
+                userMessage('Again', id: 'u2'),
+              ],
+            }),
+          );
+      expect(
+        (await framesOf(response)).map((frame) => frame['toolCallId']).nonNulls,
+        everyElement('call_0#2'),
+      );
+    },
+  );
+
   test('a provider result without its call is left out', () async {
     final frames = await _frames(
       ScriptedModel([

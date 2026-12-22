@@ -79,6 +79,12 @@ run, or that its outcome is unknown, and can ask again.
 - Completeness. A client can drop messages.
 - Order. A signature does not cover the place of a part. A client can move or
   repeat a signed tool call with its result within a chat.
+- The answer to an approval request. The request is signed, the user's yes or no is not.
+  A client can report a call that it approved, and that ran, as denied. It cannot do
+  that to a call that needed no approval.
+- Calls with the same wire id. A client that leaves out part of the history can get a
+  wire id issued again. A signature also covers the tool and the input, so only calls
+  that agree in all three can trade results.
 - Parts moved between two chats of the same user, when the client sends no chat id.
 
 **URLs.** No adapter in this repository downloads a file URL; it goes to the provider. The

@@ -41,6 +41,16 @@ void main() {
       expect(safeParseJson('not json'), 'not json');
     });
 
+    test('parseToolArguments gives an empty map only for blank text', () {
+      for (final blank in ['', ' ', '\n\t']) {
+        expect(parseToolArguments(blank), <String, dynamic>{});
+      }
+      expect(parseToolArguments('{"k":1}'), {'k': 1});
+      expect(parseToolArguments('{"k":'), '{"k":');
+      expect(parseToolArguments('null'), 'null');
+      expect(safeParseJson(''), '');
+    });
+
     test('prefixedId uses the prefix and stays unique', () {
       final a = prefixedId('tool');
       final b = prefixedId('tool');

@@ -456,7 +456,10 @@ class OpenAIResponsesLanguageModel extends LanguageModelV4 {
                   toolCall: LanguageModelV4ToolCallPart(
                     toolCallId: callId,
                     toolName: name,
-                    input: _parse(item['arguments']),
+                    input: _parse(
+                      item['arguments'] ??
+                          functionArguments[itemId]?.toString(),
+                    ),
                     providerOptions: {'item_id': itemId},
                   ),
                 ),
@@ -1173,11 +1176,7 @@ LanguageModelV4FinishReason _finish(
 };
 Object _parse(Object? value) {
   if (value is Map || value is List) return value!;
-  try {
-    return jsonDecode(value?.toString() ?? '{}');
-  } catch (_) {
-    return value?.toString() ?? '{}';
-  }
+  return parseToolArguments(value?.toString() ?? '');
 }
 
 String _requiredString(

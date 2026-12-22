@@ -332,12 +332,12 @@ const _minimumBudget = 1024;
 /// The output limit of a request whose thinking budget this package chose.
 const _generatedBudgetMaxTokens = 4096;
 
-/// The output limit of a request that thinks without a budget. Thinking counts
-/// against the limit, so [_answerTokens] alone could cut off the answer.
+/// The output limit for adaptive thinking, and for every model that thinks by
+/// default, even when thinking is turned off. Thinking counts against the
+/// limit, so [_answerTokens] alone could cut off the answer.
 const _adaptiveMaxTokens = 16000;
 
-/// The output limit left for the answer when a request does not think, or
-/// thinks within a budget.
+/// The output limit for the answer on other models, and next to a budget.
 const _answerTokens = 1024;
 
 /// The highest output limit of every model that has adaptive thinking.

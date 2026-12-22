@@ -3,12 +3,13 @@ import 'dart:io';
 
 import 'package:test/test.dart';
 
-import 'analyze_latest_flutter.dart';
+import 'analyze.dart';
 
 Map<String, Object?> _diagnostic(
   String message, {
   String code = 'deprecated_member_use',
   String severity = 'INFO',
+  String? advice,
 }) => {
   'code': code,
   'severity': severity,
@@ -21,6 +22,7 @@ Map<String, Object?> _diagnostic(
     },
   },
   'problemMessage': message,
+  'correctionMessage': ?advice,
 };
 
 String _report(List<Object?> diagnostics) =>
@@ -97,6 +99,14 @@ void main() {
     });
   }
 
+  test('reports the advice of a diagnostic', () {
+    final result = checkAnalysis(
+      _report([_diagnostic("'old' is deprecated.", advice: 'Try new.')]),
+      1,
+    );
+    expect(result.others.single, contains("'old' is deprecated. Try new."));
+  });
+
   for (final (name, stdout, exitCode) in [
     ('empty output', '', 0),
     (
@@ -121,11 +131,23 @@ void main() {
     });
   }
 
+  test('make analyze runs this check with the chosen Dart', () async {
+    // Under `make test`, make also prints the directory it enters.
+    final result = await Process.run('make', [
+      '--no-print-directory',
+      '-n',
+      'analyze',
+      'DART=my dart',
+    ]);
+    expect(result.exitCode, 0, reason: '${result.stderr}');
+    expect('${result.stdout}'.trim(), 'my dart tool/analyze.dart');
+  });
+
   test(
     'fails on a real analyzer warning, and passes once it is gone',
     () async {
-      final script = File('tool/analyze_latest_flutter.dart').absolute.path;
-      final project = Directory.systemTemp.createTempSync('analyze_latest');
+      final script = File('tool/analyze.dart').absolute.path;
+      final project = Directory.systemTemp.createTempSync('analyze');
       addTearDown(() => project.deleteSync(recursive: true));
       final source = File('${project.path}/a.dart');
       Future<ProcessResult> analyze() => Process.run(

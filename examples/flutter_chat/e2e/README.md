@@ -1,7 +1,7 @@
 # Offline iOS conversation E2E
 
 The conversation suite runs local and remote approval flows on an iOS
-Simulator. It uses Flutter 3.44.3, the static JavaScript backend fixture, and
+Simulator. It uses Flutter 3.50.4, the static JavaScript backend fixture, and
 the `integration_test` package. It does not require an OpenAI key.
 
 The GitHub workflow is

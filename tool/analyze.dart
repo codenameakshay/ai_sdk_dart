@@ -1,13 +1,16 @@
-// `make analyze` for the "latest stable Flutter" CI lane.
+// `make analyze`: `dart analyze --fatal-infos` over the whole workspace, except
+// for two known deprecations.
 //
-//   dart run tool/analyze_latest_flutter.dart
+//   dart tool/analyze.dart
 //
 // Flutter 3.50 deprecates `package:flutter/material.dart` and
 // `package:flutter/cupertino.dart` in favour of the `material_ui` and
 // `cupertino_ui` packages. Moving to them breaks callers, so it waits for
 // 4.0.0. Until then this accepts those two library deprecations and fails on
-// every other diagnostic, and on an analyzer run it can't trust. Delete it,
-// and use `make analyze` in that lane again, once the packages have moved.
+// every other diagnostic, and on an analyzer run it can't trust. Older Flutter
+// versions report neither, so there it is as strict as the plain command. It
+// analyzes with the Dart SDK that runs it. Once the packages have moved, delete
+// it and run `dart analyze --fatal-infos` in `make analyze` again.
 import 'dart:convert';
 import 'dart:io';
 
@@ -30,17 +33,22 @@ final _movedLibrary = RegExp(
     var expectedExitCode = 0;
     final others = <String>[];
     for (final diagnostic in all) {
-      if (diagnostic case {
-        'code': final String code,
-        'severity': final String severity,
-        'problemMessage': final String message,
-        'location': {
-          'file': final String file,
-          'range': {
-            'start': {'line': final int line, 'column': final int column},
-          },
-        },
-      }) {
+      if (diagnostic
+          case final Map<String, Object?> fields &&
+              {
+                'code': final String code,
+                'severity': final String severity,
+                'problemMessage': final String message,
+                'location': {
+                  'file': final String file,
+                  'range': {
+                    'start': {
+                      'line': final int line,
+                      'column': final int column,
+                    },
+                  },
+                },
+              }) {
         final severityExitCode = switch (severity) {
           'INFO' => 1,
           'WARNING' => 2,
@@ -55,7 +63,11 @@ final _movedLibrary = RegExp(
             _movedLibrary.hasMatch(message)) {
           accepted++;
         } else {
-          others.add('$severity - $file:$line:$column - $message - $code');
+          final advice = fields['correctionMessage'];
+          others.add(
+            '$severity - $file:$line:$column - $message'
+            '${advice == null ? '' : ' $advice'} - $code',
+          );
         }
       } else {
         throw FormatException('Unknown diagnostic: $diagnostic');
@@ -85,10 +97,13 @@ Future<void> main() async {
       result.exitCode,
     );
     others.forEach(print);
-    print(
-      '${others.length} issues found, besides $accepted uses of the '
-      'deprecated Material and Cupertino libraries.',
-    );
+    print('${others.length} issues found.');
+    if (accepted > 0) {
+      print(
+        'Accepted $accepted uses of the deprecated Material and Cupertino '
+        'libraries until 4.0.0.',
+      );
+    }
     if (others.isNotEmpty) exitCode = 1;
   } on FormatException catch (e) {
     stderr.writeln('Could not check the analysis: ${e.message}');

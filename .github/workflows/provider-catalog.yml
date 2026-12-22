@@ -15,6 +15,8 @@ jobs:
       - uses: actions/checkout@v4
       - uses: dart-lang/setup-dart@v1
         with:
-          sdk: '3.12.2'
+          sdk: '3.14.4'
       - name: Validate dated evidence and generated documentation
         run: dart tool/provider_capability_catalog.dart check docs/provider-capability-catalog.json --fail-on-stale
+      - name: Find retired model ids in docs and examples
+        run: dart tool/retired_models.dart

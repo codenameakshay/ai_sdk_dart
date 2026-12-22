@@ -21,10 +21,11 @@ class TtsPage extends StatefulWidget {
 }
 
 class _TtsPageState extends State<TtsPage> {
-  static const _setupAdvice =
-      'Set SPEECH_BASE_URL, SPEECH_API_KEY, SPEECH_MODEL and SPEECH_VOICE to '
+  static const _serverSettings =
+      'SPEECH_BASE_URL, SPEECH_API_KEY, SPEECH_MODEL and SPEECH_VOICE to '
       'use a server with the same API, such as Groq. The app README has the '
       'full command.';
+  static const _setupAdvice = 'Set $_serverSettings';
 
   late final _server = resolveSpeechServerConfig();
   late final _speech = OpenAIProvider(
@@ -44,7 +45,9 @@ class _TtsPageState extends State<TtsPage> {
   Future<void> _speak() async {
     if (_loading) return;
     if (_server.baseUrl == null && _server.apiKey.isEmpty) {
-      setState(() => _error = 'Set OPENAI_API_KEY to use TTS. $_setupAdvice');
+      setState(
+        () => _error = 'Set OPENAI_API_KEY to use TTS. Or set $_serverSettings',
+      );
       return;
     }
     if (_modelId.isEmpty) {

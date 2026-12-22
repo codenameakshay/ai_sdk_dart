@@ -831,7 +831,8 @@ class _StreetMapState extends State<StreetMap> with TickerProviderStateMixin {
         initialZoom: visible.isEmpty ? _worldZoom : _anchorZoom,
         minZoom: _minZoom,
         maxZoom: _maxZoom,
-        backgroundColor: theme.mapWater,
+        // Transparent: flutter_map 8.4.0 draws a grid over any other colour.
+        backgroundColor: const Color(0x00000000),
         interactionOptions: fm.InteractionOptions(
           flags: flags,
           keyboardOptions: const fm.KeyboardOptions(autofocus: false),
@@ -927,7 +928,10 @@ class _StreetMapState extends State<StreetMap> with TickerProviderStateMixin {
                           order: const NumericFocusOrder(-1),
                           child: Directionality(
                             textDirection: TextDirection.ltr,
-                            child: map,
+                            child: ColoredBox(
+                              color: theme.mapWater,
+                              child: map,
+                            ),
                           ),
                         ),
                       ),

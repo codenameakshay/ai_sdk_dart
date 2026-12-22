@@ -59,7 +59,14 @@ jobs:
         run: make format-check DART=dart
 
       - name: Analyze workspace
+        if: matrix.flutter != ''
         run: make analyze DART=dart FLUTTER=flutter
+
+      # Flutter 3.50 deprecates its Material and Cupertino libraries. This lane
+      # accepts only those two deprecations until 4.0.0 moves off them.
+      - name: Analyze workspace, accepting the moved Flutter libraries
+        if: matrix.flutter == ''
+        run: dart run tool/analyze_latest_flutter.dart
 
       - name: Test workspace
         run: make test DART=dart FLUTTER=flutter

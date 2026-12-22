@@ -231,7 +231,10 @@ void main() {
     }
 
     final toolFaults = <String, (List<_Call> Function(int results), Pattern)>{
-      'no tool is called': ((_) => const [], 'the tool calls were []'),
+      'no tool is called': (
+        (_) => const [],
+        RegExp(r'the tool calls were \[\], .* and the text was .*14F-heron'),
+      ),
       'the first tool runs twice': (
         (results) => results == 0
             ? const [('get_ticket', {}), ('get_ticket', {})]

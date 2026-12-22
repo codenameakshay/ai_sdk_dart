@@ -610,10 +610,10 @@ const _question =
 /// thinking to the question skips it for [_question]. The answer is Ada.
 const _puzzle =
     'Ada, Ben, Cyd and Dee stand in a queue. Dee is directly behind Ben. Cyd '
-    'is neither first nor last. Ada is not first. I am the person at the back '
-    'of the queue. Which seat do I have? First get my ticket number, then find '
-    'the seat for that ticket. Call each tool once. Reply with the seat '
-    'exactly as the tool gave it.';
+    'is neither first nor last. Ada is not first. Work out who is last. Then '
+    'use the tools to look up the seat of that person: call get_ticket with '
+    'their name, and find_seat with the ticket number that it returns. Call '
+    'each tool once. Reply with the seat exactly as the tool gave it.';
 const _ticket = 'TK-7319';
 const _seat = '14F-heron';
 
@@ -663,6 +663,7 @@ class _SeatTools {
   void requireCalls(
     List<String> expected,
     List<LanguageModelV4ToolResultPart> results,
+    String text,
   ) {
     for (final result in results.where((result) => result.isError)) {
       final output = result.output;
@@ -673,7 +674,8 @@ class _SeatTools {
     }
     _require(
       jsonEncode(calls) == jsonEncode(expected),
-      'the tool calls were $calls, not $expected',
+      'the tool calls were $calls, not $expected, and the text was '
+      '${jsonEncode(text)}',
     );
   }
 
@@ -694,7 +696,7 @@ Future<String> _toolLoop(CanaryContext context) async {
     maxRetries: 0,
     timeout: _timeout,
   );
-  seat.requireCalls(seat.bothCalls, result.toolResults);
+  seat.requireCalls(seat.bothCalls, result.toolResults, result.text);
   seat.requireAnswer(result.text);
   return 'steps=${result.steps.length}';
 }
@@ -711,7 +713,7 @@ Future<String> _streamToolLoop(CanaryContext context) async {
     timeout: _timeout,
   );
   final streamed = await result.textStream.join();
-  seat.requireCalls(seat.bothCalls, await result.toolResults);
+  seat.requireCalls(seat.bothCalls, await result.toolResults, streamed);
   seat.requireAnswer(streamed);
   _require(
     streamed.endsWith(await result.text),
@@ -734,7 +736,7 @@ Future<String> _streamNoArgumentTool(CanaryContext context) async {
     timeout: _timeout,
   );
   final text = await result.textStream.join();
-  seat.requireCalls([seat.ticketCall], await result.toolResults);
+  seat.requireCalls([seat.ticketCall], await result.toolResults, text);
   _require(
     text.contains(_ticket),
     'the answer did not have the ticket: ${jsonEncode(text)}',
@@ -769,8 +771,8 @@ Future<String> _reasoningReplay(CanaryContext context) async {
     maxRetries: 0,
     timeout: _timeout,
   );
-  await first.textStream.drain<void>();
-  seat.requireCalls([seat.ticketCall], await first.toolResults);
+  final firstText = await first.textStream.join();
+  seat.requireCalls([seat.ticketCall], await first.toolResults, firstText);
   final history = [
     const LanguageModelV4Message(
       role: LanguageModelV4Role.user,
@@ -800,7 +802,7 @@ Future<String> _reasoningReplay(CanaryContext context) async {
     signatures.every(context.requestBodies[sentBefore].contains),
     'the replayed request did not have every signature',
   );
-  seat.requireCalls(seat.bothCalls, second.toolResults);
+  seat.requireCalls(seat.bothCalls, second.toolResults, second.text);
   seat.requireAnswer(second.text);
 
   final fullHistory = [...history, ...second.responseMessages];
@@ -812,7 +814,8 @@ Future<String> _reasoningReplay(CanaryContext context) async {
       ..._throughJson(fullHistory),
       const ModelMessage(
         role: ModelMessageRole.user,
-        content: 'What was my ticket number? Reply from memory, without tools.',
+        content:
+            'What was the ticket number? Reply from memory, without tools.',
       ),
     ],
     tools: seat.tools,

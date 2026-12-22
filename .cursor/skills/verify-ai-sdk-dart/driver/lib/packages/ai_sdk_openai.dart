@@ -1287,9 +1287,8 @@ final checks = PackageChecks(_package, [
         }),
       );
       final provider = _provider(ctx, server);
-      final dalle = await generateImage(
-        // retired-model-ok: dall-e-2
-        model: provider.image('dall-e-2'),
+      final other = await generateImage(
+        model: provider.image('image-verify'),
         prompt: 'A red square',
         n: 1,
         size: '256x256',
@@ -1300,11 +1299,10 @@ final checks = PackageChecks(_package, [
       );
       final requests = ctx.requestsTo(server, '/v1/images/generations');
       final first = requests[0].jsonObject;
-      ctx.observe('bytes', dalle.image.bytes.length);
-      ctx.observe('mediaType', dalle.image.mediaType);
+      ctx.observe('bytes', other.image.bytes.length);
+      ctx.observe('mediaType', other.image.mediaType);
       ctx.expectEquals(requests.length, 2, 'requests');
-      // retired-model-ok: dall-e-2
-      ctx.expectEquals(first['model'], 'dall-e-2', 'model');
+      ctx.expectEquals(first['model'], 'image-verify', 'model');
       ctx.expectEquals(first['prompt'], 'A red square', 'prompt');
       ctx.expectEquals(first['n'], 1, 'n');
       ctx.expectEquals(first['size'], '256x256', 'size');
@@ -1313,9 +1311,9 @@ final checks = PackageChecks(_package, [
         !requests[1].jsonObject.containsKey('response_format'),
         'a gpt-image model must not receive response_format',
       );
-      ctx.expectEquals(dalle.image.bytes, _png, 'decoded bytes');
-      ctx.expectEquals(dalle.image.mediaType, 'image/png', 'media type');
-      ctx.expectEquals(dalle.usage?.imagesGenerated, 1, 'images generated');
+      ctx.expectEquals(other.image.bytes, _png, 'decoded bytes');
+      ctx.expectEquals(other.image.mediaType, 'image/png', 'media type');
+      ctx.expectEquals(other.usage?.imagesGenerated, 1, 'images generated');
     },
   ),
   Check(
@@ -1359,7 +1357,7 @@ final checks = PackageChecks(_package, [
         (_) => FixtureResponse.json({'text': 'The quick brown fox.'}),
       );
       final result = await transcribe(
-        model: _provider(ctx, server).transcription('gpt-transcribe'),
+        model: _provider(ctx, server).transcription('transcribe-verify'),
         audio: Uint8List.fromList(List<int>.generate(16, (i) => i + 65)),
         audioMediaType: 'audio/wav',
         language: 'en',
@@ -1374,7 +1372,7 @@ final checks = PackageChecks(_package, [
         'request is not multipart',
       );
       for (final (name, value) in const [
-        ('model', 'gpt-transcribe'),
+        ('model', 'transcribe-verify'),
         ('response_format', 'json'),
         ('language', 'en'),
         ('prompt', 'fox'),

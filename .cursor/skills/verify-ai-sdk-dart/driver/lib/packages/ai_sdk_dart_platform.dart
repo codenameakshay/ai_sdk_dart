@@ -530,8 +530,7 @@ final List<Check> platformChecks = [
         }
         return _imagesReply(2);
       });
-      // retired-model-ok: dall-e-2
-      final model = _openai(ctx, server).image('dall-e-2');
+      final model = _openai(ctx, server).image('image-verify');
       final result = await generateImage(
         model: model,
         prompt: 'a red square',
@@ -546,8 +545,7 @@ final List<Check> platformChecks = [
         'Bearer verify-key',
         'auth header',
       );
-      // retired-model-ok: dall-e-2
-      ctx.expectEquals(body.jsonObject['model'], 'dall-e-2', 'model');
+      ctx.expectEquals(body.jsonObject['model'], 'image-verify', 'model');
       ctx.expectEquals(body.jsonObject['prompt'], 'a red square', 'prompt');
       ctx.expectEquals(body.jsonObject['n'], 2, 'n');
       ctx.expectEquals(body.jsonObject['size'], '1024x1024', 'size');
@@ -632,7 +630,7 @@ final List<Check> platformChecks = [
         }
         return FixtureResponse.json({'text': 'hello from the audio'});
       });
-      final model = _openai(ctx, server).transcription('gpt-transcribe');
+      final model = _openai(ctx, server).transcription('transcribe-verify');
       final result = await transcribe(
         model: model,
         audio: _audio(),
@@ -658,7 +656,7 @@ final List<Check> platformChecks = [
         'request is not multipart',
       );
       ctx.expect(
-        text.contains('name="model"\r\n\r\ngpt-transcribe'),
+        text.contains('name="model"\r\n\r\ntranscribe-verify'),
         'model field',
       );
       ctx.expect(text.contains('name="language"\r\n\r\nen'), 'language field');

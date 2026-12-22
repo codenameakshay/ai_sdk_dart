@@ -15,7 +15,7 @@ import 'package:ai_sdk_openai_compatible/ai_sdk_openai_compatible.dart';
 ///   endpoint: 'https://my-resource.openai.azure.com',
 ///   apiKey: 'my-api-key',
 /// );
-/// final model = provider('gpt-4-deployment');
+/// final model = provider.responses('my-deployment');
 /// final result = await model.doGenerate(options);
 /// ```
 ///
@@ -23,6 +23,11 @@ import 'package:ai_sdk_openai_compatible/ai_sdk_openai_compatible.dart';
 /// `ai_sdk_openai_compatible` base, so tool calling, multimodal content, and
 /// structured output are supported. Azure's `api-key` header and `api-version`
 /// query parameter are applied.
+///
+/// A deployment name does not say which model it runs, so this package never
+/// adjusts settings for the model. GPT-5 and later deployments reject some of
+/// them, such as `temperature` while the model reasons. Azure's own error then
+/// says which one to remove. Use [responses] when those deployments call tools.
 class AzureOpenAIProvider {
   AzureOpenAIProvider({
     required this.endpoint,
@@ -43,6 +48,12 @@ class AzureOpenAIProvider {
 
   /// The dated API version for Chat Completions and embedding requests.
   /// Responses uses v1 without an `api-version` query parameter.
+  ///
+  /// Defaults to `2024-02-15-preview`, which predates reasoning models. For a
+  /// reasoning deployment (GPT-5 or later, or the o-series) set
+  /// `2024-12-01-preview` or later: from `2024-09-01-preview` on, the output
+  /// token limit is sent as `max_completion_tokens`, because those deployments
+  /// reject `max_tokens`.
   final String apiVersion;
 
   final CredentialProvider _credentialProvider;
@@ -61,23 +72,26 @@ class AzureOpenAIProvider {
   }
 
   /// Returns a language model for the given Azure deployment [deploymentId].
-  LanguageModelV4 call(String deploymentId) =>
-      OpenAICompatibleChatLanguageModel(
-        modelId: deploymentId,
-        config: OpenAICompatibleConfig(
-          provider: 'azure',
-          baseUrl: providerEndpoint(
-            endpoint,
-            '/openai/deployments/$deploymentId',
-          ),
-          headers: _headers,
-          client: _client,
-          queryParameters: {'api-version': apiVersion},
-          extraBody: (options) => options.providerOptions?['azure'],
-          // Azure (like classic OpenAI deployments) uses `max_tokens`.
-          maxTokensKey: 'max_tokens',
-        ),
-      );
+  ///
+  /// The provider-neutral `reasoning` setting is not sent on this path, and
+  /// adds a warning to the result. Set `reasoning_effort` in
+  /// `providerOptions['azure']`, or use [responses].
+  LanguageModelV4 call(String deploymentId) => _AzureChatLanguageModel(
+    modelId: deploymentId,
+    config: OpenAICompatibleConfig(
+      provider: 'azure',
+      baseUrl: providerEndpoint(endpoint, '/openai/deployments/$deploymentId'),
+      headers: _headers,
+      client: _client,
+      queryParameters: {'api-version': apiVersion},
+      extraBody: (options) => options.providerOptions?['azure'],
+      // `max_completion_tokens` arrived in 2024-09-01-preview. Versions are
+      // ISO dates, so they sort as text, and `v1` sorts after all of them.
+      maxTokensKey: apiVersion.compareTo('2024-09-01') < 0
+          ? 'max_tokens'
+          : 'max_completion_tokens',
+    ),
+  );
 
   /// Returns a model backed by Azure's v1 Responses API.
   /// The deployment ID is sent as the model, rather than as a URL segment.
@@ -107,6 +121,54 @@ class AzureOpenAIProvider {
 /// Default Azure OpenAI provider instance (endpoint and apiKey must be set
 /// before use).
 final azureOpenAI = AzureOpenAIProvider(endpoint: '');
+
+// ---------------------------------------------------------------------------
+// Chat model
+// ---------------------------------------------------------------------------
+
+/// Chat Completions model that warns about call settings it does not send.
+class _AzureChatLanguageModel extends OpenAICompatibleChatLanguageModel {
+  const _AzureChatLanguageModel({
+    required super.config,
+    required super.modelId,
+  });
+
+  @override
+  Future<LanguageModelV4GenerateResult> doGenerate(
+    LanguageModelV4CallOptions options,
+  ) => _withWarnings(options).doGenerate(options);
+
+  @override
+  Future<LanguageModelV4StreamResult> doStream(
+    LanguageModelV4CallOptions options,
+  ) => _withWarnings(options).doStream(options);
+
+  OpenAICompatibleChatLanguageModel _withWarnings(
+    LanguageModelV4CallOptions options,
+  ) => OpenAICompatibleChatLanguageModel(
+    modelId: modelId,
+    config: OpenAICompatibleConfig(
+      provider: config.provider,
+      baseUrl: config.baseUrl,
+      headers: config.headers,
+      client: config.client,
+      queryParameters: config.queryParameters,
+      extraBody: config.extraBody,
+      maxTokensKey: config.maxTokensKey,
+      warnings: [
+        if (options.reasoning != LanguageModelV4Reasoning.providerDefault)
+          const LanguageModelV4UnsupportedWarning(
+            feature: 'reasoning',
+            details:
+                "Set reasoning_effort in providerOptions['azure'], or use "
+                'provider.responses(deploymentId).',
+          ),
+        if (options.topK != null)
+          const LanguageModelV4UnsupportedWarning(feature: 'topK'),
+      ],
+    ),
+  );
+}
 
 // ---------------------------------------------------------------------------
 // HTTP helper

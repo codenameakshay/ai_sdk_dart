@@ -4,6 +4,8 @@ import 'dart:convert';
 import 'package:ai_sdk_provider/ai_sdk_provider.dart';
 import 'package:dio/dio.dart';
 
+import 'openai_model_limits.dart';
+
 /// OpenAI Responses API implementation of the existing V4 language model
 /// contract. It intentionally has no state: callers may continue a response
 /// with provider options (`previous_response_id`) or send their own items.
@@ -29,6 +31,20 @@ class OpenAIResponsesLanguageModel extends LanguageModelV4 {
   String get provider => providerName;
   @override
   String get specificationVersion => 'v4';
+
+  /// Azure and custom providers pass deployment names, which say nothing about
+  /// the model, so only OpenAI's own ids are fitted.
+  ({LanguageModelV4CallOptions options, List<LanguageModelV4Warning> warnings})
+  _fit(LanguageModelV4CallOptions options) => provider == 'openai'
+      ? fitOpenAiOptions(modelId, options, chat: false)
+      : (options: options, warnings: const []);
+
+  Future<AiSdkError> _apiError(DioException error) async {
+    final mapped = await apiErrorFromDioException(error, provider: provider);
+    return provider == 'openai'
+        ? withMissingModelHint(mapped, missingLanguageModelHint)
+        : mapped;
+  }
 
   Map<String, dynamic> _body(
     LanguageModelV4CallOptions options, {
@@ -67,8 +83,10 @@ class OpenAIResponsesLanguageModel extends LanguageModelV4 {
     final extra = options.providerOptions?[provider];
     if (extra != null) {
       final native = Map<String, dynamic>.from(extra);
-      final effort = native.remove('reasoning_effort');
-      final summary = native.remove('reasoning_summary');
+      final camelEffort = native.remove('reasoningEffort');
+      final camelSummary = native.remove('reasoningSummary');
+      final effort = native.remove('reasoning_effort') ?? camelEffort;
+      final summary = native.remove('reasoning_summary') ?? camelSummary;
       body.addAll(native);
       if (effort != null || summary != null) {
         body['reasoning'] = {
@@ -86,7 +104,8 @@ class OpenAIResponsesLanguageModel extends LanguageModelV4 {
   Future<LanguageModelV4GenerateResult> doGenerate(
     LanguageModelV4CallOptions options,
   ) async {
-    final request = _body(options, stream: false);
+    final fitted = _fit(options);
+    final request = _body(fitted.options, stream: false);
     final cancellation = _ResponsesCancellationBridge(options.abortSignal);
     late Response<Map<String, dynamic>> response;
     try {
@@ -101,7 +120,7 @@ class OpenAIResponsesLanguageModel extends LanguageModelV4 {
       );
     } on DioException catch (e) {
       await cancellation.dispose();
-      throw await apiErrorFromDioException(e, provider: provider);
+      throw await _apiError(e);
     } catch (_) {
       await cancellation.dispose();
       rethrow;
@@ -203,7 +222,7 @@ class OpenAIResponsesLanguageModel extends LanguageModelV4 {
                 part is LanguageModelV4ToolApprovalRequestPart,
           ),
         ),
-        warnings: _warnings(options),
+        warnings: [...fitted.warnings, ..._warnings(options)],
         rawFinishReason: status,
         usage: usage,
         request: LanguageModelV4RequestMetadata(body: request),
@@ -218,7 +237,8 @@ class OpenAIResponsesLanguageModel extends LanguageModelV4 {
   Future<LanguageModelV4StreamResult> doStream(
     LanguageModelV4CallOptions options,
   ) async {
-    final request = _body(options, stream: true);
+    final fitted = _fit(options);
+    final request = _body(fitted.options, stream: true);
     final cancellation = _ResponsesCancellationBridge(options.abortSignal);
     late Response<ResponseBody> response;
     try {
@@ -234,7 +254,7 @@ class OpenAIResponsesLanguageModel extends LanguageModelV4 {
       );
     } on DioException catch (e) {
       await cancellation.dispose();
-      throw await apiErrorFromDioException(e, provider: provider);
+      throw await _apiError(e);
     } catch (_) {
       await cancellation.dispose();
       rethrow;
@@ -287,7 +307,11 @@ class OpenAIResponsesLanguageModel extends LanguageModelV4 {
     );
     unawaited(() async {
       try {
-        controller.add(StreamPartStreamStart(warnings: _warnings(options)));
+        controller.add(
+          StreamPartStreamStart(
+            warnings: [...fitted.warnings, ..._warnings(options)],
+          ),
+        );
         await for (final line in _sse(bodyRelay.stream)) {
           final event = _parseMap(line);
           if (event == null) continue;

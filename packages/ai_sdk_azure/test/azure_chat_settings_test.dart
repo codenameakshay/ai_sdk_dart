@@ -1,0 +1,171 @@
+import 'dart:convert';
+import 'dart:typed_data';
+
+import 'package:ai_sdk_azure/ai_sdk_azure.dart';
+import 'package:ai_sdk_provider/ai_sdk_provider.dart';
+import 'package:dio/dio.dart';
+import 'package:test/test.dart';
+
+import '../../ai_sdk_provider/test/support/prompts.dart';
+
+void main() {
+  test('the output token limit uses the field of the API version', () async {
+    for (final (version, field) in [
+      (null, 'max_tokens'),
+      ('2024-06-01', 'max_tokens'),
+      ('2024-08-01-preview', 'max_tokens'),
+      ('2024-09-01-preview', 'max_completion_tokens'),
+      ('2024-10-21', 'max_completion_tokens'),
+      ('2025-04-01-preview', 'max_completion_tokens'),
+    ]) {
+      final (body, _) = await _chat(
+        LanguageModelV4CallOptions(
+          prompt: userPrompt('hi'),
+          maxOutputTokens: 24,
+        ),
+        apiVersion: version,
+      );
+      expect(
+        {
+          for (final key in body.keys)
+            if (key.startsWith('max')) key: body[key],
+        },
+        {field: 24},
+        reason: '$version',
+      );
+    }
+  });
+
+  test(
+    'a deployment named after a model gets every setting unchanged',
+    () async {
+      final options = LanguageModelV4CallOptions(
+        prompt: userPrompt('hi'),
+        temperature: 0.2,
+        topP: 0.8,
+        stopSequences: ['END'],
+        presencePenalty: 0.1,
+        frequencyPenalty: 0.3,
+      );
+      final (body, warnings) = await _chat(options, deployment: 'gpt-6.2-sol');
+      expect(body['temperature'], 0.2);
+      expect(body['top_p'], 0.8);
+      expect(body['stop'], ['END']);
+      expect(body['presence_penalty'], 0.1);
+      expect(body['frequency_penalty'], 0.3);
+      expect(warnings, isEmpty);
+
+      late Map<String, dynamic> responsesBody;
+      final result =
+          await _provider((body) {
+                responsesBody = body;
+                return {'status': 'completed', 'output': <Object>[]};
+              })
+              .responses('gpt-6.2-sol')
+              .doGenerate(
+                LanguageModelV4CallOptions(
+                  prompt: userPrompt('hi'),
+                  temperature: 0.2,
+                  reasoning: LanguageModelV4Reasoning.none,
+                ),
+              );
+      expect(responsesBody['temperature'], 0.2);
+      expect(responsesBody['reasoning'], {'effort': 'none'});
+      expect(result.warnings, isEmpty);
+    },
+  );
+
+  test('chat warns about settings that it does not send', () async {
+    final options = LanguageModelV4CallOptions(
+      prompt: userPrompt('hi'),
+      reasoning: LanguageModelV4Reasoning.high,
+      topK: 5,
+    );
+    final (body, warnings) = await _chat(options);
+    expect(body.keys, isNot(contains('reasoning_effort')));
+    expect(_features(warnings), ['reasoning', 'topK']);
+
+    final stream = await _provider(
+      (_) => {
+        'choices': [
+          {'delta': <String, Object>{}, 'finish_reason': 'stop'},
+        ],
+      },
+      stream: true,
+    )('deployment').doStream(options);
+    final start = (await stream.stream.toList())
+        .whereType<StreamPartStreamStart>()
+        .single;
+    expect(_features(start.warnings), ['reasoning', 'topK']);
+  });
+}
+
+List<String> _features(List<LanguageModelV4Warning> warnings) => [
+  for (final warning in warnings)
+    (warning as LanguageModelV4UnsupportedWarning).feature,
+];
+
+Future<(Map<String, dynamic>, List<LanguageModelV4Warning>)> _chat(
+  LanguageModelV4CallOptions options, {
+  String deployment = 'deployment',
+  String? apiVersion,
+}) async {
+  late Map<String, dynamic> body;
+  final result = await _provider((request) {
+    body = request;
+    return {
+      'choices': [
+        {
+          'finish_reason': 'stop',
+          'message': {'content': 'ok'},
+        },
+      ],
+    };
+  }, apiVersion: apiVersion)(deployment).doGenerate(options);
+  return (body, result.warnings);
+}
+
+AzureOpenAIProvider _provider(
+  Map<String, Object> Function(Map<String, dynamic> body) reply, {
+  String? apiVersion,
+  bool stream = false,
+}) {
+  const endpoint = 'https://example.openai.azure.com';
+  final client = Dio()..httpClientAdapter = _Adapter(reply, stream: stream);
+  return apiVersion == null
+      ? AzureOpenAIProvider(endpoint: endpoint, apiKey: 'k', client: client)
+      : AzureOpenAIProvider(
+          endpoint: endpoint,
+          apiKey: 'k',
+          client: client,
+          apiVersion: apiVersion,
+        );
+}
+
+class _Adapter implements HttpClientAdapter {
+  _Adapter(this.reply, {required this.stream});
+
+  final Map<String, Object> Function(Map<String, dynamic> body) reply;
+  final bool stream;
+
+  @override
+  Future<ResponseBody> fetch(
+    RequestOptions options,
+    Stream<Uint8List>? requestStream,
+    Future<void>? cancelFuture,
+  ) async {
+    final json = jsonEncode(
+      reply((options.data as Map).cast<String, dynamic>()),
+    );
+    return ResponseBody.fromString(
+      stream ? 'data: $json\n\n' : json,
+      200,
+      headers: {
+        'content-type': [stream ? 'text/event-stream' : 'application/json'],
+      },
+    );
+  }
+
+  @override
+  void close({bool force = false}) {}
+}

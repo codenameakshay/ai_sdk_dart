@@ -8,8 +8,8 @@ import 'package:ai_sdk_provider/ai_sdk_provider.dart';
 import 'package:test/test.dart';
 
 const _warningDetails =
-    'GPT-6 models are not qualified on Chat Completions. '
-    'Use openai.responses(modelId) instead.';
+    'GPT-6 and later models call tools on Chat Completions only without '
+    'reasoning, or not at all. Use openai.responses(modelId) instead.';
 
 void main() {
   group('GPT-6 Chat Completions warning', () {

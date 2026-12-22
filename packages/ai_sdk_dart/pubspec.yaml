@@ -1,8 +1,15 @@
 name: ai_sdk_dart
-description: Core AI SDK for Dart with provider-agnostic model APIs.
+description: "Call AI models from Dart and Flutter through one API: text, streaming, structured output, tools, agents, embeddings, images, speech and transcription."
 version: 3.1.0
 homepage: https://github.com/codenameakshay/ai_sdk_dart
-repository: https://github.com/codenameakshay/ai_sdk_dart
+repository: https://github.com/codenameakshay/ai_sdk_dart/tree/main/packages/ai_sdk_dart
+issue_tracker: https://github.com/codenameakshay/ai_sdk_dart/issues
+topics:
+  - ai
+  - llm
+  - agents
+  - tool-calling
+  - streaming
 resolution: workspace
 
 environment:

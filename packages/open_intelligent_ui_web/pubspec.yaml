@@ -1,8 +1,18 @@
 name: open_intelligent_ui_web
-description: "HtmlView and YouTube components for Open Intelligent UI, drawn in a web view."
+description: "Web views for Open Intelligent UI answers in Flutter: HTML pages written by the model and YouTube videos, shown inside the answer."
 version: 3.1.0
 homepage: https://github.com/codenameakshay/ai_sdk_dart
-repository: https://github.com/codenameakshay/ai_sdk_dart
+repository: https://github.com/codenameakshay/ai_sdk_dart/tree/main/packages/open_intelligent_ui_web
+issue_tracker: https://github.com/codenameakshay/ai_sdk_dart/issues
+topics:
+  - ai
+  - generative-ui
+  - widget
+  - webview
+  - youtube
+screenshots:
+  - description: "A small HTML game running inside an answer."
+    path: screenshots/html_view.webp
 resolution: workspace
 
 environment:

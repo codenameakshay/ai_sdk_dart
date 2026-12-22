@@ -1,8 +1,14 @@
 name: ai_sdk_openui
-description: OpenUI Lang 1.0 in pure Dart (parser, evaluator, state, queries, prompt generator) and the Open Intelligent UI component library spec.
+description: "Let an AI model answer with interactive UI: parse, check and run OpenUI Lang programs in pure Dart, and generate the prompt that teaches it."
 version: 3.1.0
 homepage: https://github.com/codenameakshay/ai_sdk_dart
-repository: https://github.com/codenameakshay/ai_sdk_dart
+repository: https://github.com/codenameakshay/ai_sdk_dart/tree/main/packages/ai_sdk_openui
+issue_tracker: https://github.com/codenameakshay/ai_sdk_dart/issues
+topics:
+  - ai
+  - llm
+  - generative-ui
+  - parser
 resolution: workspace
 
 environment:

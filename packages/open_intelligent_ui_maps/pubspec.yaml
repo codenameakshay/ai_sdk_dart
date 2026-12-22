@@ -1,8 +1,18 @@
 name: open_intelligent_ui_maps
-description: "Map and MapMarker components for Open Intelligent UI, drawn with flutter_map."
+description: "Maps for Open Intelligent UI answers in Flutter: markers and routes drawn with flutter_map, and street tiles when you turn them on."
 version: 3.1.0
 homepage: https://github.com/codenameakshay/ai_sdk_dart
-repository: https://github.com/codenameakshay/ai_sdk_dart
+repository: https://github.com/codenameakshay/ai_sdk_dart/tree/main/packages/open_intelligent_ui_maps
+issue_tracker: https://github.com/codenameakshay/ai_sdk_dart/issues
+topics:
+  - ai
+  - generative-ui
+  - widget
+  - map
+  - flutter-map
+screenshots:
+  - description: "A walking route in Lisbon with three numbered markers on Esri street tiles."
+    path: screenshots/map.webp
 resolution: workspace
 
 environment:
@@ -20,5 +30,5 @@ dependencies:
     path: ../open_intelligent_ui_core
   flutter_map: ^8.2.1
   http: ^1.6.0
-  latlong2: ^0.9.1
+  latlong2: ">=0.9.1 <0.11.0"
   path_parsing: ^1.1.0

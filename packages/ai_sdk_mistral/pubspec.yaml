@@ -1,8 +1,15 @@
 name: ai_sdk_mistral
-description: Mistral AI provider for AI SDK Dart. Use Mistral models for text generation and embeddings.
+description: "Community Mistral AI provider for AI SDK Dart: use Mistral models for text, streaming, tools, structured output and embeddings."
 version: 3.1.0
 homepage: https://github.com/codenameakshay/ai_sdk_dart
-repository: https://github.com/codenameakshay/ai_sdk_dart
+repository: https://github.com/codenameakshay/ai_sdk_dart/tree/main/packages/ai_sdk_mistral
+issue_tracker: https://github.com/codenameakshay/ai_sdk_dart/issues
+topics:
+  - ai
+  - llm
+  - mistral
+  - embeddings
+  - tool-calling
 resolution: workspace
 
 environment:

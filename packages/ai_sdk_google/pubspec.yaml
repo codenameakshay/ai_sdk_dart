@@ -1,8 +1,15 @@
 name: ai_sdk_google
-description: Google Generative AI provider for the AI SDK Dart port.
+description: "Community Google Gemini provider for AI SDK Dart: use Gemini models for text, streaming, tools, structured output, embeddings and text-to-speech."
 version: 3.1.0
 homepage: https://github.com/codenameakshay/ai_sdk_dart
-repository: https://github.com/codenameakshay/ai_sdk_dart
+repository: https://github.com/codenameakshay/ai_sdk_dart/tree/main/packages/ai_sdk_google
+issue_tracker: https://github.com/codenameakshay/ai_sdk_dart/issues
+topics:
+  - ai
+  - llm
+  - gemini
+  - embeddings
+  - text-to-speech
 resolution: workspace
 
 environment:

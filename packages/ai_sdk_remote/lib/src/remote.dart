@@ -5,8 +5,18 @@ import 'dart:typed_data';
 import 'package:ai_sdk_conversation/ai_sdk_conversation.dart';
 import 'package:http/http.dart' as http;
 
+/// The UI message stream version this package reads.
+///
+/// The transport sends it in the `x-vercel-ai-ui-message-stream` header, and
+/// fails when the response does not carry the same value.
 const remoteUiMessageStreamVersion = 'v1';
 
+/// The backend's response broke the UI message stream protocol.
+///
+/// It arrives as an error on the stream from [RemoteConversationTransport.send]
+/// when the status is not 2xx, the response headers are wrong, a frame cannot
+/// be read, or the stream ends without a `finish` or `abort` frame and
+/// `[DONE]`.
 class RemoteProtocolException implements Exception {
   const RemoteProtocolException(this.message);
   final String message;
@@ -14,19 +24,37 @@ class RemoteProtocolException implements Exception {
   String toString() => 'RemoteProtocolException: $message';
 }
 
+/// A request was cancelled, or its transport disposed, before the response
+/// arrived.
+///
+/// It arrives as an error on the stream from
+/// [RemoteConversationTransport.send].
 class RemoteCancelledException implements Exception {
   const RemoteCancelledException();
   @override
   String toString() => 'RemoteCancelledException';
 }
 
+/// Cancels a request started by [RemoteConversationTransport.send].
+///
+/// One token can cancel several requests. It cannot be reset, so use a new
+/// token for the next turn.
 class RemoteCancellationToken {
   bool _cancelled = false;
   final _changes = StreamController<void>.broadcast();
   final _cancelledSignal = Completer<void>();
+
+  /// Whether [cancel] or [dispose] was called.
   bool get isCancelled => _cancelled;
+
+  /// Emits once when the token is cancelled. It does not replay that event to
+  /// later listeners; [whenCancelled] does.
   Stream<void> get changes => _changes.stream;
+
+  /// Completes when the token is cancelled.
   Future<void> get whenCancelled => _cancelledSignal.future;
+
+  /// Aborts every request that uses this token. Later calls do nothing.
   void cancel() {
     if (_cancelled) return;
     _cancelled = true;
@@ -34,13 +62,38 @@ class RemoteCancellationToken {
     _changes.add(null);
   }
 
+  /// Cancels the token and closes [changes]. A request that still uses the
+  /// token is aborted too, so call this after the request ends.
   Future<void> dispose() async {
     cancel();
     unawaited(_changes.close().catchError((Object _) {}));
   }
 }
 
+/// Sends a conversation to your backend and streams back its answer.
+///
+/// The backend must reply with a Vercel AI SDK UI message stream. It keeps the
+/// provider keys, checks the user's access and runs the tools. This class does
+/// not retry a request or resume a broken stream.
+///
+/// ```dart
+/// final transport = RemoteConversationTransport(
+///   endpoint: Uri.parse('https://example.com/api/chat'),
+///   authHeaders: () => {'Authorization': 'Bearer $sessionToken'},
+/// );
+/// await for (final conversation in transport.send(history)) {
+///   show(conversation);
+/// }
+/// transport.dispose();
+/// ```
 class RemoteConversationTransport {
+  /// Creates a transport that posts to [endpoint].
+  ///
+  /// [headers] go with every request, and [authHeaders] win over them. The
+  /// transport sets `accept`, `content-type` and the stream version itself.
+  ///
+  /// Pass [client] to share an HTTP client. You then close it yourself.
+  /// Otherwise [dispose] closes the client that the transport creates.
   RemoteConversationTransport({
     required this.endpoint,
     http.Client? client,
@@ -50,7 +103,13 @@ class RemoteConversationTransport {
        _headers = Map.unmodifiable(headers),
        _ownsClient = client == null;
 
+  /// The URL that receives the POST request with the messages as JSON.
   final Uri endpoint;
+
+  /// Called before each request, so that it can return a fresh token.
+  ///
+  /// An error it throws arrives on the stream from [send], and no request is
+  /// made.
   final FutureOr<Map<String, String>> Function()? authHeaders;
   final http.Client _client;
   final bool _ownsClient;
@@ -58,6 +117,29 @@ class RemoteConversationTransport {
   final _activeAborters = <Completer<void>>{};
   bool _closed = false;
 
+  /// Posts [conversation] and streams it back with the answer added.
+  ///
+  /// Each event is the whole conversation so far, so show the latest one. The
+  /// request starts when you listen, and you can listen once. When the stream
+  /// ends normally, the answer's status is `complete`, `interrupted` after an
+  /// `abort` frame, `pendingApproval`, or `failed` after an `error` frame
+  /// followed by `finish`. The error text is in the answer's
+  /// `metadata['error']`.
+  ///
+  /// To cancel, cancel the stream subscription or [cancellation]. If
+  /// [cancellation] is already cancelled before you listen, the stream ends
+  /// empty without an error. If you cancel it after listening and before the
+  /// response arrives, the stream ends with a [RemoteCancelledException]. After
+  /// the response arrives it ends without an error, and the last answer keeps
+  /// the status it already had (usually `streaming`).
+  ///
+  /// Throws a [StateError] after [dispose], or emits one on the stream if
+  /// [dispose] is called before you listen. These errors arrive on the stream:
+  ///
+  /// - [RemoteProtocolException] when the response breaks the protocol.
+  /// - [UnsupportedError] when the conversation has a part that the protocol
+  ///   cannot carry, such as a provider file reference.
+  /// - Errors from [authHeaders] and from the HTTP client.
   Stream<Conversation> send(
     Conversation conversation, {
     RemoteCancellationToken? cancellation,
@@ -232,6 +314,9 @@ class RemoteConversationTransport {
     }
   }
 
+  /// Aborts the active requests and closes the client if the transport made it.
+  ///
+  /// An aborted stream can end with an error. Later calls do nothing.
   void dispose() {
     if (_closed) return;
     _closed = true;

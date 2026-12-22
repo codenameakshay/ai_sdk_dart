@@ -1,4 +1,4 @@
-## 3.2.0 - 2026-12-23
+## 3.2.0
 
 - **Fixed: a grid showed over the background of `Map`** with `flutter_map` 8.4.0. The fix is
   in `open_intelligent_ui_maps` 3.2.0.

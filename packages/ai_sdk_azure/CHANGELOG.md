@@ -1,4 +1,4 @@
-## 3.2.0 - 2026-12-23
+## 3.2.0
 
 - Chat Completions: `max_completion_tokens` in `providerOptions['azure']` now replaces
   `max_tokens`, which reasoning deployments reject. `maxOutputTokens` is still sent as

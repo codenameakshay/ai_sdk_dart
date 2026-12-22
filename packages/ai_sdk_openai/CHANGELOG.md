@@ -1,4 +1,4 @@
-## 3.2.0 - 2026-12-23
+## 3.2.0
 
 - **Behavior change: settings that OpenAI's reasoning models reject are dropped or mapped**,
   with an entry in `result.warnings` for each one, instead of failing. On the o-series,

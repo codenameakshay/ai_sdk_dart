@@ -1,9 +1,10 @@
-## 3.2.0 - 2026-12-23
+## 3.2.0
 
 - **Security fix: the API key is no longer in the request URL.** It is now sent in the
-  `x-goog-api-key` header. Every release up to 3.1.0 sent it as `?key=...`. When a call
-  failed, `AiApiCallError.url` held that URL with the key in it. Printing the error does not
-  show the URL. If your app, a proxy or an error reporter recorded it, replace the key.
+  `x-goog-api-key` header. Every release up to 3.1.0 sent it as `?key=...`, so
+  `AiApiCallError.url` also held the key. This affects you if your code reads or records that
+  field, or if anything, such as a proxy, logs request URLs. Printing the error does not show
+  the URL. If such logs exist, rotate the key.
 - **Behavior change for proxies:** a proxy that reads the `key` query parameter must read the
   `x-goog-api-key` header instead.
 - **Behavior change: a `generationConfig` provider option is merged** over the generated one,

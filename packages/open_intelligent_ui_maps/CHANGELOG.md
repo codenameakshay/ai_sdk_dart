@@ -1,4 +1,4 @@
-## 3.2.0 - 2026-12-23
+## 3.2.0
 
 - **Fixed: a grid showed over the map background** with `flutter_map` 8.4.0.
 - `latlong2` 0.10 is now allowed.

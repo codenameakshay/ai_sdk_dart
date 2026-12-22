@@ -1,4 +1,4 @@
-## 3.2.0 - 2026-12-23
+## 3.2.0
 
 - `clientInfo` reports version 3.2.0. No other code changes.
 - Docs: the examples use a model that is still served.

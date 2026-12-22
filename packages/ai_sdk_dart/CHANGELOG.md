@@ -1,4 +1,4 @@
-## 3.2.0 - 2026-12-23
+## 3.2.0
 
 - No code changes.
 - Docs: the examples use models that are still served, and the `rerank` example calls the right

@@ -1,4 +1,4 @@
-## 3.2.0 - 2026-12-23
+## 3.2.0
 
 - **Behavior change: a higher default output limit.** Without `maxOutputTokens`, the package
   now sends 16000 instead of 1024 for models that think by default (Claude 5 and later) and

@@ -39,8 +39,8 @@ Version 3.2 fixes the providers for current models. Move every `ai_sdk` and
 changelogs of the providers you use.
 
 - **Gemini API key** — `ai_sdk_google` now sends the key in a header. Before, the key was in the
-  request URL, so a failed call had it in `AiApiCallError.url`. If your app logged that URL,
-  replace the key.
+  request URL, so a failed call had it in `AiApiCallError.url`. If anything recorded that field
+  or logged request URLs, rotate the key.
 - **Settings that a model rejects** — OpenAI, Anthropic and Google models drop or map them, with
   an entry in `result.warnings`, instead of failing.
 - **Claude output limit** — models that think by default get 16000 output tokens instead of 1024

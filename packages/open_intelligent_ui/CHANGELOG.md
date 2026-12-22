@@ -1,3 +1,15 @@
+## 3.2.0 - 2026-12-23
+
+- **Fixed: a grid showed over the background of `Map`** with `flutter_map` 8.4.0. The fix is
+  in `open_intelligent_ui_maps` 3.2.0.
+- The gallery example has the internet permission in Android release builds, so it can load
+  images, routes and map tiles.
+- pub.dev page: a clearer description, search topics, and links to this package's folder
+  and the issue tracker.
+- Added screenshots.
+
+---
+
 ## 3.1.0
 
 - Markdown code fences can draw host widgets through `OpenUiServices.markdownFences`, in answers and in the

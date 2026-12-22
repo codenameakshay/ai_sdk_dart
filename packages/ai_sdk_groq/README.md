@@ -6,8 +6,8 @@ Groq provider for [AI SDK Dart](https://pub.dev/packages/ai_sdk_dart). Run GPT-O
 
 ```yaml
 dependencies:
-  ai_sdk_dart: ^3.1.0
-  ai_sdk_groq: ^3.1.0
+  ai_sdk_dart: ^3.2.0
+  ai_sdk_groq: ^3.2.0
 ```
 
 ## Usage

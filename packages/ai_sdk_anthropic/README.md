@@ -6,8 +6,8 @@ Anthropic provider for [AI SDK Dart](https://pub.dev/packages/ai_sdk_dart). Supp
 
 ```yaml
 dependencies:
-  ai_sdk_dart: ^3.1.0
-  ai_sdk_anthropic: ^3.1.0
+  ai_sdk_dart: ^3.2.0
+  ai_sdk_anthropic: ^3.2.0
 ```
 
 ## Usage
@@ -49,8 +49,15 @@ await for (final chunk in result.textStream) {
 
 Claude's native thinking blocks become `LanguageModelV4ReasoningPart`s without
 middleware. Current models use adaptive thinking: Claude decides how much to
-think, and `effort` steers it. They return an error for a token budget
-(`budgetTokens`) and for `temperature` or `topP`.
+think, and `effort` steers it. They have no token budget and no sampling
+settings. If you set `budgetTokens`, the package sends adaptive thinking
+instead. If you set `temperature`, `topP` or `topK`, it leaves them out. Each
+change adds an entry to `result.warnings`. API fields that you write directly
+into `providerOptions['anthropic']` are sent unchanged, so the API can reject
+them.
+
+Thinking counts against `maxOutputTokens`. When you don't set it, the package
+sends 16000 for these models.
 
 The core `reasoning:` parameter works across providers and picks the right
 request format for the model:
@@ -88,7 +95,8 @@ final result = await generateText(
 print('Answer   : ${result.text}');
 print('Reasoning: ${result.reasoningText}');
 
-// Turn thinking off for a fast response
+// Turn thinking off for a fast response. Models that always think, such as
+// Claude Opus 5.6, get low effort and a warning instead.
 final fast = await generateText(
   model: anthropic('claude-haiku-5-5'),
   prompt: 'What is 2 + 2?',

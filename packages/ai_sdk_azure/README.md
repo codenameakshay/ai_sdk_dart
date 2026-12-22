@@ -6,8 +6,8 @@ Azure OpenAI provider for [AI SDK Dart](https://pub.dev/packages/ai_sdk_dart). U
 
 ```yaml
 dependencies:
-  ai_sdk_dart: ^3.1.0
-  ai_sdk_azure: ^3.1.0
+  ai_sdk_dart: ^3.2.0
+  ai_sdk_azure: ^3.2.0
 ```
 
 ## Usage
@@ -30,8 +30,12 @@ final result = await generateText(
 print(result.text);
 ```
 
-For GPT-5 and later deployments, use `provider.responses('my-deployment')`. It
-sends requests to Azure's Responses API.
+For GPT-5 or later deployments, use `provider.responses('my-deployment')`. It
+sends requests to Azure's Responses API. If you must use Chat Completions with
+one, set `apiVersion: '2024-12-01-preview'` or later, and set the output limit
+with `providerOptions: {'azure': {'max_completion_tokens': 1000}}`, because
+these deployments reject `max_tokens`. Settings are never adjusted, because a
+deployment name doesn't identify the model.
 
 ### Streaming
 

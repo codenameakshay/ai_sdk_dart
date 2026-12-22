@@ -6,8 +6,8 @@ OpenAI provider for [AI SDK Dart](https://pub.dev/packages/ai_sdk_dart). Support
 
 ```yaml
 dependencies:
-  ai_sdk_dart: ^3.1.0
-  ai_sdk_openai: ^3.1.0
+  ai_sdk_dart: ^3.2.0
+  ai_sdk_openai: ^3.2.0
 ```
 
 ## Usage
@@ -88,7 +88,8 @@ final result = await generateImage(
 OpenAI shuts down all `/v1/audio/speech` models on January 6, 2027.
 `openai.speech` has no OpenAI replacement after that. It still works with another
 server that has the same endpoint, through `OpenAIProvider(baseUrl: ...)`. See
-[`example/example.md`](example/example.md).
+[`example/example.md`](example/example.md). `google.speech` in `ai_sdk_google`
+is another alternative.
 
 ### Reasoning
 

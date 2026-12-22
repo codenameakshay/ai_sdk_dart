@@ -1,3 +1,13 @@
+## 3.2.0 - 2026-12-23
+
+- No code changes.
+- Docs: the examples use models that are still served, and the `rerank` example calls the right
+  method, `cohere.rerank`.
+- pub.dev page: a clearer description, search topics, and links to this package's folder
+  and the issue tracker.
+
+---
+
 ## 3.1.0
 
 - Isolated `extractReasoningMiddleware` parser buffers and reasoning lifecycles per text ID.

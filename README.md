@@ -32,10 +32,26 @@ AI SDK Dart brings Vercel AI SDK concepts to Dart and Flutter with Dart types,
 streams, and lifecycle primitives. Core workflows share a provider-neutral API;
 provider-specific capabilities remain explicit.
 
+## What's new in 3.2
+
+Version 3.2 fixes the providers for current models. Move every `ai_sdk` and
+`open_intelligent_ui` constraint to `^3.2.0` together, and read the behavior changes in the
+changelogs of the providers you use.
+
+- **Gemini API key** — `ai_sdk_google` now sends the key in a header. Before, the key was in the
+  request URL, which `AiApiCallError.url` holds. If your app logged that URL, replace the key.
+- **Claude without a system prompt** — these requests no longer fail.
+- **Settings that a model rejects** — OpenAI, Anthropic and Google models drop or map them, with
+  an entry in `result.warnings`, instead of failing.
+- **Claude output limit** — models that think by default get 16000 output tokens instead of 1024
+  when you set no `maxOutputTokens`. A `refusal` now finishes as `contentFilter`.
+- **Gemini speech** — `google.speech(modelId)` works with `generateSpeech`. OpenAI shuts down its
+  own `/v1/audio/speech` models on January 6, 2027.
+
 ## What's new in 3.1
 
 Version 3.1 adds generative UI and fixes streaming bugs. Packages that existed in 3.0 need no
-code changes. Move every `ai_sdk` constraint to `^3.1.0` together.
+code changes.
 
 - **Open Intelligent UI (new)** — a model writes its answer in
   [OpenUI Lang](packages/ai_sdk_openui) and Flutter renders it as real widgets: layout, text,
@@ -234,7 +250,7 @@ above.
 
 ### 🖼️ Multimodal
 - `generateImage` — image generation (gpt-image-2.6-flare via OpenAI)
-- `generateSpeech` — text-to-speech audio synthesis
+- `generateSpeech` — text-to-speech audio synthesis (Gemini, or a server with OpenAI's speech endpoint)
 - `transcribe` — speech-to-text transcription
 - Image inputs in prompts (multimodal vision)
 
@@ -281,7 +297,7 @@ above.
   consistently across every provider
 
 ### 🧪 Conformance Suite
-- Comprehensive Dart and Flutter tests across every package and both example apps
+- Comprehensive Dart and Flutter tests across every package and the example apps
 - A **99% line-coverage gate** for published package libraries enforced in CI
 - Provider wire-format conformance tests for every provider (plus a typed-error conformance test per provider)
 - `MockEmbeddingModelV2` testing utility for embedding model conformance
@@ -295,7 +311,7 @@ above.
 | [`ai_sdk_dart`](https://pub.dev/packages/ai_sdk_dart) | `dart pub add ai_sdk_dart` | `generateText`, `streamText`, tools, middleware, embeddings, registry |
 | [`ai_sdk_openai`](https://pub.dev/packages/ai_sdk_openai) | `dart pub add ai_sdk_openai` | `openai.responses('gpt-6-luna')` (Responses API), `openai(id)` (Chat Completions), embeddings, image gen, speech, transcription, reasoning options |
 | [`ai_sdk_anthropic`](https://pub.dev/packages/ai_sdk_anthropic) | `dart pub add ai_sdk_anthropic` | `anthropic('claude-haiku-5-5')`, extended thinking, speed options |
-| [`ai_sdk_google`](https://pub.dev/packages/ai_sdk_google) | `dart pub add ai_sdk_google` | `google('gemini-3.5-flash-lite')`, embeddings |
+| [`ai_sdk_google`](https://pub.dev/packages/ai_sdk_google) | `dart pub add ai_sdk_google` | `google('gemini-3.5-flash-lite')`, embeddings, speech |
 | [`ai_sdk_azure`](https://pub.dev/packages/ai_sdk_azure) | `dart pub add ai_sdk_azure` | `AzureOpenAIProvider(endpoint, apiKey)`, language models, embeddings |
 | [`ai_sdk_cohere`](https://pub.dev/packages/ai_sdk_cohere) | `dart pub add ai_sdk_cohere` | `cohere('command-a-plus-05-2026')`, embeddings, reranking |
 | [`ai_sdk_groq`](https://pub.dev/packages/ai_sdk_groq) | `dart pub add ai_sdk_groq` | `groq('openai/gpt-oss-20b')`, ultra-low latency inference |
@@ -534,12 +550,12 @@ AiChatScaffold(controller: chat, agent: agent);
 | Text generation | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 | Streaming | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 | Structured output | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
-| Native JSON schema output | ✅ | — | — | ✅ | — | ✅ | ✅ | — |
+| Native JSON schema output | ✅ | ✅ | ✅ | ✅ | — | ✅ | ✅ | — |
 | Tool use | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 | Embeddings | ✅ | — | ✅ | ✅ | ✅ | — | ✅ | ✅ |
 | Reranking | — | — | — | — | ✅ | — | — | — |
 | Image generation | ✅ | — | — | — | — | — | — | — |
-| Speech synthesis | ✅ | — | — | — | — | — | — | — |
+| Speech synthesis | ✅ | — | ✅ | — | — | — | — | — |
 | Transcription | ✅ | — | — | — | — | — | — | — |
 | Extended thinking | — | ✅ | — | — | — | — | — | — |
 | Reasoning options | ✅ | — | ✅ | — | — | — | — | — |
@@ -697,8 +713,8 @@ results.
 - ✅ `generateObject` / structured output (object, array, choice, json) with native JSON schema
 - ✅ `embed` / `embedMany` + `cosineSimilarity`, `wrapEmbeddingModel`
 - ✅ `generateImage` (OpenAI gpt-image-2.6-flare)
-- ✅ `generateSpeech` (OpenAI TTS)
-- ✅ `transcribe` (OpenAI Whisper)
+- ✅ `generateSpeech` (Gemini, OpenAI-compatible speech servers)
+- ✅ `transcribe` (OpenAI gpt-transcribe)
 - ✅ `rerank`
 - ✅ `timeout` parameter on all core functions
 - ✅ `customProvider()` for lightweight on-the-fly provider construction
@@ -743,7 +759,7 @@ Run `make benchmark` for the structured-stream throughput benchmark.
 Or run a smaller set of pinned toolchain smoke checks directly:
 
 ```sh
-fvm dart analyze .
+make analyze
 fvm dart test packages/ai_sdk_dart/test/
 fvm dart test packages/ai_sdk_openai/test/
 fvm dart test packages/ai_sdk_anthropic/test/

@@ -1,13 +1,13 @@
 # ai_sdk_google
 
-Google Generative AI provider for [AI SDK Dart](https://pub.dev/packages/ai_sdk_dart). Supports Gemini language models and text embeddings.
+Google Generative AI provider for [AI SDK Dart](https://pub.dev/packages/ai_sdk_dart). Supports Gemini language models, text embeddings and text-to-speech.
 
 ## Installation
 
 ```yaml
 dependencies:
-  ai_sdk_dart: ^3.1.0
-  ai_sdk_google: ^3.1.0
+  ai_sdk_dart: ^3.2.0
+  ai_sdk_google: ^3.2.0
 ```
 
 ## Usage
@@ -49,7 +49,7 @@ await for (final chunk in result.textStream) {
 
 The core `reasoning:` parameter (`LanguageModelV4Reasoning`, from
 `package:ai_sdk_provider`) is mapped internally to Gemini's
-`thinkingConfig` (`thinkingLevel` on Gemini 3 models):
+`thinkingConfig` (`thinkingLevel` on Gemini 3 and later):
 
 ```dart
 import 'package:ai_sdk_provider/ai_sdk_provider.dart';
@@ -76,6 +76,21 @@ final result = await embed(
 );
 print(result.embedding); // List<double>
 ```
+
+### Speech
+
+```dart
+import 'dart:io';
+
+final speech = await generateSpeech(
+  model: google.speech('gemini-3.8-flash-lite-tts'),
+  text: 'Have a wonderful day!',
+);
+await File('speech.wav').writeAsBytes(speech.audio);
+```
+
+The default is a WAV file in the `Kore` voice. Set `voice`, or set `format` to
+`mp3`, `pcm`, `mulaw` or `alaw`. Gemini has no `speed` setting.
 
 ### Custom API key
 

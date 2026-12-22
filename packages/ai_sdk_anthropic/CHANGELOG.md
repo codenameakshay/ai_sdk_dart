@@ -1,3 +1,32 @@
+## 3.2.0 - 2026-12-23
+
+- **Fixed: requests without a system prompt failed.** Every release up to 3.1.0 sent
+  `system: null` for them, and the API rejects that with HTTP 400.
+- **Behavior change: a higher default output limit.** Without `maxOutputTokens`, the package
+  now sends 16000 instead of 1024 for models that think by default (Claude 5 and later) and
+  for adaptive thinking on Claude 4.6 to 4.8. Thinking counts against the limit, so 1024
+  could end a response before any text. Long answers can now use more tokens. Set
+  `maxOutputTokens` to choose the limit yourself.
+- **Behavior change: `refusal` finishes as `contentFilter`** instead of `other`. Update code
+  that checks for `other`. `rawFinishReason` is unchanged.
+- **Behavior change: settings that a Claude model rejects are dropped or mapped**, with an
+  entry in `result.warnings` for each one, instead of failing with HTTP 400. This covers a
+  thinking budget, `temperature`, `topP`, `topK` and `effort`. API fields that you write
+  into `providerOptions['anthropic']` yourself are sent unchanged.
+- `model_context_window_exceeded` and `server_timeout` now finish as `length`, and
+  `schema_enforcement_failed` as `error`. All three were `other`.
+- `topK` is now sent to the models that accept it. It was ignored before.
+- `reasoning: LanguageModelV4Reasoning.none` now turns thinking off on the Claude 5 models
+  that allow it, such as Haiku 5.5, Opus 5 and Sonnet 5. It only lowered the effort before.
+- `seed`, `presencePenalty` and `frequencyPenalty` add a warning, because the API has no such
+  settings.
+- Thinking tokens are reported in `usage.outputTokens.reasoning`.
+- Docs: the examples use current models and adaptive thinking.
+- pub.dev page: a clearer description, search topics, and links to this package's folder
+  and the issue tracker.
+
+---
+
 ## 3.1.0
 
 - Keep signed thinking blocks that have empty text, as adaptive thinking on

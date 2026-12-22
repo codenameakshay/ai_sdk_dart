@@ -1,3 +1,37 @@
+## 3.2.0 - 2026-12-23
+
+- **Security fix: the API key is no longer in the request URL.** It is now sent in the
+  `x-goog-api-key` header. Every release up to 3.1.0 sent it as `?key=...`, and
+  `AiApiCallError.url` holds the whole URL. If your app logged or reported that URL, replace
+  the key.
+- **Behavior change for proxies:** a proxy that reads the `key` query parameter must read the
+  `x-goog-api-key` header instead.
+- **Behavior change: a `generationConfig` provider option is merged** over the generated one,
+  key by key. It replaced the whole object before, which dropped settings such as
+  `maxOutputTokens`.
+- **Behavior change: settings that a Gemini model ignores are dropped**, with an entry in
+  `result.warnings` for each one. This covers `temperature`, `topP` and `topK` on Gemini 3.5
+  and later. The penalties were never sent, and now add a warning too.
+- Added `google.speech(modelId)` for the Gemini text-to-speech models. It returns WAV by
+  default, and MP3, PCM, mu-law or A-law on request.
+- `reasoning` maps to the thinking levels that each Gemini 3 and Gemini 4 model accepts, with
+  a warning when the level changes.
+- `seed` is now sent.
+- Tool schemas with `additionalProperties`, `$ref`, `const` or a list of types no longer fail
+  with HTTP 400.
+- Tool calls without a thought signature, for example from another provider's history, no
+  longer fail on Gemini 3 and later. They add a warning.
+- Streams keep the order of thoughts, text and tool calls, and finish once, after the last
+  event. Images and files keep their thought signature.
+- Embedding options such as `outputDimensionality` are now sent in the place where the API
+  reads them.
+- An error for an unknown model links to Google's list of retired models.
+- Docs: the examples use models that are still served.
+- pub.dev page: a clearer description, search topics, and links to this package's folder
+  and the issue tracker.
+
+---
+
 ## 3.1.0
 
 - No changes. Released with the other AI SDK Dart packages at 3.1.0; sibling

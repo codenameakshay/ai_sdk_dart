@@ -25,10 +25,6 @@ final _history = RegExp(
   r'(^|/)CHANGELOG\.md$|^docs/migration|^docs/audits/|^plans/|^AI-SDK\.md$',
 );
 
-/// Folders that other open pull requests are fixing. Delete each entry when its
-/// pull request merges, and delete the list when it is empty.
-const pendingFolders = ['packages/ai_sdk_openai/lib/'];
-
 const _skippedDirectories = {'build', 'node_modules', 'Pods', 'ephemeral'};
 const _hiddenDirectories = {'.cursor', '.github'};
 const _textExtensions = {
@@ -83,11 +79,7 @@ List<RetiredModel> readRetiredModels(File file) => [
 ];
 
 /// Returns one `file:line: message` for each use of a retired id under [root].
-List<String> findRetiredModels(
-  Directory root,
-  List<RetiredModel> models, {
-  List<String> pending = pendingFolders,
-}) {
+List<String> findRetiredModels(Directory root, List<RetiredModel> models) {
   final byId = {for (final model in models) model.id: model};
   // Longest first, so `gpt-4.1-mini` wins over `gpt-4.1`. The lookarounds match
   // whole ids: a letter, digit, `-` or `_` continues an id, and so does a dot
@@ -100,7 +92,7 @@ List<String> findRetiredModels(
 
   final problems = <String>[];
   for (final (path, file) in _files(root)) {
-    if (_history.hasMatch(path) || pending.any(path.startsWith)) continue;
+    if (_history.hasMatch(path)) continue;
     final dartdocOnly = _packageLibrary.hasMatch(path);
     if (!dartdocOnly && !path.endsWith('.md') && !_examples.hasMatch(path)) {
       continue;

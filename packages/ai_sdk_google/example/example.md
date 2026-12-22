@@ -76,7 +76,7 @@ print(result.text);
 
 The core `reasoning:` parameter (`LanguageModelV4Reasoning`, from
 `package:ai_sdk_provider`) works with Google models — it's mapped internally
-to Gemini's `thinkingConfig` (`thinkingLevel` on Gemini 3 models):
+to Gemini's `thinkingConfig` (`thinkingLevel` on Gemini 3 and later):
 
 ```dart
 import 'package:ai_sdk_provider/ai_sdk_provider.dart';

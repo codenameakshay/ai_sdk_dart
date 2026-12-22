@@ -44,7 +44,7 @@ class _MCPModernProtocolException extends MCPException {
 
 /// Sent as MCP `clientInfo`. Keep `version` equal to this package's pubspec
 /// version; tool/release_versions_test.dart checks it.
-const _clientInfo = {'name': 'ai_sdk_dart', 'version': '3.1.0'};
+const _clientInfo = {'name': 'ai_sdk_dart', 'version': '3.2.0'};
 
 const _definiteToolRejectionStatusCodes = {
   400,

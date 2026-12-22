@@ -88,9 +88,9 @@ final result = await generateText(
 print(result.text);
 ```
 
-Current Claude models use adaptive thinking and return an error for a token
-budget (`budgetTokens`). `AnthropicLanguageModelOptions` sets adaptive thinking,
-effort and prompt caching together:
+Current Claude models use adaptive thinking. A token budget (`budgetTokens`) is
+replaced by adaptive thinking, with a warning. `AnthropicLanguageModelOptions`
+sets adaptive thinking, effort and prompt caching together:
 
 ```dart
 final result = await generateText(
@@ -216,7 +216,7 @@ print(result.output); // {capital: Paris, population: 68000000}
 ```dart
 final model = wrapLanguageModel(
   model: anthropic('claude-haiku-5-5'),
-  // Current Claude models return an error for temperature and topP.
+  // Current Claude models have no temperature or topP. Setting them adds a warning.
   middleware: defaultSettingsMiddleware(maxOutputTokens: 4096),
 );
 

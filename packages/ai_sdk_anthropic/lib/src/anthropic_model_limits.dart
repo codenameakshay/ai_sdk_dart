@@ -151,6 +151,9 @@ FittedAnthropicOptions fitAnthropicOptions(
   }
 
   int? replacedBudget;
+  final toolChoice = options.toolChoice;
+  final forcesToolCall =
+      toolChoice is ToolChoiceRequired || toolChoice is ToolChoiceSpecific;
   if (thinking is TypedThinking && model != null) {
     final type = thinking['type'];
     final budget = thinking['budget_tokens'] as int?;
@@ -172,16 +175,6 @@ FittedAnthropicOptions fitAnthropicOptions(
           'It skips the thinking before the answer.',
         );
       }
-      if (off != null &&
-          model.offNeedsHighEffortOrLower &&
-          (effort == 'xhigh' || effort == 'max')) {
-        mapped(
-          'effort',
-          '$modelId supports "$effort" effort only with thinking on, so '
-              '"high" was sent.',
-        );
-        effort = 'high';
-      }
     } else if (type == 'enabled' &&
         model.acceptsAdaptive &&
         (budget == null || !model.acceptsBudget)) {
@@ -189,13 +182,31 @@ FittedAnthropicOptions fitAnthropicOptions(
       replacedBudget = budget;
       mapped(
         thinkingFeature,
-        budget == null
-            ? '$modelId needs a token budget for enabled thinking, so adaptive '
-                  'thinking was sent.'
-            : '$modelId does not support a thinking budget, so adaptive '
+        !model.acceptsBudget
+            ? '$modelId does not support a thinking budget, so adaptive '
                   'thinking was sent. Set effort to control how much it '
-                  'thinks.',
+                  'thinks.'
+            : '$modelId needs a token budget for enabled thinking, so adaptive '
+                  'thinking was sent.',
       );
+    } else if (forcesToolCall &&
+        (type == 'enabled' || !model.acceptsAdaptive)) {
+      if (model.thinksByDefault) {
+        thinking = {'type': 'adaptive'};
+        replacedBudget = budget;
+        mapped(
+          thinkingFeature,
+          'A thinking budget cannot be used when toolChoice forces a tool '
+          'call, so adaptive thinking was sent.',
+        );
+      } else {
+        thinking = null;
+        dropped(
+          thinkingFeature,
+          'A thinking budget cannot be used when toolChoice forces a tool '
+          'call, so thinking was turned off.',
+        );
+      }
     } else if (!model.acceptsAdaptive && budget == null) {
       final limit = options.maxOutputTokens ?? _generatedBudgetMaxTokens;
       if (limit > _minimumBudget) {
@@ -215,25 +226,27 @@ FittedAnthropicOptions fitAnthropicOptions(
         );
       }
     }
-    final toolChoice = options.toolChoice;
-    if (thinking?['type'] == 'enabled' &&
-        (toolChoice is ToolChoiceRequired ||
-            toolChoice is ToolChoiceSpecific)) {
-      thinking = null;
-      dropped(
-        thinkingFeature,
-        'A thinking budget cannot be used when toolChoice forces a tool call, '
-        'so thinking was turned off.',
-      );
-    }
   }
 
   if (effort != null && model != null) {
     final supported = model.efforts;
+    final thinkingOff = const [
+      'disabled',
+      'between_tools',
+    ].contains(thinking?['type']);
     final requested = _allEfforts.indexOf(effort);
     if (supported.isEmpty) {
       dropped('effort', '$modelId does not support effort.');
       effort = null;
+    } else if (thinkingOff &&
+        model.offNeedsHighEffortOrLower &&
+        (effort == 'xhigh' || effort == 'max')) {
+      mapped(
+        'effort',
+        '$modelId supports "$effort" effort only with thinking on, so '
+            '"high" was sent.',
+      );
+      effort = 'high';
     } else if (requested >= 0 && !supported.contains(effort)) {
       final nearest = supported.lastWhere(
         (level) => _allEfforts.indexOf(level) < requested,
@@ -306,7 +319,7 @@ FittedAnthropicOptions fitAnthropicOptions(
     temperature: temperature,
     topP: topP,
     topK: topK,
-    warnings: warnings,
+    warnings: List.unmodifiable(warnings),
   );
 }
 
@@ -320,10 +333,7 @@ const _highestMaxTokens = 128000;
 
 Map<String, dynamic> _budget(int maxTokens, double fraction) => {
   'type': 'enabled',
-  'budget_tokens': (maxTokens * fraction).round().clamp(
-    _minimumBudget,
-    maxTokens,
-  ),
+  'budget_tokens': max(_minimumBudget, (maxTokens * fraction).round()),
 };
 
 ({Map<String, dynamic>? thinking, String? effort}) _portableReasoning(

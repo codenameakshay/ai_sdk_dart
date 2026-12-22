@@ -54,8 +54,9 @@ class AnthropicThinkingOptions {
   /// Whether extended thinking is enabled.
   ///
   /// Defaults to `true`. Set to `false` to explicitly disable thinking and
-  /// prefer a faster, non-thinking response. Claude Haiku 5.5 and Opus 5 allow
-  /// that only at `high` effort or lower, so a higher effort is lowered.
+  /// prefer a faster, non-thinking response. Claude Haiku 5.5, Sonnet 5.5 and
+  /// Opus 5 allow that only at `high` effort or lower, so a higher effort is
+  /// lowered.
   final bool enabled;
 
   /// Request a faster response at the cost of thinking depth.

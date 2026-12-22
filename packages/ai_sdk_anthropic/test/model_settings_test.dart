@@ -162,6 +162,38 @@ void main() {
         );
         expect(portable.body, isNot(contains('thinking')));
         expect(portable.warnings, ['unsupported:reasoning']);
+
+        for (final thinking in const [
+          AnthropicThinkingOptions(adaptive: true),
+          AnthropicThinkingOptions(),
+        ]) {
+          final fallback = await _send(
+            'claude-haiku-4-5',
+            thinking: thinking,
+            toolChoice: toolChoice,
+          );
+          expect(fallback.body, isNot(contains('thinking')));
+          expect(fallback.warnings, ['unsupported:thinking']);
+        }
+
+        final small = await _send(
+          'claude-haiku-4-5',
+          reasoning: LanguageModelV4Reasoning.high,
+          maxOutputTokens: 512,
+          toolChoice: toolChoice,
+        );
+        expect(small.body, isNot(contains('thinking')));
+        expect(small.body['max_tokens'], 512);
+        expect(small.warnings, ['unsupported:reasoning']);
+
+        final alwaysThinks = await _send(
+          'claude-mythos-preview',
+          thinking: _budget(2048),
+          toolChoice: toolChoice,
+        );
+        expect(alwaysThinks.body['thinking'], {'type': 'adaptive'});
+        expect(alwaysThinks.body['max_tokens'], 3072);
+        expect(alwaysThinks.warnings, ['compatibility:thinking']);
       });
     }
   });
@@ -238,6 +270,41 @@ void main() {
       expect(sonnet5.body['output_config'], {'effort': 'max'});
       expect(sonnet5.warnings, isEmpty);
     });
+
+    test(
+      'lowers typed effort next to raw disabled or between_tools thinking',
+      () async {
+        for (final (modelId, type, effort) in [
+          ('claude-haiku-5-5', 'disabled', 'max'),
+          ('claude-opus-5', 'disabled', 'xhigh'),
+          ('claude-sonnet-5-5', 'between_tools', 'max'),
+        ]) {
+          final sent = await _send(
+            modelId,
+            options: {
+              'thinking': {'type': type},
+              'effort': effort,
+            },
+          );
+          expect(sent.body['thinking'], {'type': type}, reason: modelId);
+          expect(sent.body['output_config'], {
+            'effort': 'high',
+          }, reason: modelId);
+          expect(sent.warnings, ['compatibility:effort'], reason: modelId);
+        }
+
+        final rawBoth = await _send(
+          'claude-haiku-5-5',
+          options: const {
+            'thinking': {'type': 'disabled'},
+            'output_config': {'effort': 'max'},
+          },
+        );
+        expect(rawBoth.body['thinking'], {'type': 'disabled'});
+        expect(rawBoth.body['output_config'], {'effort': 'max'});
+        expect(rawBoth.warnings, isEmpty);
+      },
+    );
 
     test('through the speed shortcut follows the same rules', () async {
       for (final options in [

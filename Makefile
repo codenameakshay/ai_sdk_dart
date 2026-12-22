@@ -145,7 +145,7 @@ test-examples:
 
 ## Run one analyzer over the whole workspace (packages, examples, tool)
 analyze:
-	$(DART) analyze --fatal-infos
+	$(DART) tool/analyze.dart
 
 ## Run the structured-stream benchmark and print JSON results
 benchmark:

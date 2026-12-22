@@ -1,16 +1,21 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:typed_data';
 
 import 'package:ai_sdk_provider/ai_sdk_provider.dart';
 import 'package:dio/dio.dart';
 
-/// Google Generative AI provider for Gemini and embedding models.
+import 'google_model_limits.dart';
+
+/// Google Generative AI provider for Gemini language, embedding and speech
+/// models.
 ///
-/// Use [call] for language models, [embedding] for embeddings.
+/// Use [call] for language models, [embedding] for embeddings and [speech] for
+/// text-to-speech.
 ///
 /// Example:
 /// ```dart
-/// final model = google('gemini-1.5-flash');
+/// final model = google('gemini-3.5-flash-lite');
 /// final result = await generateText(model: model, prompt: 'Hello');
 /// ```
 class GoogleGenerativeAIProvider {
@@ -53,9 +58,50 @@ class GoogleGenerativeAIProvider {
   LanguageModelV4 call(String modelId) =>
       _GoogleLanguageModel(modelId: modelId, client: _client, apiKey: _apiKey);
 
-  /// Returns an embedding model for the given [modelId].
+  /// Returns an embedding model for the given [modelId], such as
+  /// `gemini-embedding-2`.
+  ///
+  /// Every input gets its own vector. The `google` provider options are added to
+  /// each embedding request, for example `{'outputDimensionality': 768}`.
+  ///
+  /// `gemini-embedding-2` returns unit vectors at every size and does not
+  /// support `taskType`: put the task in the text instead, for example
+  /// `task: search result | query: ...`. `gemini-embedding-001` supports
+  /// `taskType`, but does not normalize vectors smaller than 3072.
   EmbeddingModelV2<String> embedding(String modelId) =>
       _GoogleEmbeddingModel(modelId: modelId, client: _client, apiKey: _apiKey);
+
+  /// Returns a text-to-speech model for the given [modelId], such as
+  /// `gemini-3.8-flash-lite-tts` or `gemini-3.8-flash-tts`.
+  ///
+  /// ```dart
+  /// final speech = await generateSpeech(
+  ///   model: google.speech('gemini-3.8-flash-lite-tts'),
+  ///   text: 'Have a wonderful day!',
+  /// );
+  /// await File('speech.wav').writeAsBytes(speech.audio);
+  /// ```
+  ///
+  /// The settings of `generateSpeech` work like this:
+  ///
+  /// - `voice`: a prebuilt voice name, or a `voice_...` or `voicekey_...` id.
+  ///   The default is `Kore`.
+  /// - `format`: `wav` (the default), `mp3`, `pcm`, `mulaw` or `alaw`. `wav`
+  ///   works with every Gemini speech model. `pcm`, `mulaw` and `alaw` have no
+  ///   file header; the sample rate is in the returned media type. PCM is
+  ///   16-bit little-endian. Any other format throws an [UnsupportedError].
+  /// - `speed`: Gemini has no such setting, so any value other than `1` throws
+  ///   an [UnsupportedError]. Set a style such as `speaking slowly` instead.
+  ///
+  /// Set how the text is spoken with the provider option
+  /// `{'google': {'style': 'calm and warm'}}`, which needs a Gemini 3.8 speech
+  /// model. A `generationConfig` provider option is merged over the generated
+  /// one, key by key. Other `google` options are added to the request body.
+  ///
+  /// Throws an [AiApiCallError] when the API rejects the request, and an
+  /// [AiNoSpeechGeneratedError] when it returns no audio.
+  SpeechModelV1 speech(String modelId) =>
+      _GoogleSpeechModel(modelId: modelId, client: _client, apiKey: _apiKey);
 }
 
 /// Default Google Generative AI provider instance.
@@ -79,19 +125,20 @@ class _GoogleLanguageModel extends LanguageModelV4 {
   @override
   String get specificationVersion => 'v4';
 
-  @override
-  Future<LanguageModelV4GenerateResult> doGenerate(
-    LanguageModelV4CallOptions options,
-  ) async {
-    final cancellation = DioCancellationScope(options.abortSignal);
-    final resolvedApiKey = await cancellation.run(
-      () async => (await apiKey())!,
-    );
-    final modelPath = _modelPath(modelId);
+  /// The request body for [doGenerate] and [doStream], with a warning for each
+  /// setting that [modelId] cannot take as given.
+  ({Map<String, dynamic> body, List<LanguageModelV4Warning> warnings})
+  _buildRequest(LanguageModelV4CallOptions options) {
+    final (:config, :warnings) = fitGoogleSettings(modelId, options);
+    final contents = _toGoogleContents(options.prompt.messages);
+    if (requiresThoughtSignature(modelId)) {
+      _signUnsignedToolCalls(options.prompt.messages, contents, warnings);
+    }
     final providerOptions = _googleProviderOptions(options.providerOptions);
-    final requestBody = await cancellation.run(
-      () => {
-        'contents': _toGoogleContents(options.prompt.messages),
+    final rawGenerationConfig = providerOptions?.remove('generationConfig');
+    return (
+      body: {
+        'contents': contents,
         if (options.prompt.system != null)
           'systemInstruction': {
             'parts': [
@@ -101,9 +148,6 @@ class _GoogleLanguageModel extends LanguageModelV4 {
         'generationConfig': {
           if (options.maxOutputTokens != null)
             'maxOutputTokens': options.maxOutputTokens,
-          if (options.temperature != null) 'temperature': options.temperature,
-          if (options.topP != null) 'topP': options.topP,
-          if (options.topK != null) 'topK': options.topK,
           if (options.stopSequences.isNotEmpty)
             'stopSequences': options.stopSequences,
           if (options.responseFormat
@@ -111,30 +155,48 @@ class _GoogleLanguageModel extends LanguageModelV4 {
             'responseMimeType': 'application/json',
             'responseJsonSchema': ?format.schema,
           },
-          'thinkingConfig': ?_googleThinkingConfig(modelId, options),
+          ...config,
+          if (rawGenerationConfig is Map)
+            ...rawGenerationConfig.cast<String, dynamic>(),
         },
-        if (options.tools.isNotEmpty) ...{
-          'tools': _buildGoogleTools(options.tools),
-        },
+        if (options.tools.isNotEmpty) 'tools': _buildGoogleTools(options.tools),
         ..._googleToolChoicePayload(options.toolChoice),
         ...?providerOptions,
       },
+      warnings: warnings,
     );
+  }
 
+  @override
+  Future<LanguageModelV4GenerateResult> doGenerate(
+    LanguageModelV4CallOptions options,
+  ) async {
+    final cancellation = DioCancellationScope(options.abortSignal);
+    final Map<String, dynamic> requestBody;
+    final List<LanguageModelV4Warning> requestWarnings;
     final Response<Map<String, dynamic>> response;
     try {
+      final resolvedApiKey = await cancellation.run(
+        () async => (await apiKey())!,
+      );
+      final modelPath = _modelPath(modelId);
+      final built = await cancellation.run(() => _buildRequest(options));
+      requestBody = built.body;
+      requestWarnings = built.warnings;
       response = await client.post<Map<String, dynamic>>(
         '/$modelPath:generateContent',
-        queryParameters: {'key': resolvedApiKey},
         data: requestBody,
-        options: Options(headers: options.headers),
+        options: Options(headers: _headers(options.headers, resolvedApiKey)),
         cancelToken: cancellation.token,
       );
     } on DioException catch (e) {
+      throw withMissingModelHint(
+        await apiErrorFromDioException(e, provider: provider),
+        modelId,
+      );
+    } finally {
       await cancellation.dispose();
-      throw await apiErrorFromDioException(e, provider: provider);
     }
-    await cancellation.dispose();
 
     final data = response.data;
     if (data == null) throw _invalidResponse(response);
@@ -179,30 +241,31 @@ class _GoogleLanguageModel extends LanguageModelV4 {
       final parts = (contentObj['parts'] as List?) ?? const [];
       for (final part in parts) {
         final partMap = (part as Map).cast<String, dynamic>();
-        if (partMap['text'] is String) {
-          final text = partMap['text'].toString();
-          if (text.isNotEmpty) {
-            if (partMap['thought'] == true) {
-              content.add(
-                LanguageModelV4ReasoningPart(
-                  text: text,
-                  providerOptions: {
-                    provider: {
-                      'thought': true,
-                      if (partMap['thoughtSignature'] != null)
-                        'thoughtSignature': partMap['thoughtSignature'],
-                    },
-                  },
-                ),
-              );
-            } else {
-              content.add(
-                LanguageModelV4TextPart(
-                  text: text,
-                  providerOptions: _googleThoughtOptions(partMap),
-                ),
-              );
-            }
+        if (partMap['thought'] == true) {
+          final text = partMap['text'] is String
+              ? partMap['text'] as String
+              : '';
+          final signature = _nonEmptySignature(partMap['thoughtSignature']);
+          if (text.isNotEmpty || signature != null) {
+            content.add(
+              LanguageModelV4ReasoningPart(
+                text: text,
+                providerOptions: {
+                  provider: {'thought': true, 'thoughtSignature': ?signature},
+                },
+              ),
+            );
+          }
+        } else if (partMap['text'] is String) {
+          final text = partMap['text'] as String;
+          final thoughtOptions = _googleThoughtOptions(partMap);
+          if (text.isNotEmpty || thoughtOptions != null) {
+            content.add(
+              LanguageModelV4TextPart(
+                text: text,
+                providerOptions: thoughtOptions,
+              ),
+            );
           }
         }
         final functionCall = (partMap['functionCall'] as Map?)
@@ -231,6 +294,7 @@ class _GoogleLanguageModel extends LanguageModelV4 {
                 LanguageModelV4FilePart(
                   data: DataContentUrl(parsed),
                   mediaType: mime,
+                  providerOptions: _googleThoughtOptions(partMap),
                 ),
               );
             }
@@ -248,6 +312,7 @@ class _GoogleLanguageModel extends LanguageModelV4 {
               LanguageModelV4FilePart(
                 data: DataContentBase64(data),
                 mediaType: mime,
+                providerOptions: _googleThoughtOptions(partMap),
               ),
             );
           }
@@ -275,7 +340,7 @@ class _GoogleLanguageModel extends LanguageModelV4 {
       }
 
       final usage = (data['usageMetadata'] as Map?)?.cast<String, dynamic>();
-      final warnings = _readGoogleWarnings(data);
+      final warnings = [...requestWarnings, ..._readGoogleWarnings(data)];
       final candidateFinishReason = first['finishReason']?.toString();
       final promptBlockReason = _googlePromptBlockReason(data);
       final rawFinishReason = candidateFinishReason ?? promptBlockReason;
@@ -314,53 +379,26 @@ class _GoogleLanguageModel extends LanguageModelV4 {
       () async => (await apiKey())!,
     );
     final modelPath = _modelPath(modelId);
-    final providerOptions = _googleProviderOptions(options.providerOptions);
-    final requestBody = await cancellation.run(
-      () => {
-        'contents': _toGoogleContents(options.prompt.messages),
-        if (options.prompt.system != null)
-          'systemInstruction': {
-            'parts': [
-              {'text': options.prompt.system},
-            ],
-          },
-        'generationConfig': {
-          if (options.maxOutputTokens != null)
-            'maxOutputTokens': options.maxOutputTokens,
-          if (options.temperature != null) 'temperature': options.temperature,
-          if (options.topP != null) 'topP': options.topP,
-          if (options.topK != null) 'topK': options.topK,
-          if (options.stopSequences.isNotEmpty)
-            'stopSequences': options.stopSequences,
-          if (options.responseFormat
-              case final LanguageModelV4JsonResponseFormat format) ...{
-            'responseMimeType': 'application/json',
-            'responseJsonSchema': ?format.schema,
-          },
-          'thinkingConfig': ?_googleThinkingConfig(modelId, options),
-        },
-        if (options.tools.isNotEmpty) ...{
-          'tools': _buildGoogleTools(options.tools),
-        },
-        ..._googleToolChoicePayload(options.toolChoice),
-        ...?providerOptions,
-      },
-    );
+    final (body: requestBody, warnings: requestWarnings) = await cancellation
+        .run(() => _buildRequest(options));
     final Response<ResponseBody> response;
     try {
       response = await client.post<ResponseBody>(
         '/$modelPath:streamGenerateContent',
-        queryParameters: {'alt': 'sse', 'key': resolvedApiKey},
+        queryParameters: {'alt': 'sse'},
         data: requestBody,
         options: Options(
           responseType: ResponseType.stream,
-          headers: options.headers,
+          headers: _headers(options.headers, resolvedApiKey),
         ),
         cancelToken: cancellation.token,
       );
     } on DioException catch (e) {
       await cancellation.dispose();
-      throw await apiErrorFromDioException(e, provider: provider);
+      throw withMissingModelHint(
+        await apiErrorFromDioException(e, provider: provider),
+        modelId,
+      );
     }
 
     final body = response.data;
@@ -380,14 +418,54 @@ class _GoogleLanguageModel extends LanguageModelV4 {
       }
       await cancellation.dispose();
     };
-    var textStarted = false;
+    var textCount = 0;
+    String? activeTextId;
     ProviderMetadata? textProviderOptions;
+    var reasoningCount = 0;
+    _GoogleStreamReasoningState? activeReasoning;
+    _GoogleStreamFunctionCallState? activeToolCall;
+    var sourceCount = 0;
+    var chunkIndex = 0;
     var streamStarted = false;
-    var sawTerminalEvent = false;
-    final activeToolCalls = <int, _GoogleStreamFunctionCallState>{};
-    final activeReasoning = <int, _GoogleStreamReasoningState>{};
+    LanguageModelV4FinishReason? finishReason;
+    String? rawFinishReason;
+
+    void endText() {
+      final id = activeTextId;
+      if (id == null) return;
+      final metadata = textProviderOptions;
+      activeTextId = null;
+      textProviderOptions = null;
+      controller.add(StreamPartTextEnd(id: id, providerMetadata: metadata));
+    }
+
+    void endReasoning() {
+      final state = activeReasoning;
+      if (state == null) return;
+      activeReasoning = null;
+      controller.add(
+        StreamPartReasoningEnd(
+          id: state.id,
+          providerMetadata: state.providerMetadata,
+        ),
+      );
+    }
+
+    void endToolCall() {
+      final state = activeToolCall;
+      if (state == null) return;
+      activeToolCall = null;
+      _emitGoogleToolCall(controller, state);
+    }
+
+    void endOpenParts() {
+      endReasoning();
+      endText();
+      endToolCall();
+    }
+
     LanguageModelV4Usage? streamUsage;
-    final warnings = <LanguageModelV4Warning>[];
+    final warnings = [...requestWarnings];
     Map<String, dynamic>? lastChunk;
     final responseHeaders = response.headers.map.map(
       (key, value) => MapEntry(key, value.join(',')),
@@ -399,6 +477,7 @@ class _GoogleLanguageModel extends LanguageModelV4 {
         await for (final payload in sseDataLines(body.stream)) {
           final json = _safeParseMap(payload);
           if (json == null) continue;
+          chunkIndex++;
           lastChunk = json;
           warnings.addAll(_readGoogleWarnings(json));
           if (!streamStarted) {
@@ -410,255 +489,276 @@ class _GoogleLanguageModel extends LanguageModelV4 {
           if (options.includeRawChunks) {
             controller.add(StreamPartRaw(rawValue: json));
           }
-          final usage = (json['usageMetadata'] as Map?)
-              ?.cast<String, dynamic>();
-          if (usage != null) {
-            streamUsage = _googleUsageFrom(usage);
-          }
-          final candidates = (json['candidates'] as List?) ?? const [];
-          if (candidates.isEmpty) {
-            final blocked = _googlePromptBlockReason(json);
-            if (blocked != null) {
-              sawTerminalEvent = true;
-              controller.add(
-                StreamPartResponseMetadata(
-                  metadata: LanguageModelV4ResponseMetadata(
-                    modelId: modelId,
-                    timestamp: responseTimestamp,
-                    headers: responseHeaders,
-                    body: lastChunk,
-                  ),
-                ),
-              );
-              controller.add(
-                StreamPartFinish(
-                  finishReason: _mapGooglePromptBlockReason(blocked),
-                  rawFinishReason: blocked,
-                  usage: streamUsage ?? const LanguageModelV4Usage(),
-                  providerMetadata: {
-                    provider: {
-                      'model': modelId,
-                      'timestamp': DateTime.now().toUtc().toIso8601String(),
-                      if (warnings.isNotEmpty)
-                        'warnings': warnings
-                            .map((warning) => warning.type)
-                            .toList(growable: false),
-                    },
-                  },
-                ),
-              );
+          try {
+            final usage = (json['usageMetadata'] as Map?)
+                ?.cast<String, dynamic>();
+            if (usage != null) {
+              streamUsage = _googleUsageFrom(usage);
             }
-            continue;
-          }
-          final first = (candidates.first as Map).cast<String, dynamic>();
-          final content =
-              (first['content'] as Map?)?.cast<String, dynamic>() ??
-              <String, dynamic>{};
-          final parts = (content['parts'] as List?) ?? const [];
-          for (var partIndex = 0; partIndex < parts.length; partIndex++) {
-            final part = parts[partIndex];
-            final map = (part as Map).cast<String, dynamic>();
-            final text = map['text']?.toString();
-            if (map['thought'] == true) {
-              final thoughtSignature = map['thoughtSignature'];
-              if ((text != null && text.isNotEmpty) ||
-                  thoughtSignature != null) {
-                final id = 'reasoning-$partIndex';
-                final state = activeReasoning.putIfAbsent(partIndex, () {
+            final candidates = (json['candidates'] as List?) ?? const [];
+            if (candidates.isEmpty) {
+              final blocked = _googlePromptBlockReason(json);
+              if (blocked != null) {
+                finishReason = _mapGooglePromptBlockReason(blocked);
+                rawFinishReason = blocked;
+              }
+              continue;
+            }
+            final first = (candidates.first as Map).cast<String, dynamic>();
+            final content =
+                (first['content'] as Map?)?.cast<String, dynamic>() ??
+                <String, dynamic>{};
+            final parts = (content['parts'] as List?) ?? const [];
+            for (final part in parts) {
+              final map = (part as Map).cast<String, dynamic>();
+              if (map['thought'] == true) {
+                final text = map['text'] is String
+                    ? map['text'] as String
+                    : null;
+                final thoughtSignature = _nonEmptySignature(
+                  map['thoughtSignature'],
+                );
+                if ((text != null && text.isNotEmpty) ||
+                    thoughtSignature != null) {
+                  endText();
+                  endToolCall();
+                  if (activeReasoning != null &&
+                      activeReasoning!.thoughtSignature != null &&
+                      text != null &&
+                      text.isNotEmpty) {
+                    endReasoning();
+                  }
+                  if (activeReasoning == null) {
+                    final id = 'reasoning-${reasoningCount++}';
+                    activeReasoning = _GoogleStreamReasoningState(id);
+                    controller.add(
+                      StreamPartReasoningStart(
+                        id: id,
+                        providerMetadata: {
+                          provider: {'thought': true},
+                        },
+                      ),
+                    );
+                  }
+                  if (thoughtSignature != null) {
+                    activeReasoning!.thoughtSignature = thoughtSignature;
+                  }
+                  if (text != null && text.isNotEmpty) {
+                    controller.add(
+                      StreamPartReasoningDelta(
+                        id: activeReasoning!.id,
+                        delta: text,
+                      ),
+                    );
+                  }
+                }
+              } else if (map['text'] is String) {
+                final text = map['text'] as String;
+                final thoughtOptions = _googleThoughtOptions(map);
+                if (text.isNotEmpty) {
+                  endReasoning();
+                  endToolCall();
+                  if (activeTextId != null && textProviderOptions != null) {
+                    endText();
+                  }
+                  if (activeTextId == null) {
+                    activeTextId = 'text-${textCount++}';
+                    controller.add(StreamPartTextStart(id: activeTextId!));
+                  }
+                  if (thoughtOptions != null) {
+                    textProviderOptions = thoughtOptions;
+                  }
                   controller.add(
-                    StreamPartReasoningStart(
-                      id: id,
-                      providerMetadata: {
-                        provider: {'thought': true},
-                      },
+                    StreamPartTextDelta(id: activeTextId!, delta: text),
+                  );
+                } else if (thoughtOptions != null) {
+                  if (activeTextId != null) {
+                    textProviderOptions = thoughtOptions;
+                  } else {
+                    endReasoning();
+                    endToolCall();
+                    final id = 'text-${textCount++}';
+                    controller.add(StreamPartTextStart(id: id));
+                    controller.add(
+                      StreamPartTextEnd(
+                        id: id,
+                        providerMetadata: thoughtOptions,
+                      ),
+                    );
+                  }
+                }
+              }
+
+              final functionCall = (map['functionCall'] as Map?)
+                  ?.cast<String, dynamic>();
+              if (functionCall != null) {
+                endReasoning();
+                endText();
+                final toolCall = _parseGoogleFunctionCall(functionCall);
+                final current = activeToolCall;
+                final sameCall =
+                    current != null &&
+                    current.toolName == toolCall.toolName &&
+                    (toolCall.id != null
+                        ? current.hasExplicitId &&
+                              current.toolCallId == toolCall.id
+                        : !current.hasExplicitId &&
+                              current.chunkIndex != chunkIndex &&
+                              toolCall.argsText.startsWith(current.argsText));
+                if (!sameCall) {
+                  endToolCall();
+                  final next = _GoogleStreamFunctionCallState(
+                    toolCallId: toolCall.id ?? prefixedId('tool'),
+                    hasExplicitId: toolCall.id != null,
+                    toolName: toolCall.toolName,
+                    input: toolCall.input,
+                    chunkIndex: chunkIndex,
+                    providerOptions: _googleThoughtOptions(map),
+                  );
+                  activeToolCall = next;
+                  controller.add(
+                    StreamPartToolInputStart(
+                      id: next.toolCallId,
+                      toolName: next.toolName,
                     ),
                   );
-                  return _GoogleStreamReasoningState(id);
-                });
-                if (thoughtSignature != null) {
-                  state.thoughtSignature = thoughtSignature;
                 }
-                if (text != null && text.isNotEmpty) {
-                  controller.add(StreamPartReasoningDelta(id: id, delta: text));
+                final state = activeToolCall!;
+                final providerOptions = _googleThoughtOptions(map);
+                if (providerOptions != null) {
+                  state.providerOptions = providerOptions;
                 }
-              }
-            } else if (text != null) {
-              textProviderOptions =
-                  _googleThoughtOptions(map) ?? textProviderOptions;
-            }
-            if (text != null && text.isNotEmpty && map['thought'] != true) {
-              if (!textStarted) {
-                textStarted = true;
-                controller.add(const StreamPartTextStart(id: 'text-0'));
-              }
-              controller.add(StreamPartTextDelta(id: 'text-0', delta: text));
-            }
-
-            final functionCall = (map['functionCall'] as Map?)
-                ?.cast<String, dynamic>();
-            if (functionCall != null) {
-              final toolCall = _parseGoogleFunctionCall(functionCall);
-              var state = activeToolCalls[partIndex];
-              if (state == null ||
-                  state.toolName != toolCall.toolName ||
-                  (toolCall.id != null && state.toolCallId != toolCall.id)) {
-                if (state != null) {
-                  _emitGoogleToolCall(controller, state);
-                }
-                state = _GoogleStreamFunctionCallState(
-                  toolCallId: toolCall.id ?? prefixedId('tool'),
-                  toolName: toolCall.toolName,
-                  input: toolCall.input,
-                  providerOptions: _googleThoughtOptions(map),
+                final argsDelta = _googleFunctionArgsDelta(
+                  previous: state.argsText,
+                  current: toolCall.argsText,
                 );
-                activeToolCalls[partIndex] = state;
-                controller.add(
-                  StreamPartToolInputStart(
-                    id: state.toolCallId,
-                    toolName: state.toolName,
-                  ),
-                );
-              }
-              final providerOptions = _googleThoughtOptions(map);
-              if (providerOptions != null) {
-                state.providerOptions = providerOptions;
-              }
-
-              final argsDelta = _googleFunctionArgsDelta(
-                previous: state.argsText,
-                current: toolCall.argsText,
-              );
-              state
-                ..input = toolCall.input
-                ..argsText = toolCall.argsText;
-              if (argsDelta.isNotEmpty) {
-                controller.add(
-                  StreamPartToolInputDelta(
-                    id: state.toolCallId,
-                    delta: argsDelta,
-                  ),
-                );
-              }
-            }
-
-            final fileData = (map['fileData'] as Map?)?.cast<String, dynamic>();
-            if (fileData != null) {
-              final uri = fileData['fileUri']?.toString();
-              final mime =
-                  fileData['mimeType']?.toString() ??
-                  'application/octet-stream';
-              final parsed = uri == null ? null : Uri.tryParse(uri);
-              if (parsed != null) {
-                controller.add(
-                  StreamPartFile(
-                    file: LanguageModelV4FilePart(
-                      data: DataContentUrl(parsed),
-                      mediaType: mime,
+                state
+                  ..input = toolCall.input
+                  ..argsText = toolCall.argsText
+                  ..chunkIndex = chunkIndex;
+                if (argsDelta.isNotEmpty) {
+                  controller.add(
+                    StreamPartToolInputDelta(
+                      id: state.toolCallId,
+                      delta: argsDelta,
                     ),
-                  ),
-                );
+                  );
+                }
               }
-            }
 
-            final inlineData = (map['inlineData'] as Map?)
-                ?.cast<String, dynamic>();
-            if (inlineData != null) {
-              final mime =
-                  inlineData['mimeType']?.toString() ??
-                  'application/octet-stream';
-              final data = inlineData['data']?.toString();
-              if (data != null && data.isNotEmpty) {
-                controller.add(
-                  StreamPartFile(
-                    file: LanguageModelV4FilePart(
-                      data: DataContentBase64(data),
-                      mediaType: mime,
+              final fileData = (map['fileData'] as Map?)
+                  ?.cast<String, dynamic>();
+              if (fileData != null) {
+                final uri = fileData['fileUri']?.toString();
+                final mime =
+                    fileData['mimeType']?.toString() ??
+                    'application/octet-stream';
+                if (uri != null && uri.isNotEmpty) {
+                  final parsed = Uri.tryParse(uri);
+                  if (parsed != null) {
+                    endOpenParts();
+                    controller.add(
+                      StreamPartFile(
+                        file: LanguageModelV4FilePart(
+                          data: DataContentUrl(parsed),
+                          mediaType: mime,
+                          providerOptions: _googleThoughtOptions(map),
+                        ),
+                      ),
+                    );
+                  }
+                }
+              }
+
+              final inlineData = (map['inlineData'] as Map?)
+                  ?.cast<String, dynamic>();
+              if (inlineData != null) {
+                final mime =
+                    inlineData['mimeType']?.toString() ??
+                    'application/octet-stream';
+                final data = inlineData['data']?.toString();
+                if (data != null && data.isNotEmpty) {
+                  endOpenParts();
+                  controller.add(
+                    StreamPartFile(
+                      file: LanguageModelV4FilePart(
+                        data: DataContentBase64(data),
+                        mediaType: mime,
+                        providerOptions: _googleThoughtOptions(map),
+                      ),
                     ),
-                  ),
-                );
+                  );
+                }
               }
             }
-          }
 
-          final grounding =
-              (first['groundingMetadata'] as Map?)?.cast<String, dynamic>() ??
-              <String, dynamic>{};
-          final chunks = (grounding['groundingChunks'] as List?) ?? const [];
-          for (var i = 0; i < chunks.length; i++) {
-            final chunk = (chunks[i] as Map).cast<String, dynamic>();
-            final web = (chunk['web'] as Map?)?.cast<String, dynamic>();
-            if (web == null) continue;
-            final url = web['uri']?.toString();
-            if (url == null || url.isEmpty) continue;
-            controller.add(
-              StreamPartSource(
-                source: LanguageModelV4SourcePart(
-                  id: 'google_source_$i',
-                  url: url,
-                  title: web['title']?.toString(),
-                  providerMetadata: chunk,
-                ),
-              ),
-            );
-          }
-
-          final finishReason = first['finishReason']?.toString();
-          if (finishReason != null) {
-            sawTerminalEvent = true;
-            if (textStarted) {
+            final grounding =
+                (first['groundingMetadata'] as Map?)?.cast<String, dynamic>() ??
+                <String, dynamic>{};
+            final chunks = (grounding['groundingChunks'] as List?) ?? const [];
+            for (final rawChunk in chunks) {
+              final chunk = (rawChunk as Map).cast<String, dynamic>();
+              final web = (chunk['web'] as Map?)?.cast<String, dynamic>();
+              if (web == null) continue;
+              final url = web['uri']?.toString();
+              if (url == null || url.isEmpty) continue;
+              endReasoning();
+              endToolCall();
               controller.add(
-                StreamPartTextEnd(
-                  id: 'text-0',
-                  providerMetadata: textProviderOptions,
+                StreamPartSource(
+                  source: LanguageModelV4SourcePart(
+                    id: 'google_source_${sourceCount++}',
+                    url: url,
+                    title: web['title']?.toString(),
+                    providerMetadata: chunk,
+                  ),
                 ),
               );
             }
-            for (final state in activeToolCalls.values.toList()) {
-              _emitGoogleToolCall(controller, state);
+
+            if (first['finishReason']?.toString() case final reason?) {
+              finishReason = _mapGoogleFinishReason(reason);
+              rawFinishReason = reason;
             }
-            activeToolCalls.clear();
-            for (final state in activeReasoning.values) {
-              controller.add(
-                StreamPartReasoningEnd(
-                  id: state.id,
-                  providerMetadata: state.providerMetadata,
-                ),
-              );
-            }
-            activeReasoning.clear();
-            controller.add(
-              StreamPartResponseMetadata(
-                metadata: LanguageModelV4ResponseMetadata(
-                  modelId: modelId,
-                  timestamp: responseTimestamp,
-                  headers: responseHeaders,
-                  body: lastChunk,
-                ),
-              ),
-            );
-            controller.add(
-              StreamPartFinish(
-                finishReason: _mapGoogleFinishReason(finishReason),
-                rawFinishReason: finishReason,
-                usage: streamUsage ?? const LanguageModelV4Usage(),
-                providerMetadata: {
-                  provider: {
-                    'model': modelId,
-                    'timestamp': DateTime.now().toUtc().toIso8601String(),
-                    if (warnings.isNotEmpty)
-                      'warnings': warnings
-                          .map((warning) => warning.type)
-                          .toList(growable: false),
-                  },
-                },
-              ),
-            );
+          } on Object catch (error) {
+            throw _invalidResponse(response, error);
           }
         }
-        if (!sawTerminalEvent && !cancellation.isCancelled) {
+        // Sent after the last event, so no content or usage is lost when a
+        // server repeats the finish reason.
+        if (finishReason case final reason?) {
+          endOpenParts();
+          controller.add(
+            StreamPartResponseMetadata(
+              metadata: LanguageModelV4ResponseMetadata(
+                modelId: modelId,
+                timestamp: responseTimestamp,
+                headers: responseHeaders,
+                body: lastChunk,
+              ),
+            ),
+          );
+          controller.add(
+            StreamPartFinish(
+              finishReason: reason,
+              rawFinishReason: rawFinishReason,
+              usage: streamUsage ?? const LanguageModelV4Usage(),
+              providerMetadata: {
+                provider: {
+                  'model': modelId,
+                  'timestamp': DateTime.now().toUtc().toIso8601String(),
+                  if (warnings.isNotEmpty)
+                    'warnings': warnings
+                        .map((warning) => warning.type)
+                        .toList(growable: false),
+                },
+              },
+            ),
+          );
+        } else if (!cancellation.isCancelled) {
           if (!streamStarted) {
             streamStarted = true;
-            controller.add(const StreamPartStreamStart());
+            controller.add(StreamPartStreamStart(warnings: requestWarnings));
           }
           controller.add(
             StreamPartError(
@@ -675,13 +775,13 @@ class _GoogleLanguageModel extends LanguageModelV4 {
         if (!cancellation.isCancelled && !controller.isClosed) {
           if (!streamStarted) {
             streamStarted = true;
-            controller.add(const StreamPartStreamStart());
+            controller.add(StreamPartStreamStart(warnings: requestWarnings));
           }
           controller.add(StreamPartError(error: error));
         }
       } finally {
         if (!streamStarted) {
-          controller.add(const StreamPartStreamStart());
+          controller.add(StreamPartStreamStart(warnings: requestWarnings));
         }
         await controller.close();
         await cancellation.dispose();
@@ -731,17 +831,28 @@ class _GoogleEmbeddingModel implements EmbeddingModelV2<String> {
     EmbeddingModelV2CallOptions<String> options,
   ) async {
     final cancellation = DioCancellationScope(options.abortSignal);
-    final resolvedApiKey = await cancellation.run(
-      () async => (await apiKey())!,
-    );
-    final modelPath = _modelPath(modelId);
-    final providerOptions = options.providerOptions != null
-        ? options.providerOptions![provider]
-        : null;
-    final embedRequest = <String, dynamic>{
-      'requests': options.values
-          .map(
-            (value) => {
+    final warnings = <String>[];
+    final Response<Map<String, dynamic>> response;
+    try {
+      final resolvedApiKey = await cancellation.run(
+        () async => (await apiKey())!,
+      );
+      final modelPath = _modelPath(modelId);
+      final requestOptions = {...?options.providerOptions?[provider]};
+      if (RegExp(
+            r'^gemini-embedding-2(?:-|$)',
+          ).hasMatch(bareGoogleModelId(modelId)) &&
+          requestOptions.remove('taskType') != null) {
+        warnings.add(
+          '$modelId does not support taskType, so it was not sent. Put the '
+          'task in the text instead.',
+        );
+      }
+      final embedRequest = <String, dynamic>{
+        'requests': [
+          for (final value in options.values)
+            {
+              ...requestOptions,
               'model': modelPath,
               'content': {
                 'parts': [
@@ -749,24 +860,22 @@ class _GoogleEmbeddingModel implements EmbeddingModelV2<String> {
                 ],
               },
             },
-          )
-          .toList(),
-      ...?providerOptions,
-    };
-    final Response<Map<String, dynamic>> response;
-    try {
+        ],
+      };
       response = await client.post<Map<String, dynamic>>(
         '/$modelPath:batchEmbedContents',
-        queryParameters: {'key': resolvedApiKey},
         data: embedRequest,
-        options: Options(headers: options.headers),
+        options: Options(headers: _headers(options.headers, resolvedApiKey)),
         cancelToken: cancellation.token,
       );
     } on DioException catch (e) {
+      throw withMissingModelHint(
+        await apiErrorFromDioException(e, provider: provider),
+        modelId,
+      );
+    } finally {
       await cancellation.dispose();
-      throw await apiErrorFromDioException(e, provider: provider);
     }
-    await cancellation.dispose();
 
     final data = response.data;
     if (data == null) throw _invalidResponse(response);
@@ -811,14 +920,260 @@ class _GoogleEmbeddingModel implements EmbeddingModelV2<String> {
       );
     }
 
-    return EmbeddingModelV2GenerateResult<String>(embeddings: out);
+    return EmbeddingModelV2GenerateResult<String>(
+      embeddings: out,
+      warnings: warnings,
+    );
   }
+}
+
+class _GoogleSpeechModel implements SpeechModelV1 {
+  _GoogleSpeechModel({
+    required this.modelId,
+    required this.client,
+    required this.apiKey,
+  });
+
+  @override
+  final String modelId;
+  final Dio client;
+  final CredentialProvider apiKey;
+
+  @override
+  String get provider => 'google';
+
+  @override
+  String get specificationVersion => 'v1';
+
+  @override
+  Future<SpeechModelV1GenerateResult> doGenerate(
+    SpeechModelV1CallOptions options,
+  ) async {
+    if (options.speed != null && options.speed != 1) {
+      throw UnsupportedError(
+        'Google speech models have no speed setting. Set a style such as '
+        '"speaking slowly" in the google provider options instead.',
+      );
+    }
+    final format = options.format?.toLowerCase();
+    final audioFormat = switch (format) {
+      // The API default is WAV on Gemini 3.8 and raw PCM on older models, which
+      // reject an explicit WAV format. Raw PCM gets its WAV header below.
+      null || 'wav' => null,
+      'mp3' => 'AUDIO_MP3',
+      'pcm' => 'AUDIO_L16',
+      'mulaw' => 'AUDIO_MULAW',
+      'alaw' => 'AUDIO_ALAW',
+      _ => throw UnsupportedError(
+        'Google speech models do not support the "${options.format}" format. '
+        'Use wav, mp3, pcm, mulaw or alaw.',
+      ),
+    };
+    final providerOptions = {...?options.providerOptions?[provider]};
+    final style = providerOptions.remove('style');
+    final generationConfig = providerOptions.remove('generationConfig');
+
+    final cancellation = DioCancellationScope(options.abortSignal);
+    final Response<Map<String, dynamic>> response;
+    try {
+      final resolvedApiKey = await cancellation.run(
+        () async => (await apiKey())!,
+      );
+      response = await client.post<Map<String, dynamic>>(
+        '/${_modelPath(modelId)}:generateContent',
+        data: {
+          'contents': [
+            {
+              'role': 'user',
+              'parts': [
+                {
+                  'text': options.text,
+                  if (style != null) 'speechMetadata': {'style': style},
+                },
+              ],
+            },
+          ],
+          'generationConfig': {
+            'responseModalities': ['AUDIO'],
+            'speechConfig': {
+              'voiceConfig': {'voice': options.voice ?? 'Kore'},
+            },
+            if (audioFormat != null)
+              'responseFormat': {
+                'audio': {'mimeType': audioFormat},
+              },
+            if (generationConfig is Map)
+              ...generationConfig.cast<String, dynamic>(),
+          },
+          ...providerOptions,
+        },
+        options: Options(headers: _headers(options.headers, resolvedApiKey)),
+        cancelToken: cancellation.token,
+      );
+    } on DioException catch (e) {
+      throw withMissingModelHint(
+        await apiErrorFromDioException(e, provider: provider),
+        modelId,
+      );
+    } finally {
+      await cancellation.dispose();
+    }
+
+    final data = response.data;
+    if (data == null) throw _invalidResponse(response);
+    final chunks = <Uint8List>[];
+    var mimeType = '';
+    var normalizedMime = '';
+    String? reason;
+    try {
+      reason = _googlePromptBlockReason(data);
+      final candidate = (data['candidates'] as List?)?.firstOrNull as Map?;
+      reason ??= candidate?['finishReason'] as String?;
+      if (reason != null && reason.isEmpty) reason = null;
+      final parts = (candidate?['content'] as Map?)?['parts'] as List?;
+      for (final part in parts ?? const []) {
+        final audio = (part as Map)['inlineData'] as Map?;
+        if (audio == null) continue;
+        final partMime = audio['mimeType'] as String;
+        final partType = partMime.split(';').first.trim().toLowerCase();
+        if (!partType.startsWith('audio/')) {
+          throw FormatException('Invalid audio MIME type: $partMime');
+        }
+        final bytes = base64Decode(audio['data'] as String);
+        if (bytes.isEmpty) continue;
+        final key = partMime
+            .split(';')
+            .map((segment) => segment.trim().toLowerCase())
+            .join(';');
+        if (mimeType.isEmpty) {
+          mimeType = partMime;
+          normalizedMime = key;
+        } else if (key != normalizedMime) {
+          throw const FormatException('Mismatched audio MIME types.');
+        }
+        chunks.add(bytes);
+      }
+    } on Object catch (error) {
+      throw _invalidResponse(response, error);
+    }
+    if (chunks.isEmpty) {
+      throw AiNoSpeechGeneratedError(
+        message:
+            'Google returned no audio${reason == null ? '' : ' ($reason)'}.',
+      );
+    }
+
+    final type = mimeType.split(';').first.trim().toLowerCase();
+    if (type != 'audio/l16') {
+      // Files with a header cannot be joined by appending their bytes.
+      if (chunks.length > 1 && type != 'audio/mulaw' && type != 'audio/alaw') {
+        throw _invalidResponse(response);
+      }
+      return SpeechModelV1GenerateResult(
+        audio: _concatBytes(chunks),
+        mediaType: switch (type) {
+          'audio/mp3' || 'audio/mpeg' => 'audio/mpeg',
+          'audio/wav' || 'audio/x-wav' || 'audio/wave' => 'audio/wav',
+          _ => mimeType,
+        },
+      );
+    }
+    final pcm = _concatBytes(chunks);
+    if (format != null && format != 'wav') {
+      return SpeechModelV1GenerateResult(audio: pcm, mediaType: mimeType);
+    }
+    try {
+      int parameter(String name, int fallback) {
+        for (final segment in mimeType.split(';').skip(1)) {
+          final eq = segment.indexOf('=');
+          if (eq <= 0 ||
+              segment.substring(0, eq).trim().toLowerCase() != name) {
+            continue;
+          }
+          var value = segment.substring(eq + 1).trim();
+          if (value.length >= 2 &&
+              value.startsWith('"') &&
+              value.endsWith('"')) {
+            value = value.substring(1, value.length - 1);
+          }
+          return int.parse(value);
+        }
+        return fallback;
+      }
+
+      final sampleRate = parameter('rate', 24000);
+      final channels = parameter('channels', 1);
+      if (sampleRate < 1 ||
+          channels < 1 ||
+          channels > 0xFFFF ~/ 2 ||
+          sampleRate > 0xFFFFFFFF ~/ (channels * 2) ||
+          pcm.length > 0xFFFFFFFF - 36 ||
+          pcm.length % (channels * 2) != 0) {
+        throw FormatException('Invalid PCM audio format: $mimeType');
+      }
+      return SpeechModelV1GenerateResult(
+        audio: _wavFromPcm16(pcm, sampleRate: sampleRate, channels: channels),
+        mediaType: 'audio/wav',
+      );
+    } on Object catch (error) {
+      throw _invalidResponse(response, error);
+    }
+  }
+}
+
+Uint8List _concatBytes(List<Uint8List> chunks) {
+  if (chunks.length == 1) return chunks.single;
+  var total = 0;
+  for (final chunk in chunks) {
+    total += chunk.length;
+  }
+  final out = Uint8List(total);
+  var offset = 0;
+  for (final chunk in chunks) {
+    out.setRange(offset, offset + chunk.length, chunk);
+    offset += chunk.length;
+  }
+  return out;
+}
+
+/// Puts a WAV header before 16-bit little-endian [pcm].
+Uint8List _wavFromPcm16(
+  Uint8List pcm, {
+  required int sampleRate,
+  required int channels,
+}) {
+  const headerSize = 44;
+  final wav = Uint8List(headerSize + pcm.length)..setAll(headerSize, pcm);
+  void text(int offset, String value) => wav.setAll(offset, value.codeUnits);
+  text(0, 'RIFF');
+  text(8, 'WAVEfmt ');
+  text(36, 'data');
+  ByteData.sublistView(wav)
+    ..setUint32(4, headerSize - 8 + pcm.length, Endian.little)
+    ..setUint32(16, 16, Endian.little) // Size of the format block.
+    ..setUint16(20, 1, Endian.little) // Uncompressed PCM.
+    ..setUint16(22, channels, Endian.little)
+    ..setUint32(24, sampleRate, Endian.little)
+    ..setUint32(28, sampleRate * channels * 2, Endian.little)
+    ..setUint16(32, channels * 2, Endian.little)
+    ..setUint16(34, 16, Endian.little)
+    ..setUint32(40, pcm.length, Endian.little);
+  return wav;
 }
 
 Dio _googleDio({String? baseUrl}) => createProviderDio(
   baseUrl: baseUrl ?? 'https://generativelanguage.googleapis.com/v1beta',
   headers: {'content-type': 'application/json'},
 );
+
+/// The request headers with the API key, which wins over a key in [headers].
+///
+/// The key is never put in the URL, because errors and logs contain the URL.
+Map<String, String> _headers(Map<String, String>? headers, String apiKey) => {
+  for (final MapEntry(:key, :value) in (headers ?? const {}).entries)
+    if (key.toLowerCase() != 'x-goog-api-key') key: value,
+  'x-goog-api-key': apiKey,
+};
 
 AiApiCallError _invalidResponse<T>(Response<T> response, [Object? cause]) =>
     AiApiCallError(
@@ -833,102 +1188,12 @@ String _modelPath(String modelId) {
   return 'models/$modelId';
 }
 
-Map<String, dynamic>? _googleThinkingConfig(
-  String modelId,
-  LanguageModelV4CallOptions options,
-) {
-  final model = options.providerOptions?['google'];
-  final configured = model is Map ? (model as Map)['thinkingConfig'] : null;
-  if (configured is Map) {
-    return configured.cast<String, dynamic>();
-  }
-  final reasoning = options.reasoning;
-  if (reasoning == LanguageModelV4Reasoning.providerDefault) return null;
-  return _thinkingConfigForModel(
-    modelId,
-    reasoning,
-    maxOutputTokens: options.maxOutputTokens,
-  );
-}
-
 Map<String, dynamic>? _googleProviderOptions(ProviderOptions? options) {
   final providerOptions = options?["google"];
   if (providerOptions == null) return null;
   final cleaned = Map<String, dynamic>.from(providerOptions)
     ..remove('thinkingConfig');
   return cleaned.isEmpty ? null : cleaned;
-}
-
-Map<String, dynamic>? _thinkingConfigForModel(
-  String modelId,
-  LanguageModelV4Reasoning reasoning, {
-  required int? maxOutputTokens,
-}) {
-  final lower = modelId.toLowerCase();
-  final gemini3 = lower.contains('gemini-3');
-  if (gemini3) {
-    if (lower.contains('gemini-3-pro')) {
-      final level = switch (reasoning) {
-        LanguageModelV4Reasoning.none ||
-        LanguageModelV4Reasoning.minimal ||
-        LanguageModelV4Reasoning.low ||
-        LanguageModelV4Reasoning.medium => 'low',
-        LanguageModelV4Reasoning.high ||
-        LanguageModelV4Reasoning.xhigh => 'high',
-        LanguageModelV4Reasoning.providerDefault => null,
-      };
-      return level == null ? null : {'thinkingLevel': level};
-    }
-    if (lower.contains('gemini-3.1-pro')) {
-      final level = switch (reasoning) {
-        LanguageModelV4Reasoning.none ||
-        LanguageModelV4Reasoning.minimal ||
-        LanguageModelV4Reasoning.low => 'low',
-        LanguageModelV4Reasoning.medium => 'medium',
-        LanguageModelV4Reasoning.high ||
-        LanguageModelV4Reasoning.xhigh => 'high',
-        LanguageModelV4Reasoning.providerDefault => null,
-      };
-      return level == null ? null : {'thinkingLevel': level};
-    }
-    if (lower.contains('gemini-3.1-flash-lite-image')) {
-      final level = switch (reasoning) {
-        LanguageModelV4Reasoning.none ||
-        LanguageModelV4Reasoning.minimal ||
-        LanguageModelV4Reasoning.low ||
-        LanguageModelV4Reasoning.medium => 'minimal',
-        LanguageModelV4Reasoning.high ||
-        LanguageModelV4Reasoning.xhigh => 'high',
-        LanguageModelV4Reasoning.providerDefault => null,
-      };
-      return level == null ? null : {'thinkingLevel': level};
-    }
-    final minimum = lower.contains('flash') ? 'low' : 'minimal';
-    final level = switch (reasoning) {
-      LanguageModelV4Reasoning.none => minimum,
-      LanguageModelV4Reasoning.minimal => minimum,
-      LanguageModelV4Reasoning.low => 'low',
-      LanguageModelV4Reasoning.medium => 'medium',
-      LanguageModelV4Reasoning.high || LanguageModelV4Reasoning.xhigh => 'high',
-      LanguageModelV4Reasoning.providerDefault => null,
-    };
-    return level == null ? null : {'thinkingLevel': level};
-  }
-  if (reasoning == LanguageModelV4Reasoning.none) {
-    return {'thinkingBudget': 0};
-  }
-  final maximum = lower.contains('2.5-pro') ? 32768 : 24576;
-  final output = maxOutputTokens ?? 65536;
-  final fraction = switch (reasoning) {
-    LanguageModelV4Reasoning.minimal => 0.02,
-    LanguageModelV4Reasoning.low => 0.10,
-    LanguageModelV4Reasoning.medium => 0.30,
-    LanguageModelV4Reasoning.high => 0.60,
-    LanguageModelV4Reasoning.xhigh => 0.90,
-    LanguageModelV4Reasoning.providerDefault ||
-    LanguageModelV4Reasoning.none => 0,
-  };
-  return {'thinkingBudget': (output * fraction).round().clamp(0, maximum)};
 }
 
 List<Map<String, dynamic>> _buildGoogleTools(List<LanguageModelV4Tool> tools) {
@@ -948,7 +1213,10 @@ List<Map<String, dynamic>> _buildGoogleTools(List<LanguageModelV4Tool> tools) {
         declarations.add({
           'name': tool.name,
           if (tool.description != null) 'description': tool.description,
-          'parameters': tool.inputSchema,
+          _isGoogleSchema(tool.inputSchema)
+                  ? 'parameters'
+                  : 'parametersJsonSchema':
+              tool.inputSchema,
         });
       case LanguageModelV4ProviderDefinedTool():
         flushDeclarations();
@@ -957,6 +1225,97 @@ List<Map<String, dynamic>> _buildGoogleTools(List<LanguageModelV4Tool> tools) {
   }
   flushDeclarations();
   return entries;
+}
+
+const _googleSchemaKeys = {
+  'type', 'format', 'title', 'description', 'nullable', 'enum', 'items', //
+  'minItems', 'maxItems', 'properties', 'required', 'minProperties',
+  'maxProperties', 'minimum', 'maximum', 'minLength', 'maxLength',
+  'pattern', 'example', 'anyOf', 'propertyOrdering', 'default',
+};
+
+const _googleSchemaTypes = {
+  'string',
+  'number',
+  'integer',
+  'boolean',
+  'array',
+  'object',
+};
+
+/// Whether [schema] fits the API's own `Schema` type, a small OpenAPI subset.
+/// The `parameters` field rejects anything else, such as
+/// `additionalProperties`, `$ref`, `const` or a list of types.
+bool _isGoogleSchema(Object? schema) {
+  if (schema is! Map || !schema.keys.every(_googleSchemaKeys.contains)) {
+    return false;
+  }
+  final rawType = schema['type'];
+  if (rawType != null && rawType is! String) return false;
+  final type = (rawType as String?)?.toLowerCase();
+  if (type != null && !_googleSchemaTypes.contains(type)) return false;
+  final values = schema['enum'];
+  final properties = schema['properties'];
+  final anyOf = schema['anyOf'];
+  final items = schema['items'];
+  if (type == null && (anyOf is! List || anyOf.isEmpty)) return false;
+  if (values != null &&
+      (type != 'string' ||
+          values is! List ||
+          !values.every((v) => v is String))) {
+    return false;
+  }
+  if (type == 'array' && items == null) return false;
+  return (properties == null ||
+          properties is Map && properties.values.every(_isGoogleSchema)) &&
+      (anyOf == null || anyOf is List && anyOf.every(_isGoogleSchema)) &&
+      (items == null || _isGoogleSchema(items));
+}
+
+/// Marks tool calls of the current turn that carry no thought signature.
+///
+/// Gemini 3 and later reject such a call with HTTP 400, for example when the
+/// history comes from another provider. Google documents this placeholder for
+/// that case: https://aistudio.google.com/docs/thought-signatures#faqs.
+void _signUnsignedToolCalls(
+  List<LanguageModelV4Message> messages,
+  List<Map<String, dynamic>> contents,
+  List<LanguageModelV4Warning> warnings,
+) {
+  bool isCall(Map<String, dynamic> part) => part.containsKey('functionCall');
+  // The current turn starts after the last user message that carries no
+  // function responses.
+  var turnStart = -1;
+  for (var i = contents.length - 1; i >= 0; i--) {
+    final parts = contents[i]['parts'] as List<Map<String, dynamic>>;
+    if (messages[i].role != LanguageModelV4Role.tool &&
+        contents[i]['role'] == 'user' &&
+        !parts.any((part) => part.containsKey('functionResponse'))) {
+      turnStart = i;
+      break;
+    }
+  }
+  var changed = false;
+  for (final content in contents.skip(turnStart + 1)) {
+    final calls = (content['parts'] as List<Map<String, dynamic>>).where(
+      isCall,
+    );
+    if (calls.isEmpty || calls.first.containsKey('thoughtSignature')) {
+      continue;
+    }
+    calls.first['thoughtSignature'] = 'skip_thought_signature_validator';
+    changed = true;
+  }
+  if (!changed) return;
+  warnings.add(
+    const LanguageModelV4CompatibilityWarning(
+      feature: 'toolCalls',
+      details:
+          'A tool call in the prompt has no thought signature, so signature '
+          'validation was skipped for it. Answers can be worse. Keep the '
+          'providerOptions of tool calls when you store a conversation.',
+    ),
+  );
 }
 
 String _googleToolKey(String id) {
@@ -981,21 +1340,25 @@ List<Map<String, dynamic>> _toGoogleContents(
     final parts = <Map<String, dynamic>>[];
     for (final part in message.content) {
       if (part is LanguageModelV4TextPart) {
-        final thought = part.providerOptions?['google'];
         parts.add({
           'text': part.text,
-          if (thought is Map && thought['thoughtSignature'] != null)
-            'thoughtSignature': thought['thoughtSignature'],
+          'thoughtSignature': ?_thoughtSignature(part.providerOptions),
         });
       } else if (part is LanguageModelV4ImagePart) {
         final imagePart = _toGoogleInlinePart(part.image, part.mediaType);
         if (imagePart != null) {
-          parts.add(imagePart);
+          parts.add({
+            ...imagePart,
+            'thoughtSignature': ?_thoughtSignature(part.providerOptions),
+          });
         }
       } else if (part is LanguageModelV4FilePart) {
         final filePart = _toGoogleInlinePart(part.data, part.mediaType);
         if (filePart != null) {
-          parts.add(filePart);
+          parts.add({
+            ...filePart,
+            'thoughtSignature': ?_thoughtSignature(part.providerOptions),
+          });
         }
       } else if (part is LanguageModelV4ReasoningFilePart ||
           part is LanguageModelV4DocumentSourcePart) {
@@ -1003,23 +1366,19 @@ List<Map<String, dynamic>> _toGoogleContents(
           'Google cannot serialize ${part.runtimeType} in a prompt.',
         );
       } else if (part is LanguageModelV4ToolCallPart) {
-        final thought = part.providerOptions?['google'];
         parts.add({
           'functionCall': {
             if (part.toolCallId.isNotEmpty) 'id': part.toolCallId,
             'name': part.toolName,
             'args': part.input,
           },
-          if (thought is Map && thought['thoughtSignature'] != null)
-            'thoughtSignature': thought['thoughtSignature'],
+          'thoughtSignature': ?_thoughtSignature(part.providerOptions),
         });
       } else if (part is LanguageModelV4ReasoningPart) {
-        final thought = part.providerOptions?['google'];
         parts.add({
           'text': part.text,
           'thought': true,
-          if (thought is Map && thought['thoughtSignature'] != null)
-            'thoughtSignature': thought['thoughtSignature'],
+          'thoughtSignature': ?_thoughtSignature(part.providerOptions),
         });
       } else if (part is LanguageModelV4ToolResultPart) {
         parts.add({
@@ -1184,14 +1543,18 @@ class _GoogleFunctionCall {
 class _GoogleStreamFunctionCallState {
   _GoogleStreamFunctionCallState({
     required this.toolCallId,
+    required this.hasExplicitId,
     required this.toolName,
     required this.input,
+    required this.chunkIndex,
     this.providerOptions,
   });
 
   final String toolCallId;
+  final bool hasExplicitId;
   final String toolName;
   Object input;
+  int chunkIndex;
   Map<String, dynamic>? providerOptions;
   String argsText = '';
 }
@@ -1359,11 +1722,18 @@ Map<String, dynamic> _googleToolChoicePayload(
   };
 }
 
-/// Maps a [DioException] from a non-2xx response to a typed [AiApiCallError]
-/// carrying the provider's message/status/code. Drains a streamed error body
-/// (`ResponseType.stream`) when present so the message is recoverable.
-ProviderMetadata? _googleThoughtOptions(Map<String, dynamic> functionCall) {
-  final signature = functionCall['thoughtSignature'];
+Object? _nonEmptySignature(Object? value) =>
+    value is String && value.isEmpty ? null : value;
+
+Object? _thoughtSignature(Map<String, dynamic>? providerOptions) {
+  final thought = providerOptions?['google'];
+  return thought is Map
+      ? _nonEmptySignature(thought['thoughtSignature'])
+      : null;
+}
+
+ProviderMetadata? _googleThoughtOptions(Map<String, dynamic> part) {
+  final signature = _nonEmptySignature(part['thoughtSignature']);
   if (signature == null) return null;
   return {
     'google': {'thoughtSignature': signature},

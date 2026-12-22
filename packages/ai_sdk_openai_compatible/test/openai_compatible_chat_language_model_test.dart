@@ -511,11 +511,10 @@ void main() {
               .whereType<StreamPartToolCall>()
               .map((part) => part.toolCall)
               .toList();
-          expect(
-            calls.map((call) => call.toolCallId),
-            ['call-a', 'call-b'],
-            reason: 'seed=$seed case=$caseIndex',
-          );
+          expect(calls.map((call) => call.toolCallId), [
+            'call-a',
+            'call-b',
+          ], reason: 'seed=$seed case=$caseIndex');
           expect(calls.map((call) => call.toolName), ['weather', 'lookup']);
           expect(calls.map((call) => call.input), [
             {'city': 'Paris'},

@@ -101,26 +101,24 @@ void main() {
       });
     }, skip: openAiApiKey.isEmpty);
 
-    testWidgets(
-      '$action stops waiting for a provider that never answers',
-      (tester) async {
-        await _mockAudioPlayer(tester);
-        final client = _PendingHttpClient();
-        await HttpOverrides.runZoned(() async {
-          await tester.pumpWidget(MaterialApp(home: page));
-          await tester.enterText(find.byType(TextField).first, 'Hello');
-          await tester.tap(find.text(action));
-          await tester.pump();
-          expect(find.byType(CircularProgressIndicator), findsOneWidget);
-          await tester.pump(mediaRequestTimeout);
-          await tester.pump();
-          expect(find.textContaining('did not answer in time'), findsOneWidget);
-          expect(find.byType(CircularProgressIndicator), findsNothing);
-          await tester.pumpWidget(const SizedBox());
-        }, createHttpClient: (_) => client);
-      },
-      skip: openAiApiKey.isEmpty,
-    );
+    testWidgets('$action stops waiting for a provider that never answers', (
+      tester,
+    ) async {
+      await _mockAudioPlayer(tester);
+      final client = _PendingHttpClient();
+      await HttpOverrides.runZoned(() async {
+        await tester.pumpWidget(MaterialApp(home: page));
+        await tester.enterText(find.byType(TextField).first, 'Hello');
+        await tester.tap(find.text(action));
+        await tester.pump();
+        expect(find.byType(CircularProgressIndicator), findsOneWidget);
+        await tester.pump(mediaRequestTimeout);
+        await tester.pump();
+        expect(find.textContaining('did not answer in time'), findsOneWidget);
+        expect(find.byType(CircularProgressIndicator), findsNothing);
+        await tester.pumpWidget(const SizedBox());
+      }, createHttpClient: (_) => client);
+    }, skip: openAiApiKey.isEmpty);
   }
 
   testWidgets('image generation explains an empty answer', (tester) async {
@@ -163,43 +161,39 @@ void main() {
   });
 
   for (final action in ['Compare', 'Run batch embed']) {
-    testWidgets(
-      'embeddings keeps the provider fixed during $action',
-      (tester) async {
-        await _withHttpClient(tester, const EmbeddingsPage(), (client) async {
-          await tester.ensureVisible(find.text(action));
-          await tester.tap(find.text(action));
-          await _waitForRequest(tester, client);
-          expect(client.requests, isNotEmpty);
-          final selector = tester.widget<SegmentedButton<String>>(
-            find.byType(SegmentedButton<String>),
-          );
-          expect(selector.onSelectionChanged, isNull);
-        });
-      },
-      skip: openAiApiKey.isEmpty,
-    );
+    testWidgets('embeddings keeps the provider fixed during $action', (
+      tester,
+    ) async {
+      await _withHttpClient(tester, const EmbeddingsPage(), (client) async {
+        await tester.ensureVisible(find.text(action));
+        await tester.tap(find.text(action));
+        await _waitForRequest(tester, client);
+        expect(client.requests, isNotEmpty);
+        final selector = tester.widget<SegmentedButton<String>>(
+          find.byType(SegmentedButton<String>),
+        );
+        expect(selector.onSelectionChanged, isNull);
+      });
+    }, skip: openAiApiKey.isEmpty);
   }
 
-  testWidgets(
-    'embeddings starts one comparison for repeated submit',
-    (tester) async {
-      await _withHttpClient(tester, const EmbeddingsPage(), (client) async {
-        final submit = tester
-            .widget<FilledButton>(find.widgetWithText(FilledButton, 'Compare'))
-            .onPressed!;
-        submit();
-        submit();
-        await _waitForRequest(tester, client);
-        await Future<void>.delayed(const Duration(milliseconds: 100));
-        expect(client.requests, hasLength(1));
-        expect(jsonDecode(client.requests.single.body)['input'], [
-          'A cat sits on a mat.',
-        ]);
-      });
-    },
-    skip: openAiApiKey.isEmpty,
-  );
+  testWidgets('embeddings starts one comparison for repeated submit', (
+    tester,
+  ) async {
+    await _withHttpClient(tester, const EmbeddingsPage(), (client) async {
+      final submit = tester
+          .widget<FilledButton>(find.widgetWithText(FilledButton, 'Compare'))
+          .onPressed!;
+      submit();
+      submit();
+      await _waitForRequest(tester, client);
+      await Future<void>.delayed(const Duration(milliseconds: 100));
+      expect(client.requests, hasLength(1));
+      expect(jsonDecode(client.requests.single.body)['input'], [
+        'A cat sits on a mat.',
+      ]);
+    });
+  }, skip: openAiApiKey.isEmpty);
 
   for (final provider in ['OpenAI', 'Anthropic', 'Google']) {
     testWidgets(

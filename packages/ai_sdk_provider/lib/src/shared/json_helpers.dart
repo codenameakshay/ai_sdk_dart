@@ -21,6 +21,15 @@ Object safeParseJson(String text) {
   }
 }
 
+/// Parses the [text] of a tool call's arguments into the call's `input`.
+///
+/// Providers send no text for a tool that takes no arguments, so blank text
+/// gives an empty map. Any other text is handled like [safeParseJson]: text
+/// that isn't valid JSON, such as arguments that were cut off, is returned
+/// unchanged, and the call then fails its input check. Never throws.
+Object parseToolArguments(String text) =>
+    text.trim().isEmpty ? <String, dynamic>{} : safeParseJson(text);
+
 /// Generates a probably-unique id of the form `<prefix>-<microseconds>`.
 String prefixedId(String prefix) {
   final micros = DateTime.now().microsecondsSinceEpoch;

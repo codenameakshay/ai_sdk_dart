@@ -7,22 +7,19 @@ import 'provider_canaries.dart';
 void main() {
   for (final provider in ['openai', 'anthropic', 'google']) {
     test(
-      '$provider canary closes its owned HTTP client after failure',
+      '$provider canary closes its owned HTTP client after failures',
       () async {
         final client = _FailingClient();
-        await HttpOverrides.runZoned(() async {
-          await expectLater(
-            runProviderCanary(
-              ProviderCanaryConfig(
-                name: provider,
-                apiKey: 'test',
-                model: 'test',
-              ),
-            ),
-            throwsA(anything),
-          );
-        }, createHttpClient: (_) => client);
-        expect(client.requests, 1);
+        final result = await HttpOverrides.runZoned(
+          () => runProviderCanary(
+            ProviderCanaryConfig(name: provider, apiKey: 'test', model: 'test'),
+            checks: ['text', 'tool-loop'],
+            log: (_) {},
+          ),
+          createHttpClient: (_) => client,
+        );
+        expect(result, (passed: 0, failed: 2));
+        expect(client.requests, 2);
         expect(client.closes, 1);
       },
     );

@@ -167,12 +167,12 @@ class OpenAICompatibleChatLanguageModel extends LanguageModelV4 {
         final function =
             (callMap['function'] as Map?)?.cast<String, dynamic>() ??
             <String, dynamic>{};
-        final rawInput = function['arguments']?.toString() ?? '{}';
+        final rawInput = function['arguments']?.toString() ?? '';
         content.add(
           LanguageModelV4ToolCallPart(
             toolCallId: callMap['id']?.toString() ?? prefixedId('call'),
             toolName: function['name']?.toString() ?? 'unknown_tool',
-            input: safeParseJson(rawInput),
+            input: parseToolArguments(rawInput),
           ),
         );
       }
@@ -391,7 +391,7 @@ class OpenAICompatibleChatLanguageModel extends LanguageModelV4 {
                 toolCall: LanguageModelV4ToolCallPart(
                   toolCallId: state.id,
                   toolName: state.name,
-                  input: safeParseJson(state.argumentsBuffer.toString()),
+                  input: parseToolArguments(state.argumentsBuffer.toString()),
                 ),
               ),
             );

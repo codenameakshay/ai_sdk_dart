@@ -391,9 +391,11 @@ class ChatHandler {
 
   Future<bool> _claim(AnsweredCall answered) async {
     if (claimApproval case final claim?) return claim(answered.approvalId);
+    // Looked up before old ids are dropped: an id that expires between the
+    // check in [_isExpired] and this one must still count as used.
+    if (_claimed.containsKey(answered.approvalId)) return false;
     final now = DateTime.now();
     _claimed.removeWhere((_, expiry) => !expiry.isAfter(now));
-    if (_claimed.containsKey(answered.approvalId)) return false;
     _claimed[answered.approvalId] = answered.issuedAt.add(approvalLifetime);
     return true;
   }

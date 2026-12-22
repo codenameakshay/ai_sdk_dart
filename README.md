@@ -41,6 +41,8 @@ changelogs of the providers you use.
 - **Gemini API key** — `ai_sdk_google` now sends the key in a header. Before, the key was in the
   request URL, so a failed call had it in `AiApiCallError.url`. If anything recorded that field
   or logged request URLs, rotate the key.
+- **Tools without arguments** — streamed calls to them now run when the provider sends no argument
+  text, as Claude does.
 - **Settings that a model rejects** — OpenAI, Anthropic and Google models drop or map them, with
   an entry in `result.warnings`, instead of failing.
 - **Claude output limit** — models that think by default get 16000 output tokens instead of 1024
@@ -353,7 +355,9 @@ on the OpenAI Responses API. Use `openai.responses('gpt-6-luna')` for them.
 add a `compatibility` warning to `result.warnings` for `gpt-6*` IDs. This
 repository has not qualified the GPT-6 models on that path, and no live provider
 canary has run for Responses. The catalog reports upstream model information;
-it does not qualify a model for an SDK operation.
+it does not qualify a model for an SDK operation. Claude and Gemini are checked
+against the live APIs; see [docs/provider-canaries.md](docs/provider-canaries.md)
+for the date and models.
 
 ---
 

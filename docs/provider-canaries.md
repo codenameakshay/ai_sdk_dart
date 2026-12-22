@@ -168,7 +168,7 @@ all its steps.
 
 ## GitHub Actions
 
-The `Provider canaries` workflow supports a manual dispatch and a daily
+The `Provider canaries` workflow supports a manual dispatch and a weekly
 scheduled run. Manual runs require `run_canaries` and an explicit model ID for
 each provider secret that is available. Scheduled runs are disabled unless the
 repository variable `AI_SDK_ENABLE_SCHEDULED_CANARIES` is exactly `true`.
@@ -180,7 +180,8 @@ run with no complete key/model pair reports `NOT RUN` and fails, so enabling the
 schedule cannot silently claim a qualification result. When the repository
 variable is not `true`, the scheduled job is skipped.
 
-The workflow does not set the two optional Google variables, so it does not run
-`embeddings` and `speech`. It uses the pinned Flutter 3.50.4 toolchain and the
+For `embeddings` and `speech`, set the repository variables
+`GOOGLE_CANARY_EMBEDDING_MODEL` and `GOOGLE_CANARY_SPEECH_MODEL`. Manual runs use
+them too. The workflow uses the pinned Flutter 3.50.4 toolchain and the
 same analysis and `--live` command shown above. The live results on this page
 come from a local run, not from this workflow.

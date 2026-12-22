@@ -1,5 +1,9 @@
 ## 3.2.0
 
+- **Fixed: tool calls without argument text.** In 3.1.0 the tool never ran when the provider
+  sent no text for its arguments. Seen live only with Claude, not with OpenAI. The fix covers
+  Responses here, and Chat Completions through `ai_sdk_openai_compatible`.
+- Streamed Responses arguments are kept when the final event leaves them out.
 - **Behavior change: settings that OpenAI's reasoning models reject are dropped or mapped**,
   with an entry in `result.warnings` for each one, instead of failing. On the o-series,
   GPT-5 and later, this covers unsupported `reasoning` levels, the penalties, and

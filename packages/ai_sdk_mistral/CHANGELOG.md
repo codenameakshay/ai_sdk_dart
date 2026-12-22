@@ -1,6 +1,7 @@
 ## 3.2.0
 
-- No code changes.
+- Fixed: a tool now runs when the provider sends no text for its arguments, through the fix in
+  `ai_sdk_openai_compatible`. Not seen live with this provider. No other code changes.
 - Docs: the examples use models that are still served. Not tested against the live API.
 - pub.dev page: a clearer description, search topics, and links to this package's folder
   and the issue tracker.

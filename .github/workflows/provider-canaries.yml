@@ -2,7 +2,7 @@ name: Provider canaries
 
 on:
   schedule:
-    - cron: '17 4 * * *'
+    - cron: '17 4 * * 1'
   workflow_dispatch:
     inputs:
       run_canaries:
@@ -41,6 +41,8 @@ jobs:
       OPENAI_CANARY_MODEL: ${{ github.event_name == 'schedule' && vars.OPENAI_CANARY_MODEL || inputs.openai_model }}
       ANTHROPIC_CANARY_MODEL: ${{ github.event_name == 'schedule' && vars.ANTHROPIC_CANARY_MODEL || inputs.anthropic_model }}
       GOOGLE_CANARY_MODEL: ${{ github.event_name == 'schedule' && vars.GOOGLE_CANARY_MODEL || inputs.google_model }}
+      GOOGLE_CANARY_EMBEDDING_MODEL: ${{ vars.GOOGLE_CANARY_EMBEDDING_MODEL }}
+      GOOGLE_CANARY_SPEECH_MODEL: ${{ vars.GOOGLE_CANARY_SPEECH_MODEL }}
     steps:
       - name: Checkout
         uses: actions/checkout@v4

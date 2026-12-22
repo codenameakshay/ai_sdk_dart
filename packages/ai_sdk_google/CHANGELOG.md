@@ -27,6 +27,9 @@
 - Embedding options such as `outputDimensionality` are now sent in the place where the API
   reads them.
 - An error for an unknown model links to Google's list of retired models.
+- Checked against the live API on 2026-12-22 with four Gemini models. The
+  [canary results](https://github.com/codenameakshay/ai_sdk_dart/blob/main/docs/provider-canaries.md)
+  list what was checked and what was not.
 - Docs: the examples use models that are still served.
 - pub.dev page: a clearer description, search topics, and links to this package's folder
   and the issue tracker.

@@ -1,5 +1,7 @@
 ## 3.2.0
 
+- Fixed: a tool now runs when the provider sends no text for its arguments, through the fixes
+  in `ai_sdk_openai_compatible` and `ai_sdk_openai`. Not seen live with Azure.
 - Chat Completions: `max_completion_tokens` in `providerOptions['azure']` now replaces
   `max_tokens`, which reasoning deployments reject. `maxOutputTokens` is still sent as
   `max_tokens`.

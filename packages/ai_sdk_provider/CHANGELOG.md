@@ -1,6 +1,7 @@
 ## 3.2.0
 
-- No code changes.
+- Added `parseToolArguments`, which adapters use to read a tool call's arguments. Blank text
+  gives an empty map.
 - pub.dev page: a clearer description, search topics, and links to this package's folder
   and the issue tracker.
 

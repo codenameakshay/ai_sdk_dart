@@ -9,6 +9,14 @@ import 'package:ai_sdk_dart/ai_sdk_dart.dart';
 /// endpoint. This adapter supports native Dart platforms with `dart:io`.
 /// It does not provide a browser transport.
 class OtlpHttpMetricSink implements TelemetryMetricSink {
+  /// Creates a sink that posts to [endpoint].
+  ///
+  /// Pass [client] to share an `HttpClient`. You then close it yourself.
+  /// Otherwise [dispose] closes the client that the sink creates.
+  ///
+  /// Throws an [ArgumentError] when [endpoint] is not an HTTP or HTTPS URL,
+  /// when a limit is not positive, or when [batchSize] is more than
+  /// [maxBufferSize].
   OtlpHttpMetricSink({
     required this.endpoint,
     Map<String, String> headers = const {},
@@ -59,16 +67,46 @@ class OtlpHttpMetricSink implements TelemetryMetricSink {
     );
   }
 
+  /// The full URL that receives the metrics, such as
+  /// `http://localhost:4318/v1/metrics`.
   final Uri endpoint;
+
+  /// Headers for every export request, such as an API key.
   final Map<String, String> headers;
+
+  /// Attributes that describe your app, such as `service.name`. They pass
+  /// through [redactAttribute] once, when the sink is created.
   late final Map<String, Object?> resourceAttributes;
+
+  /// The OTLP scope name of the metrics. Defaults to `ai_sdk_dart`.
   final String scopeName;
+
+  /// How many metrics can wait for export. Defaults to 128. When the buffer is
+  /// full, a metric is dropped and [onDiagnostic] is called.
   final int maxBufferSize;
+
+  /// How many waiting metrics start an export, and the most that one request
+  /// carries. Defaults to 32.
   final int batchSize;
+
+  /// The largest request body in bytes. Defaults to 64 KiB. A single metric
+  /// that is larger is dropped.
   final int maxPayloadBytes;
+
+  /// How many attributes a metric keeps. Defaults to 64. The rest are left out.
   final int maxAttributes;
+
+  /// The longest list, and the deepest nesting, that an attribute value may
+  /// have. Defaults to 64.
   final int maxListLength;
+
+  /// Called for each attribute before it is stored. Return the value to send,
+  /// or null to leave the attribute out. An attribute is also left out when
+  /// this throws.
   final Object? Function(String key, Object? value)? redactAttribute;
+
+  /// Called when an export fails or a metric is dropped. [record] never throws,
+  /// so this is how you find out.
   final void Function(Object error, [StackTrace? stackTrace])? onDiagnostic;
 
   /// An injected client remains owned by the caller and is never closed by
@@ -86,8 +124,13 @@ class OtlpHttpMetricSink implements TelemetryMetricSink {
   bool _disposing = false;
   bool _disposed = false;
 
+  /// The number of metrics not exported yet, including those being sent.
   int get pendingCount => _buffer.length + _inFlightBatch.length;
 
+  /// Adds [metric] to the buffer, and starts an export at [batchSize] metrics.
+  ///
+  /// It does not throw. After [dispose], or when the name is empty or the value
+  /// is not finite, it drops the metric and calls [onDiagnostic].
   @override
   void record(TelemetryMetric metric) {
     if (_disposing || _disposed) {
@@ -150,6 +193,13 @@ class OtlpHttpMetricSink implements TelemetryMetricSink {
     }
   }
 
+  /// Exports all waiting metrics.
+  ///
+  /// If an export is already running, this returns that export's future. On a
+  /// failure the metrics stay in the buffer for the next flush, and the future
+  /// completes with the error: a [TimeoutException] after [deadline], an
+  /// [HttpException] for a response other than 2xx, or a connection error.
+  /// Throws an [ArgumentError] when [deadline] is not positive.
   Future<void> flush({Duration deadline = const Duration(seconds: 10)}) {
     _validateDeadline(deadline);
     if (_disposed) return Future.value();
@@ -160,6 +210,11 @@ class OtlpHttpMetricSink implements TelemetryMetricSink {
     return _flushInFlight!;
   }
 
+  /// Stops accepting metrics, tries one last export within [deadline], and
+  /// closes the client if the sink created it.
+  ///
+  /// A failed export is reported to [onDiagnostic] and not thrown. Metrics that
+  /// were not sent by then are lost.
   Future<void> dispose({Duration deadline = const Duration(seconds: 10)}) {
     _validateDeadline(deadline);
     if (_disposed) return Future.value();

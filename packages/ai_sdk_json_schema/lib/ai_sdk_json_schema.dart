@@ -31,14 +31,40 @@ Schema<T> validatedJsonSchema<T>({
   );
 }
 
+/// Checks JSON values against a JSON Schema, Draft 7 or 2020-12.
+///
+/// Most code uses [validatedJsonSchema], which adds one to a [Schema]. Create a
+/// validator yourself to check a value without decoding it:
+///
+/// ```dart
+/// final validator = JsonSchemaValidator({
+///   'type': 'object',
+///   'required': ['city'],
+///   'properties': {
+///     'city': {'type': 'string'},
+///   },
+/// });
+/// validator.validate({'city': 'Paris'}); // []
+/// validator.validate({'city': 3}); // one issue, with the path /city
+/// ```
 class JsonSchemaValidator implements SchemaValidator {
+  /// Compiles [schema]. Without a `$schema` field it is read as 2020-12.
+  ///
+  /// Throws a [FormatException] when the schema is not valid or exceeds
+  /// [maxDepth] or [maxNodes], an [UnsupportedError] for another draft or a
+  /// `$ref` to another document, and an [ArgumentError] when a limit is less
+  /// than 1.
   JsonSchemaValidator(
     Map<String, dynamic> schema, {
     this.maxDepth = 64,
     this.maxNodes = 100000,
   }) : _schema = _compile(schema, maxDepth, maxNodes);
 
+  /// How many levels deep the schema and a value may nest. Defaults to 64.
   final int maxDepth;
+
+  /// How many JSON values the schema or a checked value may hold in total.
+  /// Defaults to 100,000.
   final int maxNodes;
 
   static js.JsonSchema _compile(
@@ -77,6 +103,10 @@ class JsonSchemaValidator implements SchemaValidator {
         ),
       };
 
+  /// Returns every problem in [value], or an empty list when it is valid.
+  ///
+  /// A value that exceeds [maxDepth] or [maxNodes], or that JSON cannot hold,
+  /// gives one issue instead of an error. The `format` keyword is not checked.
   @override
   List<SchemaValidationIssue> validate(Map<String, dynamic> value) {
     if (!_withinLimits(value, maxDepth, maxNodes)) {

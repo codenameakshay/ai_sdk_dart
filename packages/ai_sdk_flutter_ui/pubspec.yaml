@@ -1,8 +1,20 @@
 name: ai_sdk_flutter_ui
-description: Flutter UI controllers and prebuilt widgets for the AI SDK Dart port.
+description: "Flutter widgets and controllers for AI chat: streaming messages, tool calls, approvals, reasoning and sources, driven by AI SDK Dart."
 version: 3.1.0
 homepage: https://github.com/codenameakshay/ai_sdk_dart
-repository: https://github.com/codenameakshay/ai_sdk_dart
+repository: https://github.com/codenameakshay/ai_sdk_dart/tree/main/packages/ai_sdk_flutter_ui
+issue_tracker: https://github.com/codenameakshay/ai_sdk_dart/issues
+topics:
+  - ai
+  - llm
+  - chat
+  - chatbot
+  - widget
+screenshots:
+  - description: "A chat answer with its reasoning, a tool call and a source link, drawn by AiChatScaffold."
+    path: screenshots/chat.webp
+  - description: "AiChatScaffold asks the user to approve or deny a tool call before it runs."
+    path: screenshots/approval.webp
 resolution: workspace
 
 environment:

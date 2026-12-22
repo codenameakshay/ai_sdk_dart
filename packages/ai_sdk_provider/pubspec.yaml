@@ -1,11 +1,13 @@
 name: ai_sdk_provider
-description: >
-  Provider interface specification for the AI SDK Dart port.
-  Defines the LanguageModelV4, EmbeddingModelV2, and ImageModelV3 interfaces
-  that all provider packages must implement.
+description: "The model interfaces behind AI SDK Dart. Implement them to connect your own language, embedding, image, speech, transcription or reranking model."
 version: 3.1.0
 homepage: https://github.com/codenameakshay/ai_sdk_dart
-repository: https://github.com/codenameakshay/ai_sdk_dart
+repository: https://github.com/codenameakshay/ai_sdk_dart/tree/main/packages/ai_sdk_provider
+issue_tracker: https://github.com/codenameakshay/ai_sdk_dart/issues
+topics:
+  - ai
+  - llm
+  - embeddings
 resolution: workspace
 
 environment:

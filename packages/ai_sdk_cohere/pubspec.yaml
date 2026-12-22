@@ -1,8 +1,15 @@
 name: ai_sdk_cohere
-description: Cohere provider for AI SDK Dart. Use Cohere models for text generation, embeddings, and reranking.
+description: "Community Cohere provider for AI SDK Dart: use Cohere models for text, streaming, tools, embeddings and reranking search results."
 version: 3.1.0
 homepage: https://github.com/codenameakshay/ai_sdk_dart
-repository: https://github.com/codenameakshay/ai_sdk_dart
+repository: https://github.com/codenameakshay/ai_sdk_dart/tree/main/packages/ai_sdk_cohere
+issue_tracker: https://github.com/codenameakshay/ai_sdk_dart/issues
+topics:
+  - ai
+  - llm
+  - cohere
+  - embeddings
+  - tool-calling
 resolution: workspace
 
 environment:

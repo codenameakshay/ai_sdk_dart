@@ -1,8 +1,20 @@
 name: open_intelligent_ui_core
-description: "Core of the Open Intelligent UI Flutter renderer: layout, text, controls, charts and tables, with no map, web view, TeX or chat dependency."
+description: "The core of Open Intelligent UI for Flutter: draws AI answers as layouts, text, forms, charts and tables, with no map, web view or math package."
 version: 3.1.0
 homepage: https://github.com/codenameakshay/ai_sdk_dart
-repository: https://github.com/codenameakshay/ai_sdk_dart
+repository: https://github.com/codenameakshay/ai_sdk_dart/tree/main/packages/open_intelligent_ui_core
+issue_tracker: https://github.com/codenameakshay/ai_sdk_dart/issues
+topics:
+  - ai
+  - generative-ui
+  - widget
+  - chart
+  - markdown
+screenshots:
+  - description: "Bar, pie and donut charts in one answer, with a control to change the chart type."
+    path: screenshots/charts.webp
+  - description: "A step-by-step guide with a drawing, a progress badge and buttons to move between steps."
+    path: screenshots/guide.webp
 resolution: workspace
 
 environment:

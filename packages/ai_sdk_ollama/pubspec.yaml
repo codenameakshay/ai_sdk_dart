@@ -1,8 +1,15 @@
 name: ai_sdk_ollama
-description: Ollama provider for AI SDK Dart. Use locally-running Ollama models for text generation and embeddings.
+description: "Community Ollama provider for AI SDK Dart: run open models on your own machine for text, streaming, tools and embeddings, with no API key."
 version: 3.1.0
 homepage: https://github.com/codenameakshay/ai_sdk_dart
-repository: https://github.com/codenameakshay/ai_sdk_dart
+repository: https://github.com/codenameakshay/ai_sdk_dart/tree/main/packages/ai_sdk_ollama
+issue_tracker: https://github.com/codenameakshay/ai_sdk_dart/issues
+topics:
+  - ai
+  - llm
+  - ollama
+  - embeddings
+  - tool-calling
 resolution: workspace
 
 environment:

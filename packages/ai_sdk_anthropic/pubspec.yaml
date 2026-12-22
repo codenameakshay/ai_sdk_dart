@@ -1,8 +1,15 @@
 name: ai_sdk_anthropic
-description: Anthropic provider for AI SDK Dart. Use Claude models (claude-sonnet, claude-haiku, claude-opus) for text generation, streaming, tools, and structured output.
+description: "Community Anthropic provider for AI SDK Dart: use Claude models for text, streaming, tools, structured output and extended thinking."
 version: 3.1.0
 homepage: https://github.com/codenameakshay/ai_sdk_dart
-repository: https://github.com/codenameakshay/ai_sdk_dart
+repository: https://github.com/codenameakshay/ai_sdk_dart/tree/main/packages/ai_sdk_anthropic
+issue_tracker: https://github.com/codenameakshay/ai_sdk_dart/issues
+topics:
+  - ai
+  - llm
+  - anthropic
+  - claude
+  - tool-calling
 resolution: workspace
 
 environment:

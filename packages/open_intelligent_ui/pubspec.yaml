@@ -1,8 +1,20 @@
 name: open_intelligent_ui
-description: Flutter renderer for Open Intelligent UI answers written in OpenUI Lang 1.0, a port of thesysdev/open-intelligent-ui.
+description: "Show AI answers as real Flutter widgets: cards, forms, charts, tables, maps, math and web views, drawn while the model streams OpenUI Lang."
 version: 3.1.0
 homepage: https://github.com/codenameakshay/ai_sdk_dart
-repository: https://github.com/codenameakshay/ai_sdk_dart
+repository: https://github.com/codenameakshay/ai_sdk_dart/tree/main/packages/open_intelligent_ui
+issue_tracker: https://github.com/codenameakshay/ai_sdk_dart/issues
+topics:
+  - ai
+  - llm
+  - generative-ui
+  - widget
+  - chart
+screenshots:
+  - description: "A sales dashboard in dark mode, drawn from an OpenUI Lang program with demo data."
+    path: screenshots/dashboard.webp
+  - description: "A chat where the answers are a chart with buttons and a form with a slider."
+    path: screenshots/chat.webp
 resolution: workspace
 
 environment:

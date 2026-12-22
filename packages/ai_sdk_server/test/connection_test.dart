@@ -379,5 +379,25 @@ void main() {
         expect(await utf8.decodeStream(response), contains('error'));
       }
     });
+
+    test('a refused client that never ends its body is cut off', () async {
+      final url = await _serve(
+        ChatHandler(
+          secret: secret,
+          authenticate: (_) => null,
+          bodyTimeout: const Duration(milliseconds: 200),
+          run: (_) => throw UnimplementedError(),
+        ),
+      );
+      final socket = await Socket.connect(url.host, url.port);
+      addTearDown(socket.destroy);
+      socket.write(
+        'POST /chat HTTP/1.1\r\nhost: chat.test\r\n'
+        'content-type: application/json\r\ncontent-length: 100\r\n\r\n{',
+      );
+      // dart:io holds the 401 back until the body is complete, so the stream
+      // ends only when the server gives up.
+      await socket.drain<void>().timeout(const Duration(seconds: 5));
+    });
   });
 }

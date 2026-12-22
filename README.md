@@ -40,7 +40,7 @@ changelogs of the providers you use.
 
 - **Gemini API key** — `ai_sdk_google` now sends the key in a header. Before, the key was in the
   request URL, which `AiApiCallError.url` holds. If your app logged that URL, replace the key.
-- **Claude without a system prompt** — these requests no longer fail.
+- **Claude without a system prompt** — `doGenerate` and `doStream` on a Claude model no longer fail.
 - **Settings that a model rejects** — OpenAI, Anthropic and Google models drop or map them, with
   an entry in `result.warnings`, instead of failing.
 - **Claude output limit** — models that think by default get 16000 output tokens instead of 1024

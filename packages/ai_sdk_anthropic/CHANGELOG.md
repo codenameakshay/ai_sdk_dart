@@ -1,7 +1,8 @@
 ## 3.2.0 - 2026-12-23
 
-- **Fixed: requests without a system prompt failed.** Every release up to 3.1.0 sent
-  `system: null` for them, and the API rejects that with HTTP 400.
+- **Fixed: a model called directly without a system prompt failed.** `doGenerate` and
+  `doStream` sent `system: null` in every release up to 3.1.0, and the API rejects that with
+  HTTP 400. `generateText` and `streamText` never sent null.
 - **Behavior change: a higher default output limit.** Without `maxOutputTokens`, the package
   now sends 16000 instead of 1024 for models that think by default (Claude 5 and later) and
   for adaptive thinking on Claude 4.6 to 4.8. Thinking counts against the limit, so 1024

@@ -31,13 +31,15 @@ import 'anthropic_model_limits.dart';
 ///
 /// The API needs an output limit, and thinking counts against it. Set
 /// `maxOutputTokens` to choose it. When it is not set, the package sends:
-/// - 16000 for models that think by default (Claude 5 and later, and Claude ids
-///   that this package does not know), and for adaptive thinking on Claude 4.6
-///   to 4.8;
-/// - the thinking budget plus 1024 when you set a budget. If the model replaces
-///   the budget with adaptive thinking, the limit is at least 16000;
-/// - 4096 when the package chooses the budget for `reasoning` or adaptive
-///   thinking on Claude 4.5 and earlier;
+/// - 16000 for models that think by default (Claude 5 and later,
+///   `claude-mythos-preview`, and Claude ids without a known version) when no
+///   thinking budget is sent, and for adaptive thinking on Claude 4.6 to 4.8;
+/// - the thinking budget plus 1024 when a budget is sent. If the model replaces
+///   the budget with adaptive thinking, the limit is at least 16000 and at most
+///   128000;
+/// - 4096 when the package chooses the budget (for `reasoning` on models
+///   without adaptive thinking, or for adaptive or budgetless thinking on
+///   Claude 4.5 and earlier);
 /// - 1024 for every other request.
 ///
 /// A limit that is too low ends the response with the finish reason `length`,

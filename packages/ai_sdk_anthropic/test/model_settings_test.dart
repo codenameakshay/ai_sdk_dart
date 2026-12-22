@@ -141,6 +141,7 @@ void main() {
         thinking: const AnthropicThinkingOptions(),
       );
       expect(sent.body['thinking'], {'type': 'adaptive'});
+      expect(sent.body['max_tokens'], 16000);
       expect(sent.warnings, ['compatibility:thinking']);
     });
 
@@ -155,6 +156,7 @@ void main() {
           toolChoice: toolChoice,
         );
         expect(typed.body, isNot(contains('thinking')));
+        expect(typed.body['max_tokens'], 1024);
         expect(typed.warnings, ['unsupported:thinking']);
 
         final portable = await _send(
@@ -163,6 +165,7 @@ void main() {
           toolChoice: toolChoice,
         );
         expect(portable.body, isNot(contains('thinking')));
+        expect(portable.body['max_tokens'], 1024);
         expect(portable.warnings, ['unsupported:reasoning']);
 
         for (final thinking in const [
@@ -175,6 +178,7 @@ void main() {
             toolChoice: toolChoice,
           );
           expect(fallback.body, isNot(contains('thinking')));
+          expect(fallback.body['max_tokens'], 1024);
           expect(fallback.warnings, ['unsupported:thinking']);
         }
 
@@ -520,6 +524,30 @@ void main() {
         },
       );
       expect(sent.body['max_tokens'], 16000);
+
+      final older = await _send(
+        'claude-haiku-4-5',
+        options: const {
+          'thinking': {'type': 'adaptive'},
+        },
+      );
+      expect(older.body['max_tokens'], 1024);
+    });
+
+    test('keeps raw max_tokens and raw thinking budgets as sent', () async {
+      final rawLimit = await _send(
+        'claude-haiku-5-5',
+        options: const {'max_tokens': 500},
+      );
+      expect(rawLimit.body['max_tokens'], 500);
+
+      final rawBudget = await _send(
+        'claude-opus-5-6',
+        options: const {
+          'thinking': {'type': 'enabled', 'budget_tokens': 2048},
+        },
+      );
+      expect(rawBudget.body['max_tokens'], 3072);
     });
   });
 

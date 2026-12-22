@@ -1173,11 +1173,7 @@ LanguageModelV4FinishReason _finish(
 };
 Object _parse(Object? value) {
   if (value is Map || value is List) return value!;
-  try {
-    return jsonDecode(value?.toString() ?? '{}');
-  } catch (_) {
-    return value?.toString() ?? '{}';
-  }
+  return parseToolArguments(value?.toString() ?? '');
 }
 
 String _requiredString(

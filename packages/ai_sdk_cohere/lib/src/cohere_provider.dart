@@ -357,7 +357,7 @@ class _CohereLanguageModel extends LanguageModelV4 {
           LanguageModelV4ToolCallPart(
             toolCallId: raw['id']?.toString() ?? prefixedId('cohere-tool'),
             toolName: function?['name']?.toString() ?? 'unknown_tool',
-            input: safeParseJson(function?['arguments']?.toString() ?? '{}'),
+            input: parseToolArguments(function?['arguments']?.toString() ?? ''),
           ),
         );
       }
@@ -612,7 +612,7 @@ class _CohereLanguageModel extends LanguageModelV4 {
         toolCall: LanguageModelV4ToolCallPart(
           toolCallId: state.id,
           toolName: state.name,
-          input: safeParseJson(state.args.toString()),
+          input: parseToolArguments(state.args.toString()),
         ),
       ),
     );

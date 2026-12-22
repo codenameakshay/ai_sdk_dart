@@ -484,7 +484,9 @@ class _AnthropicLanguageModel extends LanguageModelV4 {
                     toolCall: LanguageModelV4ToolCallPart(
                       toolCallId: state.id,
                       toolName: state.name,
-                      input: safeParseJson(state.argumentsBuffer.toString()),
+                      input: parseToolArguments(
+                        state.argumentsBuffer.toString(),
+                      ),
                     ),
                   ),
                 );
@@ -527,7 +529,9 @@ class _AnthropicLanguageModel extends LanguageModelV4 {
                       toolCall: LanguageModelV4ToolCallPart(
                         toolCallId: state.id,
                         toolName: state.name,
-                        input: safeParseJson(state.argumentsBuffer.toString()),
+                        input: parseToolArguments(
+                          state.argumentsBuffer.toString(),
+                        ),
                       ),
                     ),
                   );

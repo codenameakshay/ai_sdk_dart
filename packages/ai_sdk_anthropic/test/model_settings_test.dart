@@ -65,7 +65,7 @@ void main() {
         final sent = await _send(modelId, thinking: _budget(10000));
         expect(sent.body['thinking'], {'type': 'adaptive'});
         expect(sent.body, isNot(contains('output_config')));
-        expect(sent.body['max_tokens'], 11024);
+        expect(sent.body['max_tokens'], 16000);
         expect(sent.warnings, ['compatibility:thinking']);
       });
     }
@@ -106,6 +106,8 @@ void main() {
         maxOutputTokens: 100,
       );
       expect(sent.body['max_tokens'], 100);
+      final large = await _send('claude-haiku-5-5', thinking: _budget(20000));
+      expect(large.body['max_tokens'], 21024);
       final huge = await _send('claude-haiku-5-5', thinking: _budget(200000));
       expect(huge.body['max_tokens'], 128000);
     });
@@ -192,7 +194,7 @@ void main() {
           toolChoice: toolChoice,
         );
         expect(alwaysThinks.body['thinking'], {'type': 'adaptive'});
-        expect(alwaysThinks.body['max_tokens'], 3072);
+        expect(alwaysThinks.body['max_tokens'], 16000);
         expect(alwaysThinks.warnings, ['compatibility:thinking']);
       });
     }
@@ -466,6 +468,58 @@ void main() {
       expect(sent.body['top_p'], 0.5);
       expect(sent.body['top_k'], 40);
       expect(sent.warnings, isEmpty);
+    });
+  });
+
+  group('the output limit', () {
+    const adaptive = AnthropicThinkingOptions(adaptive: true);
+
+    for (final (modelId, thinking, reasoning, expected) in [
+      // Thinks by default.
+      ('claude-haiku-5-5', null, null, 16000),
+      ('claude-opus-5', null, null, 16000),
+      ('claude-newname-7-1', null, null, 16000),
+      ('claude-opus-latest', null, null, 16000),
+      ('claude-mythos-preview', null, null, 16000),
+      // Thinks only when asked.
+      ('claude-opus-4-8', null, null, 1024),
+      ('claude-opus-4-8', adaptive, null, 16000),
+      ('claude-sonnet-4-6', null, null, 1024),
+      ('claude-sonnet-4-6', adaptive, null, 16000),
+      ('claude-sonnet-4-6', null, LanguageModelV4Reasoning.high, 16000),
+      ('claude-sonnet-4-6', null, LanguageModelV4Reasoning.none, 1024),
+      // Has no adaptive thinking.
+      ('claude-haiku-4-5', null, null, 1024),
+      ('claude-haiku-4-5', adaptive, null, 4096),
+      // Not a Claude model.
+      ('other-vendor-model-5-6', null, null, 1024),
+      ('other-vendor-model-5-6', adaptive, null, 1024),
+    ]) {
+      final asked = thinking != null
+          ? ' with adaptive thinking'
+          : reasoning != null
+          ? ' with ${reasoning.name} reasoning'
+          : '';
+      test('defaults to $expected on $modelId$asked', () async {
+        Future<Object?> limit([int? maxOutputTokens]) async => (await _send(
+          modelId,
+          thinking: thinking,
+          reasoning: reasoning ?? LanguageModelV4Reasoning.providerDefault,
+          maxOutputTokens: maxOutputTokens,
+        )).body['max_tokens'];
+        expect(await limit(), expected);
+        expect(await limit(2000), 2000);
+      });
+    }
+
+    test('makes room for raw adaptive thinking on Claude 4.6', () async {
+      final sent = await _send(
+        'claude-opus-4-6',
+        options: const {
+          'thinking': {'type': 'adaptive', 'display': 'omitted'},
+        },
+      );
+      expect(sent.body['max_tokens'], 16000);
     });
   });
 

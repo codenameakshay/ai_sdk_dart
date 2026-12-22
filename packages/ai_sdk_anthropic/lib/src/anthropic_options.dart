@@ -7,8 +7,8 @@ import 'anthropic_model_limits.dart';
 /// has a warning:
 /// - Claude 4.7 and later models have no thinking budget. [budgetTokens]
 ///   becomes adaptive thinking at the effort you set, or at the model's default
-///   effort. Without `maxOutputTokens`, the output limit still leaves room for
-///   the budget.
+///   effort. Without `maxOutputTokens`, the output limit is 16000, or the
+///   budget plus 1024 if that is more.
 /// - Claude 4.5 and earlier models have no adaptive thinking. [adaptive]
 ///   becomes a token budget.
 /// - Some models always think. For them, `enabled: false` sends no thinking

@@ -29,6 +29,20 @@ import 'anthropic_model_limits.dart';
 /// sent as they are and add no warning. Values from [AnthropicThinkingOptions]
 /// and [AnthropicLanguageModelOptions] are fitted to the model.
 ///
+/// The API needs an output limit, and thinking counts against it. Set
+/// `maxOutputTokens` to choose it. When it is not set, the package sends:
+/// - 16000 for models that think by default (Claude 5 and later, and Claude ids
+///   that this package does not know), and for adaptive thinking on Claude 4.6
+///   to 4.8;
+/// - the thinking budget plus 1024 when you set a budget. If the model replaces
+///   the budget with adaptive thinking, the limit is at least 16000;
+/// - 4096 when the package chooses the budget for `reasoning` or adaptive
+///   thinking on Claude 4.5 and earlier;
+/// - 1024 for every other request.
+///
+/// A limit that is too low ends the response with the finish reason `length`,
+/// possibly before any text.
+///
 /// Two things are always sent as they are, because no replacement keeps what
 /// they promise. The API answers with HTTP 400, which throws an
 /// [AiApiCallError], when the model does not support them:

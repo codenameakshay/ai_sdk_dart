@@ -315,6 +315,10 @@ FittedAnthropicOptions fitAnthropicOptions(
       thinking: thinking,
       generatedBudget: generatedBudget,
       replacedBudget: replacedBudget,
+      adaptive:
+          model != null &&
+          (model.thinksByDefault ||
+              model.acceptsAdaptive && thinking?['type'] == 'adaptive'),
     ),
     temperature: temperature,
     topP: topP,
@@ -328,7 +332,15 @@ const _minimumBudget = 1024;
 /// The output limit of a request whose thinking budget this package chose.
 const _generatedBudgetMaxTokens = 4096;
 
-/// The highest output limit of the models that reject a thinking budget.
+/// The output limit of a request that thinks without a budget. Thinking counts
+/// against the limit, so [_answerTokens] alone could cut off the answer.
+const _adaptiveMaxTokens = 16000;
+
+/// The output limit left for the answer when a request does not think, or
+/// thinks within a budget.
+const _answerTokens = 1024;
+
+/// The highest output limit of every model that has adaptive thinking.
 const _highestMaxTokens = 128000;
 
 Map<String, dynamic> _budget(int maxTokens, double fraction) => {
@@ -385,6 +397,7 @@ int _maxTokens({
   required Map<String, dynamic>? thinking,
   required bool generatedBudget,
   required int? replacedBudget,
+  required bool adaptive,
 }) {
   final budget = thinking?['type'] == 'enabled'
       ? thinking!['budget_tokens']
@@ -411,11 +424,13 @@ int _maxTokens({
     );
   }
 
-  const answer = 1024;
   if (requested != null) return requested;
-  if (replacedBudget != null) {
-    return min(max(replacedBudget, 0) + answer, _highestMaxTokens);
+  if (budget is int) {
+    return generatedBudget ? _generatedBudgetMaxTokens : budget + _answerTokens;
   }
-  if (budget is! int) return answer;
-  return generatedBudget ? _generatedBudgetMaxTokens : budget + answer;
+  if (!adaptive) return _answerTokens;
+  return ((replacedBudget ?? 0) + _answerTokens).clamp(
+    _adaptiveMaxTokens,
+    _highestMaxTokens,
+  );
 }

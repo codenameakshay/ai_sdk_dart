@@ -30,6 +30,7 @@ void main() {
           'minItems': 1,
           'items': {'type': 'integer', 'minimum': 1},
         },
+        'extra': {'type': 'object'},
         'when': {
           'anyOf': [
             {'type': 'string', 'format': 'date'},
@@ -110,18 +111,6 @@ void main() {
       'type': 'object',
       'properties': {
         'tags': {'type': 'array'},
-      },
-    },
-    'a nested object without properties': {
-      'type': 'object',
-      'properties': {
-        'meta': {'type': 'object'},
-      },
-    },
-    'a nested object with empty properties': {
-      'type': 'object',
-      'properties': {
-        'meta': {'type': 'object', 'properties': const <String, dynamic>{}},
       },
     },
     'tuple array items': {

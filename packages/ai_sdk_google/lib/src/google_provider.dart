@@ -98,8 +98,8 @@ class GoogleGenerativeAIProvider {
   /// model. A `generationConfig` provider option is merged over the generated
   /// one, key by key. Other `google` options are added to the request body.
   ///
-  /// Throws an [AiApiCallError] when the API rejects the request or returns no
-  /// audio.
+  /// Throws an [AiApiCallError] when the API rejects the request, and an
+  /// [AiNoSpeechGeneratedError] when it returns no audio.
   SpeechModelV1 speech(String modelId) =>
       _GoogleSpeechModel(modelId: modelId, client: _client, apiKey: _apiKey);
 }
@@ -428,7 +428,8 @@ class _GoogleLanguageModel extends LanguageModelV4 {
     var sourceCount = 0;
     var chunkIndex = 0;
     var streamStarted = false;
-    var sawTerminalEvent = false;
+    LanguageModelV4FinishReason? finishReason;
+    String? rawFinishReason;
 
     void endText() {
       final id = activeTextId;
@@ -499,36 +500,8 @@ class _GoogleLanguageModel extends LanguageModelV4 {
             if (candidates.isEmpty) {
               final blocked = _googlePromptBlockReason(json);
               if (blocked != null) {
-                sawTerminalEvent = true;
-                endOpenParts();
-                controller.add(
-                  StreamPartResponseMetadata(
-                    metadata: LanguageModelV4ResponseMetadata(
-                      modelId: modelId,
-                      timestamp: responseTimestamp,
-                      headers: responseHeaders,
-                      body: lastChunk,
-                    ),
-                  ),
-                );
-                controller.add(
-                  StreamPartFinish(
-                    finishReason: _mapGooglePromptBlockReason(blocked),
-                    rawFinishReason: blocked,
-                    usage: streamUsage ?? const LanguageModelV4Usage(),
-                    providerMetadata: {
-                      provider: {
-                        'model': modelId,
-                        'timestamp': DateTime.now().toUtc().toIso8601String(),
-                        if (warnings.isNotEmpty)
-                          'warnings': warnings
-                              .map((warning) => warning.type)
-                              .toList(growable: false),
-                      },
-                    },
-                  ),
-                );
-                break;
+                finishReason = _mapGooglePromptBlockReason(blocked);
+                rawFinishReason = blocked;
               }
               continue;
             }
@@ -744,44 +717,46 @@ class _GoogleLanguageModel extends LanguageModelV4 {
               );
             }
 
-            final finishReason = first['finishReason']?.toString();
-            if (finishReason != null) {
-              sawTerminalEvent = true;
-              endOpenParts();
-              controller.add(
-                StreamPartResponseMetadata(
-                  metadata: LanguageModelV4ResponseMetadata(
-                    modelId: modelId,
-                    timestamp: responseTimestamp,
-                    headers: responseHeaders,
-                    body: lastChunk,
-                  ),
-                ),
-              );
-              controller.add(
-                StreamPartFinish(
-                  finishReason: _mapGoogleFinishReason(finishReason),
-                  rawFinishReason: finishReason,
-                  usage: streamUsage ?? const LanguageModelV4Usage(),
-                  providerMetadata: {
-                    provider: {
-                      'model': modelId,
-                      'timestamp': DateTime.now().toUtc().toIso8601String(),
-                      if (warnings.isNotEmpty)
-                        'warnings': warnings
-                            .map((warning) => warning.type)
-                            .toList(growable: false),
-                    },
-                  },
-                ),
-              );
-              break;
+            if (first['finishReason']?.toString() case final reason?) {
+              finishReason = _mapGoogleFinishReason(reason);
+              rawFinishReason = reason;
             }
           } on Object catch (error) {
             throw _invalidResponse(response, error);
           }
         }
-        if (!sawTerminalEvent && !cancellation.isCancelled) {
+        // Sent after the last event, so no content or usage is lost when a
+        // server repeats the finish reason.
+        if (finishReason case final reason?) {
+          endOpenParts();
+          controller.add(
+            StreamPartResponseMetadata(
+              metadata: LanguageModelV4ResponseMetadata(
+                modelId: modelId,
+                timestamp: responseTimestamp,
+                headers: responseHeaders,
+                body: lastChunk,
+              ),
+            ),
+          );
+          controller.add(
+            StreamPartFinish(
+              finishReason: reason,
+              rawFinishReason: rawFinishReason,
+              usage: streamUsage ?? const LanguageModelV4Usage(),
+              providerMetadata: {
+                provider: {
+                  'model': modelId,
+                  'timestamp': DateTime.now().toUtc().toIso8601String(),
+                  if (warnings.isNotEmpty)
+                    'warnings': warnings
+                        .map((warning) => warning.type)
+                        .toList(growable: false),
+                },
+              },
+            ),
+          );
+        } else if (!cancellation.isCancelled) {
           if (!streamStarted) {
             streamStarted = true;
             controller.add(StreamPartStreamStart(warnings: requestWarnings));
@@ -1092,10 +1067,9 @@ class _GoogleSpeechModel implements SpeechModelV1 {
       throw _invalidResponse(response, error);
     }
     if (chunks.isEmpty) {
-      throw AiApiCallError(
-        'Google returned no audio${reason == null ? '' : ' ($reason)'}.',
-        statusCode: response.statusCode,
-        url: response.requestOptions.uri.toString(),
+      throw AiNoSpeechGeneratedError(
+        message:
+            'Google returned no audio${reason == null ? '' : ' ($reason)'}.',
       );
     }
 
@@ -1273,7 +1247,7 @@ const _googleSchemaTypes = {
 /// Whether [schema] fits the API's own `Schema` type, a small OpenAPI subset.
 /// The `parameters` field rejects anything else, such as
 /// `additionalProperties`, `$ref`, `const` or a list of types.
-bool _isGoogleSchema(Object? schema, {bool root = true}) {
+bool _isGoogleSchema(Object? schema) {
   if (schema is! Map || !schema.keys.every(_googleSchemaKeys.contains)) {
     return false;
   }
@@ -1293,18 +1267,10 @@ bool _isGoogleSchema(Object? schema, {bool root = true}) {
     return false;
   }
   if (type == 'array' && items == null) return false;
-  if (type == 'object' && !root && (properties is! Map || properties.isEmpty)) {
-    return false;
-  }
   return (properties == null ||
-          properties is Map &&
-              properties.values.every(
-                (value) => _isGoogleSchema(value, root: false),
-              )) &&
-      (anyOf == null ||
-          anyOf is List &&
-              anyOf.every((value) => _isGoogleSchema(value, root: false))) &&
-      (items == null || _isGoogleSchema(items, root: false));
+          properties is Map && properties.values.every(_isGoogleSchema)) &&
+      (anyOf == null || anyOf is List && anyOf.every(_isGoogleSchema)) &&
+      (items == null || _isGoogleSchema(items));
 }
 
 /// Marks tool calls of the current turn that carry no thought signature.

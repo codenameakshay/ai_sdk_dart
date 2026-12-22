@@ -802,22 +802,34 @@ void main() {
     },
   );
 
-  test('streaming ignores duplicate terminal finish events', () async {
+  test('streaming finishes once, with the content after an early finish '
+      'reason', () async {
     final gemini = FakeGemini([
       [
         candidate([
-          {'text': 'Hi', 'thoughtSignature': 'sig'},
+          {'text': 'Hi'},
         ]),
-        candidate([]),
+        candidate([
+          {'text': ' there', 'thoughtSignature': 'sig'},
+        ]),
+        {
+          'usageMetadata': {'promptTokenCount': 3},
+        },
       ],
     ]);
     final result = await gemini.provider()('gemini-helium').doStream(
       _emptyOptions,
     );
     final parts = await result.stream.toList();
-    final textEnds = parts.whereType<StreamPartTextEnd>().toList();
-    expect(textEnds, hasLength(1));
-    expect(_signature(textEnds.single.providerMetadata), 'sig');
+    expect(parts.whereType<StreamPartTextDelta>().map((part) => part.delta), [
+      'Hi',
+      ' there',
+    ]);
+    final end = parts.whereType<StreamPartTextEnd>().single;
+    expect(_signature(end.providerMetadata), 'sig');
+    final finish = parts.last as StreamPartFinish;
+    expect(finish.finishReason, LanguageModelV4FinishReason.stop);
+    expect(finish.usage.inputTokens.total, 3);
     expect(parts.whereType<StreamPartFinish>(), hasLength(1));
   });
 

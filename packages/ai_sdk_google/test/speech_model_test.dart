@@ -232,13 +232,11 @@ void main() {
           text: 'Hello!',
         ),
         throwsA(
-          isA<AiApiCallError>()
-              .having(
-                (e) => e.message,
-                'message',
-                'Google returned no audio$reason.',
-              )
-              .having((e) => e.url, 'url', isNot(contains('secret'))),
+          isA<AiNoSpeechGeneratedError>().having(
+            (e) => e.message,
+            'message',
+            'Google returned no audio$reason.',
+          ),
         ),
       );
     }
@@ -516,7 +514,7 @@ void main() {
         text: 'Hello!',
       ),
       throwsA(
-        isA<AiApiCallError>().having(
+        isA<AiNoSpeechGeneratedError>().having(
           (e) => e.message,
           'message',
           'Google returned no audio.',

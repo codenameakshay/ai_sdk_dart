@@ -71,6 +71,112 @@ void main() {
     expect(body, isNot(contains('max_tokens')));
   });
 
+  test('null max_completion_tokens in provider options is omitted and keeps '
+      'max_tokens', () async {
+    final (withLimit, _) = await _chat(
+      LanguageModelV4CallOptions(
+        prompt: userPrompt('hi'),
+        maxOutputTokens: 24,
+        providerOptions: const {
+          'azure': {'max_completion_tokens': null, 'user': 'u', 'seed': null},
+        },
+      ),
+    );
+    expect(withLimit['max_tokens'], 24);
+    expect(withLimit, isNot(contains('max_completion_tokens')));
+    expect(withLimit['user'], 'u');
+    expect(withLimit.containsKey('seed'), isTrue);
+    expect(withLimit['seed'], isNull);
+
+    final (withoutLimit, _) = await _chat(
+      LanguageModelV4CallOptions(
+        prompt: userPrompt('hi'),
+        providerOptions: const {
+          'azure': {'max_completion_tokens': null},
+        },
+      ),
+    );
+    expect(withoutLimit, isNot(contains('max_tokens')));
+    expect(withoutLimit, isNot(contains('max_completion_tokens')));
+
+    late Map<String, dynamic> streamBody;
+    final streamResult =
+        await _provider((request) {
+          streamBody = request;
+          return {
+            'choices': [
+              {'delta': <String, Object>{}, 'finish_reason': 'stop'},
+            ],
+          };
+        }, stream: true)('deployment').doStream(
+          LanguageModelV4CallOptions(
+            prompt: userPrompt('hi'),
+            maxOutputTokens: 24,
+            providerOptions: const {
+              'azure': {'max_completion_tokens': null},
+            },
+          ),
+        );
+    await streamResult.stream.drain<void>();
+    expect(streamBody['max_tokens'], 24);
+    expect(streamBody, isNot(contains('max_completion_tokens')));
+  });
+
+  test(
+    'max_completion_tokens in provider options drops max_tokens from provider '
+    'options',
+    () async {
+      final (withBoth, _) = await _chat(
+        LanguageModelV4CallOptions(
+          prompt: userPrompt('hi'),
+          maxOutputTokens: 24,
+          providerOptions: const {
+            'azure': {
+              'max_completion_tokens': 50,
+              'max_tokens': 100,
+              'user': 'u',
+            },
+          },
+        ),
+      );
+      expect(withBoth['max_completion_tokens'], 50);
+      expect(withBoth, isNot(contains('max_tokens')));
+      expect(withBoth['user'], 'u');
+
+      final (withNullMaxTokens, _) = await _chat(
+        LanguageModelV4CallOptions(
+          prompt: userPrompt('hi'),
+          providerOptions: const {
+            'azure': {'max_completion_tokens': 50, 'max_tokens': null},
+          },
+        ),
+      );
+      expect(withNullMaxTokens['max_completion_tokens'], 50);
+      expect(withNullMaxTokens, isNot(contains('max_tokens')));
+
+      late Map<String, dynamic> streamBody;
+      final streamResult =
+          await _provider((request) {
+            streamBody = request;
+            return {
+              'choices': [
+                {'delta': <String, Object>{}, 'finish_reason': 'stop'},
+              ],
+            };
+          }, stream: true)('deployment').doStream(
+            LanguageModelV4CallOptions(
+              prompt: userPrompt('hi'),
+              providerOptions: const {
+                'azure': {'max_completion_tokens': 50, 'max_tokens': 100},
+              },
+            ),
+          );
+      await streamResult.stream.drain<void>();
+      expect(streamBody['max_completion_tokens'], 50);
+      expect(streamBody, isNot(contains('max_tokens')));
+    },
+  );
+
   test(
     'a deployment named after a model gets every setting unchanged',
     () async {

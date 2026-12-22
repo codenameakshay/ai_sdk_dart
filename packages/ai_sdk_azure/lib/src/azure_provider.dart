@@ -157,33 +157,50 @@ class _AzureChatLanguageModel extends OpenAICompatibleChatLanguageModel {
 
   OpenAICompatibleChatLanguageModel _forCall(
     LanguageModelV4CallOptions options,
-  ) => OpenAICompatibleChatLanguageModel(
-    modelId: modelId,
-    config: OpenAICompatibleConfig(
-      provider: config.provider,
-      baseUrl: config.baseUrl,
-      headers: config.headers,
-      client: config.client,
-      queryParameters: config.queryParameters,
-      extraBody: config.extraBody,
-      // The provider option is merged over this key, so only one limit is sent.
-      maxTokensKey:
-          options.providerOptions?['azure']?['max_completion_tokens'] == null
-          ? config.maxTokensKey
-          : 'max_completion_tokens',
-      warnings: [
-        if (options.reasoning != LanguageModelV4Reasoning.providerDefault)
-          const LanguageModelV4UnsupportedWarning(
-            feature: 'reasoning',
-            details:
-                "Set reasoning_effort in providerOptions['azure'], or use "
-                'provider.responses(deploymentId).',
-          ),
-        if (options.topK != null)
-          const LanguageModelV4UnsupportedWarning(feature: 'topK'),
-      ],
-    ),
-  );
+  ) {
+    final extra = config.extraBody?.call(options);
+    final useCompletionTokens = extra?['max_completion_tokens'] != null;
+    final bodyExtra = _azureExtraBody(
+      extra,
+      useCompletionTokens: useCompletionTokens,
+    );
+    return OpenAICompatibleChatLanguageModel(
+      modelId: modelId,
+      config: OpenAICompatibleConfig(
+        provider: config.provider,
+        baseUrl: config.baseUrl,
+        headers: config.headers,
+        client: config.client,
+        queryParameters: config.queryParameters,
+        extraBody: bodyExtra == null ? null : (_) => bodyExtra,
+        // The provider option replaces `max_tokens`, so only one limit is sent.
+        maxTokensKey: useCompletionTokens
+            ? 'max_completion_tokens'
+            : config.maxTokensKey,
+        warnings: [
+          if (options.reasoning != LanguageModelV4Reasoning.providerDefault)
+            const LanguageModelV4UnsupportedWarning(
+              feature: 'reasoning',
+              details:
+                  "Set reasoning_effort in providerOptions['azure'], or use "
+                  'provider.responses(deploymentId).',
+            ),
+          if (options.topK != null)
+            const LanguageModelV4UnsupportedWarning(feature: 'topK'),
+        ],
+      ),
+    );
+  }
+}
+
+Map<String, dynamic>? _azureExtraBody(
+  Map<String, dynamic>? extra, {
+  required bool useCompletionTokens,
+}) {
+  if (extra == null) return null;
+  final dropKey = useCompletionTokens ? 'max_tokens' : 'max_completion_tokens';
+  if (!extra.containsKey(dropKey)) return extra;
+  return {...extra}..remove(dropKey);
 }
 
 // ---------------------------------------------------------------------------

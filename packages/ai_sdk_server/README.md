@@ -182,6 +182,9 @@ read.
 | `maxBufferedBytes` | 4 MiB | The run is cancelled, because the client reads too slowly |
 | `keepAlive` | 15 seconds | A comment is sent on a silent stream |
 
+A client that stops reading but stays connected holds its buffer until the
+connection ends, so let a proxy or your app limit how long that may take.
+
 `dart:io` notices a lost client only when it writes. While the model is silent,
 that can take up to two `keepAlive` periods.
 

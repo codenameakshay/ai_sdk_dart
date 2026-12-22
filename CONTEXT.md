@@ -16,7 +16,7 @@ authorization, and tool execution stay on the server. See `README.md` and
 ## Domain vocabulary
 
 - **Provider** — a vendor integration package (`ai_sdk_openai`, `ai_sdk_anthropic`, …). Exposes a
-  callable factory (e.g. `openai('gpt-4.1-mini')`) returning a **model**.
+  callable factory (e.g. `openai.responses('gpt-6-luna')`) returning a **model**.
 - **Model interface** — the contract a provider implements, defined in `ai_sdk_provider`:
   `LanguageModelV4`, `EmbeddingModelV2`, `ImageModelV3`, `SpeechModelV1`, `TranscriptionModelV1`,
   `RerankModelV1`. Each declares a `specificationVersion` and one entry point per capability:

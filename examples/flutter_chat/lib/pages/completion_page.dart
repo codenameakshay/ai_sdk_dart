@@ -37,9 +37,9 @@ class _CompletionPageState extends State<CompletionPage> {
         widget.controller ??
         (_ownedCompletion = CompletionController(
           agent: ToolLoopAgent(
-            model: (_ownedProvider = OpenAIProvider(apiKey: openAiApiKey))(
-              'gpt-4.1-mini',
-            ),
+            model: (_ownedProvider = OpenAIProvider(
+              apiKey: openAiApiKey,
+            )).responses('gpt-6-luna'),
             instructions: 'You are a helpful assistant. Be concise.',
           ),
           onError: (err) => _showSnackBar('Error: $err'),

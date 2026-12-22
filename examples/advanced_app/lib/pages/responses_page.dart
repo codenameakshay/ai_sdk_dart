@@ -49,8 +49,8 @@ class _ResponsesPageState extends State<ResponsesPage> {
     if (widget.testModel != null) return widget.testModel!;
     return switch (provider) {
       _Provider.openai => _openAi.responses('gpt-6-luna'),
-      _Provider.anthropic => _anthropic('claude-fable-5-1'),
-      _Provider.google => _google('gemini-3.8-flash'),
+      _Provider.anthropic => _anthropic('claude-haiku-5-5'),
+      _Provider.google => _google('gemini-3.5-flash-lite'),
     };
   }
 

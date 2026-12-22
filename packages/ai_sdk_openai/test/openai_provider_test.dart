@@ -201,7 +201,8 @@ void main() {
             .having(
               (w) => w.details,
               'details',
-              'GPT-6 models are not qualified on Chat Completions. '
+              'GPT-6 and later models call tools on Chat Completions only '
+                  'without reasoning, or not at all. '
                   'Use openai.responses(modelId) instead.',
             ),
       );
@@ -255,7 +256,8 @@ void main() {
             .having(
               (w) => w.details,
               'details',
-              'GPT-6 models are not qualified on Chat Completions. '
+              'GPT-6 and later models call tools on Chat Completions only '
+                  'without reasoning, or not at all. '
                   'Use openai.responses(modelId) instead.',
             ),
       );
@@ -1276,7 +1278,7 @@ void main() {
         addTearDown(server.close);
 
         final model = OpenAIProvider(apiKey: 'test', baseUrl: server.baseUrl)(
-          'o3-mini',
+          'gpt-5.4-mini',
         );
         await model.doGenerate(
           LanguageModelV4CallOptions(

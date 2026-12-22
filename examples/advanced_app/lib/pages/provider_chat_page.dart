@@ -32,9 +32,9 @@ class _ProviderChatPageState extends State<ProviderChatPage> {
   late ToolLoopAgent _agent;
 
   static const _modelIds = [
-    'openai:gpt-4.1-mini',
-    'anthropic:claude-sonnet-4-20250514',
-    'google:gemini-2.0-flash',
+    'openai:gpt-6-luna',
+    'anthropic:claude-haiku-5-5',
+    'google:gemini-3.5-flash-lite',
   ];
 
   String _selectedModelId = _modelIds.first;
@@ -44,7 +44,7 @@ class _ProviderChatPageState extends State<ProviderChatPage> {
     super.initState();
     _registry = createProviderRegistry({
       'openai': RegistrableProvider(
-        languageModelFactory: (id) => _openAi(id),
+        languageModelFactory: _openAi.responses,
         embeddingModelFactory: (id) => _openAi.embedding(id),
       ),
       'anthropic': RegistrableProvider(

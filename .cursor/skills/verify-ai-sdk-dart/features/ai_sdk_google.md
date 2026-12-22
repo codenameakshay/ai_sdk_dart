@@ -11,7 +11,7 @@ The Google Generative AI (Gemini) provider for AI SDK Dart. A developer builds a
 - `google-tool-choice` maps auto, required, none and a specific tool to `functionCallingConfig` `AUTO`, `ANY`, `NONE` and `ANY` with `allowedFunctionNames`.
 - `google-structured` sends `responseMimeType: application/json` with `responseJsonSchema` and parses the JSON reply.
 - `google-thinking` passes `providerOptions['google']['thinkingConfig']` (for example `includeThoughts`, `thinkingBudget`) into `generationConfig`, maps the portable `reasoning` level to `thinkingBudget` or `thinkingLevel`, turns `thought` parts into reasoning, adds `thoughtsTokenCount` to output usage, and replays `thoughtSignature`.
-- `google-embeddings` sends `POST ...:batchEmbedContents` with one request per value for `google.embedding('text-embedding-004')`, and returns the vectors for `embed` and `embedMany`.
+- `google-embeddings` sends `POST ...:batchEmbedContents` with one request per value for `google.embedding('gemini-embedding-2')`, and returns the vectors for `embed` and `embedMany`.
 - `google-options` merges `providerOptions['google']` (`safetySettings`, `cachedContent`) into the body, and reports a `SAFETY` candidate or a `promptFeedback` block as a content-filter finish with a warning.
 - `google-multimodal` sends image and file parts as `inlineData` (base64) or `fileData` (url), and returns an `inlineData` reply part as a file.
 - `google-grounding` sends a provider-defined tool such as `google.google_search` as `googleSearch`, and turns `groundingChunks` into source parts, for generate and stream.
@@ -20,8 +20,8 @@ The Google Generative AI (Gemini) provider for AI SDK Dart. A developer builds a
 
 ## How to get to it (user POV)
 
-- `import 'package:ai_sdk_google/ai_sdk_google.dart';` then `generateText(model: GoogleGenerativeAIProvider(apiKey: key)('gemini-2.5-flash'), prompt: ...)`.
-- Embeddings: `embed(model: provider.embedding('text-embedding-004'), value: ...)`.
+- `import 'package:ai_sdk_google/ai_sdk_google.dart';` then `generateText(model: GoogleGenerativeAIProvider(apiKey: key)('gemini-3.5-flash-lite'), prompt: ...)`.
+- Embeddings: `embed(model: provider.embedding('gemini-embedding-2'), value: ...)`.
 - The top-level `google('<model>')` reads `GOOGLE_API_KEY` through `String.fromEnvironment`, so it needs `--define`.
 
 ## Driving it with verify
@@ -39,7 +39,7 @@ Preconditions:
 - **Tools.** Run `$V run google --check tool-loop`, `parallel-tool-calls`, `stream-tool-loop` and `tool-choice`. In `tool-loop`, the second request has roles `user, model, user`, and `observed.functionResponse.name` is `getWeather`. `observed.functionCallingConfig` in `tool-choice` lists four configs.
 - **Structured output.** Run `$V run google --check structured-output`. `generationConfig.responseMimeType` is `application/json`. `observed.output` is `{capital: Tokyo, currency: JPY}`.
 - **Thinking.** Run `$V run google --check thinking-config`, `reasoning-levels` and `stream-thinking`. `generationConfig.thinkingConfig` is `{includeThoughts: true, thinkingBudget: 1024}` and the second request replays `thoughtSignature: sig-google-1`. `observed.levels` in `reasoning-levels` is `thinkingBudget 600`, `thinkingBudget 0` and `thinkingLevel medium`.
-- **Embeddings.** Run `$V run google --check embeddings`. The URL is `/v1beta/models/text-embedding-004:batchEmbedContents`. `observed.embedding` is `[0.1, 0.2, 0.3]`.
+- **Embeddings.** Run `$V run google --check embeddings`. The URL is `/v1beta/models/gemini-embedding-2:batchEmbedContents`. `observed.embedding` is `[0.1, 0.2, 0.3]`.
 - **Options and safety.** Run `$V run google --check safety-settings-options`, then `safety-blocks`. The body has top-level `safetySettings` and `cachedContent`. `observed.promptBlock` shows `contentFilter` and `PROHIBITED_CONTENT`.
 - **Multimodal and grounding.** Run `$V run google --check multimodal-input-output`, then `grounding-sources`. `observed.requestParts` has `inlineData` and `fileData` parts. `observed.tools` has a `functionDeclarations` entry and a `googleSearch` entry.
 - **Finish reasons and usage.** Run `$V run google --check finish-reasons-usage`. `observed.mapping` has five reasons. `observed.usage` has cache read 60 and no-cache 40.

@@ -27,7 +27,7 @@ class _ChatPageState extends State<ChatPage> {
   void initState() {
     super.initState();
     _agent = ToolLoopAgent(
-      model: _provider('gpt-4.1-mini'),
+      model: _provider.responses('gpt-6-luna'),
       instructions: 'You are a helpful assistant. Be concise.',
       maxSteps: 5,
     );

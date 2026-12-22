@@ -5,7 +5,7 @@
 /// ```dart
 /// import 'package:ai_sdk_mistral/ai_sdk_mistral.dart';
 ///
-/// final model = mistral('mistral-large-latest');
+/// final model = mistral('mistral-small-latest');
 /// final embedder = mistral.embedding('mistral-embed');
 /// ```
 library;

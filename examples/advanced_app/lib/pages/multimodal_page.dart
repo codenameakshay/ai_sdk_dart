@@ -91,7 +91,7 @@ class _MultimodalPageState extends State<MultimodalPage> {
       // Multimodal input: one user message carrying an image part + a text
       // part. The reply is streamed token-by-token into a StreamingTextView.
       final result = await streamText(
-        model: _provider('gpt-4.1-mini'),
+        model: _provider.responses('gpt-6-luna'),
         abortSignal: abortSignal,
         messages: [
           ModelMessage.parts(

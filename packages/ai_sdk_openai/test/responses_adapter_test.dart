@@ -84,7 +84,7 @@ void main() {
         });
 
       await OpenAIProvider(apiKey: 'key', client: dio)
-          .responses('gpt-5')
+          .responses('custom-model')
           .doGenerate(
             LanguageModelV4CallOptions(
               prompt: const LanguageModelV4Prompt(messages: []),

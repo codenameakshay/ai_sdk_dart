@@ -21,7 +21,7 @@ import 'package:ai_sdk_dart/ai_sdk_dart.dart';
 import 'package:ai_sdk_google/ai_sdk_google.dart';
 
 final result = await generateText(
-  model: google('gemini-2.0-flash'),
+  model: google('gemini-3.5-flash-lite'),
   prompt: 'What is the speed of light?',
 );
 print(result.text);
@@ -36,7 +36,7 @@ print('tokens used: ${result.usage}');
 import 'dart:io';
 
 final result = await streamText(
-  model: google('gemini-2.0-flash'),
+  model: google('gemini-3.5-flash-lite'),
   prompt: 'Explain how neural networks learn.',
 );
 await for (final chunk in result.textStream) {
@@ -50,7 +50,7 @@ await for (final chunk in result.textStream) {
 
 ```dart
 final result = await generateText(
-  model: google('gemini-2.0-flash'),
+  model: google('gemini-3.5-flash-lite'),
   system: 'You are a helpful assistant that replies only in haiku.',
   prompt: 'Tell me about Flutter.',
 );
@@ -63,7 +63,7 @@ older code. Prefer `instructions` in new code:
 
 ```dart
 final result = await generateText(
-  model: google('gemini-2.0-flash'),
+  model: google('gemini-3.5-flash-lite'),
   instructions: 'You are a helpful assistant that replies only in haiku.',
   prompt: 'Tell me about Flutter.',
 );
@@ -76,13 +76,13 @@ print(result.text);
 
 The core `reasoning:` parameter (`LanguageModelV4Reasoning`, from
 `package:ai_sdk_provider`) works with Google models — it's mapped internally
-to Gemini's `thinkingConfig`/`thinkingBudget`:
+to Gemini's `thinkingConfig` (`thinkingLevel` on Gemini 3 models):
 
 ```dart
 import 'package:ai_sdk_provider/ai_sdk_provider.dart';
 
 final result = await generateText(
-  model: google('gemini-2.5-pro'),
+  model: google('gemini-3.5-flash-lite'),
   reasoning: LanguageModelV4Reasoning.high,
   prompt: 'Solve step by step: if 3x + 5 = 20, what is x?',
 );
@@ -103,13 +103,13 @@ const question = ModelMessage(
   content: 'Solve step by step: if 3x + 5 = 20, what is x?',
 );
 final first = await generateText(
-  model: google('gemini-2.5-pro'),
+  model: google('gemini-3.5-flash-lite'),
   reasoning: LanguageModelV4Reasoning.high,
   messages: [question],
 );
 
 final second = await generateText(
-  model: google('gemini-2.5-pro'),
+  model: google('gemini-3.5-flash-lite'),
   reasoning: LanguageModelV4Reasoning.high,
   messages: [
     question,
@@ -126,7 +126,7 @@ print(second.text);
 
 ```dart
 final result = await generateText<Map<String, dynamic>>(
-  model: google('gemini-2.0-flash'),
+  model: google('gemini-3.5-flash-lite'),
   prompt: 'Return the capital and timezone of Japan as JSON.',
   output: Output.object(
     schema: Schema<Map<String, dynamic>>(
@@ -150,7 +150,7 @@ print(result.output); // {capital: Tokyo, timezone: Asia/Tokyo}
 
 ```dart
 final result = await generateText(
-  model: google('gemini-2.0-flash'),
+  model: google('gemini-3.5-flash-lite'),
   prompt: 'What is the weather in Tokyo?',
   maxSteps: 5,
   tools: {
@@ -177,11 +177,11 @@ print(result.text);
 
 ```dart
 final a = await embed(
-  model: google.embedding('text-embedding-004'),
+  model: google.embedding('gemini-embedding-2'),
   value: 'Hello, world!',
 );
 final b = await embed(
-  model: google.embedding('text-embedding-004'),
+  model: google.embedding('gemini-embedding-2'),
   value: 'Hi there!',
 );
 print('similarity: ${cosineSimilarity(a.embedding, b.embedding)}');
@@ -198,7 +198,7 @@ import 'package:ai_sdk_provider/ai_sdk_provider.dart';
 final imageBytes = await File('photo.jpg').readAsBytes();
 
 final result = await generateText(
-  model: google('gemini-2.0-flash'),
+  model: google('gemini-3.5-flash-lite'),
   messages: [
     ModelMessage.parts(
       role: ModelMessageRole.user,
@@ -222,7 +222,7 @@ print(result.text);
 ```dart
 final myGoogle = GoogleGenerativeAIProvider(apiKey: 'AIza...');
 final result = await generateText(
-  model: myGoogle('gemini-2.0-flash'),
+  model: myGoogle('gemini-3.5-flash-lite'),
   prompt: 'Hello!',
 );
 ```

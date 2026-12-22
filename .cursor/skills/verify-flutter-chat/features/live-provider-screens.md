@@ -1,6 +1,6 @@
 # Live provider screens
 
-The Chat, Completion and Object tabs call OpenAI `gpt-4.1-mini` from the browser with the key compiled into the build. Chat is a multi-turn streaming chat in `AiChatScaffold`. Completion streams one answer from a free prompt or a quick-prompt chip. Object streams a typed country profile, and its fields fill in as they arrive.
+The Chat, Completion and Object tabs call OpenAI `gpt-6-luna` on the Responses API from the browser with the key compiled into the build. Chat is a multi-turn streaming chat in `AiChatScaffold`. Completion streams one answer from a free prompt or a quick-prompt chip. Object streams a typed country profile, and its fields fill in as they arrive.
 
 ## Sub-features
 

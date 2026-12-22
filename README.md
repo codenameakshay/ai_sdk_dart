@@ -233,7 +233,7 @@ above.
 - `onInputStart`, `onInputDelta`, `onInputAvailable` lifecycle hooks
 
 ### 🖼️ Multimodal
-- `generateImage` — image generation (gpt-image-1 / DALL·E via OpenAI)
+- `generateImage` — image generation (gpt-image-2.6-flare via OpenAI)
 - `generateSpeech` — text-to-speech audio synthesis
 - `transcribe` — speech-to-text transcription
 - Image inputs in prompts (multimodal vision)
@@ -294,12 +294,12 @@ above.
 |---------|---------|-------------------|
 | [`ai_sdk_dart`](https://pub.dev/packages/ai_sdk_dart) | `dart pub add ai_sdk_dart` | `generateText`, `streamText`, tools, middleware, embeddings, registry |
 | [`ai_sdk_openai`](https://pub.dev/packages/ai_sdk_openai) | `dart pub add ai_sdk_openai` | `openai.responses('gpt-6-luna')` (Responses API), `openai(id)` (Chat Completions), embeddings, image gen, speech, transcription, reasoning options |
-| [`ai_sdk_anthropic`](https://pub.dev/packages/ai_sdk_anthropic) | `dart pub add ai_sdk_anthropic` | `anthropic('claude-opus-5-5')`, extended thinking, speed options |
-| [`ai_sdk_google`](https://pub.dev/packages/ai_sdk_google) | `dart pub add ai_sdk_google` | `google('gemini-3.8-flash')`, embeddings |
+| [`ai_sdk_anthropic`](https://pub.dev/packages/ai_sdk_anthropic) | `dart pub add ai_sdk_anthropic` | `anthropic('claude-haiku-5-5')`, extended thinking, speed options |
+| [`ai_sdk_google`](https://pub.dev/packages/ai_sdk_google) | `dart pub add ai_sdk_google` | `google('gemini-3.5-flash-lite')`, embeddings |
 | [`ai_sdk_azure`](https://pub.dev/packages/ai_sdk_azure) | `dart pub add ai_sdk_azure` | `AzureOpenAIProvider(endpoint, apiKey)`, language models, embeddings |
 | [`ai_sdk_cohere`](https://pub.dev/packages/ai_sdk_cohere) | `dart pub add ai_sdk_cohere` | `cohere('command-a-plus-05-2026')`, embeddings, reranking |
-| [`ai_sdk_groq`](https://pub.dev/packages/ai_sdk_groq) | `dart pub add ai_sdk_groq` | `groq('openai/gpt-oss-120b')`, ultra-low latency inference |
-| [`ai_sdk_mistral`](https://pub.dev/packages/ai_sdk_mistral) | `dart pub add ai_sdk_mistral` | `mistral('mistral-medium-3-5')`, embeddings |
+| [`ai_sdk_groq`](https://pub.dev/packages/ai_sdk_groq) | `dart pub add ai_sdk_groq` | `groq('openai/gpt-oss-20b')`, ultra-low latency inference |
+| [`ai_sdk_mistral`](https://pub.dev/packages/ai_sdk_mistral) | `dart pub add ai_sdk_mistral` | `mistral('mistral-small-latest')`, embeddings |
 | [`ai_sdk_ollama`](https://pub.dev/packages/ai_sdk_ollama) | `dart pub add ai_sdk_ollama` | `ollama(modelId)` with a locally installed tag, local inference, embeddings |
 | [`ai_sdk_flutter_ui`](https://pub.dev/packages/ai_sdk_flutter_ui) | `dart pub add ai_sdk_flutter_ui` | `ChatController`, `CompletionController`, `ObjectStreamController` + 19 prebuilt chat widgets |
 | [`ai_sdk_mcp`](https://pub.dev/packages/ai_sdk_mcp) | `dart pub add ai_sdk_mcp` | `MCPClient`, `StreamableHttpClientTransport`, native-only `StdioMCPTransport` |
@@ -324,7 +324,7 @@ above.
 
 The named language-model IDs in the provider table come from the
 [provider capability catalog](docs/provider-capability-catalog.md)
-([JSON](docs/provider-capability-catalog.json), retrieved 2026-09-23). Ollama
+([JSON](docs/provider-capability-catalog.json), retrieved 2026-12-22). Ollama
 uses `ollama(modelId)` because its model ID is a locally installed tag; the
 catalog uses `*` because installed tags vary by server. The catalog is
 advisory, not an allowlist: factories accept caller-supplied model IDs, subject
@@ -696,7 +696,7 @@ results.
 - ✅ `streamText` — complete event taxonomy (20 typed event types), `onAbort` callback
 - ✅ `generateObject` / structured output (object, array, choice, json) with native JSON schema
 - ✅ `embed` / `embedMany` + `cosineSimilarity`, `wrapEmbeddingModel`
-- ✅ `generateImage` (OpenAI gpt-image-1 / DALL·E)
+- ✅ `generateImage` (OpenAI gpt-image-2.6-flare)
 - ✅ `generateSpeech` (OpenAI TTS)
 - ✅ `transcribe` (OpenAI Whisper)
 - ✅ `rerank`

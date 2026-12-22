@@ -22,10 +22,11 @@ void main() {
             as Map<String, dynamic>;
     data['generatedMarkdown'] = generated.path;
     catalog.writeAsStringSync(jsonEncode(data));
-    final result = await _command('generate', catalog.path);
+    final asOf = data['retrievedOn'] as String;
+    final result = await _command('generate', catalog.path, asOf: asOf);
     expect(result.exitCode, 0, reason: result.stderr.toString());
     generated.writeAsStringSync(result.stdout as String);
-    final check = await _command('check', catalog.path);
+    final check = await _command('check', catalog.path, asOf: asOf);
     expect(check.exitCode, 0, reason: check.stderr.toString());
   });
 
@@ -76,7 +77,7 @@ void main() {
         'tool/provider_capability_catalog.dart',
         'check',
         'docs/provider-capability-catalog.json',
-        '--as-of=2027-01-01',
+        '--as-of=2099-01-01',
         '--fail-on-stale',
       ]);
       expect(result.stderr, contains('STALE'));
@@ -121,11 +122,14 @@ Future<ProcessResult> _run(List<Map<String, dynamic>> records) async {
   return _command('check', catalog.path);
 }
 
-Future<ProcessResult> _command(String command, String path) =>
-    Process.run(Platform.resolvedExecutable, [
-      'run',
-      'tool/provider_capability_catalog.dart',
-      command,
-      path,
-      '--as-of=2026-09-23',
-    ], workingDirectory: Directory.current.path);
+Future<ProcessResult> _command(
+  String command,
+  String path, {
+  String asOf = '2026-09-23',
+}) => Process.run(Platform.resolvedExecutable, [
+  'run',
+  'tool/provider_capability_catalog.dart',
+  command,
+  path,
+  '--as-of=$asOf',
+], workingDirectory: Directory.current.path);

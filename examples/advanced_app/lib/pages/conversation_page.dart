@@ -104,7 +104,7 @@ class _ConversationPageState extends State<ConversationPage> {
   ToolLoopAgent _buildAgent() =>
       widget.testAgent ??
       ToolLoopAgent(
-        model: _openAi('gpt-4.1-mini'),
+        model: _openAi.responses('gpt-6-luna'),
         instructions:
             'You are a helpful assistant with access to file tools. Use '
             'getWeather for weather questions and deleteFile when asked to '

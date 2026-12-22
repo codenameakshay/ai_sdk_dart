@@ -32,12 +32,12 @@ abstract interface class ImageModelMiddleware {
 /// Mirrors the `wrapImageModel` API from the JS AI SDK v6:
 /// ```dart
 /// final wrapped = wrapImageModel(
-///   model: openai.image('dall-e-3'),
+///   model: openai.image('gpt-image-2.6-flare'),
 ///   middleware: myImageMiddleware,
 /// );
 /// // or with multiple middleware:
 /// final wrapped = wrapImageModel(
-///   model: openai.image('dall-e-3'),
+///   model: openai.image('gpt-image-2.6-flare'),
 ///   middleware: [mw1, mw2],
 /// );
 /// ```

@@ -5,7 +5,7 @@
 /// ```dart
 /// import 'package:ai_sdk_groq/ai_sdk_groq.dart';
 ///
-/// final model = groq('llama3-8b-8192');
+/// final model = groq('openai/gpt-oss-20b');
 /// ```
 library;
 

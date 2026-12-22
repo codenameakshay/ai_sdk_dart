@@ -5,9 +5,9 @@
 /// ```dart
 /// import 'package:ai_sdk_cohere/ai_sdk_cohere.dart';
 ///
-/// final model = cohere('command-r-plus');
-/// final embedder = cohere.embedding('embed-english-v3.0');
-/// final ranker = cohere.rerank('rerank-english-v3.0');
+/// final model = cohere('command-a-plus-05-2026');
+/// final embedder = cohere.embedding('embed-v4.0');
+/// final ranker = cohere.rerank('rerank-v5.0-fast');
 /// ```
 library;
 

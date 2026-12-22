@@ -10,6 +10,17 @@ import 'html_document.dart';
 
 bool get canHostWebPages => true;
 
+/// How a page in [htmlPageHost] reports its height.
+const heightReport = HeightReport.parent;
+
+/// Whether [event] was posted by the page in [frame]. The windows are compared
+/// with `===`: Dart's `==` reads a property of its operands, which throws a
+/// SecurityError for a sandboxed frame's cross-origin window.
+bool isMessageFrom(web.MessageEvent event, web.HTMLIFrameElement? frame) {
+  final page = frame?.contentWindow;
+  return page != null && event.source.strictEquals(page).toDart;
+}
+
 /// The page in an `<iframe sandbox="allow-scripts">` with an opaque origin:
 /// no access to this app, its cookies or storage, no forms, popups or
 /// navigation of the app. The frame reports its height by postMessage.
@@ -24,6 +35,8 @@ Widget youTubeHost({
   required String title,
   String? referrer,
 }) => HtmlElementView.fromTagName(
+  // The element is configured once, so another video needs another element.
+  key: ValueKey(id),
   tagName: 'iframe',
   onElementCreated: (element) {
     final frame = element as web.HTMLIFrameElement
@@ -54,7 +67,7 @@ class _WebFrame extends StatefulWidget {
 class _WebFrameState extends State<_WebFrame> {
   web.HTMLIFrameElement? _frame;
   late final JSFunction _listener = ((web.MessageEvent event) {
-    if (_frame == null || event.source != _frame!.contentWindow) return;
+    if (!isMessageFrom(event, _frame)) return;
     final data = event.data;
     if (data == null || !data.isA<JSObject>()) return;
     final obj = data as JSObject;

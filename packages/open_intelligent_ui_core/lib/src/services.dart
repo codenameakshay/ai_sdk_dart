@@ -87,6 +87,10 @@ final class OpenUiServices {
 
   /// Images for `Image`, `SearchImage` and YouTube thumbnails. Null (the
   /// default) blocks them all; see [networkImages] and [allowImageHosts].
+  ///
+  /// It does not reach inside an `HtmlView` page from open_intelligent_ui_web:
+  /// that page may load images from any https host. Leave that package out to
+  /// keep every image behind this loader.
   final OpenUiImageLoader? imageLoader;
 
   /// Icons by name, tried before the built-in set. Null or a null result

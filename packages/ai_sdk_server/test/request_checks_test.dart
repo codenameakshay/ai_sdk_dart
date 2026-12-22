@@ -26,6 +26,7 @@ Future<ChatResponse> _refused(
       tools++;
       return const {};
     },
+    onError: (error, _) => fail('A client error is no server error: $error'),
     run: (_) => fail('A refused request must not start a run.'),
   );
   final response = await handler.handle(request);
@@ -381,6 +382,48 @@ void main() {
       expect(response.statusCode, 400);
       expect(body['error'], startsWith('Invalid request: '));
       expect(body['error'], contains(error));
+    });
+  }
+
+  // JSON has no infinity, but Dart reads a number beyond the range of a double
+  // as one, and cannot write it back.
+  for (final (place, part) in [
+    (
+      'a tool input',
+      '"type":"tool-pay","toolCallId":"c1","state":"input-available",'
+          '"input":{"n":1e999},'
+          '"callProviderMetadata":{"aiSdkServer":{"signature":"x"}}',
+    ),
+    (
+      'provider metadata',
+      '"type":"text","text":"Hi",'
+          '"providerMetadata":{"p":{"n":-1e999},'
+          '"aiSdkServer":{"signature":"x"}}',
+    ),
+    (
+      'the envelope',
+      '"type":"text","text":"Hi",'
+          '"providerMetadata":{"aiSdkServer":{"signature":"x","step":1e999}}',
+    ),
+  ]) {
+    test('a number out of range in $place is refused', () async {
+      final response = await _refused(
+        ChatRequest(
+          method: 'POST',
+          headers: {'content-type': 'application/json'},
+          body: Stream.value(
+            utf8.encode(
+              '{"messages":[{"id":"a","role":"assistant","parts":[{$part}]},'
+              '{"id":"u","role":"user","parts":[{"type":"text","text":"Hi"}]}]}',
+            ),
+          ),
+        ),
+      );
+      expect(response.statusCode, 400);
+      expect(
+        (await errorOf(response))['error'],
+        'Invalid request: messages[0].parts[0] has a number out of range.',
+      );
     });
   }
 

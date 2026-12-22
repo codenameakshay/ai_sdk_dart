@@ -582,8 +582,8 @@ class UiMessageDecoder {
       return read();
     } on BadSignature {
       _fail('has a signature that does not match its content');
-    } on FormatException {
-      _fail('is nested too deeply');
+    } on FormatException catch (error) {
+      _fail(error.message);
     }
   }
 

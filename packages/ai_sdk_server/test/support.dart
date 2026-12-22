@@ -175,7 +175,9 @@ RemoteConversationTransport remoteClient(
       ChatRequest(
         method: request.method,
         headers: request.headers,
-        body: Stream.value(utf8.encode(jsonEncode(body))),
+        body: Stream.value(
+          utf8.encode(jsonEncode(body).replaceAll('"OUT_OF_RANGE"', '1e999')),
+        ),
       ),
     );
     return http.StreamedResponse(

@@ -169,11 +169,17 @@ bool isTransportable(Object? value) {
 /// parsed it and written it again.
 ///
 /// JavaScript has one number type and moves integer-like keys to the front, so
-/// numbers become doubles and keys are sorted. Throws a [FormatException] for
-/// input that is nested too deeply.
+/// numbers become doubles and keys are sorted. Throws a [FormatException] with a
+/// message for the client when [value] is nested too deeply, or holds a number
+/// such as `1e999`, which Dart reads as infinity and cannot write as JSON.
 Object? canonicalJson(Object? value, [int depth = 0]) {
-  if (depth > _maxDepth + 5) throw const FormatException('Nested too deeply');
+  if (depth > _maxDepth + 5) {
+    throw const FormatException('is nested too deeply');
+  }
   return switch (value) {
+    final num number when !number.isFinite => throw const FormatException(
+      'has a number out of range',
+    ),
     final num number => number == 0 ? 0.0 : number.toDouble(),
     final List<Object?> list => [
       for (final item in list) canonicalJson(item, depth + 1),

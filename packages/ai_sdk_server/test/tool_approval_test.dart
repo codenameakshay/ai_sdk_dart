@@ -224,6 +224,14 @@ void main() {
           ..['output'] = {'ok': true}
           ..['resultProviderMetadata'] = part['callProviderMetadata'],
       ),
+      // Reaches the server as 1e999, which Dart reads as infinity.
+      (
+        'send a result out of range',
+        (part) => part
+          ..['state'] = 'output-available'
+          ..['output'] = 'OUT_OF_RANGE'
+          ..['resultProviderMetadata'] = part['callProviderMetadata'],
+      ),
       ('invent a tool state', (part) => part['state'] = 'done'),
     ]) {
       test(what, () async {

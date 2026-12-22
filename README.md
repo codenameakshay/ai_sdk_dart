@@ -352,7 +352,7 @@ model list before pinning an ID in production.
 The catalog records the GPT-6 models (`gpt-6-luna`, `gpt-6-sol`, `gpt-6-astra`)
 on the OpenAI Responses API. Use `openai.responses('gpt-6-luna')` for them.
 `openai('...')` and `openai.chat('...')` send Chat Completions requests, and
-add a `compatibility` warning to `result.warnings` for `gpt-6*` IDs. This
+add a `compatibility` warning to `result.warnings` for GPT-6 and later IDs. This
 repository has not qualified the GPT-6 models on that path, and no live provider
 canary has run for Responses. The catalog reports upstream model information;
 it does not qualify a model for an SDK operation. Claude and Gemini are checked
@@ -562,7 +562,7 @@ AiChatScaffold(controller: chat, agent: agent);
 | Speech synthesis | ✅ | — | ✅ | — | — | — | — | — |
 | Transcription | ✅ | — | — | — | — | — | — | — |
 | Extended thinking | — | ✅ | — | — | — | — | — | — |
-| Reasoning options | ✅ | — | ✅ | — | — | — | — | — |
+| Reasoning options | ✅ | ✅ | ✅ | ✅ | — | — | — | — |
 | Multimodal (image input) | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 
 ---

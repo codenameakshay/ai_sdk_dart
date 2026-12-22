@@ -2,7 +2,6 @@
 
 - **Fixed: a grid showed over the background of `Map`** with `flutter_map` 8.4.0. The fix is
   in `open_intelligent_ui_maps` 3.2.0.
-- The gallery example builds for Android on Flutter 3.50.4, and still on 3.41.3.
 - The gallery example has the internet permission in Android release builds, so it can load
   images, routes and map tiles.
 - pub.dev page: a clearer description, search topics, and links to this package's folder

@@ -11,8 +11,8 @@
 - **Behavior change: `refusal` finishes as `contentFilter`** instead of `other`. Update code
   that checks for `other`. `rawFinishReason` is unchanged.
 - **Behavior change: settings that a Claude model rejects are dropped or mapped**, with an
-  entry in `result.warnings` for each one, instead of failing with HTTP 400. This covers a
-  thinking budget, `temperature`, `topP`, `topK` and `effort`. API fields that you write
+  entry in `result.warnings` for each one, instead of failing with HTTP 400. This covers
+  thinking settings, `temperature`, `topP`, `topK` and `effort`. API fields that you write
   into `providerOptions['anthropic']` yourself are sent unchanged.
 - Fixed: calling a model directly, with `doGenerate` or `doStream`, failed without a system
   prompt. The request had `system: null`, which the API rejects with HTTP 400. `generateText`
@@ -24,7 +24,8 @@
   that allow it, such as Haiku 5.5, Opus 5 and Sonnet 5. It only lowered the effort before.
 - `seed`, `presencePenalty` and `frequencyPenalty` add a warning, because the API has no such
   settings.
-- Thinking tokens are reported in `usage.outputTokens.reasoning`.
+- Thinking tokens are reported in `usage.outputTokens.reasoning`, with the rest in
+  `usage.outputTokens.text`.
 - Checked against the live API on 2026-12-22 with Claude Haiku 5.5 and Sonnet 5.6. The
   [canary results](https://github.com/codenameakshay/ai_sdk_dart/blob/main/docs/provider-canaries.md)
   list what was checked and what was not.

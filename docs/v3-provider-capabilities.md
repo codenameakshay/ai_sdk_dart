@@ -12,7 +12,7 @@ Verified 2026-09-23 from the official documentation linked below:
 | --- | --- | ---: | --- |
 | OpenAI `/v1/embeddings` | `text-embedding-3-small`, `text-embedding-3-large` | 2048 | Catalog-listed; request/response fixtures |
 | Azure OpenAI embeddings | Region/deployment-specific IDs | 2048 | API contract and fixture; deployment remains caller-defined |
-| Google `batchEmbedContents` | `gemini-embedding-001`, preview `gemini-embedding-2` | Unknown | Official API docs expose the endpoint but no stable per-request count in the checked source; fixtures only |
+| Google `batchEmbedContents` | `gemini-embedding-001`, `gemini-embedding-2` | Unknown | Official API docs expose the endpoint but no stable per-request count in the checked source; fixtures plus the dated `gemini-embedding-2` live check in [provider-canaries.md](provider-canaries.md) |
 | Cohere `/v2/embed` | `embed-v4.0` | 96 | Official Embed reference and fixtures |
 | Mistral `/v1/embeddings` | `mistral-embed` | Unknown | No current official hard limit verified; adapter reports `null` |
 | Groq | No embedding factory in this SDK | N/A | Language-model adapter only; no embedding support claim |
@@ -21,8 +21,10 @@ Verified 2026-09-23 from the official documentation linked below:
 The OpenAI, Azure, and Cohere values are exposed through
 `EmbeddingModelV2.maxEmbeddingsPerCall`; all other adapters retain `null` until
 their current server documentation provides a stable limit. Every adapter
-declares parallel-call behavior separately from request size. This release has
-fixture evidence only; no live authenticated provider claim is made.
+declares parallel-call behavior separately from request size. This table
+records deterministic fixture evidence; see
+[provider-canaries.md](provider-canaries.md) for the dated live API runs
+(Anthropic and Google only).
 
 Sources:
 
@@ -43,8 +45,10 @@ Parent source verification: Azure's quota table explicitly states 2,048 maximum 
 
 The following factories were checked in the current source. A fixture link
 identifies the deterministic evidence for that adapter; it does not mean every
-combination of model, modality, and option is tested. No row has live-service
-qualification in this environment.
+combination of model, modality, and option is tested. Dated live API checks for
+Anthropic and Google are recorded separately in
+[provider-canaries.md](provider-canaries.md); the other providers have fixture
+evidence only.
 
 | Adapter | Implemented public surfaces | Deterministic evidence / remaining boundary |
 |---|---|---|

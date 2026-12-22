@@ -22,10 +22,11 @@
   with HTTP 400.
 - Tool calls without a thought signature, for example from another provider's history, no
   longer fail on Gemini 3 and later. They add a warning.
-- Streams keep the order of thoughts, text and tool calls, and finish once, after the last
-  event. Images and files keep their thought signature.
+- Streams keep the order of thoughts, text and tool calls, finish once after the last event,
+  and report malformed stream events as `AiApiCallError`. Empty text or reasoning parts,
+  images and files keep their thought signature.
 - Embedding options such as `outputDimensionality` are now sent in the place where the API
-  reads them.
+  reads them. On `gemini-embedding-2`, `taskType` is dropped with a warning.
 - An error for an unknown model links to Google's list of retired models.
 - Checked against the live API on 2026-12-22 with four Gemini models. The
   [canary results](https://github.com/codenameakshay/ai_sdk_dart/blob/main/docs/provider-canaries.md)

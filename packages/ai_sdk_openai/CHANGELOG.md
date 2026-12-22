@@ -18,14 +18,16 @@
   and keeps the call's effort when provider options add other `reasoning` fields.
 - Responses streams report their warnings on the stream result too.
 - Image generation: `response_format` is never sent to OpenAI, whose image models reject it,
-  and `mediaType` is the format that the API returned instead of always `image/png`.
+  `mediaType` is the format that the API returned instead of always `image/png`, and ignored
+  `aspectRatio`, `seed`, input images and masks add warnings to the model result.
 - Transcription: `gpt-transcribe` gets `language` in the form it accepts, and list options
   such as `languages` and `keywords` work.
 - Speech: the `alloy` voice is sent to OpenAI when you set none, because OpenAI requires one.
 - OpenAI shuts down every `/v1/audio/speech` model on January 6, 2027. `openai.speech` then
   works only with another server that has this endpoint. `google.speech` in `ai_sdk_google`
   is an alternative.
-- An error for a missing or retired model now also says where to find a replacement. The
+- An error for a missing or retired model now also says where to find a replacement, and a
+  Chat Completions error asking for `v1/responses` points to `openai.responses(modelId)`. The
   API's own message comes first.
 - The Chat Completions warning for GPT-6 models now covers later generations too.
 - Not tested against the live API. These changes follow OpenAI's documentation.

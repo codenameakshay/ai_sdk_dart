@@ -39,7 +39,7 @@ The provider has two language-model entry points:
   performed.
 - `openai(modelId)` and `openai.chat(modelId)` send Chat Completions requests.
   On this API, GPT-6 models call tools only without reasoning, or not at all, so
-  a `gpt-6*` ID adds a `compatibility` warning to `result.warnings`. This path
+  a GPT-6 or later ID adds a `compatibility` warning to `result.warnings`. This path
   still suits models such as `gpt-5.4-mini`.
 
 Settings that a model rejects are dropped with a warning. To send one anyway,

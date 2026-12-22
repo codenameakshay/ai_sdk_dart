@@ -9,6 +9,8 @@
   them.
 - Responses keeps the call's reasoning effort when provider options add other `reasoning`
   fields, and accepts the camelCase `reasoningEffort` and `reasoningSummary`.
+- Streamed Responses tool arguments are kept when the final event leaves them out, and
+  Responses streams report their warnings on the stream result too.
 - Settings are never adjusted to the model, because a deployment name does not say which model
   it runs. The README explains what to set for GPT-5 and later deployments.
 - Not tested against the live API.

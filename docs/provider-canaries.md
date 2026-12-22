@@ -14,8 +14,8 @@ against fakes.
 
 ## Live results
 
-All runs used commit `a9d2d4b` on 2026-12-22, 21:17 to 21:18 UTC, with Dart
-3.14.4 on macOS. "Passed" means that the check ran live on that model and
+All runs used commit `a82ca21` on 2026-12-22 at 21:39 UTC, with Dart 3.14.4 on
+macOS. "Passed" means that the check ran live on that model and
 passed. A dash means that the check did not run on that model.
 
 | Check | `claude-haiku-5-5` | `claude-sonnet-5-6` | `gemini-3.5-flash-lite` | `gemini-3.8-flash` |
@@ -35,11 +35,20 @@ passed. A dash means that the check did not run on that model.
 | `embeddings` | `gemini-embedding-2` | Passed |
 | `speech`, WAV output | `gemini-3.8-flash-lite-tts` | Passed |
 
-The first live run, earlier the same day, failed two checks on
-`claude-haiku-5-5`: `stream-no-argument-tool`, because the Anthropic adapter
-gave the tool an empty string instead of an empty object (version 3.1.0 has
-this bug), and `reasoning-replay`, because the first prompt was simple enough
-for adaptive thinking to skip reasoning. Commit `a9d2d4b` includes both fixes.
+Earlier runs on the same day found two problems, and the commit above has the
+fixes for both:
+
+- A streamed call to a tool without arguments failed on `claude-haiku-5-5`. The
+  Anthropic adapter gave the tool an empty string instead of an empty object.
+  Version 3.1.0 has this bug.
+- `reasoning-replay` failed on both Claude models because of its prompt, not the
+  SDK. The question was too easy, so the models did not think and there was no
+  signature to replay. With the next prompt, `claude-haiku-5-5` passed twice and
+  then once answered without calling the tool. The prompt now asks for the tool
+  directly.
+
+A model can still answer in an unexpected way. If a check fails once, read its
+message and run it again before you look for a bug.
 
 **Not live-tested:**
 
@@ -135,7 +144,7 @@ fvm dart run tool/canaries/provider_canaries.dart --live
 Each check prints one line, and a failed check does not stop the next one:
 
 ```text
-PASS check=tool-loop detail="steps=3" provider=anthropic model=claude-haiku-5-5 elapsedMs=3203 requests=3 requestsWithoutUsage=0 inputTokens=1679 outputTokens=96 reasoningTokens=0
+PASS check=tool-loop detail="steps=3" provider=anthropic model=claude-haiku-5-5 elapsedMs=2910 requests=3 requestsWithoutUsage=0 inputTokens=1679 outputTokens=96 reasoningTokens=0
 FAIL check=text error=AiApiCallError status=400 type=invalid_request_error message="..." provider=...
 ```
 

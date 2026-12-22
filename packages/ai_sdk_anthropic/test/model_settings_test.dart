@@ -280,6 +280,128 @@ void main() {
     });
   });
 
+  group('model id parsing', () {
+    const off = AnthropicThinkingOptions(enabled: false);
+
+    test('reads family names after the version', () async {
+      for (final modelId in [
+        'claude-4-sonnet',
+        'claude-4-5-sonnet',
+        'claude-4-5-haiku',
+        'claude-4-6-sonnet',
+        'claude-5-sonnet',
+        'claude-5-opus',
+        'claude-5-5-haiku',
+      ]) {
+        final sent = await _send(modelId, thinking: off);
+        expect(sent.body['thinking'], {'type': 'disabled'}, reason: modelId);
+        expect(sent.warnings, isEmpty, reason: modelId);
+      }
+
+      final sonnet55 = await _send('claude-5-5-sonnet', thinking: off);
+      expect(sonnet55.body['thinking'], {'type': 'between_tools'});
+      expect(sonnet55.warnings, ['compatibility:thinking']);
+
+      final opus5 = await _send(
+        'claude-5-opus',
+        options: const AnthropicLanguageModelOptions(
+          thinking: off,
+          effort: 'max',
+        ).toMap(),
+      );
+      expect(opus5.body['thinking'], {'type': 'disabled'});
+      expect(opus5.body['output_config'], {'effort': 'high'});
+      expect(opus5.warnings, ['compatibility:effort']);
+
+      for (final modelId in ['claude-4-5-opus', 'claude-4.5-opus']) {
+        final medium = await _send(
+          modelId,
+          options: const AnthropicLanguageModelOptions(
+            effort: 'medium',
+          ).toMap(),
+        );
+        expect(medium.body['output_config'], {'effort': 'medium'});
+        expect(medium.warnings, isEmpty);
+      }
+    });
+
+    test('does not read alphanumeric suffixes as minor versions', () async {
+      final sent = await _send(
+        'claude-opus-5-1m',
+        options: const AnthropicLanguageModelOptions(
+          thinking: off,
+          effort: 'max',
+        ).toMap(),
+      );
+      expect(sent.body['thinking'], {'type': 'disabled'});
+      expect(sent.body['output_config'], {'effort': 'high'});
+      expect(sent.warnings, ['compatibility:effort']);
+    });
+
+    test('keeps legacy Bedrock claude-v2 ids on pre-4.5 limits', () async {
+      for (final modelId in ['anthropic.claude-v2', 'anthropic.claude-v2:1']) {
+        final sent = await _send(
+          modelId,
+          thinking: _budget(2048),
+          temperature: 0.2,
+          topP: 0.9,
+        );
+        expect(sent.body['thinking'], {
+          'type': 'enabled',
+          'budget_tokens': 2048,
+        }, reason: modelId);
+        expect(sent.body['temperature'], 0.2, reason: modelId);
+        expect(sent.body['top_p'], 0.9, reason: modelId);
+        expect(sent.warnings, isEmpty, reason: modelId);
+      }
+    });
+
+    test(
+      'distinguishes mythos-preview variants from other preview ids',
+      () async {
+        final mythosVariant = await _send(
+          'claude-mythos-preview-1',
+          options: const AnthropicLanguageModelOptions(
+            thinking: AnthropicThinkingOptions(budgetTokens: 2048),
+            effort: 'xhigh',
+          ).toMap(),
+        );
+        expect(mythosVariant.body['thinking'], {
+          'type': 'enabled',
+          'budget_tokens': 2048,
+        });
+        expect(mythosVariant.body['output_config'], {'effort': 'high'});
+        expect(mythosVariant.warnings, ['compatibility:effort']);
+
+        final otherPreview = await _send(
+          'claude-5-preview',
+          options: const AnthropicLanguageModelOptions(
+            thinking: AnthropicThinkingOptions(budgetTokens: 2048),
+            effort: 'xhigh',
+          ).toMap(),
+        );
+        expect(otherPreview.body['thinking'], {'type': 'adaptive'});
+        expect(otherPreview.body['output_config'], {'effort': 'xhigh'});
+        expect(otherPreview.warnings, ['compatibility:thinking']);
+      },
+    );
+
+    test('ignores non-Claude vendor ids containing claude- mid-word', () async {
+      final sent = await _send(
+        'myclaude-5-6',
+        thinking: _budget(2048),
+        temperature: 1.5,
+        topP: 0.5,
+        topK: 40,
+      );
+      expect(sent.body['thinking'], {'type': 'enabled', 'budget_tokens': 2048});
+      expect(sent.body['temperature'], 1.5);
+      expect(sent.body['top_p'], 0.5);
+      expect(sent.body['top_k'], 40);
+      expect(sent.warnings, isEmpty);
+    });
+  });
+
   group('effort', () {
     const cases = {
       ('claude-haiku-4-5', 'low'): null,

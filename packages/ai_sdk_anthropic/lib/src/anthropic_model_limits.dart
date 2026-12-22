@@ -26,20 +26,36 @@ const _allEfforts = ['low', 'medium', 'high', 'xhigh', 'max'];
 class _Claude {
   _Claude(this.name, this.version);
 
+  static final _claudePrefix = RegExp(r'(?:^|[^a-z0-9])claude-');
+
   /// Returns null when [modelId] is not a Claude model.
   static _Claude? parse(String modelId) {
     final id = modelId.toLowerCase();
-    if (!id.contains('claude-')) return null;
-    // A date such as `-20251001` is too long to be read as a version.
+    if (!_claudePrefix.hasMatch(id)) return null;
+    if (id.contains('mythos-preview')) return _Claude('mythos-preview', 9999);
+    // A date such as `-20251001` is too long to be read as a version, and a
+    // suffix such as `-1m` has letters attached to its digits.
     final match = RegExp(
-      r'claude-((?:[a-z]+-)*)(\d{1,2})(?:[-.](\d{1,2}))?(?!\d)',
+      r'(?:^|[^a-z0-9])claude-((?:[a-z]+-)*)(\d{1,2})(?![a-z0-9])(?:[-.](\d{1,2})(?![a-z0-9]))?(?:-([a-z]+)(?![a-z0-9]))?',
     ).firstMatch(id);
     if (match == null) {
-      if (id.contains('claude-instant')) return _Claude('instant', 100);
-      return _Claude(id.contains('mythos-preview') ? 'preview' : '', 9999);
+      if (RegExp(r'(?:^|[^a-z0-9])claude-instant(?![a-z0-9])').hasMatch(id)) {
+        return _Claude('instant', 100);
+      }
+      final legacy = RegExp(
+        r'(?:^|[^a-z0-9])claude-v(\d{1,2})(?:[-.:](\d{1,2}))?(?![a-z0-9])',
+      ).firstMatch(id);
+      if (legacy != null) {
+        return _Claude(
+          '',
+          int.parse(legacy[1]!) * 100 + int.parse(legacy[2] ?? '0'),
+        );
+      }
+      return _Claude('', 9999);
     }
+    final prefix = match[1]!.replaceFirst(RegExp(r'-$'), '');
     return _Claude(
-      match[1]!.replaceFirst(RegExp(r'-$'), ''),
+      prefix.isNotEmpty ? prefix : (match[4] ?? ''),
       int.parse(match[2]!) * 100 + int.parse(match[3] ?? '0'),
     );
   }
@@ -49,7 +65,7 @@ class _Claude {
   /// Major version times 100, plus the minor version: Claude Opus 4.6 is 406.
   final int version;
 
-  bool get _isPreview => name == 'preview';
+  bool get _isPreview => name == 'mythos-preview';
 
   bool get acceptsAdaptive => version >= 406;
   bool get acceptsBudget => version <= 406 || _isPreview;
@@ -63,7 +79,7 @@ class _Claude {
   /// The `thinking.type` that turns thinking off, or null for a model that
   /// always thinks.
   String? get thinkingOff => switch ((name, version)) {
-    (_, < 400) ||
+    (_, < 500) ||
     ('opus' || 'sonnet' || 'haiku', < 505) ||
     ('haiku', 505) => 'disabled',
     ('sonnet', 505) => 'between_tools',
@@ -72,12 +88,13 @@ class _Claude {
 
   /// Whether thinking can be off only at `high` effort or lower.
   bool get offNeedsHighEffortOrLower =>
-      version == 505 || (name, version) == ('opus', 500);
+      thinkingOff != null &&
+      (version == 505 || (name, version) == ('opus', 500));
 
   List<String> get efforts => switch ((name, version)) {
     ('opus', 405) => const ['low', 'medium', 'high'],
     (_, < 406) => const [],
-    (_, 406) || ('preview', _) => const ['low', 'medium', 'high', 'max'],
+    (_, 406) || ('mythos-preview', _) => const ['low', 'medium', 'high', 'max'],
     _ => _allEfforts,
   };
 }

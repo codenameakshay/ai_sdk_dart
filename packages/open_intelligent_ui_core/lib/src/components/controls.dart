@@ -16,6 +16,7 @@ import 'package:flutter/semantics.dart' show SemanticsRole;
 import 'package:flutter/services.dart';
 
 import '../localizations.dart';
+import '../material_host.dart';
 import '../theme.dart';
 import '../view.dart';
 import 'action_gate.dart';
@@ -782,6 +783,7 @@ class _TextBoxState extends State<_TextBox> {
       child: Material(
         type: MaterialType.transparency,
         child: TextField(
+          contextMenuBuilder: hostedFieldMenu,
           controller: _controller,
           focusNode: _focus,
           style: style,
@@ -1628,6 +1630,9 @@ Widget buildDatePicker(BuildContext context, OpenUiNode node) {
             initialDate: initial,
             firstDate: first,
             lastDate: last,
+            initialEntryMode: dialogFieldsWork(ctx)
+                ? DatePickerEntryMode.calendar
+                : DatePickerEntryMode.calendarOnly,
             builder: (_, child) =>
                 Theme(data: _materialTheme(theme), child: child!),
           );
@@ -1702,6 +1707,6 @@ Widget _cupertinoThemed(OpenUiTheme t, Widget child) => OpenUiThemeScope(
             .copyWith(color: t.ink, fontFamily: t.fontFamily),
       ),
     ),
-    child: child,
+    child: MaterialHost(material: false, builder: (_) => child),
   ),
 );

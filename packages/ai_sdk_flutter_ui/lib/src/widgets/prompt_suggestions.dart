@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../theme/ai_motion.dart';
+import 'material_host.dart';
 
 /// A wrap of tappable prompt-starter chips.
 ///
@@ -70,7 +71,9 @@ class _PromptSuggestionsState extends State<PromptSuggestions>
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => MaterialHost(builder: _build);
+
+  Widget _build(BuildContext context) {
     if (widget.suggestions.isEmpty) return const SizedBox.shrink();
 
     final scheme = Theme.of(context).colorScheme;

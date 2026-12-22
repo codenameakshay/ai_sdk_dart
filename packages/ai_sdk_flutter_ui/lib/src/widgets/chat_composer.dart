@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../theme/ai_motion.dart';
+import 'material_host.dart';
 import 'ui_strings.dart';
 
 /// A message-input row: a text field plus a send button, with optional attach
@@ -110,7 +111,9 @@ class _ChatComposerState extends State<ChatComposer> {
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => MaterialHost(builder: _build);
+
+  Widget _build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     final strings = AiSdkUiStringsScope.of(context);
     final showStop = widget.isLoading && widget.onStop != null;
@@ -138,6 +141,7 @@ class _ChatComposerState extends State<ChatComposer> {
               child: KeyedSubtree(
                 key: ValueKey(widget.enabled),
                 child: TextField(
+                  contextMenuBuilder: hostedFieldMenu,
                   key: const ValueKey('chat-composer-field'),
                   controller: _controller,
                   enabled: widget.enabled,

@@ -1,0 +1,180 @@
+import 'package:flutter/cupertino.dart' show CupertinoDatePicker;
+import 'package:flutter/foundation.dart';
+import 'package:flutter/gestures.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:open_intelligent_ui/open_intelligent_ui.dart';
+import 'package:open_intelligent_ui_chat/open_intelligent_ui_chat.dart';
+
+/// Shows [child] in an app without the theme, localizations and Material of
+/// package:flutter/material.dart, as an app that uses material_ui is to our
+/// widgets.
+Future<void> _pump(WidgetTester tester, Widget child) => tester.pumpWidget(
+  WidgetsApp(
+    color: const Color(0xFF00695C),
+    onGenerateRoute: (_) => PageRouteBuilder<void>(
+      pageBuilder: (_, _, _) => DefaultTextStyle(
+        style: const TextStyle(color: Color(0xFF000000)),
+        child: SingleChildScrollView(child: child),
+      ),
+    ),
+  ),
+);
+
+Future<void> _pumpAnswer(WidgetTester tester, String program) async {
+  final session = OpenUiSession(intelligentUi);
+  addTearDown(session.dispose);
+  session.update(program, streaming: false);
+  await _pump(
+    tester,
+    OpenUiView(session: session, builders: intelligentUiBuilders),
+  );
+  await tester.pump();
+}
+
+/// Opens the text menu as the platform does, and expects it to show.
+Future<void> _openMenu(WidgetTester tester, Finder text) async {
+  if (defaultTargetPlatform == TargetPlatform.android ||
+      defaultTargetPlatform == TargetPlatform.iOS) {
+    await tester.longPress(text);
+  } else {
+    final mouse = await tester.startGesture(
+      tester.getCenter(text),
+      kind: PointerDeviceKind.mouse,
+      buttons: kSecondaryButton,
+    );
+    await mouse.up();
+  }
+  await tester.pump();
+  await tester.pump(const Duration(seconds: 1));
+  expect(find.byType(AdaptiveTextSelectionToolbar), findsOneWidget);
+}
+
+/// Answers and what surrounds them, in an app without the old Material library.
+void main() {
+  tearDown(() => debugDefaultTargetPlatformOverride = null);
+
+  testWidgets('an input takes text and opens its menu', (tester) async {
+    await _pumpAnswer(tester, r'root = Card([Input("", "Name")])');
+    await tester.enterText(find.byType(TextField), 'Asha');
+    await _openMenu(tester, find.byType(EditableText));
+    expect(tester.takeException(), isNull);
+  }, variant: TargetPlatformVariant.all());
+
+  testWidgets('code opens its menu', (tester) async {
+    await _pumpAnswer(tester, r'root = Card([Code("abc", "dart")])');
+    await _openMenu(tester, find.byType(EditableText));
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('a slider can be dragged', (tester) async {
+    await _pumpAnswer(
+      tester,
+      r'root = Card([Slider(40, 0, 100, 5, "Budget")])',
+    );
+    await tester.drag(find.byType(Slider), const Offset(200, 0));
+    await tester.pump();
+    expect(tester.takeException(), isNull);
+    expect(find.text('40'), findsNothing);
+  });
+
+  testWidgets('a select opens and picks', (tester) async {
+    await _pumpAnswer(
+      tester,
+      r'''
+$pick = "a"
+root = Card([Select($pick, [{value: "a", label: "Alpha"}, {value: "b", label: "Beta"}], "Pick"), Text($pick)])''',
+    );
+    await tester.tap(find.byType(DropdownButton<int>));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Beta').last);
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+    expect(find.text('b'), findsOneWidget);
+  });
+
+  // The typing mode is left out: Flutter opens the menu of its text field in
+  // the overlay of the app, where nothing can add the localizations.
+  testWidgets('the date picker picks from the calendar', (tester) async {
+    await _pumpAnswer(tester, r'''
+$due = "2030-05-17"
+root = Card([DatePicker($due, "Due"), Text($due)])''');
+    await tester.tap(find.text('05/17/2030'));
+    await tester.pumpAndSettle();
+    expect(find.byIcon(Icons.edit_outlined), findsNothing);
+    await tester.tap(find.text('20'));
+    await tester.pump();
+    await tester.tap(find.text('OK'));
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+    expect(find.text('2030-05-20'), findsOneWidget);
+  });
+
+  testWidgets('the date picker of iOS opens and closes', (tester) async {
+    debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
+    await _pumpAnswer(
+      tester,
+      r'root = Card([DatePicker("2030-05-17", "Due")])',
+    );
+    await tester.tap(find.text('05/17/2030'));
+    await tester.pumpAndSettle();
+    expect(find.byType(CupertinoDatePicker), findsOneWidget);
+    await tester.tap(find.text('Done'));
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+    expect(find.byType(CupertinoDatePicker), findsNothing);
+    debugDefaultTargetPlatformOverride = null;
+  });
+
+  testWidgets('the date picker of a Material app still takes typed dates', (
+    tester,
+  ) async {
+    final session = OpenUiSession(intelligentUi);
+    addTearDown(session.dispose);
+    session.update(
+      r'root = Card([DatePicker("2030-05-17", "Due")])',
+      streaming: false,
+    );
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: OpenUiView(session: session, builders: intelligentUiBuilders),
+        ),
+      ),
+    );
+    await tester.tap(find.text('05/17/2030'));
+    await tester.pumpAndSettle();
+    expect(find.byIcon(Icons.edit_outlined), findsOneWidget);
+  });
+
+  testWidgets('a map expands and collapses', (tester) async {
+    await _pumpAnswer(
+      tester,
+      r'root = Card([Map([MapMarker("A place", 10, 20)])])',
+    );
+    await tester.tap(find.text('Expand'));
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
+    await tester.tap(find.text('Collapse'));
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
+    expect(tester.takeException(), isNull);
+    expect(find.text('Expand'), findsOneWidget);
+  });
+
+  testWidgets('a user turn unfolds its form values', (tester) async {
+    await _pump(
+      tester,
+      const OpenUiUserMessage(
+        text:
+            ']]>openui:content\nBook it\n]]>openui:context\n'
+            '["User clicked: Book it",'
+            '{"trip":{"city":{"value":"Lisbon","componentType":"Input"}}}]',
+      ),
+    );
+    await tester.tap(find.byType(InkWell));
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+    expect(find.text('city: Lisbon'), findsOneWidget);
+  });
+}

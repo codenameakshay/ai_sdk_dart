@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../theme/ai_motion.dart';
 import 'content_direction.dart';
+import 'material_host.dart';
 
 /// A collapsible panel for reasoning ("thinking") text.
 ///
@@ -46,7 +47,9 @@ class _ReasoningViewState extends State<ReasoningView> {
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => MaterialHost(builder: _build);
+
+  Widget _build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     final textTheme = Theme.of(context).textTheme;
     final motion = AiMotion.duration(context, AiMotion.base);
@@ -102,6 +105,7 @@ class _ReasoningViewState extends State<ReasoningView> {
                 ? Padding(
                     padding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
                     child: SelectionArea(
+                      contextMenuBuilder: hostedAreaMenu,
                       child: Text(
                         widget.text,
                         textDirection: contentDirection(widget.text),

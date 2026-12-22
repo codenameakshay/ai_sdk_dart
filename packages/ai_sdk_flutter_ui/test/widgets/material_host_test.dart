@@ -1,0 +1,440 @@
+import 'dart:io';
+
+import 'package:ai_sdk_dart/ai_sdk_dart.dart';
+import 'package:ai_sdk_flutter_ui/ai_sdk_flutter_ui.dart';
+import 'package:ai_sdk_flutter_ui/src/widgets/material_host.dart';
+import 'package:ai_sdk_provider/ai_sdk_provider.dart';
+import 'package:flutter/foundation.dart';
+import 'package:flutter/gestures.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+import '../helpers.dart';
+
+/// An app without the theme, localizations and Material of
+/// package:flutter/material.dart, as an app that uses material_ui is to our
+/// widgets.
+Widget _bareApp(
+  Widget child, {
+  Locale locale = const Locale('en'),
+  List<LocalizationsDelegate<dynamic>> delegates = const [],
+}) => WidgetsApp(
+  color: const Color(0xFF00695C),
+  locale: locale,
+  supportedLocales: [locale],
+  localizationsDelegates: [...delegates, DefaultWidgetsLocalizations.delegate],
+  onGenerateRoute: (_) => PageRouteBuilder<void>(
+    pageBuilder: (_, _, _) => DefaultTextStyle(
+      style: const TextStyle(fontSize: 15, color: Color(0xFF123456)),
+      child: Center(child: child),
+    ),
+  ),
+);
+
+Widget _materialApp(Widget child) => MaterialApp(
+  home: Scaffold(body: Center(child: child)),
+);
+
+const _call = LanguageModelV4ToolCallPart(
+  toolCallId: 'call',
+  toolName: 'weather',
+  input: {'city': 'Pune'},
+);
+
+ModelMessage _assistant(List<LanguageModelV4ContentPart> parts) =>
+    ModelMessage.parts(role: ModelMessageRole.assistant, parts: parts);
+
+/// Opens the text menu as the platform does, and expects it to show.
+Future<void> _openMenu(WidgetTester tester, Finder text) async {
+  if (defaultTargetPlatform == TargetPlatform.android ||
+      defaultTargetPlatform == TargetPlatform.iOS) {
+    // On the first letter: a press on empty space selects nothing.
+    await tester.longPressAt(tester.getTopLeft(text) + const Offset(6, 6));
+  } else {
+    final mouse = await tester.startGesture(
+      tester.getCenter(text),
+      kind: PointerDeviceKind.mouse,
+      buttons: kSecondaryButton,
+    );
+    await mouse.up();
+  }
+  await tester.pump();
+  await tester.pump(const Duration(seconds: 1));
+  expect(find.byType(AdaptiveTextSelectionToolbar), findsOneWidget);
+}
+
+typedef _Use = Future<void> Function(WidgetTester tester);
+
+/// Every widget family, with what a user does with it.
+final Map<String, (Widget Function(), _Use)> _families = {
+  'ChatComposer': (
+    () => ChatComposer(onSend: (_) {}, onAttach: () {}),
+    (tester) async {
+      await tester.longPress(find.byIcon(Icons.add_rounded));
+      await tester.pump(const Duration(seconds: 1));
+      expect(find.text('Attach file'), findsOneWidget);
+      await tester.enterText(find.byType(TextField), 'Hello');
+      await _openMenu(tester, find.byType(EditableText));
+    },
+  ),
+  'AssistantMessageView': (
+    () => AssistantMessageView(
+      message: _assistant(const [
+        LanguageModelV4TextPart(text: 'Sunny today'),
+        LanguageModelV4DocumentSourcePart(
+          id: 'doc',
+          mediaType: 'application/pdf',
+          title: 'Report',
+        ),
+      ]),
+    ),
+    (tester) async {
+      await _openMenu(tester, find.text('Sunny today'));
+      await tester.longPress(find.text('Report'));
+      await tester.pump(const Duration(seconds: 1));
+    },
+  ),
+  'ChatMessageBubble': (
+    () => const ChatMessageBubble(
+      message: ModelMessage(role: ModelMessageRole.user, content: 'Weather?'),
+    ),
+    (tester) => _openMenu(tester, find.text('Weather?')),
+  ),
+  'StreamingTextView': (
+    () => const StreamingTextView(text: 'Sunny', selectable: true),
+    (tester) => _openMenu(tester, find.byType(EditableText)),
+  ),
+  'ReasoningView': (
+    () => const ReasoningView(text: 'Because'),
+    (tester) async {
+      await tester.tap(find.byType(InkWell));
+      await tester.pumpAndSettle();
+      await _openMenu(tester, find.text('Because'));
+    },
+  ),
+  'ToolCallCard': (
+    () => const ToolCallCard(call: _call),
+    (tester) => _openMenu(tester, find.textContaining('Pune')),
+  ),
+  'ToolApprovalCard': (
+    () => ToolApprovalCard(
+      request: const LanguageModelV4ToolApprovalRequestPart(
+        approvalId: 'approval',
+        toolCall: _call,
+      ),
+      showReasonField: true,
+      onApprove: (_) {},
+      onDeny: (_) {},
+    ),
+    (tester) async {
+      await tester.enterText(find.byType(TextField), 'Fine');
+      await _openMenu(tester, find.text('Fine'));
+    },
+  ),
+  'SourceCitations': (
+    () => SourceCitations(
+      sources: const [
+        LanguageModelV4SourcePart(
+          id: 'source',
+          url: 'https://example.com',
+          title: 'Example',
+        ),
+      ],
+      onTap: (_) {},
+    ),
+    (tester) => tester.tap(find.byType(ActionChip)),
+  ),
+  'PromptSuggestions': (
+    () => PromptSuggestions(suggestions: const ['Hi'], onSelected: (_) {}),
+    (tester) => tester.tap(find.text('Hi')),
+  ),
+  'ChatErrorView': (
+    () => ChatErrorView(error: 'Offline', onRetry: () {}, onDismiss: () {}),
+    (tester) => tester.tap(find.byType(TextButton)),
+  ),
+  'MessageActionsBar': (
+    () => MessageActionsBar(onRegenerate: () {}),
+    (tester) => tester.longPress(find.byType(IconButton)),
+  ),
+  'MessageAttachment': (
+    () => MessageAttachment(
+      file: const LanguageModelV4FilePart(
+        data: DataContentBase64('AA=='),
+        mediaType: 'application/pdf',
+      ),
+      onTap: () {},
+    ),
+    (tester) => tester.tap(find.byType(MessageAttachment)),
+  ),
+};
+
+/// What of the menu a user sees: each widget and text, without identities.
+List<String> _menu(WidgetTester tester) => [
+  for (final element
+      in find
+          .descendant(
+            of: find.byType(AdaptiveTextSelectionToolbar),
+            matching: find.byWidgetPredicate((_) => true, skipOffstage: false),
+          )
+          .evaluate())
+    switch (element.widget) {
+      final Text text => 'Text ${text.data}',
+      final widget => '${widget.runtimeType}',
+    },
+];
+
+void main() {
+  _families.forEach((name, family) {
+    final (build, use) = family;
+
+    testWidgets('$name works in an app without the old Material library', (
+      tester,
+    ) async {
+      await tester.pumpWidget(_bareApp(build()));
+      await use(tester);
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('$name is unchanged in an app that uses it', (tester) async {
+      await tester.pumpWidget(_materialApp(build()));
+      final hosts = find.byType(MaterialHost).evaluate();
+      expect(hosts, isNotEmpty);
+      for (final host in hosts) {
+        host.visitChildren((child) {
+          expect(child.widget, isNot(isA<Builder>()));
+          expect(child.widget, isNot(isA<Localizations>()));
+        });
+      }
+      expect(
+        find.descendant(
+          of: find.byType(MaterialHost),
+          matching: find.byType(Localizations),
+        ),
+        findsNothing,
+      );
+    });
+  });
+
+  testWidgets('a chat works in an app without the old Material library', (
+    tester,
+  ) async {
+    final chat = ChatController();
+    addTearDown(chat.dispose);
+    final agent = textAgent('Sunny today');
+    await tester.pumpWidget(
+      _bareApp(AiChatScaffold(controller: chat, agent: agent)),
+    );
+    await tester.runAsync(() async {
+      await chat.sendMessage(agent: agent, text: 'Weather?');
+      await pumpUntil(() => chat.status == ChatStatus.ready);
+    });
+    await tester.pump();
+    expect(find.text('Sunny today'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  // The magnifier is carried through InheritedThemes too, but has to stay a
+  // direct child of the overlay.
+  testWidgets('dragging a handle shows the magnifier', (tester) async {
+    await tester.pumpWidget(_bareApp(ChatComposer(onSend: (_) {})));
+    await tester.enterText(find.byType(TextField), 'Hello there');
+    final press = await tester.startGesture(
+      tester.getCenter(find.byType(EditableText)),
+    );
+    await tester.pump(const Duration(seconds: 1));
+    await press.moveBy(const Offset(10, 0));
+    await tester.pump();
+    expect(find.byType(TextMagnifier), findsOneWidget);
+    await press.up();
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+  });
+
+  group('MaterialHost', () {
+    testWidgets(
+      'keeps the text style, direction and localizations of the app',
+      (tester) async {
+        late BuildContext inside;
+        await tester.pumpWidget(
+          _bareApp(
+            Directionality(
+              textDirection: TextDirection.rtl,
+              child: MaterialHost(
+                builder: (context) {
+                  inside = context;
+                  return const SizedBox();
+                },
+              ),
+            ),
+            locale: const Locale('de'),
+            delegates: const [_GreetingDelegate()],
+          ),
+        );
+        await tester.pumpAndSettle();
+        expect(DefaultTextStyle.of(inside).style.fontSize, 15);
+        expect(Directionality.of(inside), TextDirection.rtl);
+        expect(Localizations.localeOf(inside), const Locale('de'));
+        expect(Localizations.of<_Greeting>(inside, _Greeting)!.text, 'Hallo');
+        expect(MaterialLocalizations.of(inside).okButtonLabel, 'OK');
+      },
+    );
+
+    testWidgets('follows a change of the app\'s language', (tester) async {
+      Widget app(String language) => _bareApp(
+        MaterialHost(
+          builder: (context) =>
+              Text(Localizations.of<_Greeting>(context, _Greeting)!.text),
+        ),
+        locale: Locale(language),
+        delegates: const [_GreetingDelegate()],
+      );
+      await tester.pumpWidget(app('de'));
+      await tester.pumpAndSettle();
+      expect(find.text('Hallo'), findsOneWidget);
+      await tester.pumpWidget(app('en'));
+      await tester.pumpAndSettle();
+      expect(find.text('Hello'), findsOneWidget);
+    });
+
+    testWidgets('stops adding localizations once the app has them', (
+      tester,
+    ) async {
+      Widget app(List<LocalizationsDelegate<dynamic>> delegates) => _bareApp(
+        MaterialHost(builder: (_) => const Text('Hi')),
+        delegates: delegates,
+      );
+      final added = find.descendant(
+        of: find.byType(MaterialHost),
+        matching: find.byType(Localizations),
+      );
+      await tester.pumpWidget(app(const []));
+      expect(added, findsOneWidget);
+      await tester.pumpWidget(
+        app(const [DefaultMaterialLocalizations.delegate]),
+      );
+      await tester.pump();
+      expect(added, findsNothing);
+      expect(find.text('Hi'), findsOneWidget);
+    });
+
+    testWidgets('adds nothing when the app has everything', (tester) async {
+      await tester.pumpWidget(
+        _materialApp(MaterialHost(builder: (_) => const Text('Hi'))),
+      );
+      tester
+          .element(find.byType(MaterialHost))
+          .visitChildren((child) => expect(child.widget, isA<Text>()));
+    });
+
+    testWidgets('adds a Material below a LookupBoundary', (tester) async {
+      late BuildContext inside;
+      await tester.pumpWidget(
+        _materialApp(
+          LookupBoundary(
+            child: MaterialHost(
+              builder: (context) {
+                inside = context;
+                return const SizedBox();
+              },
+            ),
+          ),
+        ),
+      );
+      expect(Material.maybeOf(inside), isNotNull);
+    });
+  });
+
+  group('the text menu is the default one', () {
+    final fields = <String, (Widget, Widget)>{
+      'TextField': (
+        TextField(controller: TextEditingController(text: 'Hello')),
+        TextField(
+          controller: TextEditingController(text: 'Hello'),
+          contextMenuBuilder: hostedFieldMenu,
+        ),
+      ),
+      'SelectableText': (
+        const SelectableText('Hello'),
+        const SelectableText('Hello', contextMenuBuilder: hostedTextMenu),
+      ),
+      'SelectionArea': (
+        const SelectionArea(child: Text('Hello')),
+        const SelectionArea(
+          contextMenuBuilder: hostedAreaMenu,
+          child: Text('Hello'),
+        ),
+      ),
+    };
+    fields.forEach((name, pair) {
+      testWidgets(name, (tester) async {
+        final menus = <List<String>>[];
+        for (final field in [pair.$1, pair.$2]) {
+          await tester.pumpWidget(_materialApp(field));
+          await _openMenu(tester, find.text('Hello'));
+          menus.add(_menu(tester));
+          await tester.pumpWidget(const SizedBox());
+        }
+        expect(menus.first, isNotEmpty);
+        expect(menus.last, menus.first);
+      }, variant: TargetPlatformVariant.all());
+    });
+  });
+
+  test('every text widget in our packages has a menu that works anywhere', () {
+    // The tests run from the package and from the repository root.
+    final packages = Directory(
+      Directory('packages').existsSync() ? 'packages' : '..',
+    );
+    final forgotten = <String>[];
+    var found = 0;
+    for (final package in packages.listSync().whereType<Directory>()) {
+      final lib = Directory('${package.path}/lib');
+      if (!lib.existsSync()) continue;
+      for (final file in lib.listSync(recursive: true).whereType<File>()) {
+        if (!file.path.endsWith('.dart') ||
+            file.path.endsWith('material_host.dart')) {
+          continue;
+        }
+        final code = file.readAsStringSync().replaceAll(RegExp('//.*'), '');
+        for (final use in RegExp(
+          r'\b(TextField|TextFormField|SelectableText(\.rich)?|SelectionArea)\(\s*(contextMenuBuilder:)?',
+        ).allMatches(code)) {
+          found++;
+          if (use[3] == null) forgotten.add('${file.path}: ${use[1]}');
+        }
+      }
+    }
+    expect(found, greaterThan(0));
+    expect(
+      forgotten,
+      isEmpty,
+      reason:
+          'Pass contextMenuBuilder first, with the helper from '
+          'material_host.dart. Flutter opens the menu in the overlay of the '
+          'app, where a material_ui app has no MaterialLocalizations.',
+    );
+  });
+}
+
+class _Greeting {
+  const _Greeting(this.text);
+  final String text;
+}
+
+/// Loads later, like an app's own translations from a file.
+class _GreetingDelegate extends LocalizationsDelegate<_Greeting> {
+  const _GreetingDelegate();
+
+  @override
+  bool isSupported(Locale locale) => true;
+
+  @override
+  Future<_Greeting> load(Locale locale) => Future.delayed(
+    const Duration(milliseconds: 10),
+    () => _Greeting(locale.languageCode == 'de' ? 'Hallo' : 'Hello'),
+  );
+
+  @override
+  bool shouldReload(_GreetingDelegate old) => false;
+}

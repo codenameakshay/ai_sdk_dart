@@ -28,7 +28,6 @@ final _history = RegExp(
 /// Folders that other open pull requests are fixing. Delete each entry when its
 /// pull request merges, and delete the list when it is empty.
 const pendingFolders = [
-  'packages/ai_sdk_anthropic/lib/',
   'packages/ai_sdk_openai/lib/',
 ];
 

@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:ai_sdk_provider/ai_sdk_provider.dart';
 
 // Which settings OpenAI's language models reject, checked on 2026-12-23 against
@@ -11,7 +13,7 @@ import 'package:ai_sdk_provider/ai_sdk_provider.dart';
 // are never touched, so a caller can always override a wrong guess.
 
 final _gptId = RegExp(r'^gpt-(\d+)(?:\.(\d+))?(?:-(.+))?$');
-final _oSeriesId = RegExp(r'^o\d');
+final _oSeriesId = RegExp(r'^o[134](?:-|$)');
 
 /// Whether [baseUrl] is OpenAI's own API, including its regional hosts, and not
 /// a proxy or an OpenAI-compatible server.
@@ -54,7 +56,7 @@ fitOpenAiOptions(
   final nativeEffort =
       native?['reasoning_effort'] ??
       native?['reasoningEffort'] ??
-      (nativeReasoning is Map ? nativeReasoning['effort'] : null);
+      (!chat && nativeReasoning is Map ? nativeReasoning['effort'] : null);
 
   var reasoning = options.reasoning;
   if (nativeEffort == null) {
@@ -165,15 +167,30 @@ const missingLanguageModelHint =
 ///
 /// OpenAI documents `model_not_found` with HTTP 404, and says that it does not
 /// prove a retirement, so word [hint] as a condition. A 404 or 410 without that
-/// code counts only from OpenAI itself: elsewhere it can mean a wrong URL.
+/// code counts only from OpenAI itself (elsewhere it can mean a wrong URL), and
+/// a 404 whose error code or parameter blames something else is left unchanged.
 AiSdkError withMissingModelHint(AiSdkError error, String hint) {
   if (error is! AiApiCallError) return error;
-  final gone = error.statusCode == 404 || error.statusCode == 410;
+  final param = _errorParam(error.responseBody);
+  final isOpenAi = isOpenAiHost(error.url ?? '');
+  final blamesOther =
+      (error.code != null && error.code != 'model_not_found') ||
+      (param != null && param != 'model');
   final blamesModel =
       error.code == 'model_not_found' ||
-      gone && isOpenAiHost(error.url ?? '') ||
-      (error.responseBody ?? '').contains(RegExp(r'"param"\s*:\s*"model"'));
+      param == 'model' ||
+      isOpenAi &&
+          (error.statusCode == 410 || error.statusCode == 404 && !blamesOther);
   return blamesModel ? withHint(error, hint) : error;
+}
+
+String? _errorParam(String? body) {
+  if (body == null) return null;
+  try {
+    final decoded = jsonDecode(body);
+    if (decoded case {'error': {'param': final String param}}) return param;
+  } catch (_) {}
+  return null;
 }
 
 /// Returns a copy of [error] with [hint] on a new line after the API's message.

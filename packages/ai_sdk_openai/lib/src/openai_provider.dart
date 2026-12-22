@@ -55,6 +55,12 @@ class OpenAIProvider {
   final Dio _client;
   final bool _ownsClient;
 
+  String get _resolvedBaseUrl =>
+      baseUrl ??
+      (_client.options.baseUrl.isNotEmpty
+          ? _client.options.baseUrl
+          : _defaultBaseUrl);
+
   Future<Map<String, String>> _headers() async {
     final key = await _credentialProvider();
     return {if (key != null && key.isNotEmpty) 'Authorization': 'Bearer $key'};
@@ -69,10 +75,11 @@ class OpenAIProvider {
   /// Returns a language model for the given [modelId].
   ///
   /// Sends Chat Completions requests. Use [responses] for the GPT-6 models: on
-  /// this path `gpt-6-luna`, `gpt-6-sol` and `gpt-6.1-terra` call tools only
-  /// with reasoning turned off, which this package then does for you, and the
-  /// API rejects tools for the other GPT-6 models. A GPT-6 or later [modelId]
-  /// adds a [LanguageModelV4CompatibilityWarning] to every result.
+  /// this path `gpt-6-luna` and `gpt-6-sol` call tools only with reasoning
+  /// turned off (which this package sets for models that accept `none`), and
+  /// OpenAI documents the Responses API as required for tool calling on the
+  /// other GPT-6 models. A GPT-6 or later [modelId] adds a
+  /// [LanguageModelV4CompatibilityWarning] to every result.
   ///
   /// Built on the shared `ai_sdk_openai_compatible` base; OpenAI-specific
   /// `reasoning_effort` / `reasoning_summary` and pass-through provider options
@@ -122,6 +129,7 @@ class OpenAIProvider {
     modelId: modelId,
     client: _client,
     headers: _headers,
+    baseUrl: _resolvedBaseUrl,
   );
 
   /// Returns an image generation model for the given [modelId], such as
@@ -138,8 +146,12 @@ class OpenAIProvider {
   /// OpenAI. A server at another [baseUrl] gets `b64_json` unless [modelId]
   /// starts with `gpt-image`. To leave it out there too, set
   /// `response_format` to null in the provider options.
-  ImageModelV3 image(String modelId) =>
-      _OpenAIImageModel(modelId: modelId, client: _client, headers: _headers);
+  ImageModelV3 image(String modelId) => _OpenAIImageModel(
+    modelId: modelId,
+    client: _client,
+    headers: _headers,
+    baseUrl: _resolvedBaseUrl,
+  );
 
   /// Returns a speech (text-to-speech) model for the given [modelId], which
   /// must run on `/v1/audio/speech`.
@@ -155,12 +167,17 @@ class OpenAIProvider {
   ///
   /// Throws an [AiApiCallError] when the API rejects the request. If the API
   /// does not know the model, the message also explains the retirement.
-  SpeechModelV1 speech(String modelId) =>
-      _OpenAISpeechModel(modelId: modelId, client: _client, headers: _headers);
+  SpeechModelV1 speech(String modelId) => _OpenAISpeechModel(
+    modelId: modelId,
+    client: _client,
+    headers: _headers,
+    baseUrl: _resolvedBaseUrl,
+  );
 
   /// Returns a transcription (speech-to-text) model for the given [modelId].
   ///
-  /// Use `gpt-transcribe`. OpenAI retires `whisper-1` and the
+  /// Use `gpt-transcribe`. OpenAI retires `gpt-4o-mini-transcribe-2025-03-20`
+  /// on January 20, 2027, and `whisper-1` and the remaining
   /// `gpt-4o-*transcribe*` models on February 26, 2027.
   ///
   /// `language` is sent as `languages` to the models that take a list. To hint
@@ -174,6 +191,7 @@ class OpenAIProvider {
         modelId: modelId,
         client: _client,
         headers: _headers,
+        baseUrl: _resolvedBaseUrl,
       );
 }
 
@@ -296,12 +314,14 @@ class _OpenAIEmbeddingModel implements EmbeddingModelV2<String> {
     required this.modelId,
     required this.client,
     required this.headers,
+    required this.baseUrl,
   });
 
   @override
   final String modelId;
   final Dio client;
   final RequestHeadersProvider headers;
+  final String baseUrl;
 
   @override
   String get provider => 'openai';
@@ -321,7 +341,7 @@ class _OpenAIEmbeddingModel implements EmbeddingModelV2<String> {
     final Response<Map<String, dynamic>> response;
     try {
       response = await client.post<Map<String, dynamic>>(
-        '/embeddings',
+        providerEndpoint(baseUrl, '/embeddings'),
         data: {'model': modelId, 'input': options.values, ...?providerOptions},
         options: Options(headers: {...?options.headers, ...resolvedHeaders}),
         cancelToken: cancellation.token,
@@ -349,12 +369,14 @@ class _OpenAIImageModel implements ImageModelV3 {
     required this.modelId,
     required this.client,
     required this.headers,
+    required this.baseUrl,
   });
 
   @override
   final String modelId;
   final Dio client;
   final RequestHeadersProvider headers;
+  final String baseUrl;
 
   @override
   String get provider => 'openai';
@@ -374,7 +396,7 @@ class _OpenAIImageModel implements ImageModelV3 {
     final Response<Map<String, dynamic>> response;
     try {
       response = await client.post<Map<String, dynamic>>(
-        '/images/generations',
+        providerEndpoint(baseUrl, '/images/generations'),
         data: {
           'model': modelId,
           'prompt': options.prompt ?? options.promptObject?.text ?? '',
@@ -382,8 +404,7 @@ class _OpenAIImageModel implements ImageModelV3 {
           if (options.size != null) 'size': options.size,
           // Every current OpenAI image model returns base64 and rejects
           // `response_format`. A compatible server may default to a URL.
-          if (!isOpenAiHost(client.options.baseUrl) &&
-              !modelId.startsWith('gpt-image'))
+          if (!isOpenAiHost(baseUrl) && !modelId.startsWith('gpt-image'))
             'response_format': 'b64_json',
           ...?providerOptions,
         }..removeWhere((key, value) => value == null),
@@ -468,12 +489,14 @@ class _OpenAISpeechModel implements SpeechModelV1 {
     required this.modelId,
     required this.client,
     required this.headers,
+    required this.baseUrl,
   });
 
   @override
   final String modelId;
   final Dio client;
   final RequestHeadersProvider headers;
+  final String baseUrl;
 
   @override
   String get provider => 'openai';
@@ -491,9 +514,7 @@ class _OpenAISpeechModel implements SpeechModelV1 {
     final requestBody = {
       'model': modelId,
       'input': options.text,
-      'voice':
-          ?options.voice ??
-          (isOpenAiHost(client.options.baseUrl) ? 'alloy' : null),
+      'voice': ?options.voice ?? (isOpenAiHost(baseUrl) ? 'alloy' : null),
       if (options.format != null) 'response_format': options.format,
       if (options.speed != null) 'speed': options.speed,
       ...?providerOptions,
@@ -501,7 +522,7 @@ class _OpenAISpeechModel implements SpeechModelV1 {
     final Response<Uint8List> response;
     try {
       response = await client.post<Uint8List>(
-        '/audio/speech',
+        providerEndpoint(baseUrl, '/audio/speech'),
         data: requestBody,
         options: Options(
           responseType: ResponseType.bytes,
@@ -539,12 +560,14 @@ class _OpenAITranscriptionModel implements TranscriptionModelV1 {
     required this.modelId,
     required this.client,
     required this.headers,
+    required this.baseUrl,
   });
 
   @override
   final String modelId;
   final Dio client;
   final RequestHeadersProvider headers;
+  final String baseUrl;
 
   @override
   String get provider => 'openai';
@@ -559,17 +582,21 @@ class _OpenAITranscriptionModel implements TranscriptionModelV1 {
     final cancellation = DioCancellationScope(options.abortSignal);
     final resolvedHeaders = await cancellation.run(headers);
     final providerOptions = options.providerOptions?['openai'];
+    bool hasValue(Object? value) =>
+        value is List ? value.isNotEmpty : value != null;
     // The API rejects a request with both `language` and `languages`.
     final hasLanguages =
-        providerOptions?['languages'] != null ||
-        providerOptions?['languages[]'] != null;
+        hasValue(providerOptions?['languages']) ||
+        hasValue(providerOptions?['languages[]']);
     final Response<Map<String, dynamic>> response;
     try {
       final formData = FormData.fromMap({
         // The API reads arrays from repeated `name[]` fields.
         for (final MapEntry(:key, :value)
             in (providerOptions ?? const <String, dynamic>{}).entries)
-          if (key != 'language' || options.language == null)
+          if (hasValue(value) &&
+              (key != 'language' ||
+                  (options.language == null && !hasLanguages)))
             value is List && !key.endsWith('[]') ? '$key[]' : key: value,
         'model': modelId,
         'file': MultipartFile.fromBytes(
@@ -585,7 +612,7 @@ class _OpenAITranscriptionModel implements TranscriptionModelV1 {
         if (options.prompt != null) 'prompt': options.prompt,
       });
       response = await client.post<Map<String, dynamic>>(
-        '/audio/transcriptions',
+        providerEndpoint(baseUrl, '/audio/transcriptions'),
         data: formData,
         options: Options(headers: {...?options.headers, ...resolvedHeaders}),
         cancelToken: cancellation.token,
@@ -612,7 +639,7 @@ class _OpenAITranscriptionModel implements TranscriptionModelV1 {
   /// models, and other vendors' models, take `language`.
   bool get _takesLanguageList =>
       modelId.startsWith('gpt-transcribe') ||
-      isOpenAiHost(client.options.baseUrl) &&
+      isOpenAiHost(baseUrl) &&
           !modelId.startsWith('whisper') &&
           !modelId.startsWith('gpt-4o');
 

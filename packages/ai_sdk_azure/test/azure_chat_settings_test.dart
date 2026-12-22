@@ -98,6 +98,54 @@ void main() {
         .single;
     expect(_features(start.warnings), ['reasoning', 'topK']);
   });
+
+  test(
+    'responses preserves call reasoning when provider options add other reasoning fields',
+    () async {
+      late Map<String, dynamic> body;
+      await _provider((request) {
+            body = request;
+            return {'status': 'completed', 'output': <Object>[]};
+          })
+          .responses('my-deployment')
+          .doGenerate(
+            LanguageModelV4CallOptions(
+              prompt: userPrompt('hi'),
+              reasoning: LanguageModelV4Reasoning.high,
+              providerOptions: const {
+                'azure': {
+                  'reasoning': {'summary': 'auto'},
+                },
+              },
+            ),
+          );
+      expect(body['reasoning'], {'effort': 'high', 'summary': 'auto'});
+    },
+  );
+
+  test('responses streaming exposes warnings on the stream result', () async {
+    final stream =
+        await _provider(
+              (_) => {
+                'type': 'response.completed',
+                'response': {
+                  'id': 'r1',
+                  'status': 'completed',
+                  'output': <Object>[],
+                },
+              },
+              stream: true,
+            )
+            .responses('my-deployment')
+            .doStream(
+              LanguageModelV4CallOptions(prompt: userPrompt('hi'), topK: 5),
+            );
+    final start = (await stream.stream.toList())
+        .whereType<StreamPartStreamStart>()
+        .single;
+    expect(_features(stream.warnings), ['topK']);
+    expect(_features(start.warnings), ['topK']);
+  });
 }
 
 List<String> _features(List<LanguageModelV4Warning> warnings) => [

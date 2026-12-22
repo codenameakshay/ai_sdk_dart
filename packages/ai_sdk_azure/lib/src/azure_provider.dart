@@ -6,8 +6,8 @@ import 'package:ai_sdk_openai_compatible/ai_sdk_openai_compatible.dart';
 
 /// Azure OpenAI provider for language models and embeddings.
 ///
-/// Use [call] to create a language model for a deployment, and [embedding]
-/// for an embedding model.
+/// Use [responses] or [call] to create a language model for a deployment, and
+/// [embedding] for an embedding model.
 ///
 /// Example:
 /// ```dart
@@ -19,10 +19,12 @@ import 'package:ai_sdk_openai_compatible/ai_sdk_openai_compatible.dart';
 /// final result = await model.doGenerate(options);
 /// ```
 ///
-/// Language models speak the OpenAI Chat Completions wire format via the shared
-/// `ai_sdk_openai_compatible` base, so tool calling, multimodal content, and
-/// structured output are supported. Azure's `api-key` header and `api-version`
-/// query parameter are applied.
+/// Models from [call] and [chat] speak the OpenAI Chat Completions wire format
+/// via `ai_sdk_openai_compatible`, applying Azure's `api-key` header and
+/// `api-version` query parameter. [responses] posts to Azure's
+/// `/openai/v1/responses` endpoint with the `api-key` header and without an
+/// `api-version` query parameter. Both support tool calling, multimodal
+/// content, and structured output.
 ///
 /// A deployment name does not say which model it runs, so this package never
 /// adjusts settings for the model. GPT-5 and later deployments reject some of
@@ -85,8 +87,8 @@ class AzureOpenAIProvider {
       client: _client,
       queryParameters: {'api-version': apiVersion},
       extraBody: (options) => options.providerOptions?['azure'],
-      // `max_completion_tokens` arrived in 2024-09-01-preview. Versions are
-      // ISO dates, so they sort as text, and `v1` sorts after all of them.
+      // max_completion_tokens arrived in 2024-09-01-preview; dated API versions
+      // are ISO dates and sort lexicographically.
       maxTokensKey: apiVersion.compareTo('2024-09-01') < 0
           ? 'max_tokens'
           : 'max_completion_tokens',

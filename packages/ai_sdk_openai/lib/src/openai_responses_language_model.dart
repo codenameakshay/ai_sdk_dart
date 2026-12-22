@@ -87,7 +87,15 @@ class OpenAIResponsesLanguageModel extends LanguageModelV4 {
       final camelSummary = native.remove('reasoningSummary');
       final effort = native.remove('reasoning_effort') ?? camelEffort;
       final summary = native.remove('reasoning_summary') ?? camelSummary;
+      final existingReasoning = body['reasoning'];
+      final nativeReasoning = native['reasoning'];
       body.addAll(native);
+      if (existingReasoning is Map && nativeReasoning is Map) {
+        body['reasoning'] = {
+          ...Map<String, dynamic>.from(existingReasoning),
+          ...Map<String, dynamic>.from(nativeReasoning),
+        };
+      }
       if (effort != null || summary != null) {
         body['reasoning'] = {
           if (body['reasoning'] is Map)
@@ -305,13 +313,13 @@ class OpenAIResponsesLanguageModel extends LanguageModelV4 {
       options.prompt,
       provider,
     );
+    final warnings = List<LanguageModelV4Warning>.unmodifiable([
+      ...fitted.warnings,
+      ..._warnings(options),
+    ]);
     unawaited(() async {
       try {
-        controller.add(
-          StreamPartStreamStart(
-            warnings: [...fitted.warnings, ..._warnings(options)],
-          ),
-        );
+        controller.add(StreamPartStreamStart(warnings: warnings));
         await for (final line in _sse(bodyRelay.stream)) {
           final event = _parseMap(line);
           if (event == null) continue;
@@ -682,6 +690,7 @@ class OpenAIResponsesLanguageModel extends LanguageModelV4 {
     }());
     return LanguageModelV4StreamResult(
       stream: controller.stream,
+      warnings: warnings,
       request: LanguageModelV4RequestMetadata(body: request),
       response: LanguageModelV4ResponseMetadata(
         id: responseId,

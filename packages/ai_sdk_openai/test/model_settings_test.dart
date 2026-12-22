@@ -108,8 +108,55 @@ void main() {
         final start = (await result.stream.toList())
             .whereType<StreamPartStreamStart>()
             .single;
-        expect(body, isNot(contains('temperature')));
-        expect(_unsupported(start.warnings), ['temperature']);
+        expect(body, isNot(contains('temperature')), reason: api.name);
+        expect(_unsupported(result.warnings), [
+          'temperature',
+        ], reason: api.name);
+        expect(_unsupported(start.warnings), ['temperature'], reason: api.name);
+      }
+    });
+
+    test('non-OpenAI o-prefixed model names are left unchanged', () async {
+      for (final model in ['o30b', 'o2-mini']) {
+        for (final api in _Api.values) {
+          final (body, warnings) = await _generate(
+            api,
+            model,
+            temperature: 0.2,
+            topP: 0.8,
+            presencePenalty: 0.1,
+            frequencyPenalty: 0.2,
+            reasoning: LanguageModelV4Reasoning.xhigh,
+          );
+          final reason = '$model via ${api.name}';
+          expect(body['temperature'], 0.2, reason: reason);
+          expect(body['top_p'], 0.8, reason: reason);
+          expect(_effort(api, body), 'xhigh', reason: reason);
+          if (api == _Api.chat) {
+            expect(body['presence_penalty'], 0.1, reason: reason);
+            expect(body['frequency_penalty'], 0.2, reason: reason);
+            expect(warnings, isEmpty, reason: reason);
+          } else {
+            expect(_unsupported(warnings), [
+              'presencePenalty',
+              'frequencyPenalty',
+            ], reason: reason);
+            expect(_reasoningWarnings(warnings), isEmpty, reason: reason);
+          }
+        }
+      }
+
+      for (final api in _Api.values) {
+        final (body, warnings) = await _generate(
+          api,
+          'o3-mini',
+          temperature: 0.2,
+          reasoning: LanguageModelV4Reasoning.xhigh,
+        );
+        expect(body, isNot(contains('temperature')), reason: api.name);
+        expect(_effort(api, body), 'high', reason: api.name);
+        expect(_unsupported(warnings), ['temperature'], reason: api.name);
+        expect(_reasoningWarnings(warnings), hasLength(1), reason: api.name);
       }
     });
 
@@ -234,6 +281,61 @@ void main() {
       expect(gatewayBody['reasoning_summary'], 'auto');
       expect(gatewayWarnings, isEmpty);
     });
+
+    test('Responses preserves call reasoning when provider options add other '
+        'reasoning fields', () async {
+      final (lunaBody, lunaWarnings) = await _generate(
+        _Api.responses,
+        'gpt-6-luna',
+        temperature: 0.2,
+        reasoning: LanguageModelV4Reasoning.none,
+        openai: {
+          'reasoning': {'mode': 'standard'},
+        },
+      );
+      expect(lunaBody['reasoning'], {'effort': 'none', 'mode': 'standard'});
+      expect(lunaBody['temperature'], 0.2);
+      expect(lunaWarnings, isEmpty);
+
+      final (solBody, _) = await _generate(
+        _Api.responses,
+        'gpt-6.2-sol',
+        reasoning: LanguageModelV4Reasoning.high,
+        openai: {
+          'reasoning': {'summary': 'auto'},
+        },
+      );
+      expect(solBody['reasoning'], {'effort': 'high', 'summary': 'auto'});
+
+      final (overrideBody, _) = await _generate(
+        _Api.responses,
+        'gpt-6.2-sol',
+        reasoning: LanguageModelV4Reasoning.high,
+        openai: {
+          'reasoning': {'effort': 'low', 'summary': 'auto'},
+        },
+      );
+      expect(overrideBody['reasoning'], {'effort': 'low', 'summary': 'auto'});
+    });
+
+    test(
+      'Chat Completions ignores a Responses-shaped reasoning map when fitting '
+      'options',
+      () async {
+        final (body, warnings) = await _generate(
+          _Api.chat,
+          'gpt-6-luna',
+          temperature: 0.2,
+          reasoning: LanguageModelV4Reasoning.high,
+          openai: {
+            'reasoning': {'effort': 'none'},
+          },
+        );
+        expect(body, isNot(contains('temperature')));
+        expect(_unsupported(warnings), contains('temperature'));
+        expect(body['reasoning_effort'], 'high');
+      },
+    );
   });
 
   group('tools on Chat Completions', () {
@@ -338,6 +440,86 @@ void main() {
       );
       expect(error.message, 'No such route.');
     });
+
+    test('a 404 for another resource on OpenAI does not add a model retirement '
+        'hint', () async {
+      for (final api in _Api.values) {
+        final responseError = await _failure(
+          _model(
+            api,
+            'gpt-6-luna',
+            _error(
+              404,
+              "Response 'resp_1' not found.",
+              code: 'not_found',
+              param: 'previous_response_id',
+            ),
+          ),
+        );
+        expect(
+          responseError.message,
+          "Response 'resp_1' not found.",
+          reason: api.name,
+        );
+
+        final fileError = await _failure(
+          _model(
+            api,
+            'gpt-6-luna',
+            _error(404, 'No such file.', param: 'file_id'),
+          ),
+        );
+        expect(fileError.message, 'No such file.', reason: api.name);
+      }
+    });
+
+    test(
+      'a 400 error mentioning param model in its text for another field gets '
+      'no model hint',
+      () async {
+        final jsonError = await _failure(
+          _model(
+            _Api.responses,
+            'gpt-6-luna',
+            _error(
+              400,
+              'Expected number, not "param": "model".',
+              code: 'invalid_value',
+              param: 'temperature',
+            ),
+          ),
+        );
+        expect(jsonError.message, 'Expected number, not "param": "model".');
+
+        final nestedError = await _failure(
+          _model(
+            _Api.responses,
+            'gpt-6-luna',
+            (_) async => _json({
+              'error': {
+                'message': 'Expected number, not "param": "model".',
+                'param': 'temperature',
+                'code': 'invalid_value',
+                'details': {'param': 'model'},
+              },
+            }, 400),
+          ),
+        );
+        expect(nestedError.message, 'Expected number, not "param": "model".');
+
+        final textError = await _failure(
+          _model(
+            _Api.responses,
+            'gpt-6-luna',
+            (_) async => ResponseBody.fromString(
+              'Expected number, not "param": "model".',
+              400,
+            ),
+          ),
+        );
+        expect(textError.message, 'Expected number, not "param": "model".');
+      },
+    );
   });
 }
 
@@ -377,9 +559,10 @@ Future<ResponseBody> Function(RequestOptions) _error(
   int status,
   String message, {
   String? code,
+  String? param,
 }) =>
     (_) async => _json({
-      'error': {'message': message, 'code': code},
+      'error': {'message': message, 'code': ?code, 'param': ?param},
     }, status);
 
 Future<AiApiCallError> _failure(LanguageModelV4 model) async {

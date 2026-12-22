@@ -1,8 +1,15 @@
 name: ai_sdk_remote
-description: Optional Vercel AI UI-message stream transport for AI SDK Dart.
+description: "Stream AI chat answers from your own backend to Dart and Flutter, so API keys stay on the server. Reads the Vercel AI SDK UI message stream."
 version: 3.1.0
 homepage: https://github.com/codenameakshay/ai_sdk_dart
-repository: https://github.com/codenameakshay/ai_sdk_dart
+repository: https://github.com/codenameakshay/ai_sdk_dart/tree/main/packages/ai_sdk_remote
+issue_tracker: https://github.com/codenameakshay/ai_sdk_dart/issues
+topics:
+  - ai
+  - llm
+  - chat
+  - streaming
+  - sse
 resolution: workspace
 
 environment:

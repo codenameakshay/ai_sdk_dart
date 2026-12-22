@@ -1,8 +1,15 @@
 name: ai_sdk_azure
-description: Azure OpenAI provider for AI SDK Dart. Use Azure-hosted OpenAI models for text generation and embeddings.
+description: "Community Azure OpenAI provider for AI SDK Dart: use the models you deployed on Azure for text, streaming, tools, structured output and embeddings."
 version: 3.1.0
 homepage: https://github.com/codenameakshay/ai_sdk_dart
-repository: https://github.com/codenameakshay/ai_sdk_dart
+repository: https://github.com/codenameakshay/ai_sdk_dart/tree/main/packages/ai_sdk_azure
+issue_tracker: https://github.com/codenameakshay/ai_sdk_dart/issues
+topics:
+  - ai
+  - llm
+  - azure
+  - openai
+  - embeddings
 resolution: workspace
 
 environment:

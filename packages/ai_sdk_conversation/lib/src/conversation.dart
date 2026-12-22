@@ -1,21 +1,36 @@
 import 'dart:convert';
 import 'dart:typed_data';
 
+/// The version of the JSON format that [ConversationCodec] writes and reads.
+///
+/// It is separate from the package version.
 const int conversationSchemaVersion = 1;
 
+/// Who wrote a [ConversationMessage].
 enum ConversationRole { system, user, assistant, tool }
 
+/// How far a [ConversationMessage] has come.
 enum ConversationMessageStatus {
   pending,
   streaming,
   complete,
+
+  /// Stopped before it was finished. Its parts hold what had arrived.
   interrupted,
   failed,
+
+  /// Waits for the user to approve a tool call. A [Conversation] requires such
+  /// a message to have an [ApprovalPart] that is still pending.
   pendingApproval,
 }
 
+/// The user's decision about a tool call, in an [ApprovalPart].
 enum ApprovalStatus { pending, approved, rejected }
 
+/// The conversation uses a schema version that this package cannot read.
+///
+/// Any version other than [conversationSchemaVersion] causes it, older or
+/// newer. There is no automatic migration.
 class ConversationSchemaException implements Exception {
   const ConversationSchemaException(this.message);
   final String message;
@@ -23,6 +38,10 @@ class ConversationSchemaException implements Exception {
   String toString() => 'ConversationSchemaException: $message';
 }
 
+/// The conversation, or the JSON it was read from, is not valid.
+///
+/// Causes include an empty or repeated ID, a tool result without its call, an
+/// unknown role or status, and a value that JSON cannot hold.
 class ConversationValidationException implements Exception {
   const ConversationValidationException(this.message);
   final String message;
@@ -30,7 +49,24 @@ class ConversationValidationException implements Exception {
   String toString() => 'ConversationValidationException: $message';
 }
 
+/// An immutable snapshot of a chat.
+///
+/// To change a conversation, build a new one. Two conversations with the same
+/// content are equal. Save one with [ConversationCodec].
 class Conversation {
+  /// Creates a snapshot and checks it.
+  ///
+  /// Throws a [ConversationValidationException] when:
+  ///
+  /// - [id] is empty, or two messages or parts share an ID;
+  /// - two tool calls share a `callId`;
+  /// - a tool result or an approval names a call that is not in the snapshot;
+  /// - a message has the status `pendingApproval` but no pending approval;
+  /// - [metadata] or [extra] holds something other than plain, finite JSON, is
+  ///   more than 64 levels deep, or has more than 10,000 values.
+  ///
+  /// Throws a [ConversationSchemaException] when [schemaVersion] is not
+  /// [conversationSchemaVersion].
   Conversation({
     required this.id,
     required List<ConversationMessage> messages,
@@ -43,6 +79,7 @@ class Conversation {
     _validate(this);
   }
 
+  /// The JSON format version, always [conversationSchemaVersion].
   final int schemaVersion;
   final String id;
   final List<ConversationMessage> messages;
@@ -127,7 +164,14 @@ class Conversation {
   );
 }
 
+/// One message in a [Conversation], made of [parts].
+///
+/// Your app chooses the [id]. Keep it the same when you save and restore.
 class ConversationMessage {
+  /// Creates a message. The [status] defaults to `complete`.
+  ///
+  /// Throws a [ConversationValidationException] when [id] is empty, or when
+  /// [metadata] or [extra] is not valid JSON.
   ConversationMessage({
     required this.id,
     required this.role,
@@ -169,6 +213,9 @@ class ConversationMessage {
   );
 }
 
+/// A piece of a [ConversationMessage], such as text, a file or a tool call.
+///
+/// Parts are equal when they have the same type and the same JSON.
 abstract class ConversationPart {
   ConversationPart({
     required String id,
@@ -179,6 +226,8 @@ abstract class ConversationPart {
   final String id;
   final String type;
   final Map<String, dynamic> extra;
+
+  /// The part as JSON, in the format that [ConversationCodec] reads.
   Map<String, dynamic> toJson();
 
   @override
@@ -191,6 +240,7 @@ abstract class ConversationPart {
   int get hashCode => Object.hash(runtimeType, _deepHash(toJson()));
 }
 
+/// Text that the user or the model wrote.
 class TextPart extends ConversationPart {
   TextPart({
     required super.id,
@@ -215,6 +265,8 @@ class TextPart extends ConversationPart {
   };
 }
 
+/// The model's reasoning, with the provider's opaque [signature] if it sent
+/// one.
 class ReasoningPart extends ConversationPart {
   ReasoningPart({
     required super.id,
@@ -376,10 +428,16 @@ class ReasoningFilePart extends ConversationPart {
   };
 }
 
+/// The content of a file part: [ConversationFileBytes] or
+/// [ConversationFileProviderReference].
 sealed class ConversationFileData {
   const ConversationFileData();
 }
 
+/// File content held in memory.
+///
+/// It is saved as base64 inside the JSON, so a large file makes a large
+/// conversation.
 class ConversationFileBytes extends ConversationFileData {
   ConversationFileBytes(
     Uint8List bytes, {
@@ -390,6 +448,7 @@ class ConversationFileBytes extends ConversationFileData {
   final Map<String, dynamic> extra;
 }
 
+/// A file that a provider already stores, named by [namespace] and [id].
 class ConversationFileProviderReference extends ConversationFileData {
   ConversationFileProviderReference({
     required this.namespace,
@@ -407,6 +466,10 @@ class ConversationFileProviderReference extends ConversationFileData {
   final Map<String, dynamic> extra;
 }
 
+/// A file, given as a URI or as [ConversationFileData], but not both.
+///
+/// The constructor throws a [ConversationValidationException] when it gets both
+/// or neither. This package never downloads the URI.
 class FilePart extends ConversationPart {
   FilePart({
     required super.id,
@@ -463,6 +526,7 @@ class FilePart extends ConversationPart {
   };
 }
 
+/// A web page that the model cites.
 class SourcePart extends ConversationPart {
   SourcePart({
     required super.id,
@@ -529,6 +593,9 @@ class DocumentSourcePart extends ConversationPart {
   };
 }
 
+/// The model's request to run the tool [name] with [arguments].
+///
+/// A [ToolResultPart] or an [ApprovalPart] refers to it by [callId].
 class ToolCallPart extends ConversationPart {
   ToolCallPart({
     required super.id,
@@ -563,6 +630,7 @@ class ToolCallPart extends ConversationPart {
   };
 }
 
+/// What a tool returned for the [ToolCallPart] with the same [callId].
 class ToolResultPart extends ConversationPart {
   ToolResultPart({
     required super.id,
@@ -616,6 +684,10 @@ class ToolResultPart extends ConversationPart {
   };
 }
 
+/// The user's decision about the [ToolCallPart] with the same [callId].
+///
+/// It is only a record. Restoring it does not allow or run the tool, so check
+/// the call against your own rules before you act on it.
 class ApprovalPart extends ConversationPart {
   ApprovalPart({
     required super.id,
@@ -652,6 +724,10 @@ class ApprovalPart extends ConversationPart {
   };
 }
 
+/// A part whose type this version does not know.
+///
+/// [ConversationCodec] keeps its JSON in [raw] and writes it back unchanged, so
+/// data from a newer app is not lost.
 class UnknownPart extends ConversationPart {
   UnknownPart({
     required super.id,
@@ -669,7 +745,16 @@ class UnknownPart extends ConversationPart {
   Map<String, dynamic> toJson() => raw;
 }
 
+/// Turns a [Conversation] into JSON and back.
+///
+/// ```dart
+/// final text = jsonEncode(ConversationCodec.encode(conversation));
+/// final restored = ConversationCodec.decode(
+///   jsonDecode(text) as Map<String, dynamic>,
+/// );
+/// ```
 class ConversationCodec {
+  /// Returns [value] as a map that `jsonEncode` accepts.
   static Map<String, dynamic> encode(Conversation value) => {
     ...value.extra,
     'schemaVersion': value.schemaVersion,
@@ -689,6 +774,15 @@ class ConversationCodec {
         .toList(),
   };
 
+  /// Reads a conversation from [json]. It runs no tools and fetches no files.
+  ///
+  /// A part type it does not know becomes an [UnknownPart], and fields it does
+  /// not know are kept in `extra`. Both are written back by [encode].
+  ///
+  /// Throws a [ConversationSchemaException] when `schemaVersion` is missing or
+  /// is not [conversationSchemaVersion], and a
+  /// [ConversationValidationException] when the rest is not a valid
+  /// conversation.
   static Conversation decode(Map<String, dynamic> json) {
     final version = json['schemaVersion'];
     if (version is! int || version != conversationSchemaVersion) {

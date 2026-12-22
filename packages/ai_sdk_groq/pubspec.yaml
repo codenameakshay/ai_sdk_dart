@@ -1,8 +1,15 @@
 name: ai_sdk_groq
-description: Groq provider for AI SDK Dart. Use Groq-hosted models for fast text generation.
+description: "Community Groq provider for AI SDK Dart: use open models hosted on Groq for text, streaming, tools and structured output."
 version: 3.1.0
 homepage: https://github.com/codenameakshay/ai_sdk_dart
-repository: https://github.com/codenameakshay/ai_sdk_dart
+repository: https://github.com/codenameakshay/ai_sdk_dart/tree/main/packages/ai_sdk_groq
+issue_tracker: https://github.com/codenameakshay/ai_sdk_dart/issues
+topics:
+  - ai
+  - llm
+  - groq
+  - streaming
+  - tool-calling
 resolution: workspace
 
 environment:

@@ -139,13 +139,19 @@ Future<int> runCanaryCommand(
 }) {
   final secrets = [
     for (final entry in environment.entries)
-      if (entry.key.endsWith('_API_KEY')) entry.value.trim(),
+      if (entry.key.toUpperCase().endsWith('_API_KEY')) entry.value.trim(),
   ];
   void log(String line) => write(redactSecrets(line, secrets));
   final exitCode = Completer<int>();
   runZonedGuarded(
     () async {
-      final code = await _runCommand(arguments, environment, log, connect);
+      final code = await _runCommand(
+        arguments,
+        environment,
+        log,
+        connect,
+        secrets,
+      );
       if (!exitCode.isCompleted) exitCode.complete(code);
     },
     (error, _) {
@@ -161,6 +167,7 @@ Future<int> _runCommand(
   Map<String, String> environment,
   void Function(String line) log,
   CanaryModels Function(ProviderCanaryConfig config) connect,
+  List<String> secrets,
 ) async {
   if (arguments.contains('--help')) {
     log(
@@ -208,11 +215,12 @@ Future<int> _runCommand(
   var passed = 0;
   var failed = 0;
   for (final provider in providers) {
-    final result = await runProviderCanary(
+    final result = await _runProviderCanary(
       provider,
       checks: checks,
       log: log,
       connect: connect,
+      secrets: secrets,
     );
     passed += result.passed;
     failed += result.failed;
@@ -230,35 +238,61 @@ Future<({int passed, int failed})> runProviderCanary(
   required void Function(String line) log,
   Iterable<String>? checks,
   CanaryModels Function(ProviderCanaryConfig config) connect = connectProvider,
+}) => _runProviderCanary(
+  config,
+  log: log,
+  checks: checks,
+  connect: connect,
+  secrets: const [],
+);
+
+Future<({int passed, int failed})> _runProviderCanary(
+  ProviderCanaryConfig config, {
+  required void Function(String line) log,
+  required Iterable<String> secrets,
+  Iterable<String>? checks,
+  CanaryModels Function(ProviderCanaryConfig config) connect = connectProvider,
 }) async {
-  if (config.apiKey == null || config.model == null) {
+  if (config.apiKey?.trim().isEmpty != false ||
+      config.model?.trim().isEmpty != false) {
     throw ArgumentError('Provider canary configuration is incomplete.');
   }
+  final selected = (checks ?? canaryChecks.keys).toList();
+  for (final name in selected) {
+    if (!canaryChecks.containsKey(name)) {
+      throw ArgumentError('Unknown check "$name".');
+    }
+  }
+  final allSecrets = {config.apiKey!.trim(), ...secrets};
+  void safeLog(String line) => log(redactSecrets(line, allSecrets));
   final id = 'provider=${config.name} model=${config.model}';
   final total = CanaryUsage();
   var passed = 0;
   var failed = 0;
-  log('RUN startedAt=${DateTime.now().toUtc().toIso8601String()} $id');
+  safeLog('RUN startedAt=${DateTime.now().toUtc().toIso8601String()} $id');
   final models = connect(config);
   try {
-    for (final name in checks ?? canaryChecks.keys) {
+    for (final name in selected) {
       final context = CanaryContext(config, models);
       final stopwatch = Stopwatch()..start();
       String outcome;
       try {
-        final detail = await canaryChecks[name]!(context);
+        final detail = redactSecrets(
+          await canaryChecks[name]!(context),
+          allSecrets,
+        );
         outcome = 'PASS check=$name detail=${jsonEncode(detail)}';
         passed++;
       } on _NotRun catch (reason) {
-        log('NOT RUN check=$name $id reason=${jsonEncode(reason.message)}');
+        final safeReason = redactSecrets(reason.message, allSecrets);
+        safeLog('NOT RUN check=$name $id reason=${jsonEncode(safeReason)}');
         continue;
       } catch (error) {
-        outcome =
-            'FAIL check=$name ${describeFailure(error, [config.apiKey!])}';
+        outcome = 'FAIL check=$name ${describeFailure(error, allSecrets)}';
         failed++;
       }
       total.add(context.usage);
-      log(
+      safeLog(
         '$outcome $id elapsedMs=${stopwatch.elapsedMilliseconds} '
         '${context.usage}',
       );
@@ -266,7 +300,7 @@ Future<({int passed, int failed})> runProviderCanary(
   } finally {
     models.dispose?.call();
   }
-  log(
+  safeLog(
     'TOTAL completedAt=${DateTime.now().toUtc().toIso8601String()} $id '
     'passed=$passed failed=$failed $total',
   );
@@ -280,22 +314,24 @@ Future<({int passed, int failed})> runProviderCanary(
 /// out, because they can hold a credential. [secrets] are removed before the
 /// message is cut to 500 characters, so a cut never leaves part of a key.
 String describeFailure(Object error, Iterable<String> secrets) {
-  final cause = error is AiRetryError ? error.lastError : error;
+  var cause = error;
+  while (cause is AiRetryError) {
+    cause = cause.lastError;
+  }
   final message = switch (cause) {
     _CheckFailed(:final message) => message,
     AiSdkError(:final message) => message,
     _ => '$cause',
   };
-  final safe = redactSecrets(
-    message,
-    secrets,
-  ).replaceAll(RegExp(r'\s+'), ' ').trim();
+  String clean(String value) =>
+      redactSecrets(value, secrets).replaceAll(RegExp(r'\s+'), ' ').trim();
+  final safe = clean(message);
   final line = [
     'error=${cause is _CheckFailed ? 'CheckFailed' : cause.runtimeType}',
     if (cause is AiApiCallError) ...[
       'status=${cause.statusCode ?? 'none'}',
-      if (cause.type != null) 'type=${cause.type}',
-      if (cause.code != null) 'code=${cause.code}',
+      if (cause.type != null) 'type=${clean(cause.type!)}',
+      if (cause.code != null) 'code=${clean(cause.code!)}',
     ],
     'message=${jsonEncode(safe.length > 500 ? '${safe.substring(0, 500)}…' : safe)}',
   ].join(' ');
@@ -306,25 +342,45 @@ String describeFailure(Object error, Iterable<String> secrets) {
 /// looks like an OpenAI, Anthropic or Google API key.
 String redactSecrets(String text, Iterable<String> secrets) {
   var safe = text;
+  final forms = <String>{};
   for (final secret in secrets) {
     if (secret.isEmpty) continue;
     final json = jsonEncode(secret);
-    for (final form in {
+    final jsonInner = json.substring(1, json.length - 1);
+    final doubleJson = jsonEncode(jsonInner);
+    final doubleJsonInner = doubleJson.substring(1, doubleJson.length - 1);
+    final bytes = utf8.encode(secret);
+    final b64 = base64Encode(bytes);
+    final b64Unpadded = b64.replaceAll('=', '');
+    final b64Url = base64UrlEncode(bytes);
+    final b64UrlUnpadded = b64Url.replaceAll('=', '');
+    forms.addAll([
       secret,
-      json.substring(1, json.length - 1),
+      jsonInner,
+      jsonInner.replaceAll('/', r'\/'),
+      doubleJsonInner,
       Uri.encodeComponent(secret),
       Uri.encodeQueryComponent(secret),
-      base64Encode(utf8.encode(secret)),
-    }) {
-      safe = safe.replaceAll(
-        RegExp(RegExp.escape(form), caseSensitive: false),
-        '<redacted>',
-      );
-    }
+      Uri.encodeFull(secret),
+      b64,
+      b64.replaceAll('/', r'\/'),
+      b64Unpadded,
+      b64Unpadded.replaceAll('/', r'\/'),
+      b64Url,
+      b64UrlUnpadded,
+    ]);
+  }
+  final sorted = forms.where((form) => form.isNotEmpty).toList()
+    ..sort((a, b) => b.length.compareTo(a.length));
+  for (final form in sorted) {
+    safe = safe.replaceAll(
+      RegExp(RegExp.escape(form), caseSensitive: false),
+      '<redacted>',
+    );
   }
   // Providers can echo a shortened key, such as `sk-ab***yz`.
   return safe.replaceAll(
-    RegExp(r'\b(sk-|AIza|AQ\.)[\w.*…-]{4,}'),
+    RegExp(r'\b(sk-|AIza|AQ\.)[\w.*…•-]{4,}', caseSensitive: false),
     '<redacted>',
   );
 }
@@ -340,6 +396,9 @@ class CanaryUsage {
   int reasoningTokens = 0;
 
   void addTokens(LanguageModelV4Usage usage) {
+    if (usage.inputTokens.total == null && usage.outputTokens.total == null) {
+      return;
+    }
     requestsWithoutUsage--;
     inputTokens += usage.inputTokens.total ?? 0;
     outputTokens += usage.outputTokens.total ?? 0;
@@ -418,9 +477,16 @@ class _Recorder extends LanguageModelMiddlewareBase {
     context._countRequest();
     final result = await doStream(options);
     context.requestBodies.add(jsonEncode(result.request?.body));
+    var countedUsage = false;
     return LanguageModelV4StreamResult(
       stream: result.stream.map((part) {
-        if (part is StreamPartFinish) context.usage.addTokens(part.usage);
+        if (part is StreamPartFinish &&
+            !countedUsage &&
+            (part.usage.inputTokens.total != null ||
+                part.usage.outputTokens.total != null)) {
+          countedUsage = true;
+          context.usage.addTokens(part.usage);
+        }
         return part;
       }),
       warnings: result.warnings,
@@ -486,9 +552,10 @@ Future<String> _stream(CanaryContext context) async {
     timeout: _timeout,
   );
   final chunks = await result.textStream.toList();
+  final nonEmptyChunks = chunks.where((chunk) => chunk.isNotEmpty).length;
   final text = chunks.join();
   _require(text.isNotEmpty, 'the text stream was empty');
-  _require(chunks.length > 1, 'the text came in one chunk');
+  _require(nonEmptyChunks > 1, 'the text came in one chunk');
   _require(
     text.contains('60') && text.contains('HERON'),
     'the streamed text was incomplete: ${jsonEncode(text)}',
@@ -498,7 +565,7 @@ Future<String> _stream(CanaryContext context) async {
     'the streamed text did not match the final text',
   );
   _requireUsage(context);
-  return 'chunks=${chunks.length}';
+  return 'chunks=$nonEmptyChunks';
 }
 
 Future<String> _structuredOutput(CanaryContext context) async {
@@ -573,7 +640,11 @@ class _SeatTools {
         if (ticketNeedsName) 'passenger': {'type': 'string'},
       }),
       execute: (input, _) async {
-        calls.add(['get_ticket', ...input.values].join(' '));
+        calls.add(
+          ticketNeedsName
+              ? 'get_ticket ${input['passenger']}'
+              : ['get_ticket', ...input.values].join(' '),
+        );
         return _ticket;
       },
     ),
@@ -732,10 +803,13 @@ Future<String> _reasoningReplay(CanaryContext context) async {
   seat.requireCalls(seat.bothCalls, second.toolResults);
   seat.requireAnswer(second.text);
 
+  final fullHistory = [...history, ...second.responseMessages];
+  final allSignatures = _signatures(fullHistory);
+  final sentBeforeThird = context.requestBodies.length;
   final third = await generateText(
     model: context.model,
     messages: [
-      ..._throughJson([...history, ...second.responseMessages]),
+      ..._throughJson(fullHistory),
       const ModelMessage(
         role: ModelMessageRole.user,
         content: 'What was my ticket number? Reply from memory, without tools.',
@@ -747,6 +821,10 @@ Future<String> _reasoningReplay(CanaryContext context) async {
     maxOutputTokens: _maxOutputTokens,
     maxRetries: 0,
     timeout: _timeout,
+  );
+  _require(
+    allSignatures.every(context.requestBodies[sentBeforeThird].contains),
+    'the follow-up request did not have every signature',
   );
   _require(
     third.text.contains(_ticket),
@@ -762,10 +840,19 @@ Set<String> _signatures(List<LanguageModelV4Message> messages) => {
       LanguageModelV4ReasoningPart(:final signature, :final providerOptions) =>
         [
           signature,
-          providerOptions?['id'], // OpenAI
+          providerOptions?['id'], // OpenAI generate
+          ..._openAiReasoningTokens(providerOptions?['raw']),
+          ..._openAiReasoningTokens(
+            providerOptions?['openai'] is Map
+                ? (providerOptions!['openai'] as Map)['raw']
+                : null,
+          ),
           providerOptions?['anthropic']?['redactedData'],
           providerOptions?['google']?['thoughtSignature'],
         ],
+      LanguageModelV4RedactedReasoningPart(:final data) => [
+        utf8.decode(data, allowMalformed: true),
+      ],
       LanguageModelV4TextPart(:final providerOptions) ||
       LanguageModelV4ToolCallPart(
         :final providerOptions,
@@ -773,6 +860,9 @@ Set<String> _signatures(List<LanguageModelV4Message> messages) => {
       _ => const <Object?>[],
     }.whereType<String>().where((value) => value.isNotEmpty),
 };
+
+List<Object?> _openAiReasoningTokens(Object? raw) =>
+    raw is Map ? [raw['id'], raw['encrypted_content']] : const <Object?>[];
 
 /// Encodes [messages] to a JSON string and reads them back, like an app that
 /// stores a chat. Covers the parts that these checks produce.
@@ -861,6 +951,7 @@ List<ModelMessage> _throughJson(List<LanguageModelV4Message> messages) {
 }
 
 Future<String> _cancelStream(CanaryContext context) async {
+  const cancelDeadline = Duration(seconds: 10);
   final token = CancellationToken();
   final result = await streamText(
     model: context.model,
@@ -876,19 +967,36 @@ Future<String> _cancelStream(CanaryContext context) async {
   );
   var characters = 0;
   final sinceCancel = Stopwatch();
+  final iterator = StreamIterator(result.textStream);
   try {
-    await for (final chunk in result.textStream) {
-      characters += chunk.length;
-      token.cancel();
-      sinceCancel.start();
+    while (true) {
+      final hasNext = sinceCancel.isRunning
+          ? await iterator.moveNext().timeout(
+              _remaining(cancelDeadline, sinceCancel.elapsed),
+              onTimeout: () => throw const _CheckFailed(
+                'the stream did not end within 10 seconds of cancellation',
+              ),
+            )
+          : await iterator.moveNext();
+      if (!hasNext) break;
+      final chunk = iterator.current;
+      if (!sinceCancel.isRunning) {
+        characters = chunk.length;
+        token.cancel();
+        sinceCancel.start();
+      }
     }
   } on AiOperationCancelledError {
     // Expected. The final text below says how the stream ended.
+  } finally {
+    await iterator.cancel();
   }
   _require(characters > 0, 'no text came before the cancellation');
   final end = await outcome.timeout(
-    const Duration(seconds: 10),
-    onTimeout: () => 'nothing for 10 seconds',
+    _remaining(cancelDeadline, sinceCancel.elapsed),
+    onTimeout: () => const _CheckFailed(
+      'the stream did not end within 10 seconds of cancellation',
+    ),
   );
   if (end is String) {
     throw const _CheckFailed('the stream did not end as cancelled');
@@ -896,6 +1004,11 @@ Future<String> _cancelStream(CanaryContext context) async {
   if (end is! AiOperationCancelledError) throw end;
   return 'charactersBeforeCancel=$characters '
       'endedAfterMs=${sinceCancel.elapsedMilliseconds}';
+}
+
+Duration _remaining(Duration limit, Duration elapsed) {
+  final left = limit - elapsed;
+  return left.isNegative ? Duration.zero : left;
 }
 
 Future<String> _unknownModel(CanaryContext context) async {

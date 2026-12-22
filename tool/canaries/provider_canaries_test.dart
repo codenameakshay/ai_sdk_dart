@@ -87,6 +87,32 @@ void main() {
       expect(run.output, contains('NOT RUN check=speech'));
       expect(run.passed, isEmpty);
     });
+
+    test(
+      'rejects unknown check names and blank config in runProviderCanary',
+      () async {
+        await expectLater(
+          runProviderCanary(
+            const ProviderCanaryConfig(name: 'google', apiKey: ' ', model: 'm'),
+            log: (_) {},
+          ),
+          throwsArgumentError,
+        );
+        await expectLater(
+          runProviderCanary(
+            const ProviderCanaryConfig(
+              name: 'google',
+              apiKey: _key,
+              model: 'm',
+            ),
+            checks: const ['not-a-check'],
+            log: (_) {},
+            connect: (_) => fail('should not connect'),
+          ),
+          throwsArgumentError,
+        );
+      },
+    );
   });
 
   test(
@@ -253,7 +279,115 @@ void main() {
       expect(run.failures.values.single, contains('not a JSON object'));
       expect(run.passed, ['text']);
     });
+
+    test('the first tool uses the wrong argument key', () async {
+      final run = await _run(
+        _FakeProvider(
+          toolCalls: (results) => results == 0
+              ? const [
+                  ('get_ticket', {'wrong': 'Ada'}),
+                ]
+              : _healthyCalls(results),
+          keepToolInputs: true,
+        ),
+        arguments: ['--live', '--checks=stream-tool-loop,text'],
+      );
+
+      expect(run.failures.keys, ['stream-tool-loop']);
+      expect(run.failures.values.single, contains('get_ticket null'));
+      expect(run.passed, ['text']);
+    });
+
+    test('the stream sends only one non-empty chunk', () async {
+      final run = await _run(
+        _FakeProvider(singleChunkWithLeadingEmpty: true),
+        arguments: ['--live', '--checks=stream,text'],
+      );
+
+      expect(run.failures.keys, ['stream']);
+      expect(run.failures.values.single, contains('came in one chunk'));
+      expect(run.passed, ['text']);
+    });
+
+    test('the stream hangs after cancellation', () async {
+      final run = await runZoned(
+        () => _run(
+          _FakeProvider(hangOnCancel: true),
+          arguments: ['--live', '--checks=cancel-stream,text'],
+        ),
+        zoneSpecification: ZoneSpecification(
+          createTimer: (self, parent, zone, duration, f) => parent.createTimer(
+            zone,
+            duration >= const Duration(seconds: 9) &&
+                    duration <= const Duration(seconds: 10)
+                ? const Duration(milliseconds: 20)
+                : duration,
+            f,
+          ),
+        ),
+      );
+
+      expect(run.failures.keys, ['cancel-stream']);
+      expect(
+        run.failures.values.single,
+        contains('did not end within 10 seconds'),
+      );
+      expect(run.passed, ['text']);
+    });
+
+    test('the follow-up request lost a signature', () async {
+      final run = await _run(
+        _FakeProvider(dropFollowUpSignatures: true),
+        arguments: ['--live', '--checks=reasoning-replay,text'],
+      );
+
+      expect(run.failures.keys, ['reasoning-replay']);
+      expect(
+        run.failures.values.single,
+        contains('follow-up request did not have every signature'),
+      );
+      expect(run.passed, ['text']);
+    });
   });
+
+  test('reasoning-replay reads streamed OpenAI reasoning metadata', () async {
+    final run = await _run(
+      _FakeProvider(
+        signature: null,
+        streamedReasoningMetadata: const {
+          'openai': {
+            'raw': {
+              'id': 'rs_openai_1',
+              'type': 'reasoning',
+              'encrypted_content': 'enc_openai_1',
+            },
+          },
+        },
+      ),
+      arguments: ['--live', '--checks=reasoning-replay'],
+      environment: const {
+        'OPENAI_API_KEY': _key,
+        'OPENAI_CANARY_MODEL': 'model-1',
+      },
+    );
+
+    expect(run.exitCode, 0);
+    expect(run.passed, ['reasoning-replay']);
+    expect(run.output, contains('signatures=2'));
+  });
+
+  test(
+    'a request with no token counts stays in requestsWithoutUsage',
+    () async {
+      final run = await _run(
+        _FakeProvider(usage: const LanguageModelV4Usage()),
+        arguments: ['--live', '--checks=structured-output'],
+      );
+
+      expect(run.exitCode, 0);
+      expect(run.output, contains('requests=1 requestsWithoutUsage=1'));
+    },
+  );
 
   group('failure output', () {
     test('has the check, status, error type, code and message', () async {
@@ -378,6 +512,130 @@ void main() {
       expect(run.failures, contains('text'));
       expect(run.output, isNot(contains(otherKey)));
     });
+
+    test('never leaks a cut key of another provider', () async {
+      const otherKey = 'other-provider-secret-0123456789';
+      final run = await _run(
+        _FakeProvider(error: StateError('${'x' * 475}$otherKey')),
+        arguments: ['--live', '--checks=text'],
+        environment: {..._environment, 'OTHER_API_KEY': otherKey},
+      );
+
+      expect(run.failures, contains('text'));
+      expect(run.output, contains('<redacted>'));
+      for (var i = 0; i + 8 <= otherKey.length; i += 4) {
+        expect(run.output, isNot(contains(otherKey.substring(i, i + 8))));
+      }
+    });
+
+    test(
+      'never leaks a key on a PASS line, including nested JSON and direct runs',
+      () async {
+        final run = await _run(
+          _FakeProvider(
+            answer: (_, text) => text.contains('4417')
+                ? jsonEncode({
+                    'orderId': 4417,
+                    'items': [
+                      {'name': 'mug $_key', 'quantity': 3},
+                      {'name': 'teapot', 'quantity': 1},
+                    ],
+                  })
+                : text,
+          ),
+          arguments: ['--live', '--checks=structured-output'],
+        );
+
+        expect(run.exitCode, 0);
+        expect(run.passed, ['structured-output']);
+        expect(run.output, contains('<redacted>'));
+        for (var i = 0; i + 8 <= _key.length; i += 4) {
+          expect(run.output, isNot(contains(_key.substring(i, i + 8))));
+        }
+
+        final directLines = <String>[];
+        final directResult = await runProviderCanary(
+          const ProviderCanaryConfig(
+            name: 'google',
+            apiKey: _key,
+            model: 'model-1',
+          ),
+          checks: const ['text'],
+          log: directLines.add,
+          connect: (_) =>
+              _FakeProvider(answer: (_, text) => 'READY $_key').models,
+        );
+        expect(directResult, (passed: 1, failed: 0));
+        expect(directLines.join('\n'), contains('<redacted>'));
+        expect(directLines.join('\n'), isNot(contains(_key)));
+      },
+    );
+
+    test(
+      'redacts path-encoded, base64url, unpadded base64, escaped-slash JSON, '
+      'and case-varied or bullet-masked echoed keys',
+      () {
+        final jsonInner = jsonEncode(_key);
+        final escapedSlash = jsonInner
+            .substring(1, jsonInner.length - 1)
+            .replaceAll('/', r'\/');
+        final b64 = base64Encode(utf8.encode(_key));
+        final b64Url = base64UrlEncode(utf8.encode(_key));
+        for (final encoded in [
+          Uri.encodeFull(_key),
+          escapedSlash,
+          b64.replaceAll('=', ''),
+          b64Url,
+          b64Url.replaceAll('=', ''),
+        ]) {
+          final redacted = redactSecrets('leaked: $encoded', const [_key]);
+          expect(redacted, 'leaked: <redacted>', reason: encoded);
+        }
+        for (final echo in [
+          'SK-ANT-API03-AB***YZ',
+          'aizasy...9xyz',
+          'sk-ab\u2022\u2022\u2022yz',
+        ]) {
+          expect(
+            redactSecrets('Incorrect API key: $echo', const []),
+            'Incorrect API key: <redacted>',
+            reason: echo,
+          );
+        }
+      },
+    );
+
+    test(
+      'unwraps nested retry errors and keeps failure type and code on one line',
+      () {
+        const inner = AiApiCallError(
+          'Rate limited',
+          statusCode: 429,
+          type: 'rate\nlimit',
+          code: 'too\tmany',
+        );
+        final nested = AiRetryError(
+          message: 'outer',
+          attempts: 2,
+          lastError: AiRetryError(
+            message: 'middle',
+            attempts: 1,
+            lastError: inner,
+          ),
+        );
+        final line = describeFailure(nested, const []);
+
+        expect(line, isNot(contains('\n')));
+        expect(
+          line,
+          allOf(
+            contains('error=AiApiCallError status=429'),
+            contains('type=rate limit code=too many'),
+            contains('message="Rate limited"'),
+          ),
+        );
+      },
+    );
   });
 }
 
@@ -451,8 +709,17 @@ class _FakeProvider {
   _FakeProvider({
     this.answer = _sameText,
     this.toolCalls = _healthyCalls,
+    this.keepToolInputs = false,
     this.signature = 'signature-1',
+    this.streamedReasoningMetadata,
     this.sendsSignatures = true,
+    this.dropFollowUpSignatures = false,
+    this.singleChunkWithLeadingEmpty = false,
+    this.hangOnCancel = false,
+    this.usage = const LanguageModelV4Usage(
+      inputTokens: LanguageModelV4InputTokenUsage(total: 10),
+      outputTokens: LanguageModelV4OutputTokenUsage(total: 7, reasoning: 3),
+    ),
     this.unknownModel = const AiApiCallError(
       'model: model-1-does-not-exist',
       statusCode: 404,
@@ -469,8 +736,14 @@ class _FakeProvider {
 
   final String Function(LanguageModelV4CallOptions options, String text) answer;
   final List<_Call> Function(int results) toolCalls;
+  final bool keepToolInputs;
   final String? signature;
+  final ProviderMetadata? streamedReasoningMetadata;
   final bool sendsSignatures;
+  final bool dropFollowUpSignatures;
+  final bool singleChunkWithLeadingEmpty;
+  final bool hangOnCancel;
+  final LanguageModelV4Usage usage;
   final AiApiCallError? unknownModel;
   final Object? error;
   final Duration? answerDelay;
@@ -502,7 +775,8 @@ class _FakeProvider {
               case final found when found.isNotEmpty)
             (
               name,
-              input is Map &&
+              !keepToolInputs &&
+                      input is Map &&
                       '${found.single.inputSchema}'.contains('passenger')
                   ? {'passenger': 'Ada'}
                   : input,
@@ -511,7 +785,11 @@ class _FakeProvider {
       if (next.isNotEmpty) {
         return [
           if (options.reasoning != LanguageModelV4Reasoning.providerDefault)
-            LanguageModelV4ReasoningPart(text: '', signature: signature),
+            LanguageModelV4ReasoningPart(
+              text: '',
+              signature: signature,
+              providerOptions: streamedReasoningMetadata,
+            ),
           for (final (index, (tool, input)) in next.indexed)
             LanguageModelV4ToolCallPart(
               toolCallId: 'call-$results-$index',
@@ -559,24 +837,33 @@ class _FakeLanguageModel extends LanguageModelV4 {
       finishReason: content.any((part) => part is LanguageModelV4ToolCallPart)
           ? LanguageModelV4FinishReason.toolCalls
           : LanguageModelV4FinishReason.stop,
-      usage: const LanguageModelV4Usage(
-        inputTokens: LanguageModelV4InputTokenUsage(total: 10),
-        outputTokens: LanguageModelV4OutputTokenUsage(total: 7, reasoning: 3),
-      ),
+      usage: fake.usage,
     );
   }
 
-  LanguageModelV4RequestMetadata _request(LanguageModelV4CallOptions options) =>
-      LanguageModelV4RequestMetadata(
-        body: {
-          if (fake.sendsSignatures)
-            'signatures': [
-              for (final message in options.prompt.messages)
-                for (final part in message.content)
-                  if (part is LanguageModelV4ReasoningPart) part.signature,
-            ],
-        },
-      );
+  LanguageModelV4RequestMetadata _request(LanguageModelV4CallOptions options) {
+    final isFollowUp = options.prompt.messages.any(
+      (message) => message.content.any(
+        (part) =>
+            part is LanguageModelV4TextPart &&
+            part.text.contains('from memory'),
+      ),
+    );
+    return LanguageModelV4RequestMetadata(
+      body: {
+        if (fake.sendsSignatures &&
+            !(fake.dropFollowUpSignatures && isFollowUp))
+          'signatures': [
+            for (final message in options.prompt.messages)
+              for (final part in message.content)
+                if (part is LanguageModelV4ReasoningPart) ...[
+                  part.signature,
+                  part.providerOptions,
+                ],
+          ],
+      },
+    );
+  }
 
   @override
   Future<LanguageModelV4GenerateResult> doGenerate(
@@ -610,7 +897,11 @@ class _FakeLanguageModel extends LanguageModelV4 {
     LanguageModelV4CallOptions options,
   ) {
     final pieces = parts.expand((part) {
-      if (part is! StreamPartTextDelta || part.delta.length < 2) return [part];
+      if (part is! StreamPartTextDelta) return [part];
+      if (fake.singleChunkWithLeadingEmpty) {
+        return [StreamPartTextDelta(id: part.id, delta: ''), part];
+      }
+      if (part.delta.length < 2) return [part];
       final middle = part.delta.length ~/ 2;
       return [
         for (final delta in [
@@ -627,6 +918,9 @@ class _FakeLanguageModel extends LanguageModelV4 {
     // A controller, like the real adapters: a generator that waits forever
     // could not be cancelled.
     final open = StreamController<LanguageModelV4StreamPart>();
+    if (fake.hangOnCancel) {
+      open.onCancel = () => Completer<void>().future;
+    }
     pieces.take(3).listen(open.add);
     return open.stream;
   }

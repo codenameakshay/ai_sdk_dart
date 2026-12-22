@@ -35,10 +35,11 @@ passed. A dash means that the check did not run on that model.
 | `embeddings` | `gemini-embedding-2` | Passed |
 | `speech`, WAV output | `gemini-3.8-flash-lite-tts` | Passed |
 
-The first live run, earlier the same day, failed `stream-no-argument-tool` on
-`claude-haiku-5-5`. The Anthropic adapter gave the tool an empty string instead
-of an empty object. Version 3.1.0 has this bug. The commit above includes the
-fix.
+The first live run, earlier the same day, failed two checks on
+`claude-haiku-5-5`: `stream-no-argument-tool`, because the Anthropic adapter
+gave the tool an empty string instead of an empty object (version 3.1.0 has
+this bug), and `reasoning-replay`, because the first prompt was simple enough
+for adaptive thinking to skip reasoning. Commit `a9d2d4b` includes both fixes.
 
 **Not live-tested:**
 
@@ -67,8 +68,8 @@ without a release of this repository.
 | `embeddings` | `embedMany` puts two similar sentences closer together than two different ones. Google only. |
 | `speech` | `generateSpeech` returns a WAV file that is 1 to 15 seconds long and not silent. Google only. |
 
-The checks use the portable `reasoning` setting. OpenAI also gets the native
-`reasoningSummary` option, because it returns no reasoning without it.
+`reasoning-replay` uses the portable `reasoning` setting. OpenAI also gets the
+native `reasoningSummary` option, because it returns no reasoning without it.
 
 `cancel-stream` proves what the caller sees. It does not prove that the
 provider stopped generating, or stopped charging.

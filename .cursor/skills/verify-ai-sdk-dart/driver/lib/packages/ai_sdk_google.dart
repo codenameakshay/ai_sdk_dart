@@ -3,6 +3,9 @@
 // Fixture checks answer in the Gemini API wire format: generateContent JSON,
 // streamGenerateContent?alt=sse chunks (plain `data:` lines, no event names)
 // and batchEmbedContents. There is no Google key, so there are no live checks.
+import 'dart:convert';
+import 'dart:typed_data';
+
 import 'package:ai_sdk_dart/ai_sdk_dart.dart';
 import 'package:ai_sdk_google/ai_sdk_google.dart';
 import 'package:ai_sdk_provider/ai_sdk_provider.dart';
@@ -215,7 +218,8 @@ final checks = PackageChecks(_package, [
         (_) => FixtureResponse.json(_response([_text('Hello from Gemini.')])),
       );
       final result = await generateText(
-        model: _model(ctx, server),
+        // Newer models ignore temperature, topP and topK.
+        model: _model(ctx, server, modelId: 'gemini-3.1-pro-preview'),
         system: 'Be brief.',
         maxOutputTokens: 64,
         temperature: 0.2,
@@ -237,7 +241,11 @@ final checks = PackageChecks(_package, [
       ctx.observe('text', result.text);
       ctx.observe('usage', result.usage);
       ctx.observe('finishReason', '${result.finishReason}');
-      final request = ctx.singleRequest(server, _generate, method: 'POST');
+      final request = ctx.singleRequest(
+        server,
+        '/v1beta/models/gemini-3.1-pro-preview:generateContent',
+        method: 'POST',
+      );
       final body = request.jsonObject;
       ctx.expectEquals(body['systemInstruction'], {
         'parts': [
@@ -267,6 +275,42 @@ final checks = PackageChecks(_package, [
         'finish reason',
       );
       ctx.expectEquals(result.rawFinishReason, 'STOP', 'raw finish reason');
+    },
+  ),
+  Check(
+    id: 'ignored-settings',
+    feature: 'google-generate',
+    description:
+        'An unknown Gemini id gets the limits of the newest models: '
+        'temperature, topP and topK are not sent, and each one is reported as '
+        'a warning.',
+    run: (ctx) async {
+      final server = await ctx.server(
+        (_) => FixtureResponse.json(_response([_text('ok')])),
+      );
+      final result = await generateText(
+        model: _model(ctx, server),
+        prompt: 'Hi.',
+        maxOutputTokens: 64,
+        temperature: 0.2,
+        topP: 0.9,
+        topK: 20,
+      );
+      final request = ctx.singleRequest(server, _generate, method: 'POST');
+      final dropped = result.warnings
+          .whereType<LanguageModelV4UnsupportedWarning>()
+          .map((warning) => warning.feature)
+          .toList();
+      ctx.observe('generationConfig', _generationConfig(request));
+      ctx.observe('dropped', dropped);
+      ctx.expectEquals(_generationConfig(request), {
+        'maxOutputTokens': 64,
+      }, 'generationConfig');
+      ctx.expectEquals(dropped, [
+        'temperature',
+        'topP',
+        'topK',
+      ], 'settings with a warning');
     },
   ),
   Check(
@@ -800,6 +844,56 @@ final checks = PackageChecks(_package, [
       ctx.expectEquals(many.embeddings.length, 2, 'batch size');
       ctx.expectEquals(many.embeddings[1].embedding[0], 0.2, 'second vector');
       ctx.expectEquals(model.modelId, 'gemini-embedding-2', 'modelId');
+    },
+  ),
+  Check(
+    id: 'speech-wav',
+    feature: 'google-speech',
+    description:
+        'google.speech() posts the text and voice to :generateContent, and '
+        'puts a WAV header with the rate of the response on raw PCM.',
+    run: (ctx) async {
+      const pcm = [1, 0, 2, 0];
+      final server = await ctx.server(
+        (_) => FixtureResponse.json(
+          _response([
+            {
+              'inlineData': {
+                'mimeType': 'audio/L16;codec=pcm;rate=16000',
+                'data': base64Encode(pcm),
+              },
+            },
+          ]),
+        ),
+      );
+      final speech = await generateSpeech(
+        model: _provider(ctx, server).speech('gemini-3.8-flash-lite-tts'),
+        text: 'Hello.',
+        voice: 'Puck',
+      );
+      final request = ctx.singleRequest(
+        server,
+        '/v1beta/models/gemini-3.8-flash-lite-tts:generateContent',
+        method: 'POST',
+      );
+      final header = ByteData.sublistView(speech.audio);
+      final sampleRate = header.getUint32(24, Endian.little);
+      ctx.observe('mediaType', speech.mediaType);
+      ctx.observe('sampleRate', sampleRate);
+      ctx.expectEquals(_generationConfig(request), {
+        'responseModalities': ['AUDIO'],
+        'speechConfig': {
+          'voiceConfig': {'voice': 'Puck'},
+        },
+      }, 'generationConfig');
+      ctx.expectEquals(speech.mediaType, 'audio/wav', 'media type');
+      ctx.expectEquals(
+        ascii.decode(speech.audio.sublist(0, 4)),
+        'RIFF',
+        'file header',
+      );
+      ctx.expectEquals(sampleRate, 16000, 'sample rate');
+      ctx.expectEquals(speech.audio.sublist(44), pcm, 'samples');
     },
   ),
   Check(

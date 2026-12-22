@@ -24,11 +24,14 @@ final provider = AzureOpenAIProvider(
 );
 
 final result = await generateText(
-  model: provider('my-chat-deployment'),
+  model: provider('my-deployment'),
   prompt: 'Say hello from Azure OpenAI!',
 );
 print(result.text);
 ```
+
+For GPT-5 and later deployments, use `provider.responses('my-deployment')`. It
+sends requests to Azure's Responses API.
 
 ### Streaming
 
@@ -36,7 +39,7 @@ print(result.text);
 import 'dart:io';
 
 final result = await streamText(
-  model: provider('my-chat-deployment'),
+  model: provider('my-deployment'),
   prompt: 'Count from 1 to 5.',
 );
 await for (final chunk in result.textStream) {
@@ -76,7 +79,7 @@ final registry = createProviderRegistry({
   ),
 });
 
-final model = registry.languageModel('azure:my-chat-deployment');
+final model = registry.languageModel('azure:my-deployment');
 ```
 
 ## License

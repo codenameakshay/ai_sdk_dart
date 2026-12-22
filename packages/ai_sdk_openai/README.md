@@ -34,14 +34,16 @@ print(result.text);
 The provider has two language-model entry points:
 
 - `openai.responses(modelId)` sends OpenAI Responses API requests. Use it for
-  the GPT-6 models (`gpt-6-luna`, `gpt-6-sol`, `gpt-6-astra`). The
-  [provider capability catalog](https://github.com/codenameakshay/ai_sdk_dart/blob/main/docs/provider-capability-catalog.md)
-  lists them on the Responses API. The canary harness is configured to use
-  this path, but no live canary run has been performed.
+  GPT-6 models (`gpt-6-luna`, `gpt-6.2-sol`, `gpt-6.3-astra`). The canary
+  harness is configured to use this path, but no live canary run has been
+  performed.
 - `openai(modelId)` and `openai.chat(modelId)` send Chat Completions requests.
-  This package has not qualified the GPT-6 models on that path, so a `gpt-6*`
-  ID adds a `compatibility` warning to `result.warnings`. Use it for
-  models that support Chat Completions, such as `gpt-5.4-mini`.
+  On this API, GPT-6 models call tools only without reasoning, or not at all, so
+  a `gpt-6*` ID adds a `compatibility` warning to `result.warnings`. This path
+  still suits models such as `gpt-5.4-mini`.
+
+Settings that a model rejects are dropped with a warning. To send one anyway,
+put it in `providerOptions['openai']`.
 
 ### Streaming
 
@@ -78,6 +80,15 @@ final result = await generateImage(
   prompt: 'A futuristic city at sunset.',
 );
 ```
+
+### Speech and transcription
+
+`openai.transcription('gpt-transcribe')` turns recorded audio into text.
+
+OpenAI shuts down all `/v1/audio/speech` models on January 6, 2027.
+`openai.speech` has no OpenAI replacement after that. It still works with another
+server that has the same endpoint, through `OpenAIProvider(baseUrl: ...)`. See
+[`example/example.md`](example/example.md).
 
 ### Reasoning
 

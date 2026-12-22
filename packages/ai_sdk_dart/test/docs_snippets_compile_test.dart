@@ -12,7 +12,7 @@ void main() {
       final apiKey = Platform.environment['OPENAI_API_KEY'] ?? 'test-key';
       final provider = OpenAIProvider(apiKey: apiKey);
       final result = await generateText(
-        model: provider('gpt-4.1-mini'),
+        model: provider.responses('gpt-6-luna'),
         prompt: 'Say hello from AI SDK Dart!',
       );
       print(result.text);
@@ -20,7 +20,7 @@ void main() {
 
     Future<void> streaming() async {
       final result = await streamText(
-        model: openai('gpt-4.1-mini'),
+        model: openai.responses('gpt-6-luna'),
         prompt: 'Count from 1 to 5.',
       );
       await for (final chunk in result.textStream) {
@@ -30,7 +30,7 @@ void main() {
 
     Future<void> structuredOutput() async {
       final result = await generateText<Map<String, dynamic>>(
-        model: openai('gpt-4.1-mini'),
+        model: openai.responses('gpt-6-luna'),
         prompt: 'Return the capital and currency of Japan as JSON.',
         output: Output.object(
           schema: Schema<Map<String, dynamic>>(
@@ -50,7 +50,7 @@ void main() {
 
     Future<void> tools() async {
       final result = await generateText(
-        model: openai('gpt-4.1-mini'),
+        model: openai.responses('gpt-6-luna'),
         prompt: 'What is the weather in Paris?',
         maxSteps: 5,
         tools: {
@@ -78,7 +78,7 @@ void main() {
   test('anthropic README and example snippets compile', () {
     Future<void> streaming() async {
       final result = await streamText(
-        model: anthropic('claude-sonnet-4-5'),
+        model: anthropic('claude-haiku-5-5'),
         prompt: 'Write a haiku about Dart.',
       );
       await for (final chunk in result.textStream) {
@@ -86,24 +86,38 @@ void main() {
       }
     }
 
-    Future<void> reasoningMiddleware() async {
-      final model = wrapLanguageModel(
-        model: anthropic('claude-sonnet-4-5'),
-        middleware: extractReasoningMiddleware(tagName: 'think'),
-      );
-      final result = await generateText(
-        model: model,
-        prompt: 'Solve: if 3x + 5 = 20, what is x?',
-      );
-      print(result.reasoningText);
-    }
-
     Future<void> thinkingOptions() async {
       final result = await generateText(
-        model: anthropic('claude-opus-4-5'),
+        model: anthropic('claude-haiku-5-5'),
         prompt: 'Prove that sqrt(2) is irrational.',
         providerOptions: {
-          'anthropic': AnthropicThinkingOptions(budgetTokens: 5000).toMap(),
+          'anthropic': {
+            'thinking': {'type': 'adaptive', 'display': 'summarized'},
+            'effort': 'high',
+          },
+        },
+      );
+      print(result.reasoningText);
+      final fast = await generateText(
+        model: anthropic('claude-haiku-5-5'),
+        prompt: 'What is 2 + 2?',
+        providerOptions: {
+          'anthropic': AnthropicThinkingOptions(speed: 'fast').toMap(),
+        },
+      );
+      print(fast.text);
+    }
+
+    Future<void> cachedThinking() async {
+      final result = await generateText(
+        model: anthropic('claude-haiku-5-5'),
+        prompt: 'Solve step by step: if 3x + 5 = 20, what is x?',
+        providerOptions: {
+          'anthropic': AnthropicLanguageModelOptions(
+            thinking: AnthropicThinkingOptions(adaptive: true),
+            effort: 'high',
+            cacheControl: AnthropicCacheControlOptions(ttl: '5m'),
+          ).toMap(),
         },
       );
       print(result.text);
@@ -111,11 +125,8 @@ void main() {
 
     Future<void> defaultSettingsSnippet() async {
       final model = wrapLanguageModel(
-        model: anthropic('claude-sonnet-4-5'),
-        middleware: defaultSettingsMiddleware(
-          temperature: 0.3,
-          maxOutputTokens: 512,
-        ),
+        model: anthropic('claude-haiku-5-5'),
+        middleware: defaultSettingsMiddleware(maxOutputTokens: 4096),
       );
       final result = await generateText(
         model: model,
@@ -126,8 +137,8 @@ void main() {
 
     expect([
       streaming,
-      reasoningMiddleware,
       thinkingOptions,
+      cachedThinking,
       defaultSettingsSnippet,
     ], hasLength(4));
   });
@@ -135,7 +146,7 @@ void main() {
   test('google README and example snippets compile', () {
     Future<void> streaming() async {
       final result = await streamText(
-        model: google('gemini-2.0-flash'),
+        model: google('gemini-3.5-flash-lite'),
         prompt: 'Tell me about the history of the internet.',
       );
       await for (final chunk in result.textStream) {
@@ -145,7 +156,7 @@ void main() {
 
     Future<void> structuredOutput() async {
       final result = await generateText<Map<String, dynamic>>(
-        model: google('gemini-2.0-flash'),
+        model: google('gemini-3.5-flash-lite'),
         prompt: 'Return the capital and timezone of Japan as JSON.',
         output: Output.object(
           schema: Schema<Map<String, dynamic>>(
@@ -168,7 +179,7 @@ void main() {
         apiKey: Platform.environment['GOOGLE_API_KEY'] ?? 'test-key',
       );
       final result = await generateText(
-        model: provider('gemini-2.0-flash'),
+        model: provider('gemini-3.5-flash-lite'),
         prompt: 'Hello!',
       );
       print(result.text);
@@ -180,7 +191,7 @@ void main() {
   test('openai README and example snippets compile', () {
     Future<void> streaming() async {
       final result = await streamText(
-        model: openai('gpt-4.1'),
+        model: openai.responses('gpt-6-luna'),
         prompt: 'Tell me a joke.',
       );
       await for (final chunk in result.textStream) {
@@ -190,15 +201,29 @@ void main() {
 
     Future<void> imageGeneration() async {
       final result = await generateImage(
-        model: openai.image('dall-e-3'),
+        model: openai.image('gpt-image-2.6-flare'),
         prompt: 'A futuristic city at sunset.',
       );
       print(result.images.length);
     }
 
+    Future<void> speechServer() async {
+      final server = OpenAIProvider(
+        apiKey: Platform.environment['GROQ_API_KEY'],
+        baseUrl: 'https://api.groq.com/openai/v1',
+      );
+      final result = await generateSpeech(
+        model: server.speech('canopylabs/orpheus-v1-english'),
+        text: 'Hello from AI SDK Dart!',
+        voice: 'troy',
+        format: 'wav',
+      );
+      await File('output.wav').writeAsBytes(result.audio);
+    }
+
     Future<void> reasoningOptions() async {
       final result = await generateText(
-        model: openai('o4-mini'),
+        model: openai.responses('gpt-6-luna'),
         prompt: 'Solve the Tower of Hanoi for 4 disks.',
         providerOptions: {
           'openai': OpenAILanguageModelOptions(
@@ -213,11 +238,11 @@ void main() {
     Future<void> providerRegistrySnippet() async {
       final registry = createProviderRegistry({
         'openai': RegistrableProvider(
-          languageModelFactory: openai.call,
+          languageModelFactory: openai.responses,
           embeddingModelFactory: openai.embedding,
         ),
       });
-      final model = registry.languageModel('openai:gpt-4.1-mini');
+      final model = registry.languageModel('openai:gpt-6-luna');
       final result = await generateText(model: model, prompt: 'Hello!');
       print(result.text);
     }
@@ -225,8 +250,9 @@ void main() {
     expect([
       streaming,
       imageGeneration,
+      speechServer,
       reasoningOptions,
       providerRegistrySnippet,
-    ], hasLength(4));
+    ], hasLength(5));
   });
 }

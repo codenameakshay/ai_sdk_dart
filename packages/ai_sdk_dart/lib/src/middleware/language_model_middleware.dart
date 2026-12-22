@@ -51,12 +51,12 @@ abstract interface class LanguageModelMiddleware {
 /// Mirrors the JS AI SDK v6 signature:
 /// ```dart
 /// final wrapped = wrapLanguageModel(
-///   model: openai('gpt-4o'),
+///   model: openai.responses('gpt-6-luna'),
 ///   middleware: extractReasoningMiddleware(),
 /// );
 /// // or with multiple middleware:
 /// final wrapped = wrapLanguageModel(
-///   model: openai('gpt-4o'),
+///   model: openai.responses('gpt-6-luna'),
 ///   middleware: [mw1, mw2],
 /// );
 /// ```

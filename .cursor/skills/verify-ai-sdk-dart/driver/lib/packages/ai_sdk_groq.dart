@@ -13,7 +13,7 @@ import 'package:dio/dio.dart';
 import '../harness.dart';
 
 const _package = 'ai_sdk_groq';
-const _model = 'llama-3.3-70b-versatile';
+const _model = 'openai/gpt-oss-20b';
 
 GroqProvider _provider(
   CheckContext ctx,
@@ -337,7 +337,7 @@ final checks = PackageChecks(_package, [
       const options = {
         'groq': {'reasoning_format': 'parsed'},
       };
-      final model = _provider(ctx, server)('qwen/qwen3-32b');
+      final model = _provider(ctx, server)('qwen/qwen3.8-27b');
       final generated = await generateText(
         model: model,
         prompt: '2+2?',

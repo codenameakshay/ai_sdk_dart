@@ -67,7 +67,7 @@ class _EmbeddingsPageState extends State<EmbeddingsPage> {
       final result = await embedMany<String>(
         model: useOpenAi
             ? _openAi.embedding('text-embedding-3-small')
-            : _google.embedding('text-embedding-004'),
+            : _google.embedding('gemini-embedding-2'),
         values: values,
         maxEmbeddingsPerCall: _maxEmbeddingsPerCall,
         maxParallelCalls: _maxParallelCalls,
@@ -124,11 +124,11 @@ class _EmbeddingsPageState extends State<EmbeddingsPage> {
         });
       } else {
         final e1 = await embed(
-          model: _google.embedding('text-embedding-004'),
+          model: _google.embedding('gemini-embedding-2'),
           value: text1,
         );
         final e2 = await embed(
-          model: _google.embedding('text-embedding-004'),
+          model: _google.embedding('gemini-embedding-2'),
           value: text2,
         );
         if (!mounted) return;

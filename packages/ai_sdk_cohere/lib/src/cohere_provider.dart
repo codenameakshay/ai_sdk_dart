@@ -12,11 +12,11 @@ import 'package:dio/dio.dart';
 /// Example:
 /// ```dart
 /// // Language model
-/// final model = cohere('command-r-plus');
+/// final model = cohere('command-a-plus-05-2026');
 /// final result = await generateText(model: model, prompt: 'Hello');
 ///
 /// // Reranking
-/// final ranker = cohere.rerank('rerank-english-v4.0');
+/// final ranker = cohere.rerank('rerank-v5.0-fast');
 /// final ranked = await rerank(
 ///   model: ranker,
 ///   query: 'What is AI?',

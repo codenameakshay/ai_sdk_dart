@@ -46,15 +46,25 @@ Future<void> main(List<String> args) async {
             request.response.headers.contentType = ContentType.json;
             request.response.write(
               jsonEncode({
-                'choices': [
+                'status': 'completed',
+                'output': [
                   {
-                    'index': 0,
-                    'message': {
-                      'role': 'assistant',
-                      'content': '80 km/h',
-                      'reasoning_content': '60 divided by 0.75 is 80.',
-                    },
-                    'finish_reason': 'stop',
+                    'type': 'reasoning',
+                    'id': 'rs_1',
+                    'summary': [
+                      {
+                        'type': 'summary_text',
+                        'text': '60 divided by 0.75 is 80.',
+                      },
+                    ],
+                  },
+                  {
+                    'type': 'message',
+                    'id': 'msg_1',
+                    'role': 'assistant',
+                    'content': [
+                      {'type': 'output_text', 'text': '80 km/h'},
+                    ],
                   },
                 ],
               }),
@@ -149,23 +159,17 @@ Future<void> main(List<String> args) async {
             );
             for (final event in [
               {
-                'choices': [
-                  {
-                    'index': 0,
-                    'delta': {'content': '{}'},
-                    'finish_reason': null,
-                  },
-                ],
+                'type': 'response.output_text.delta',
+                'item_id': 'msg_1',
+                'delta': '{}',
               },
               {
-                'choices': [
-                  {'index': 0, 'delta': {}, 'finish_reason': 'stop'},
-                ],
+                'type': 'response.completed',
+                'response': {'status': 'completed'},
               },
             ]) {
               request.response.write('data: ${jsonEncode(event)}\n\n');
             }
-            request.response.write('data: [DONE]\n\n');
             await request.response.close();
           });
           _redirect = endpoint;

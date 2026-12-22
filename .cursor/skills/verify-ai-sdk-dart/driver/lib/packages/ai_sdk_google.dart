@@ -677,11 +677,11 @@ final checks = PackageChecks(_package, [
       }
 
       final budgetHigh = await thinkingFor(
-        'gemini-2.5-flash',
+        'gemini-2.5-flash-lite',
         LanguageModelV4Reasoning.high,
       );
       final budgetNone = await thinkingFor(
-        'gemini-2.5-flash',
+        'gemini-2.5-flash-lite',
         LanguageModelV4Reasoning.none,
       );
       final levelMedium = await thinkingFor(
@@ -745,7 +745,7 @@ final checks = PackageChecks(_package, [
     id: 'embeddings',
     feature: 'google-embeddings',
     description:
-        'google.embedding(text-embedding-004) posts :batchEmbedContents with '
+        'google.embedding(gemini-embedding-2) posts :batchEmbedContents with '
         'one request per value and returns the vectors for embed and embedMany.',
     run: (ctx) async {
       final server = await ctx.server((request) {
@@ -759,12 +759,12 @@ final checks = PackageChecks(_package, [
           ],
         });
       });
-      final model = _provider(ctx, server).embedding('text-embedding-004');
+      final model = _provider(ctx, server).embedding('gemini-embedding-2');
       final one = await embed(model: model, value: 'hello');
       final many = await embedMany(model: model, values: ['a', 'b']);
       ctx.observe('embedding', one.embedding);
       ctx.observe('many', many.embeddings.map((e) => e.embedding).toList());
-      const path = '/v1beta/models/text-embedding-004:batchEmbedContents';
+      const path = '/v1beta/models/gemini-embedding-2:batchEmbedContents';
       final requests = ctx.requestsTo(server, path, method: 'POST');
       ctx.expectEquals(requests.length, 2, 'request count');
       ctx.expectEquals(
@@ -774,7 +774,7 @@ final checks = PackageChecks(_package, [
       );
       ctx.expectEquals(requests[0].jsonObject['requests'], [
         {
-          'model': 'models/text-embedding-004',
+          'model': 'models/gemini-embedding-2',
           'content': {
             'parts': [
               {'text': 'hello'},
@@ -799,7 +799,7 @@ final checks = PackageChecks(_package, [
       ctx.expectEquals(one.embedding, [0.1, 0.2, 0.3], 'vector');
       ctx.expectEquals(many.embeddings.length, 2, 'batch size');
       ctx.expectEquals(many.embeddings[1].embedding[0], 0.2, 'second vector');
-      ctx.expectEquals(model.modelId, 'text-embedding-004', 'modelId');
+      ctx.expectEquals(model.modelId, 'gemini-embedding-2', 'modelId');
     },
   ),
   Check(

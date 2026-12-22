@@ -25,7 +25,7 @@ The non-text half of `ai_sdk_dart`: embeddings, image, speech, transcription and
 
 - Import `package:ai_sdk_dart/ai_sdk_dart.dart` and call `embed`, `embedMany`, `cosineSimilarity`, `generateImage`, `generateSpeech`, `transcribe` and `rerank` with a model from a provider package (`openai.embedding(...)`, `cohere.rerank(...)`).
 - Wrap a model with `wrapLanguageModel`, `wrapEmbeddingModel` or `wrapImageModel` and pass the wrapper to the same functions.
-- Build a registry with `createProviderRegistry({...})` or `customProvider(...)` and resolve models with `registry.languageModel('openai:gpt-4.1-mini')`.
+- Build a registry with `createProviderRegistry({...})` or `customProvider(...)` and resolve models with `registry.languageModel('openai:gpt-5.4-mini')`.
 - Pass `telemetry: TelemetrySettings(...)` to `generateText` or `streamText`. Catch `AiApiCallError` and `AiRetryError` around any call.
 - In tests, import `package:ai_sdk_dart/test.dart` for the mocks.
 

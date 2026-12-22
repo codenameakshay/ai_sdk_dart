@@ -29,7 +29,7 @@ the model/tool configuration in one place and lets a single agent back multiple 
 
 ```dart
 final agent = ToolLoopAgent(
-  model: openai('gpt-4.1-mini'),
+  model: openai.responses('gpt-6-luna'),
   instructions: 'You are a helpful assistant.',
   // tools: {...}, maxSteps: 5,  // optional
 );
@@ -58,7 +58,7 @@ class _ChatPageState extends State<ChatPage> {
   @override
   void initState() {
     super.initState();
-    _agent = ToolLoopAgent(model: openai('gpt-4.1-mini'));
+    _agent = ToolLoopAgent(model: openai.responses('gpt-6-luna'));
     _chat = ChatController(
       onFinish: (message) => debugPrint('Done: ${message.content}'),
       onError: (error) => debugPrint('Error: $error'),
@@ -135,7 +135,7 @@ added to `messages`, so `reload()` retries the same user turn. The next request,
 
 ```dart
 final completion = CompletionController(
-  agent: ToolLoopAgent(model: openai('gpt-4.1-mini')),
+  agent: ToolLoopAgent(model: openai.responses('gpt-6-luna')),
 );
 
 await completion.complete('Explain async/await in Dart.');
@@ -163,12 +163,14 @@ final schema = Schema<Map<String, dynamic>>(
   jsonSchema: const {
     'type': 'object',
     'properties': {'title': {'type': 'string'}},
+    'required': ['title'],
+    'additionalProperties': false,
   },
   fromJson: (json) => json,
 );
 
 final controller = ObjectStreamController<Map<String, dynamic>>(
-  model: openai('gpt-4.1-mini'),
+  model: openai.responses('gpt-6-luna'),
   schema: schema,
 );
 
@@ -186,7 +188,7 @@ controller.dispose();
 
 ```dart
 final streamResult = await streamText<Map<String, dynamic>>(
-  model: openai('gpt-4.1-mini'),
+  model: openai.responses('gpt-6-luna'),
   prompt: 'Give me a book title as JSON.',
   output: Output.object(schema: schema),
 );
@@ -232,7 +234,7 @@ class ChatScreen extends StatefulWidget {
 
 class _ChatScreenState extends State<ChatScreen> {
   final _agent = ToolLoopAgent(
-    model: openai('gpt-4.1-mini'),
+    model: openai.responses('gpt-6-luna'),
     instructions: 'You are a helpful assistant.',
   );
   final _chat = ChatController();

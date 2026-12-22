@@ -89,7 +89,7 @@ class _ObjectStreamPageState extends State<ObjectStreamPage> {
     _cancellation = cancellation;
     try {
       final result = await streamObject(
-        model: widget.testModel ?? _openAi('gpt-4.1-mini'),
+        model: widget.testModel ?? _openAi.responses('gpt-6-luna'),
         schema: _schema,
         instructions: 'Generate a JSON country profile.',
         prompt: 'Generate a country profile for $country.',

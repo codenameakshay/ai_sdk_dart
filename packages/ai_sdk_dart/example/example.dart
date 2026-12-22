@@ -31,7 +31,7 @@ Future<void> main() async {
 
 Future<void> runExamples(OpenAIProvider provider) async {
   try {
-    final model = provider('gpt-4.1-mini');
+    final model = provider.responses('gpt-6-luna');
     await _instructionsAndUsage(model);
     await _streamingCanonicalEvents(model);
     await _canonicalCallbacksAndAggregate(model);

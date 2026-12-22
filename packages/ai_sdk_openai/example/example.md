@@ -16,12 +16,15 @@ The top-level `openai` factory reads
 
 ## Text generation
 
+`openai.responses(modelId)` returns a `LanguageModelV4` backed by the OpenAI
+Responses API. Use it for the GPT-6 models:
+
 ```dart
 import 'package:ai_sdk_dart/ai_sdk_dart.dart';
 import 'package:ai_sdk_openai/ai_sdk_openai.dart';
 
 final result = await generateText(
-  model: openai('gpt-4.1-mini'),
+  model: openai.responses('gpt-6-luna'),
   prompt: 'Say hello from AI SDK Dart!',
 );
 print(result.text);
@@ -30,15 +33,15 @@ print('tokens used: ${result.usage}');
 
 ---
 
-## Responses API
+## Chat Completions
 
-`openai.responses(modelId)` returns a `LanguageModelV4` backed by the OpenAI
-Responses API instead of Chat Completions. It works with `generateText` and
-`streamText` exactly like `openai(modelId)`:
+`openai(modelId)` and `openai.chat(modelId)` send Chat Completions requests.
+They work with `generateText` and `streamText` in the same way. A `gpt-6*` ID
+adds a `compatibility` warning here, so use a model such as `gpt-5.4-mini`:
 
 ```dart
 final result = await generateText(
-  model: openai.responses('gpt-4.1-mini'),
+  model: openai.chat('gpt-5.4-mini'),
   prompt: 'Say hello from AI SDK Dart!',
 );
 print(result.text);
@@ -55,7 +58,7 @@ require `openai.responses(...)`, not `openai(...)`:
 
 ```dart
 final result = await generateText(
-  model: openai.responses('gpt-4.1-mini'),
+  model: openai.responses('gpt-6-luna'),
   prompt: 'What happened in the news today?',
   providerDefinedTools: [OpenAIWebSearchTool()],
 );
@@ -71,7 +74,7 @@ print(result.text);
 
 ```dart
 final result = await generateText(
-  model: openai.responses('gpt-4.1-mini'),
+  model: openai.responses('gpt-6-luna'),
   prompt: 'Search our docs and summarize the onboarding steps.',
   providerDefinedTools: [
     OpenAIFileSearchTool(vectorStoreIds: ['vs_123']),
@@ -89,7 +92,7 @@ final result = await generateText(
 import 'dart:io';
 
 final result = await streamText(
-  model: openai('gpt-4.1-mini'),
+  model: openai.responses('gpt-6-luna'),
   prompt: 'Count from 1 to 5.',
 );
 await for (final chunk in result.textStream) {
@@ -103,7 +106,7 @@ await for (final chunk in result.textStream) {
 
 ```dart
 final result = await generateText<Map<String, dynamic>>(
-  model: openai('gpt-4.1-mini'),
+  model: openai.responses('gpt-6-luna'),
   prompt: 'Return the capital and currency of Japan as JSON.',
   output: Output.object(
     schema: Schema<Map<String, dynamic>>(
@@ -113,6 +116,9 @@ final result = await generateText<Map<String, dynamic>>(
           'capital': {'type': 'string'},
           'currency': {'type': 'string'},
         },
+        // OpenAI's strict mode needs both of these lines.
+        'required': ['capital', 'currency'],
+        'additionalProperties': false,
       },
       fromJson: (json) => json,
     ),
@@ -127,7 +133,7 @@ print(result.output); // {capital: Tokyo, currency: JPY}
 
 ```dart
 final result = await generateText(
-  model: openai('gpt-4.1-mini'),
+  model: openai.responses('gpt-6-luna'),
   prompt: 'What is the weather in Paris?',
   maxSteps: 5,
   tools: {
@@ -166,11 +172,11 @@ print('similarity: ${cosineSimilarity(a.embedding, b.embedding)}');
 
 ---
 
-## Image generation (DALL-E 3)
+## Image generation
 
 ```dart
 final result = await generateImage(
-  model: openai.image('dall-e-3'),
+  model: openai.image('gpt-image-2.6-flare'),
   prompt: 'A futuristic city skyline at sunset, digital art.',
 );
 print('${result.image.bytes.length} bytes of ${result.image.mediaType}');
@@ -180,18 +186,36 @@ print('${result.image.bytes.length} bytes of ${result.image.mediaType}');
 
 ## Speech synthesis (TTS)
 
+`openai.speech(modelId)` sends requests to `/v1/audio/speech`. OpenAI
+[shuts down](https://developers.openai.com/api/docs/deprecations#2026-10-01-text-to-speech-models)
+every model on that endpoint on January 6, 2027. Its replacement,
+`gpt-realtime-2.1-mini`, needs the Realtime API and does not work here.
+
+Other servers use the same endpoint format. Set `baseUrl` and use a model and a
+voice from that server, for example
+[Groq](https://console.groq.com/docs/text-to-speech):
+
 ```dart
-final result = await generateSpeech(
-  model: openai.speech('tts-1'),
-  text: 'Hello from AI SDK Dart!',
+import 'dart:io';
+
+final speechServer = OpenAIProvider(
+  apiKey: Platform.environment['GROQ_API_KEY'],
+  baseUrl: 'https://api.groq.com/openai/v1',
 );
-// result.audio is a Uint8List of MP3 audio bytes
-await File('output.mp3').writeAsBytes(result.audio);
+
+final result = await generateSpeech(
+  model: speechServer.speech('canopylabs/orpheus-v1-english'),
+  text: 'Hello from AI SDK Dart!',
+  voice: 'troy',
+  format: 'wav',
+);
+// result.audio is a Uint8List of WAV audio bytes
+await File('output.wav').writeAsBytes(result.audio);
 ```
 
 ---
 
-## Transcription (Whisper)
+## Transcription
 
 ```dart
 import 'dart:io';
@@ -199,7 +223,7 @@ import 'dart:typed_data';
 
 final audioBytes = await File('recording.mp3').readAsBytes();
 final result = await transcribe(
-  model: openai.transcription('whisper-1'),
+  model: openai.transcription('gpt-transcribe'),
   audio: audioBytes,
   audioMediaType: 'audio/mpeg',
 );
@@ -213,8 +237,8 @@ print(result.text);
 ```dart
 final azureModel = OpenAIProvider(
   apiKey: 'your-azure-key',
-  baseUrl: 'https://my-resource.openai.azure.com/openai/deployments/gpt-4/v1',
-).call('gpt-4');
+  baseUrl: 'https://my-resource.openai.azure.com/openai/deployments/my-deployment/v1',
+).call('my-deployment');
 
 final result = await generateText(
   model: azureModel,
@@ -234,4 +258,4 @@ final result = await generateText(
 ## Runnable example apps
 
 - **[`examples/basic`](https://github.com/codenameakshay/ai_sdk_dart/tree/main/examples/basic)** — Dart CLI covering all core APIs
-- **[`examples/advanced_app`](https://github.com/codenameakshay/ai_sdk_dart/tree/main/examples/advanced_app)** — Flutter app with OpenAI image gen, TTS, STT, embeddings
+- **[`examples/advanced_app`](https://github.com/codenameakshay/ai_sdk_dart/tree/main/examples/advanced_app)** — Flutter app with OpenAI image generation, transcription and embeddings

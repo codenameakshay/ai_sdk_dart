@@ -66,7 +66,7 @@ and a `ToolLoopAgent`; no hand-rolled list or input row required.
 
 ```dart
 final agent = ToolLoopAgent(
-  model: OpenAIProvider(apiKey: openAiApiKey)('gpt-4.1-mini'),
+  model: OpenAIProvider(apiKey: openAiApiKey).responses('gpt-6-luna'),
   instructions: 'You are a helpful assistant.',
   maxSteps: 5,
 );
@@ -83,7 +83,7 @@ Scaffold(
 ```dart
 final completion = CompletionController(
   agent: ToolLoopAgent(
-    model: OpenAIProvider(apiKey: openAiApiKey)('gpt-4.1-mini'),
+    model: OpenAIProvider(apiKey: openAiApiKey).responses('gpt-6-luna'),
   ),
 );
 await completion.complete('Explain async/await in Dart.');
@@ -103,7 +103,7 @@ partial-output stream for you.
 
 ```dart
 final controller = ObjectStreamController<Map<String, dynamic>>(
-  model: OpenAIProvider(apiKey: openAiApiKey)('gpt-4.1-mini'),
+  model: OpenAIProvider(apiKey: openAiApiKey).responses('gpt-6-luna'),
   schema: countryProfileSchema,
   onFinish: (value) => print('Final: $value'),
 );

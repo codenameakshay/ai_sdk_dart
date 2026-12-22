@@ -42,7 +42,7 @@ Map<String, Object?> _completion({
   'id': 'chatcmpl-azure-verify',
   'object': 'chat.completion',
   'created': 1767225600,
-  'model': 'gpt-4o',
+  'model': 'gpt-5.4-mini',
   'choices': [
     {
       'index': 0,
@@ -61,7 +61,7 @@ Map<String, Object?> _chunk(Map<String, Object?> delta, {String? finish}) => {
   'id': 'chatcmpl-azure-verify',
   'object': 'chat.completion.chunk',
   'created': 1767225600,
-  'model': 'gpt-4o',
+  'model': 'gpt-5.4-mini',
   'choices': [
     {'index': 0, 'delta': delta, 'finish_reason': finish},
   ],
@@ -72,7 +72,7 @@ Map<String, Object?> _responsesBody(String text) => {
   'object': 'response',
   'created_at': 1767225600,
   'status': 'completed',
-  'model': 'gpt-4o',
+  'model': 'gpt-5.4-mini',
   'output': [
     {
       'type': 'message',
@@ -317,7 +317,7 @@ final checks = PackageChecks(_package, [
             'id': 'chatcmpl-azure-verify',
             'object': 'chat.completion.chunk',
             'created': 1767225600,
-            'model': 'gpt-4o',
+            'model': 'gpt-5.4-mini',
             'choices': <Object>[],
             'usage': {
               'prompt_tokens': 5,

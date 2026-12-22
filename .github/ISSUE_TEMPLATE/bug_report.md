@@ -76,7 +76,7 @@ void main() async {
 
 ## Provider used
 
-<!-- e.g. OpenAI gpt-4.1-mini, Anthropic claude-sonnet-4-5, Google gemini-2.0-flash, custom -->
+<!-- e.g. OpenAI gpt-6-luna, Anthropic claude-haiku-5-5, Google gemini-3.5-flash-lite, custom -->
 
 ## Additional context
 

@@ -35,7 +35,7 @@ void main() async {
   final tools = await client.tools();
 
   final result = await generateText(
-    model: openai('gpt-4.1-mini'),
+    model: openai.responses('gpt-6-luna'),
     prompt: 'What is the weather in Tokyo right now?',
     tools: tools,
     maxSteps: 5,

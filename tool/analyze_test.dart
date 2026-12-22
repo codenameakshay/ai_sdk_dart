@@ -132,7 +132,13 @@ void main() {
   }
 
   test('make analyze runs this check with the chosen Dart', () async {
-    final result = await Process.run('make', ['-n', 'analyze', 'DART=my dart']);
+    // Under `make test`, make also prints the directory it enters.
+    final result = await Process.run('make', [
+      '--no-print-directory',
+      '-n',
+      'analyze',
+      'DART=my dart',
+    ]);
     expect(result.exitCode, 0, reason: '${result.stderr}');
     expect('${result.stdout}'.trim(), 'my dart tool/analyze.dart');
   });

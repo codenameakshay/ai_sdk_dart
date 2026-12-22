@@ -22,8 +22,9 @@ It listens on `http://127.0.0.1:8080/chat`. These environment variables change i
 Without a provider key, a scripted model answers. Words in the question choose what
 it does: "notes", "delete", "think", "wait" or "fail".
 
-The CORS headers let every site in. That suits local development only: a deployed
-server names its own site.
+Only web pages from `localhost`, `127.0.0.1` and `[::1]` may call it, on any port.
+Any other page in your browser could otherwise use your provider key. A deployed
+server names its own site instead.
 
 ## Tests
 

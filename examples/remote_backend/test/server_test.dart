@@ -100,25 +100,80 @@ void main() {
     });
   });
 
-  test('answers CORS preflight requests for browser development', () async {
+  Future<HttpClientResponse> fromPage(String? origin, String method) async {
     final client = HttpClient();
     addTearDown(client.close);
     final request = await client.openUrl(
-      'OPTIONS',
+      method,
       Uri.parse('http://127.0.0.1:${server.port}/chat'),
     );
+    if (origin != null) request.headers.set('origin', origin);
+    request.headers.contentType = ContentType.json;
+    if (method == 'POST') {
+      request.write(
+        jsonEncode({
+          'messages': [
+            {
+              'id': 'u',
+              'role': 'user',
+              'parts': [
+                {'type': 'text', 'text': 'Hi'},
+              ],
+            },
+          ],
+        }),
+      );
+    }
     final response = await request.close();
+    await response.drain<void>();
+    return response;
+  }
 
-    expect(response.statusCode, HttpStatus.noContent);
-    expect(response.headers.value('access-control-allow-origin'), '*');
-    expect(
-      response.headers.value('access-control-allow-methods'),
-      contains('POST'),
-    );
-    expect(
-      response.headers.value('access-control-expose-headers'),
-      'x-vercel-ai-ui-message-stream',
-    );
+  for (final origin in [
+    'http://localhost:5173',
+    'http://127.0.0.1:8080',
+    'http://[::1]:3000',
+  ]) {
+    test('lets a page on $origin in', () async {
+      final preflight = await fromPage(origin, 'OPTIONS');
+      expect(preflight.statusCode, HttpStatus.noContent);
+      final answer = await fromPage(origin, 'POST');
+      expect(answer.statusCode, HttpStatus.ok);
+      for (final MapEntry(:key, :value) in {
+        'access-control-allow-origin': origin,
+        'vary': 'origin',
+        'access-control-expose-headers': 'x-vercel-ai-ui-message-stream',
+      }.entries) {
+        expect(preflight.headers.value(key), value);
+        expect(answer.headers.value(key), value);
+      }
+      expect(
+        preflight.headers.value('access-control-allow-methods'),
+        contains('POST'),
+      );
+    });
+  }
+
+  for (final origin in [
+    'https://evil.test',
+    'http://localhost.evil.test',
+    'http://127.0.0.1.evil.test:8080',
+    'null',
+  ]) {
+    test('keeps a page on $origin out', () async {
+      for (final method in ['OPTIONS', 'POST']) {
+        final response = await fromPage(origin, method);
+        expect(response.statusCode, HttpStatus.forbidden, reason: method);
+        expect(response.headers.value('access-control-allow-origin'), isNull);
+        expect(response.headers.value('vary'), 'origin');
+      }
+    });
+  }
+
+  test('answers an app that is not a web page', () async {
+    final response = await fromPage(null, 'POST');
+    expect(response.statusCode, HttpStatus.ok);
+    expect(response.headers.value('access-control-allow-origin'), isNull);
   });
 
   test('survives invalid UTF-8 and serves the next valid request', () async {

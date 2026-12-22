@@ -61,16 +61,24 @@ Future<HttpServer> startRemoteBackendServer({
 
 Future<void> _route(HttpRequest request, ChatHandler chat) async {
   final response = request.response;
-  // Open to every site, for local browser development. A deployed server names
-  // its own site here.
-  response.headers
-    ..set('access-control-allow-origin', '*')
-    ..set('access-control-allow-methods', 'POST, OPTIONS')
-    ..set('access-control-expose-headers', 'x-vercel-ai-ui-message-stream')
-    ..set(
-      'access-control-allow-headers',
-      'authorization, content-type, x-vercel-ai-ui-message-stream',
-    );
+  final origin = request.headers.value('origin');
+  response.headers.set('vary', 'origin');
+  if (origin != null) {
+    // Any web page can reach this port through the browser of its user, and
+    // would then spend the provider key. A deployed server names its own site.
+    if (!_isLoopback(origin)) {
+      response.statusCode = HttpStatus.forbidden;
+      return response.close();
+    }
+    response.headers
+      ..set('access-control-allow-origin', origin)
+      ..set('access-control-allow-methods', 'POST, OPTIONS')
+      ..set('access-control-expose-headers', 'x-vercel-ai-ui-message-stream')
+      ..set(
+        'access-control-allow-headers',
+        'authorization, content-type, x-vercel-ai-ui-message-stream',
+      );
+  }
   if (request.method == 'OPTIONS') {
     response.statusCode = HttpStatus.noContent;
     await response.close();
@@ -84,6 +92,12 @@ Future<void> _route(HttpRequest request, ChatHandler chat) async {
     await chat.serve(request);
   }
 }
+
+bool _isLoopback(String origin) => const {
+  'localhost',
+  '127.0.0.1',
+  '::1',
+}.contains(Uri.tryParse(origin)?.host);
 
 ToolSet _tools(Map<int, Map<String, Object>> notes) => {
   'list_notes': tool<Map<String, dynamic>, Object?>(

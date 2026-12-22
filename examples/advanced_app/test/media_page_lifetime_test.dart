@@ -201,70 +201,10 @@ void main() {
     expect(tester.takeException(), isNull);
   }, skip: openAiApiKey.isEmpty);
 
-  testWidgets(
-    'transcription resets recording when stop returns no file',
-    (tester) async {
-      await tester.runAsync(() async {
-        const recorder = MethodChannel('com.llfbandit.record/messages');
-        tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
-          recorder,
-          (call) async {
-            if (call.method == 'create') {
-              final id = (call.arguments as Map)['recorderId'];
-              tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
-                MethodChannel('com.llfbandit.record/events/$id'),
-                (_) async => null,
-              );
-            }
-            return switch (call.method) {
-              'hasPermission' => true,
-              'stop' => null,
-              _ => null,
-            };
-          },
-        );
-        try {
-          await tester.pumpWidget(const MaterialApp(home: SttPage()));
-          await tester.pump();
-          await tester.tap(find.text('Start Recording'));
-          for (
-            var i = 0;
-            i < 50 && find.text('Stop & Transcribe').evaluate().isEmpty;
-            i++
-          ) {
-            await Future<void>.delayed(const Duration(milliseconds: 20));
-            await tester.pump();
-          }
-          expect(find.text('Stop & Transcribe'), findsOneWidget);
-          await tester.tap(find.text('Stop & Transcribe'));
-          for (
-            var i = 0;
-            i < 50 && find.text('Start Recording').evaluate().isEmpty;
-            i++
-          ) {
-            await Future<void>.delayed(const Duration(milliseconds: 20));
-            await tester.pump();
-          }
-          expect(find.text('Start Recording'), findsOneWidget);
-          expect(find.textContaining('No audio was recorded'), findsOneWidget);
-          await tester.pumpWidget(const SizedBox());
-          await Future<void>.delayed(const Duration(milliseconds: 20));
-        } finally {
-          tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
-            recorder,
-            null,
-          );
-        }
-      });
-      expect(tester.takeException(), isNull);
-    },
-    skip: openAiApiKey.isEmpty,
-  );
-
-  testWidgets(
-    'transcription stops waiting for a provider that never answers',
-    (tester) async {
-      final client = _Client();
+  testWidgets('transcription resets recording when stop returns no file', (
+    tester,
+  ) async {
+    await tester.runAsync(() async {
       const recorder = MethodChannel('com.llfbandit.record/messages');
       tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(recorder, (
         call,
@@ -278,109 +218,161 @@ void main() {
         }
         return switch (call.method) {
           'hasPermission' => true,
-          'stop' => '/fake/recording.m4a',
+          'stop' => null,
           _ => null,
         };
       });
-      addTearDown(() {
-        client.close(force: true);
+      try {
+        await tester.pumpWidget(const MaterialApp(home: SttPage()));
+        await tester.pump();
+        await tester.tap(find.text('Start Recording'));
+        for (
+          var i = 0;
+          i < 50 && find.text('Stop & Transcribe').evaluate().isEmpty;
+          i++
+        ) {
+          await Future<void>.delayed(const Duration(milliseconds: 20));
+          await tester.pump();
+        }
+        expect(find.text('Stop & Transcribe'), findsOneWidget);
+        await tester.tap(find.text('Stop & Transcribe'));
+        for (
+          var i = 0;
+          i < 50 && find.text('Start Recording').evaluate().isEmpty;
+          i++
+        ) {
+          await Future<void>.delayed(const Duration(milliseconds: 20));
+          await tester.pump();
+        }
+        expect(find.text('Start Recording'), findsOneWidget);
+        expect(find.textContaining('No audio was recorded'), findsOneWidget);
+        await tester.pumpWidget(const SizedBox());
+        await Future<void>.delayed(const Duration(milliseconds: 20));
+      } finally {
         tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
           recorder,
           null,
         );
-      });
-      await IOOverrides.runZoned(
-        () => HttpOverrides.runZoned(() async {
-          await tester.pumpWidget(const MaterialApp(home: SttPage()));
-          await tester.pump();
-          await tester.tap(find.text('Start Recording'));
-          await tester.pumpAndSettle();
-          expect(find.text('Stop & Transcribe'), findsOneWidget);
-          await tester.tap(find.text('Stop & Transcribe'));
-          await tester.pump(const Duration(milliseconds: 1));
-          expect(client.requests, hasLength(1));
-          expect(find.byType(CircularProgressIndicator), findsOneWidget);
-          await tester.pump(mediaRequestTimeout);
-          await tester.pump();
-          expect(find.textContaining('did not answer in time'), findsOneWidget);
-          expect(find.byType(CircularProgressIndicator), findsNothing);
-          await tester.pumpWidget(const SizedBox());
-          await tester.pumpAndSettle();
-          await tester.runAsync(
-            () => Future<void>.delayed(const Duration(milliseconds: 20)),
-          );
-        }, createHttpClient: (_) => client),
-        createFile: (path) => _FakeAudioFile(path),
-      );
-    },
-    skip: openAiApiKey.isEmpty,
-  );
+      }
+    });
+    expect(tester.takeException(), isNull);
+  }, skip: openAiApiKey.isEmpty);
 
-  testWidgets(
-    'transcription recovers when stopping the recorder fails',
-    (tester) async {
-      await tester.runAsync(() async {
-        const recorder = MethodChannel('com.llfbandit.record/messages');
+  testWidgets('transcription stops waiting for a provider that never answers', (
+    tester,
+  ) async {
+    final client = _Client();
+    const recorder = MethodChannel('com.llfbandit.record/messages');
+    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(recorder, (
+      call,
+    ) async {
+      if (call.method == 'create') {
+        final id = (call.arguments as Map)['recorderId'];
         tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
-          recorder,
-          (call) async {
-            if (call.method == 'create') {
-              final id = (call.arguments as Map)['recorderId'];
-              tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
-                MethodChannel('com.llfbandit.record/events/$id'),
-                (_) async => null,
-              );
-            }
-            if (call.method == 'stop') {
-              throw PlatformException(code: 'record', message: 'device busy');
-            }
-            return switch (call.method) {
-              'hasPermission' => true,
-              _ => null,
-            };
-          },
+          MethodChannel('com.llfbandit.record/events/$id'),
+          (_) async => null,
         );
-        try {
-          await tester.pumpWidget(const MaterialApp(home: SttPage()));
-          await tester.pump();
-          await tester.tap(find.text('Start Recording'));
-          for (
-            var i = 0;
-            i < 50 && find.text('Stop & Transcribe').evaluate().isEmpty;
-            i++
-          ) {
-            await Future<void>.delayed(const Duration(milliseconds: 20));
-            await tester.pump();
-          }
-          expect(find.text('Stop & Transcribe'), findsOneWidget);
-          await tester.tap(find.text('Stop & Transcribe'));
-          for (
-            var i = 0;
-            i < 50 && find.text('Start Recording').evaluate().isEmpty;
-            i++
-          ) {
-            await Future<void>.delayed(const Duration(milliseconds: 20));
-            await tester.pump();
-          }
-          expect(find.text('Start Recording'), findsOneWidget);
-          expect(
-            find.textContaining('Could not stop the recording'),
-            findsOneWidget,
-          );
-          expect(find.textContaining('PlatformException'), findsNothing);
-          await tester.pumpWidget(const SizedBox());
-          await Future<void>.delayed(const Duration(milliseconds: 20));
-        } finally {
+      }
+      return switch (call.method) {
+        'hasPermission' => true,
+        'stop' => '/fake/recording.m4a',
+        _ => null,
+      };
+    });
+    addTearDown(() {
+      client.close(force: true);
+      tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+        recorder,
+        null,
+      );
+    });
+    await IOOverrides.runZoned(
+      () => HttpOverrides.runZoned(() async {
+        await tester.pumpWidget(const MaterialApp(home: SttPage()));
+        await tester.pump();
+        await tester.tap(find.text('Start Recording'));
+        await tester.pumpAndSettle();
+        expect(find.text('Stop & Transcribe'), findsOneWidget);
+        await tester.tap(find.text('Stop & Transcribe'));
+        await tester.pump(const Duration(milliseconds: 1));
+        expect(client.requests, hasLength(1));
+        expect(find.byType(CircularProgressIndicator), findsOneWidget);
+        await tester.pump(mediaRequestTimeout);
+        await tester.pump();
+        expect(find.textContaining('did not answer in time'), findsOneWidget);
+        expect(find.byType(CircularProgressIndicator), findsNothing);
+        await tester.pumpWidget(const SizedBox());
+        await tester.pumpAndSettle();
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 20)),
+        );
+      }, createHttpClient: (_) => client),
+      createFile: (path) => _FakeAudioFile(path),
+    );
+  }, skip: openAiApiKey.isEmpty);
+
+  testWidgets('transcription recovers when stopping the recorder fails', (
+    tester,
+  ) async {
+    await tester.runAsync(() async {
+      const recorder = MethodChannel('com.llfbandit.record/messages');
+      tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(recorder, (
+        call,
+      ) async {
+        if (call.method == 'create') {
+          final id = (call.arguments as Map)['recorderId'];
           tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
-            recorder,
-            null,
+            MethodChannel('com.llfbandit.record/events/$id'),
+            (_) async => null,
           );
         }
+        if (call.method == 'stop') {
+          throw PlatformException(code: 'record', message: 'device busy');
+        }
+        return switch (call.method) {
+          'hasPermission' => true,
+          _ => null,
+        };
       });
-      expect(tester.takeException(), isNull);
-    },
-    skip: openAiApiKey.isEmpty,
-  );
+      try {
+        await tester.pumpWidget(const MaterialApp(home: SttPage()));
+        await tester.pump();
+        await tester.tap(find.text('Start Recording'));
+        for (
+          var i = 0;
+          i < 50 && find.text('Stop & Transcribe').evaluate().isEmpty;
+          i++
+        ) {
+          await Future<void>.delayed(const Duration(milliseconds: 20));
+          await tester.pump();
+        }
+        expect(find.text('Stop & Transcribe'), findsOneWidget);
+        await tester.tap(find.text('Stop & Transcribe'));
+        for (
+          var i = 0;
+          i < 50 && find.text('Start Recording').evaluate().isEmpty;
+          i++
+        ) {
+          await Future<void>.delayed(const Duration(milliseconds: 20));
+          await tester.pump();
+        }
+        expect(find.text('Start Recording'), findsOneWidget);
+        expect(
+          find.textContaining('Could not stop the recording'),
+          findsOneWidget,
+        );
+        expect(find.textContaining('PlatformException'), findsNothing);
+        await tester.pumpWidget(const SizedBox());
+        await Future<void>.delayed(const Duration(milliseconds: 20));
+      } finally {
+        tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+          recorder,
+          null,
+        );
+      }
+    });
+    expect(tester.takeException(), isNull);
+  }, skip: openAiApiKey.isEmpty);
 }
 
 class _Client extends Fake implements HttpClient {

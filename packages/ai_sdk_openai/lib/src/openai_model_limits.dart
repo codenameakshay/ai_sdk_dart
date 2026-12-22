@@ -168,19 +168,16 @@ const missingLanguageModelHint =
 /// OpenAI documents `model_not_found` with HTTP 404, and says that it does not
 /// prove a retirement, so word [hint] as a condition. A 404 or 410 without that
 /// code counts only from OpenAI itself (elsewhere it can mean a wrong URL), and
-/// a 404 whose error code or parameter blames something else is left unchanged.
+/// a 404 that blames another parameter is left unchanged.
 AiSdkError withMissingModelHint(AiSdkError error, String hint) {
   if (error is! AiApiCallError) return error;
   final param = _errorParam(error.responseBody);
   final isOpenAi = isOpenAiHost(error.url ?? '');
-  final blamesOther =
-      (error.code != null && error.code != 'model_not_found') ||
-      (param != null && param != 'model');
   final blamesModel =
       error.code == 'model_not_found' ||
       param == 'model' ||
       isOpenAi &&
-          (error.statusCode == 410 || error.statusCode == 404 && !blamesOther);
+          (error.statusCode == 410 || error.statusCode == 404 && param == null);
   return blamesModel ? withHint(error, hint) : error;
 }
 

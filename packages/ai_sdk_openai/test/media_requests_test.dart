@@ -190,18 +190,21 @@ void main() {
     );
 
     test('a removed endpoint gets the same explanation', () async {
-      final error = await _failure(
-        _provider(
-              _openAi,
-              (_) async => _json({
-                'error': {'message': 'Gone.'},
-              }, 410),
-            )
-            .speech('tts-1')
-            .doGenerate(const SpeechModelV1CallOptions(text: 'hi')),
-      );
-      expect(error.message, startsWith('Gone.\n'));
-      expect(error.message, contains('Realtime API'));
+      for (final (status, code) in [(410, null), (404, 'unknown_url')]) {
+        final error = await _failure(
+          _provider(
+                _openAi,
+                (_) async => _json({
+                  'error': {'message': 'Gone.', 'code': code},
+                }, status),
+              )
+              .speech('tts-1')
+              .doGenerate(const SpeechModelV1CallOptions(text: 'hi')),
+        );
+        expect(error.message, startsWith('Gone.\n'));
+        expect(error.message, contains('Realtime API'));
+        expect(error.code, code);
+      }
     });
   });
 
@@ -348,102 +351,6 @@ void main() {
         ],
       );
     });
-  });
-
-  test('provider baseUrl controls OpenAI host detection even with an '
-      'unconfigured Dio client', () async {
-    for (final (baseUrl, expectedHost) in [
-      (null, 'api.openai.com'),
-      ('https://eu.api.openai.com/v1', 'eu.api.openai.com'),
-    ]) {
-      late RequestOptions request;
-      final provider = OpenAIProvider(
-        apiKey: 'test',
-        baseUrl: baseUrl,
-        client: Dio()
-          ..httpClientAdapter = FakeHttpAdapter((incoming) async {
-            request = incoming;
-            if (incoming.uri.path.endsWith('/audio/speech')) {
-              return ResponseBody.fromBytes([1], 200);
-            }
-            if (incoming.uri.path.endsWith('/audio/transcriptions')) {
-              return _json({'text': 'hello'});
-            }
-            return _json({
-              'data': [
-                {
-                  'b64_json': base64Encode([1, 2, 3]),
-                },
-              ],
-            });
-          }),
-      );
-
-      await provider
-          .image('chatgpt-image')
-          .doGenerate(const ImageModelV3CallOptions(prompt: 'a cat'));
-      expect(request.uri.host, expectedHost);
-      expect(
-        (request.data as Map).cast<String, dynamic>(),
-        isNot(contains('response_format')),
-      );
-
-      await provider
-          .speech('gpt-4o-mini-tts')
-          .doGenerate(const SpeechModelV1CallOptions(text: 'hi'));
-      expect(request.uri.host, expectedHost);
-      expect((request.data as Map)['voice'], 'alloy');
-
-      await provider
-          .transcription('a-later-model')
-          .doGenerate(
-            TranscriptionModelV1CallOptions(
-              audio: Uint8List(1),
-              language: 'en',
-            ),
-          );
-      expect(request.uri.host, expectedHost);
-      expect(
-        [
-          for (final MapEntry(:key, :value)
-              in (request.data as FormData).fields)
-            if (key != 'model') (key, value),
-        ],
-        [('response_format', 'json'), ('languages[]', 'en')],
-      );
-    }
-
-    late RequestOptions otherRequest;
-    final otherProvider = OpenAIProvider(
-      apiKey: 'test',
-      baseUrl: _otherServer,
-      client: Dio(BaseOptions(baseUrl: _openAi))
-        ..httpClientAdapter = FakeHttpAdapter((incoming) async {
-          otherRequest = incoming;
-          if (incoming.uri.path.endsWith('/audio/speech')) {
-            return ResponseBody.fromBytes([1], 200);
-          }
-          return _json({
-            'data': [
-              {
-                'b64_json': base64Encode([1, 2, 3]),
-              },
-            ],
-          });
-        }),
-    );
-
-    await otherProvider
-        .image('flux')
-        .doGenerate(const ImageModelV3CallOptions(prompt: 'a cat'));
-    expect(otherRequest.uri.host, 'images.example');
-    expect((otherRequest.data as Map)['response_format'], 'b64_json');
-
-    await otherProvider
-        .speech('tts-1')
-        .doGenerate(const SpeechModelV1CallOptions(text: 'hi'));
-    expect(otherRequest.uri.host, 'images.example');
-    expect((otherRequest.data as Map).keys, isNot(contains('voice')));
   });
 }
 

@@ -11,7 +11,7 @@ Future<void> runBatchLifecycle() async {
     final batch = await batches.create(const [
       OpenAIBatchInput(
         customId: 'example-1',
-        model: 'gpt-4.1-mini',
+        model: 'gpt-6-luna',
         input: 'Say hello from the batch example.',
       ),
     ]);

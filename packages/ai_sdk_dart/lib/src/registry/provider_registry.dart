@@ -9,15 +9,15 @@ import 'package:ai_sdk_provider/ai_sdk_provider.dart';
 /// ```dart
 /// final registry = createProviderRegistry({
 ///   'openai': RegistrableProvider(
-///     languageModelFactory: openai.call,
+///     languageModelFactory: openai.responses,
 ///     embeddingModelFactory: openai.embedding,
 ///     imageModelFactory: openai.image,
 ///   ),
 /// });
 ///
-/// final model  = registry.languageModel('openai:gpt-4o');
+/// final model  = registry.languageModel('openai:gpt-6-luna');
 /// final embed  = registry.textEmbeddingModel('openai:text-embedding-3-small');
-/// final image  = registry.imageModel('openai:dall-e-3');
+/// final image  = registry.imageModel('openai:gpt-image-2.6-flare');
 /// ```
 class ProviderRegistry {
   ProviderRegistry._(this._providers);
@@ -174,7 +174,7 @@ class _CallableProvider implements _ProviderLike {
 /// ```dart
 /// final registry = createProviderRegistry({
 ///   'openai': RegistrableProvider(
-///     languageModelFactory: openai.call,
+///     languageModelFactory: openai.responses,
 ///     embeddingModelFactory: openai.embedding,
 ///     imageModelFactory: openai.image,
 ///     speechModelFactory: openai.speech,

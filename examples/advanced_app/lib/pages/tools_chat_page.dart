@@ -71,7 +71,7 @@ class _ToolsChatPageState extends State<ToolsChatPage> {
   late final LanguageModelV4 _model =
       widget.testModel ??
       wrapLanguageModel(
-        model: _openAi('gpt-4.1-mini'),
+        model: _openAi.responses('gpt-6-luna'),
         middleware: [extractReasoningMiddleware(tagName: 'think')],
       );
 

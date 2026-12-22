@@ -25,7 +25,7 @@ import 'package:ai_sdk_dart/ai_sdk_dart.dart';
 import 'package:ai_sdk_mistral/ai_sdk_mistral.dart';
 
 final result = await generateText(
-  model: mistral('mistral-large-latest'),
+  model: mistral('mistral-small-latest'),
   prompt: 'Explain the difference between supervised and unsupervised learning.',
 );
 print(result.text);
@@ -59,7 +59,7 @@ print(result.embedding); // List<double>
 
 ```dart
 final result = await generateText<Map<String, dynamic>>(
-  model: mistral('mistral-large-latest'),
+  model: mistral('mistral-small-latest'),
   prompt: 'Return the capital and population of France as JSON.',
   output: Output.object(
     schema: Schema<Map<String, dynamic>>(
@@ -69,6 +69,8 @@ final result = await generateText<Map<String, dynamic>>(
           'capital': {'type': 'string'},
           'population': {'type': 'number'},
         },
+        'required': ['capital', 'population'],
+        'additionalProperties': false,
       },
       fromJson: (json) => json,
     ),
@@ -82,7 +84,7 @@ print(result.output);
 ```dart
 final myMistral = MistralProvider(apiKey: 'my-key');
 final result = await generateText(
-  model: myMistral('codestral-latest'),
+  model: myMistral('mistral-small-latest'),
   prompt: 'Write a Dart function that reverses a string.',
 );
 ```
@@ -97,7 +99,7 @@ final registry = createProviderRegistry({
   ),
 });
 
-final model = registry.languageModel('mistral:mistral-large-latest');
+final model = registry.languageModel('mistral:mistral-small-latest');
 ```
 
 ## License

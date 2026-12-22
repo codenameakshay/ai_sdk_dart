@@ -25,7 +25,7 @@ import 'package:ai_sdk_dart/ai_sdk_dart.dart';
 import 'package:ai_sdk_cohere/ai_sdk_cohere.dart';
 
 final result = await generateText(
-  model: cohere('command-r-plus'),
+  model: cohere('command-a-plus-05-2026'),
   prompt: 'Explain large language models in one paragraph.',
 );
 print(result.text);
@@ -37,7 +37,7 @@ print(result.text);
 import 'dart:io';
 
 final result = await streamText(
-  model: cohere('command-r-plus'),
+  model: cohere('command-a-plus-05-2026'),
   prompt: 'Write a haiku about the ocean.',
 );
 await for (final chunk in result.textStream) {
@@ -49,7 +49,7 @@ await for (final chunk in result.textStream) {
 
 ```dart
 final result = await embed(
-  model: cohere.embedding('embed-english-v3.0'),
+  model: cohere.embedding('embed-v4.0'),
   value: 'Hello, world!',
 );
 print(result.embedding); // List<double>
@@ -59,7 +59,7 @@ print(result.embedding); // List<double>
 
 ```dart
 final result = await rerank(
-  model: cohere.rerank('rerank-english-v3.0'),
+  model: cohere.rerank('rerank-v5.0-fast'),
   query: 'What is the capital of France?',
   documents: [
     'Paris is the capital of France.',
@@ -77,7 +77,7 @@ for (final item in result.documents) {
 ```dart
 final myCohere = CohereProvider(apiKey: 'my-key');
 final result = await generateText(
-  model: myCohere('command-r'),
+  model: myCohere('command-a-plus-05-2026'),
   prompt: 'Hello!',
 );
 ```
@@ -92,7 +92,7 @@ final registry = createProviderRegistry({
   ),
 });
 
-final model = registry.languageModel('cohere:command-r-plus');
+final model = registry.languageModel('cohere:command-a-plus-05-2026');
 ```
 
 ## License

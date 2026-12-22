@@ -47,6 +47,7 @@ class _ObjectStreamPageState extends State<ObjectStreamPage> {
         'languages',
         'funFact',
       ],
+      'additionalProperties': false,
     },
     fromJson: (json) => json,
   );
@@ -57,9 +58,9 @@ class _ObjectStreamPageState extends State<ObjectStreamPage> {
     _objectController =
         widget.controller ??
         (_ownedObjectController = ObjectStreamController<Map<String, dynamic>>(
-          model: (_ownedProvider = OpenAIProvider(apiKey: openAiApiKey))(
-            'gpt-4.1-mini',
-          ),
+          model: (_ownedProvider = OpenAIProvider(
+            apiKey: openAiApiKey,
+          )).responses('gpt-6-luna'),
           schema: _schema,
           onError: (err) => _showSnackBar('Error: $err'),
         ));

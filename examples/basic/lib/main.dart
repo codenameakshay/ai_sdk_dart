@@ -52,7 +52,7 @@ Future<void> demo1GenerateText() async {
   if (requireOpenAiKey() == null) return;
 
   final result = await generateText(
-    model: openai('gpt-4.1-mini'),
+    model: openai.responses('gpt-6-luna'),
     instructions: 'Answer in one short sentence.',
     prompt: 'Name three planets in our solar system.',
   );
@@ -70,7 +70,7 @@ Future<void> demo2StreamText() async {
   if (requireOpenAiKey() == null) return;
 
   final result = await streamText(
-    model: openai('gpt-4.1-mini'),
+    model: openai.responses('gpt-6-luna'),
     prompt: 'Count from 1 to 5, one number per line.',
   );
 
@@ -102,7 +102,7 @@ Future<void> demo3LifecycleCallbacks() async {
   };
 
   await generateText(
-    model: openai('gpt-4.1-mini'),
+    model: openai.responses('gpt-6-luna'),
     instructions: 'Use the weather tool for every city mentioned.',
     prompt: 'What is the weather in London and Tokyo?',
     maxSteps: 4,
@@ -144,7 +144,7 @@ Future<void> demo4MultiTurnHistory() async {
   header('4 · Multi-turn history (responseMessages -> ModelMessage)');
   if (requireOpenAiKey() == null) return;
 
-  final model = openai('gpt-4.1-mini');
+  final model = openai.responses('gpt-6-luna');
   final history = [
     const ModelMessage(role: ModelMessageRole.user, content: 'My name is Ada.'),
   ];
@@ -190,7 +190,7 @@ Future<void> demo5ToolsV3() async {
   );
 
   final agent = ToolLoopAgent(
-    model: openai('gpt-4.1-mini'),
+    model: openai.responses('gpt-6-luna'),
     tools: {'lookup': lookup},
     maxSteps: 3,
     maxToolConcurrency: 2,
@@ -258,7 +258,7 @@ Future<void> demo6CancellationAndDeadlines() async {
 
   final token = CancellationToken();
   final streamFuture = streamText(
-    model: openai('gpt-4.1-mini'),
+    model: openai.responses('gpt-6-luna'),
     prompt: 'Write a long paragraph about the ocean.',
     abortSignal: token,
   );
@@ -274,7 +274,7 @@ Future<void> demo6CancellationAndDeadlines() async {
 
   try {
     await generateText(
-      model: openai('gpt-4.1-mini'),
+      model: openai.responses('gpt-6-luna'),
       prompt: 'Say hello.',
       timeout: const TimeoutConfiguration(total: Duration(seconds: 30)),
     );
@@ -295,6 +295,7 @@ Future<void> demo7StructuredOutput() async {
       'population': {'type': 'number'},
     },
     'required': ['capital', 'population'],
+    'additionalProperties': false,
   };
 
   // No runtime validation: the decoder alone determines acceptance.
@@ -320,7 +321,7 @@ Future<void> demo7StructuredOutput() async {
   if (requireOpenAiKey() == null) return;
 
   final result = await generateText<Map<String, dynamic>>(
-    model: openai('gpt-4.1-mini'),
+    model: openai.responses('gpt-6-luna'),
     prompt: 'Capital and approximate population of France?',
     output: Output.object(schema: validated),
   );
@@ -344,12 +345,13 @@ Future<void> demo8StreamObject() async {
         },
       },
       'required': ['title', 'steps'],
+      'additionalProperties': false,
     },
     fromJson: (json) => json,
   );
 
   final result = await streamObject(
-    model: openai('gpt-4.1-mini'),
+    model: openai.responses('gpt-6-luna'),
     schema: schema,
     prompt: 'Give me a 3-step recipe title and steps for toast.',
   );
@@ -417,7 +419,7 @@ Future<void> demo10ResponsesApiWebSearch() async {
   if (requireOpenAiKey() == null) return;
 
   final result = await generateText(
-    model: openai.responses('gpt-4.1-mini'),
+    model: openai.responses('gpt-6-luna'),
     prompt: 'What is the latest stable Dart SDK version? Cite your sources.',
     providerDefinedTools: [OpenAIWebSearchTool()],
   );
@@ -434,7 +436,7 @@ Future<void> demo11Reasoning() async {
   if (requireOpenAiKey() == null) return;
 
   final result = await generateText(
-    model: openai('o4-mini'),
+    model: openai.responses('gpt-6-luna'),
     prompt: 'Solve: a train travels 60km in 45 minutes. What is its speed?',
     reasoning: LanguageModelV4Reasoning.medium,
     maxSteps: 2,
@@ -449,7 +451,7 @@ Future<void> demo12BodyInclusion() async {
   header('12 · Body inclusion (opt-in only)');
   if (requireOpenAiKey() == null) return;
 
-  final model = openai('gpt-4.1-mini');
+  final model = openai.responses('gpt-6-luna');
   final omitted = await generateText(model: model, prompt: 'Say hi.');
   print('Default request body : ${omitted.request.body}');
 
@@ -468,7 +470,7 @@ Future<void> demo13ConversationPersistence() async {
   if (requireOpenAiKey() == null) return;
 
   final result = await generateText(
-    model: openai('gpt-4.1-mini'),
+    model: openai.responses('gpt-6-luna'),
     prompt: 'Say hello in five words or fewer.',
   );
 
@@ -505,9 +507,9 @@ Future<void> demo14Middleware() async {
   if (requireOpenAiKey() == null) return;
 
   final model = wrapLanguageModel(
-    model: openai('gpt-4.1-mini'),
+    model: openai.responses('gpt-6-luna'),
     middleware: [
-      defaultSettingsMiddleware(temperature: 0.2),
+      defaultSettingsMiddleware(maxOutputTokens: 2000),
       extractReasoningMiddleware(tagName: 'think'),
     ],
   );
@@ -531,13 +533,13 @@ Future<void> demo15Registry() async {
 
   final registry = createProviderRegistry({
     'openai': RegistrableProvider(
-      languageModelFactory: openai.call,
+      languageModelFactory: openai.responses,
       embeddingModelFactory: openai.embedding,
     ),
   });
 
   final result = await generateText(
-    model: registry.languageModel('openai:gpt-4.1-mini'),
+    model: registry.languageModel('openai:gpt-6-luna'),
     prompt: 'Say "registry works!" in exactly three words.',
   );
   print('Response : ${result.text}');

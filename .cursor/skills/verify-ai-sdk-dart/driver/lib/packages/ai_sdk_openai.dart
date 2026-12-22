@@ -40,7 +40,7 @@ Map<String, Object?> _completion({
   'id': 'chatcmpl-verify',
   'object': 'chat.completion',
   'created': 1767225600,
-  'model': 'gpt-4.1-mini',
+  'model': 'gpt-5.4-mini',
   'choices': [
     {
       'index': 0,
@@ -59,7 +59,7 @@ Map<String, Object?> _chunk(Map<String, Object?> delta, {String? finish}) => {
   'id': 'chatcmpl-verify',
   'object': 'chat.completion.chunk',
   'created': 1767225600,
-  'model': 'gpt-4.1-mini',
+  'model': 'gpt-5.4-mini',
   'choices': [
     {'index': 0, 'delta': delta, 'finish_reason': finish},
   ],
@@ -87,7 +87,7 @@ Map<String, Object?> _response(
   'object': 'response',
   'created_at': 1767225600,
   'status': status,
-  'model': 'gpt-4.1-mini',
+  'model': 'gpt-5.4-mini',
   'output': output,
   'usage':
       usage ??
@@ -161,7 +161,7 @@ OpenAIProvider _liveProvider(CheckContext ctx, {String? apiKey}) {
 }
 
 String _liveModel(CheckContext ctx) =>
-    ctx.env('OPENAI_VERIFY_MODEL', 'gpt-4.1-mini');
+    ctx.env('OPENAI_VERIFY_MODEL', 'gpt-5.4-mini');
 
 /// Runs [body], which must fail with a retryable provider error. generateText
 /// wraps that error in [AiRetryError] even with maxRetries 0.
@@ -189,7 +189,7 @@ final checks = PackageChecks(_package, [
         (_) => FixtureResponse.json(_completion(content: 'ok')),
       );
       await generateText(
-        model: _provider(ctx, server, apiKey: 'static-key')('gpt-4.1-mini'),
+        model: _provider(ctx, server, apiKey: 'static-key')('gpt-5.4-mini'),
         prompt: 'hi',
       );
       var rotation = 0;
@@ -198,10 +198,10 @@ final checks = PackageChecks(_package, [
         server,
         credentialProvider: () async => 'rotated-${++rotation}',
       );
-      await generateText(model: rotating.chat('gpt-4.1-mini'), prompt: 'a');
-      await generateText(model: rotating.chat('gpt-4.1-mini'), prompt: 'b');
+      await generateText(model: rotating.chat('gpt-5.4-mini'), prompt: 'a');
+      await generateText(model: rotating.chat('gpt-5.4-mini'), prompt: 'b');
       await generateText(
-        model: _provider(ctx, server, apiKey: '')('gpt-4.1-mini'),
+        model: _provider(ctx, server, apiKey: '')('gpt-5.4-mini'),
         prompt: 'no key',
       );
       final auth = [
@@ -245,12 +245,12 @@ final checks = PackageChecks(_package, [
         client: dio,
       );
       final chat = await generateText(
-        model: injected('gpt-4.1-mini'),
+        model: injected('gpt-5.4-mini'),
         prompt: 'hi',
       );
       injected.dispose();
       final responses = await generateText(
-        model: injected.responses('gpt-4.1-mini'),
+        model: injected.responses('gpt-5.4-mini'),
         prompt: 'hi',
       );
       ctx.observe('paths', [for (final r in server.requests) r.path]);
@@ -294,14 +294,14 @@ final checks = PackageChecks(_package, [
       );
       final provider = OpenAIProvider(apiKey: 'k', baseUrl: server.url('/v1'));
       final before = await generateText(
-        model: provider('gpt-4.1-mini'),
+        model: provider('gpt-5.4-mini'),
         prompt: 'hi',
       );
       provider.dispose();
       Object? failure;
       try {
         await generateText(
-          model: provider('gpt-4.1-mini'),
+          model: provider('gpt-5.4-mini'),
           prompt: 'again',
           maxRetries: 0,
         );
@@ -332,7 +332,7 @@ final checks = PackageChecks(_package, [
         (_) => FixtureResponse.json(_completion(content: 'Hello there.')),
       );
       final result = await generateText(
-        model: _provider(ctx, server)('gpt-4.1-mini'),
+        model: _provider(ctx, server)('gpt-5.4-mini'),
         system: 'Be brief.',
         prompt: 'Say hello.',
         maxOutputTokens: 32,
@@ -352,7 +352,7 @@ final checks = PackageChecks(_package, [
         'Bearer verify-key',
         'auth header',
       );
-      ctx.expectEquals(body['model'], 'gpt-4.1-mini', 'model');
+      ctx.expectEquals(body['model'], 'gpt-5.4-mini', 'model');
       ctx.expectEquals(body['max_completion_tokens'], 32, 'max tokens key');
       ctx.expectEquals(body['temperature'], 0.3, 'temperature');
       ctx.expectEquals(
@@ -391,7 +391,7 @@ final checks = PackageChecks(_package, [
             'id': 'chatcmpl-verify',
             'object': 'chat.completion.chunk',
             'created': 1767225600,
-            'model': 'gpt-4.1-mini',
+            'model': 'gpt-5.4-mini',
             'choices': <Object>[],
             'usage': {
               'prompt_tokens': 5,
@@ -402,7 +402,7 @@ final checks = PackageChecks(_package, [
         ], done: true),
       );
       final result = await streamText(
-        model: _provider(ctx, server).chat('gpt-4.1-mini'),
+        model: _provider(ctx, server).chat('gpt-5.4-mini'),
         prompt: 'Count to three.',
       );
       final deltas = await result.textStream.toList();
@@ -448,7 +448,7 @@ final checks = PackageChecks(_package, [
       });
       var executions = 0;
       final result = await generateText(
-        model: _provider(ctx, server)('gpt-4.1-mini'),
+        model: _provider(ctx, server)('gpt-5.4-mini'),
         prompt: 'Weather in Paris?',
         maxSteps: 3,
         tools: {'getWeather': _weatherTool(() => executions++)},
@@ -491,7 +491,7 @@ final checks = PackageChecks(_package, [
         ),
       );
       final result = await generateText<Map<String, dynamic>>(
-        model: _provider(ctx, server)('gpt-4.1-mini'),
+        model: _provider(ctx, server)('gpt-5.4-mini'),
         prompt: 'Capital of France.',
         output: Output.object(schema: _capitalSchema()),
       );
@@ -515,7 +515,7 @@ final checks = PackageChecks(_package, [
       final server = await ctx.server(
         (_) => FixtureResponse.json(_completion(content: 'ok')),
       );
-      final model = _provider(ctx, server)('o4-mini');
+      final model = _provider(ctx, server)('gpt-5.4-mini');
       await generateText(
         model: model,
         prompt: 'typed',
@@ -619,7 +619,7 @@ final checks = PackageChecks(_package, [
         ),
       );
       final result = await generateText(
-        model: _provider(ctx, server).responses('gpt-4.1-mini'),
+        model: _provider(ctx, server).responses('gpt-5.4-mini'),
         system: 'Be brief.',
         prompt: 'Say hello.',
         maxOutputTokens: 32,
@@ -639,7 +639,7 @@ final checks = PackageChecks(_package, [
         'Bearer verify-key',
         'auth header',
       );
-      ctx.expectEquals(body['model'], 'gpt-4.1-mini', 'model');
+      ctx.expectEquals(body['model'], 'gpt-5.4-mini', 'model');
       ctx.expectEquals(body['instructions'], 'Be brief.', 'instructions');
       ctx.expectEquals(body['max_output_tokens'], 32, 'max_output_tokens');
       ctx.expectEquals(body['temperature'], 0.2, 'temperature');
@@ -673,7 +673,7 @@ final checks = PackageChecks(_package, [
         (_) => FixtureResponse.sse([
           SseEvent({
             'type': 'response.created',
-            'response': {'id': 'resp_verify', 'model': 'gpt-4.1-mini'},
+            'response': {'id': 'resp_verify', 'model': 'gpt-5.4-mini'},
           }, event: 'response.created'),
           SseEvent({
             'type': 'response.output_item.added',
@@ -705,7 +705,7 @@ final checks = PackageChecks(_package, [
         ]),
       );
       final result = await streamText(
-        model: _provider(ctx, server).responses('gpt-4.1-mini'),
+        model: _provider(ctx, server).responses('gpt-5.4-mini'),
         prompt: 'Count to three.',
       );
       final deltas = await result.textStream.toList();
@@ -741,7 +741,7 @@ final checks = PackageChecks(_package, [
       });
       var executions = 0;
       final result = await generateText(
-        model: _provider(ctx, server).responses('gpt-4.1-mini'),
+        model: _provider(ctx, server).responses('gpt-5.4-mini'),
         prompt: 'Weather in Paris?',
         maxSteps: 3,
         tools: {'getWeather': _weatherTool(() => executions++)},
@@ -827,7 +827,7 @@ final checks = PackageChecks(_package, [
           }),
         ]),
       );
-      final model = _provider(ctx, server).responses('gpt-4.1-mini');
+      final model = _provider(ctx, server).responses('gpt-5.4-mini');
       final stream = await model.doStream(
         LanguageModelV4CallOptions(
           prompt: const LanguageModelV4Prompt(
@@ -880,7 +880,7 @@ final checks = PackageChecks(_package, [
         ),
       );
       final result = await generateText<Map<String, dynamic>>(
-        model: _provider(ctx, server).responses('gpt-4.1-mini'),
+        model: _provider(ctx, server).responses('gpt-5.4-mini'),
         prompt: 'Capital of France.',
         output: Output.object(schema: _capitalSchema()),
       );
@@ -919,7 +919,7 @@ final checks = PackageChecks(_package, [
         ),
       );
       final result = await generateText(
-        model: _provider(ctx, server).responses('o4-mini'),
+        model: _provider(ctx, server).responses('gpt-5.4-mini'),
         prompt: '2+2?',
         reasoning: LanguageModelV4Reasoning.low,
         providerOptions: {
@@ -984,7 +984,7 @@ final checks = PackageChecks(_package, [
         ),
       );
       final result = await generateText(
-        model: _provider(ctx, server).responses('gpt-4.1-mini'),
+        model: _provider(ctx, server).responses('gpt-5.4-mini'),
         prompt: 'What is Dart?',
         providerDefinedTools: [
           OpenAIWebSearchTool(userLocation: 'Paris', searchContextSize: 'low'),
@@ -1067,7 +1067,7 @@ final checks = PackageChecks(_package, [
         (_) => FixtureResponse.json(_response([_message('continued')])),
       );
       final result = await generateText(
-        model: _provider(ctx, server).responses('gpt-4.1-mini'),
+        model: _provider(ctx, server).responses('gpt-5.4-mini'),
         prompt: 'Continue.',
         providerOptions: const {
           'openai': {'previous_response_id': 'resp_previous', 'store': true},
@@ -1122,7 +1122,7 @@ final checks = PackageChecks(_package, [
           }),
         ]);
       });
-      final model = _provider(ctx, server).responses('gpt-4.1-mini');
+      final model = _provider(ctx, server).responses('gpt-5.4-mini');
       Future<void> run(String word) async {
         await generateText(model: model, prompt: word, maxRetries: 0);
       }
@@ -1190,7 +1190,7 @@ final checks = PackageChecks(_package, [
       Object? failure;
       try {
         await generateText(
-          model: _provider(ctx, server).responses('gpt-4.1-mini'),
+          model: _provider(ctx, server).responses('gpt-5.4-mini'),
           prompt: 'slow',
           maxRetries: 0,
           abortSignal: token,
@@ -1275,7 +1275,7 @@ final checks = PackageChecks(_package, [
     feature: 'images',
     description:
         'generateImage sends POST /images/generations with prompt, n, size '
-        'and response_format b64_json (omitted for gpt-image-1) and decodes '
+        'and response_format b64_json (omitted for gpt-image) and decodes '
         'the bytes.',
     run: (ctx) async {
       final server = await ctx.server(
@@ -1287,30 +1287,33 @@ final checks = PackageChecks(_package, [
         }),
       );
       final provider = _provider(ctx, server);
-      final dalle = await generateImage(
-        model: provider.image('dall-e-2'),
+      final other = await generateImage(
+        model: provider.image('image-verify'),
         prompt: 'A red square',
         n: 1,
         size: '256x256',
       );
-      await generateImage(model: provider.image('gpt-image-1'), prompt: 'cat');
+      await generateImage(
+        model: provider.image('gpt-image-2.6-flare'),
+        prompt: 'cat',
+      );
       final requests = ctx.requestsTo(server, '/v1/images/generations');
       final first = requests[0].jsonObject;
-      ctx.observe('bytes', dalle.image.bytes.length);
-      ctx.observe('mediaType', dalle.image.mediaType);
+      ctx.observe('bytes', other.image.bytes.length);
+      ctx.observe('mediaType', other.image.mediaType);
       ctx.expectEquals(requests.length, 2, 'requests');
-      ctx.expectEquals(first['model'], 'dall-e-2', 'model');
+      ctx.expectEquals(first['model'], 'image-verify', 'model');
       ctx.expectEquals(first['prompt'], 'A red square', 'prompt');
       ctx.expectEquals(first['n'], 1, 'n');
       ctx.expectEquals(first['size'], '256x256', 'size');
       ctx.expectEquals(first['response_format'], 'b64_json', 'format');
       ctx.expect(
         !requests[1].jsonObject.containsKey('response_format'),
-        'gpt-image-1 must not receive response_format',
+        'a gpt-image model must not receive response_format',
       );
-      ctx.expectEquals(dalle.image.bytes, _png, 'decoded bytes');
-      ctx.expectEquals(dalle.image.mediaType, 'image/png', 'media type');
-      ctx.expectEquals(dalle.usage?.imagesGenerated, 1, 'images generated');
+      ctx.expectEquals(other.image.bytes, _png, 'decoded bytes');
+      ctx.expectEquals(other.image.mediaType, 'image/png', 'media type');
+      ctx.expectEquals(other.usage?.imagesGenerated, 1, 'images generated');
     },
   ),
   Check(
@@ -1325,7 +1328,7 @@ final checks = PackageChecks(_package, [
         (_) => FixtureResponse.bytes(audio, contentType: 'audio/mpeg'),
       );
       final result = await generateSpeech(
-        model: _provider(ctx, server).speech('tts-1'),
+        model: _provider(ctx, server).speech('speech-verify'),
         text: 'The quick brown fox.',
         voice: 'alloy',
         format: 'mp3',
@@ -1334,7 +1337,7 @@ final checks = PackageChecks(_package, [
       ctx.observe('bytes', result.audio.length);
       ctx.observe('mediaType', result.mediaType);
       final body = ctx.singleRequest(server, '/v1/audio/speech').jsonObject;
-      ctx.expectEquals(body['model'], 'tts-1', 'model');
+      ctx.expectEquals(body['model'], 'speech-verify', 'model');
       ctx.expectEquals(body['input'], 'The quick brown fox.', 'input');
       ctx.expectEquals(body['voice'], 'alloy', 'voice');
       ctx.expectEquals(body['response_format'], 'mp3', 'format');
@@ -1354,7 +1357,7 @@ final checks = PackageChecks(_package, [
         (_) => FixtureResponse.json({'text': 'The quick brown fox.'}),
       );
       final result = await transcribe(
-        model: _provider(ctx, server).transcription('whisper-1'),
+        model: _provider(ctx, server).transcription('transcribe-verify'),
         audio: Uint8List.fromList(List<int>.generate(16, (i) => i + 65)),
         audioMediaType: 'audio/wav',
         language: 'en',
@@ -1369,7 +1372,7 @@ final checks = PackageChecks(_package, [
         'request is not multipart',
       );
       for (final (name, value) in const [
-        ('model', 'whisper-1'),
+        ('model', 'transcribe-verify'),
         ('response_format', 'json'),
         ('language', 'en'),
         ('prompt', 'fox'),
@@ -1655,13 +1658,13 @@ final checks = PackageChecks(_package, [
         const [
           OpenAIBatchInput(
             customId: 'a',
-            model: 'gpt-4.1-mini',
+            model: 'gpt-5.4-mini',
             input: 'hello',
             options: {'max_output_tokens': 16},
           ),
           OpenAIBatchInput(
             customId: 'b',
-            model: 'gpt-4.1-mini',
+            model: 'gpt-5.4-mini',
             input: 'world',
           ),
         ],
@@ -1706,7 +1709,7 @@ final checks = PackageChecks(_package, [
       ctx.expectEquals(lines[0]['method'], 'POST', 'method');
       ctx.expectEquals(lines[0]['url'], '/v1/responses', 'url');
       ctx.expectEquals(lines[0]['body'], {
-        'model': 'gpt-4.1-mini',
+        'model': 'gpt-5.4-mini',
         'input': 'hello',
         'max_output_tokens': 16,
       }, 'row body');
@@ -1820,7 +1823,7 @@ final checks = PackageChecks(_package, [
                 status: 401,
               );
       });
-      final model = _provider(ctx, server)('gpt-4.1-mini');
+      final model = _provider(ctx, server)('gpt-5.4-mini');
       final unauthorized = await ctx.expectThrows<AiApiCallError>(
         () => generateText(model: model, prompt: 'hi', maxRetries: 0),
         '401',
@@ -2152,15 +2155,16 @@ final checks = PackageChecks(_package, [
     id: 'live-speech-transcription',
     feature: 'speech',
     mode: CheckMode.live,
-    requiresEnv: const ['OPENAI_API_KEY'],
+    // OpenAI has no speech model with a future, so there is no default.
+    requiresEnv: const ['OPENAI_API_KEY', 'OPENAI_VERIFY_SPEECH_MODEL'],
     timeout: const Duration(seconds: 90),
     description:
-        'tts-1 speaks a short phrase, whisper-1 transcribes the returned '
+        'The speech model speaks a short phrase, gpt-transcribe reads the '
         'audio, and the transcript contains the key word.',
     run: (ctx) async {
       final provider = _liveProvider(ctx);
       final speech = await generateSpeech(
-        model: provider.speech(ctx.env('OPENAI_VERIFY_SPEECH_MODEL', 'tts-1')),
+        model: provider.speech(ctx.requireEnv('OPENAI_VERIFY_SPEECH_MODEL')),
         text: 'The quick brown fox jumps.',
         voice: 'alloy',
         format: 'mp3',
@@ -2170,7 +2174,7 @@ final checks = PackageChecks(_package, [
       ctx.expect(speech.audio.length > 1000, 'audio too small');
       final transcript = await transcribe(
         model: provider.transcription(
-          ctx.env('OPENAI_VERIFY_TRANSCRIPTION_MODEL', 'whisper-1'),
+          ctx.env('OPENAI_VERIFY_TRANSCRIPTION_MODEL', 'gpt-transcribe'),
         ),
         audio: speech.audio,
         audioMediaType: speech.mediaType,
@@ -2197,10 +2201,13 @@ final checks = PackageChecks(_package, [
         'Real image generation at the cheapest setting returns PNG bytes.',
     run: (ctx) async {
       final provider = _liveProvider(ctx);
-      // gpt-image-1-mini at low quality is the cheapest current option. The
+      // gpt-image-2.6-flare at low quality is a low-cost current option. The
       // dall-e models are retired: the API rejects the response_format field
       // that the adapter adds for non-gpt-image models (see Gotchas).
-      final modelId = ctx.env('OPENAI_VERIFY_IMAGE_MODEL', 'gpt-image-1-mini');
+      final modelId = ctx.env(
+        'OPENAI_VERIFY_IMAGE_MODEL',
+        'gpt-image-2.6-flare',
+      );
       final gptImage = modelId.startsWith('gpt-image');
       final result = await generateImage(
         model: provider.image(modelId),

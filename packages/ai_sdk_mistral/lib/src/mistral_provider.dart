@@ -11,7 +11,7 @@ const _defaultBaseUrl = 'https://api.mistral.ai/v1';
 ///
 /// Example:
 /// ```dart
-/// final model = mistral('mistral-large-latest');
+/// final model = mistral('mistral-small-latest');
 /// final embedder = mistral.embedding('mistral-embed');
 /// ```
 ///

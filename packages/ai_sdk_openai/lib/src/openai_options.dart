@@ -7,7 +7,7 @@ import 'package:ai_sdk_provider/ai_sdk_provider.dart';
 ///
 /// ```dart
 /// await generateText(
-///   model: openai('o3-mini'),
+///   model: openai.responses('gpt-6.2-sol'),
 ///   prompt: 'Solve this problem',
 ///   providerOptions: {
 ///     'openai': OpenAILanguageModelOptions(
@@ -24,14 +24,19 @@ class OpenAILanguageModelOptions {
 
   /// Controls how much reasoning the model does before responding.
   ///
-  /// Supported values: `'low'`, `'medium'`, `'high'`.
-  /// Only supported by reasoning models (e.g. `o3`, `o3-mini`, `o1`).
+  /// OpenAI defines `'none'`, `'minimal'`, `'low'`, `'medium'`, `'high'`,
+  /// `'xhigh'` and `'max'`. Each model accepts only some of them: for example,
+  /// `gpt-6-luna` accepts `'none'` but `gpt-6.2-sol` and `gpt-6.3-astra` do
+  /// not, and Chat Completions can reject `'max'`. The value is sent as is, so
+  /// check the model's page. The provider-neutral `reasoning` setting is mapped
+  /// to a supported value instead.
   final String? reasoningEffort;
 
   /// Controls the format of the reasoning summary returned by the model.
   ///
   /// Supported values: `'auto'`, `'concise'`, `'detailed'`.
-  /// Only supported by reasoning models that expose a reasoning summary.
+  /// Only the Responses API (`openai.responses`) returns summaries. Chat
+  /// Completions requests to OpenAI leave this out and add a warning.
   final String? reasoningSummary;
 
   /// Serialises this object to the map format expected by the OpenAI API.

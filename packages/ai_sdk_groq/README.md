@@ -1,6 +1,6 @@
 # ai_sdk_groq
 
-Groq provider for [AI SDK Dart](https://pub.dev/packages/ai_sdk_dart). Run Llama, Mixtral, Gemma, and other models at ultra-low latency via the Groq API.
+Groq provider for [AI SDK Dart](https://pub.dev/packages/ai_sdk_dart). Run GPT-OSS, Qwen, and other open models at ultra-low latency via the Groq API.
 
 ## Installation
 
@@ -25,7 +25,7 @@ import 'package:ai_sdk_dart/ai_sdk_dart.dart';
 import 'package:ai_sdk_groq/ai_sdk_groq.dart';
 
 final result = await generateText(
-  model: groq('llama3-8b-8192'),
+  model: groq('openai/gpt-oss-20b'),
   prompt: 'Say hello at lightning speed!',
 );
 print(result.text);
@@ -37,7 +37,7 @@ print(result.text);
 import 'dart:io';
 
 final result = await streamText(
-  model: groq('llama-3.3-70b-versatile'),
+  model: groq('openai/gpt-oss-20b'),
   prompt: 'Explain recursion briefly.',
 );
 await for (final chunk in result.textStream) {
@@ -49,7 +49,7 @@ await for (final chunk in result.textStream) {
 
 ```dart
 final result = await generateText(
-  model: groq('llama3-groq-70b-8192-tool-use-preview'),
+  model: groq('openai/gpt-oss-20b'),
   prompt: 'What is the weather in Tokyo?',
   maxSteps: 3,
   tools: {
@@ -78,7 +78,7 @@ final myGroq = GroqProvider(
 );
 
 final result = await generateText(
-  model: myGroq('llama3-8b-8192'),
+  model: myGroq('openai/gpt-oss-20b'),
   prompt: 'Hello!',
 );
 ```
@@ -92,7 +92,7 @@ final registry = createProviderRegistry({
   ),
 });
 
-final model = registry.languageModel('groq:llama3-8b-8192');
+final model = registry.languageModel('groq:openai/gpt-oss-20b');
 ```
 
 ## License

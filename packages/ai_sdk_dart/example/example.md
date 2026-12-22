@@ -85,10 +85,10 @@ cd examples/advanced_app && fvm flutter run \
 |---------|----------|
 | Provider switcher (OpenAI / Anthropic / Google) | All |
 | Tools chat (weather + calculator) | OpenAI |
-| Image generation (gpt-image-1) | OpenAI |
+| Image generation (gpt-image-2.6-flare) | OpenAI |
 | Multimodal (image + text input) | OpenAI |
 | Embeddings + cosine similarity | OpenAI / Google |
-| Text-to-speech | OpenAI |
+| Text-to-speech | OpenAI-compatible speech server (e.g. Groq) |
 | Speech-to-text | OpenAI |
 | Completion | OpenAI |
 | Object stream | OpenAI |

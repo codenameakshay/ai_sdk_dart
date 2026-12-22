@@ -5,8 +5,11 @@ import 'package:ai_sdk_openai/ai_sdk_openai.dart';
 import 'package:flutter/material.dart';
 
 import '../config.dart';
+import '../media_error.dart';
 
-/// Image generation via [generateImage] with gpt-image-1.
+const _modelId = 'gpt-image-2.6-flare';
+
+/// Image generation via [generateImage] with OpenAI.
 class ImageGenPage extends StatefulWidget {
   const ImageGenPage({super.key});
 
@@ -46,28 +49,36 @@ class _ImageGenPageState extends State<ImageGenPage> {
     _cancellation = cancellation;
     try {
       final result = await generateImage(
-        model: _openAi.image('gpt-image-1'),
+        model: _openAi.image(_modelId),
         prompt: prompt,
+        timeout: mediaRequestTimeout,
         abortSignal: cancellation,
       );
       if (!mounted || cancellation.isCancelled) return;
       setState(() {
-        if (result.images.isEmpty) {
-          // Avoid touching result.image (images.first), which throws on an
-          // empty list. Show a calm empty state instead of crashing.
-          _emptyMessage =
-              'The model returned an empty response — no image was '
-              'generated. (Image generation may be unavailable for this '
-              'API key.)';
-        } else {
-          _imageBytes = result.images.first.bytes;
-        }
+        _imageBytes = result.image.bytes;
+        _loading = false;
+      });
+    } on AiNoImageGeneratedError {
+      if (!mounted || cancellation.isCancelled) return;
+      setState(() {
+        _emptyMessage =
+            'The model returned an empty response — no image was '
+            'generated. (Image generation may be unavailable for this '
+            'API key.)';
         _loading = false;
       });
     } catch (e) {
       if (!mounted || cancellation.isCancelled) return;
       setState(() {
-        _error = 'Image generation failed: $e';
+        _error = mediaErrorMessage(
+          e,
+          modelId: _modelId,
+          unavailableAdvice:
+              'Pick a current image model from '
+              'developers.openai.com/api/docs/models and change it in '
+              'image_gen_page.dart.',
+        );
         _loading = false;
       });
     } finally {
@@ -96,7 +107,7 @@ class _ImageGenPageState extends State<ImageGenPage> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Text(
-              'Generate images with gpt-image-1 (OpenAI).',
+              'Generate images with $_modelId (OpenAI).',
               style: textTheme.bodySmall?.copyWith(
                 color: scheme.onSurfaceVariant,
               ),

@@ -40,7 +40,7 @@ class _ChatPageState extends State<ChatPage> {
   @override
   void initState() {
     super.initState();
-    _agent = ToolLoopAgent(model: openai('gpt-4.1-mini'));
+    _agent = ToolLoopAgent(model: openai.responses('gpt-6-luna'));
     _chat = ChatController(onError: (e) => debugPrint('Error: $e'));
   }
 
@@ -142,7 +142,7 @@ class _CompletionPageState extends State<CompletionPage> {
   void initState() {
     super.initState();
     _completion = CompletionController(
-      agent: ToolLoopAgent(model: openai('gpt-4.1-mini')),
+      agent: ToolLoopAgent(model: openai.responses('gpt-6-luna')),
     );
   }
 
@@ -203,7 +203,7 @@ class _ObjectStreamPageState extends State<ObjectStreamPage> {
   void initState() {
     super.initState();
     _controller = ObjectStreamController<Map<String, dynamic>>(
-      model: openai('gpt-4.1-mini'),
+      model: openai.responses('gpt-6-luna'),
       schema: Schema<Map<String, dynamic>>(
         jsonSchema: const {
           'type': 'object',
@@ -216,6 +216,8 @@ class _ObjectStreamPageState extends State<ObjectStreamPage> {
               'items': {'type': 'string'},
             },
           },
+          'required': ['country', 'capital', 'population', 'languages'],
+          'additionalProperties': false,
         },
         fromJson: (json) => json,
       ),
@@ -289,7 +291,7 @@ class _ConversationPageState extends State<ConversationPage> {
     super.initState();
     _conversation = ConversationController(
       LocalConversationBackend(
-        agent: ToolLoopAgent(model: openai('gpt-4.1-mini')),
+        agent: ToolLoopAgent(model: openai.responses('gpt-6-luna')),
         initial: Conversation(id: 'conversation-1', messages: const []),
       ),
     );
@@ -311,7 +313,7 @@ same `{required <agent|transport>, required Conversation initial}` shape:
 
 ```dart
 LocalConversationBackend(
-  agent: ToolLoopAgent(model: openai('gpt-4.1-mini')),
+  agent: ToolLoopAgent(model: openai.responses('gpt-6-luna')),
   initial: Conversation(id: 'conversation-1', messages: const []),
 );
 

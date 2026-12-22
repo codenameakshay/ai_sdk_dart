@@ -1,7 +1,7 @@
 # Provider capability catalog
 
 `provider-capability-catalog.json` is an advisory snapshot retrieved on
-2026-09-23 from official provider documentation. Each record describes one
+2026-12-22 from official provider documentation. Each record describes one
 provider, model (or `*` for caller-defined deployments), API surface, scope,
 and one feature. `lifecycle` records whether the provider calls the model
 stable, preview, or deprecated. `confidence` records evidence strength
@@ -15,14 +15,14 @@ Validate it offline with a deterministic date:
 
 ```text
 fvm dart run tool/provider_capability_catalog.dart check \
-  docs/provider-capability-catalog.json --as-of=2026-09-23
+  docs/provider-capability-catalog.json --as-of=2026-12-22
 ```
 
 Generate a stable Markdown view for review:
 
 ```text
 fvm dart run tool/provider_capability_catalog.dart generate \
-  docs/provider-capability-catalog.json --as-of=2026-09-23
+  docs/provider-capability-catalog.json --as-of=2026-12-22
 ```
 
 The checker validates required fields, provider coverage, duplicate records,

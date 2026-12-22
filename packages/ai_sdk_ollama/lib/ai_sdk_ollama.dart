@@ -6,7 +6,7 @@
 /// ```dart
 /// import 'package:ai_sdk_ollama/ai_sdk_ollama.dart';
 ///
-/// final model = ollama('llama3');
+/// final model = ollama('llama3.2');
 /// final embedder = ollama.embedding('nomic-embed-text');
 /// ```
 library;

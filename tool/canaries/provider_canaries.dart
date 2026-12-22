@@ -538,6 +538,15 @@ const _question =
     'My name is Ada. Which seat do I have? First get my ticket number, then find the seat for '
     'that ticket. Call each tool once. Reply with the seat exactly as the '
     'tool gave it.';
+
+/// Needs some thought before the first call, because a model that adapts its
+/// thinking to the question skips it for [_question]. The answer is Ada.
+const _puzzle =
+    'Ada, Ben, Cyd and Dee stand in a queue. Dee is directly behind Ben. Cyd '
+    'is neither first nor last. Ada is not first. I am the person at the back '
+    'of the queue. Which seat do I have? First get my ticket number, then find '
+    'the seat for that ticket. Call each tool once. Reply with the seat '
+    'exactly as the tool gave it.';
 const _ticket = 'TK-7319';
 const _seat = '14F-heron';
 
@@ -681,7 +690,7 @@ Future<String> _reasoningReplay(CanaryContext context) async {
 
   final first = await streamText(
     model: context.model,
-    prompt: _question,
+    prompt: _puzzle,
     tools: seat.tools,
     reasoning: LanguageModelV4Reasoning.high,
     providerOptions: providerOptions,
@@ -694,7 +703,7 @@ Future<String> _reasoningReplay(CanaryContext context) async {
   final history = [
     const LanguageModelV4Message(
       role: LanguageModelV4Role.user,
-      content: [LanguageModelV4TextPart(text: _question)],
+      content: [LanguageModelV4TextPart(text: _puzzle)],
     ),
     ...(await first.response).messages,
   ];

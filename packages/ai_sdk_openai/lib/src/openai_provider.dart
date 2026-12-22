@@ -146,11 +146,12 @@ class OpenAIProvider {
   /// must run on `/v1/audio/speech`.
   ///
   /// **OpenAI retires every model on that endpoint on January 6, 2027**:
-  /// `gpt-4o-mini-tts`, `tts-1` and `tts-1-hd`. The replacement that OpenAI
-  /// names, `gpt-realtime-2.1-mini`, runs only on the Realtime API, which this
-  /// method does not support. After that date, connect to the Realtime API
-  /// directly or pass another provider's [SpeechModelV1] to `generateSpeech`.
-  /// See https://developers.openai.com/api/docs/deprecations.
+  /// `gpt-4o-mini-tts`, `tts-1` and `tts-1-hd`. <!-- retired-model-ok: gpt-4o-mini-tts, tts-1, tts-1-hd -->
+  /// The replacement that OpenAI names, `gpt-realtime-2.1-mini`, runs only on
+  /// the Realtime API, which this method does not support. After that date,
+  /// connect to the Realtime API directly or pass another provider's
+  /// [SpeechModelV1] to `generateSpeech`, such as `google.speech` from
+  /// `ai_sdk_google`. See https://developers.openai.com/api/docs/deprecations.
   ///
   /// OpenAI requires a voice, so `alloy` is sent to it when none is set.
   ///
@@ -161,9 +162,9 @@ class OpenAIProvider {
 
   /// Returns a transcription (speech-to-text) model for the given [modelId].
   ///
-  /// Use `gpt-transcribe`. OpenAI retires `gpt-4o-mini-transcribe-2025-03-20`
-  /// on January 20, 2027, and `whisper-1` and the remaining
-  /// `gpt-4o-*transcribe*` models on February 26, 2027.
+  /// Use `gpt-transcribe`. OpenAI retires its older models in early 2027:
+  /// `gpt-4o-mini-transcribe-2025-03-20` on January 20, and `whisper-1` <!-- retired-model-ok: gpt-4o-mini-transcribe-2025-03-20, whisper-1 -->
+  /// and the remaining `gpt-4o-*transcribe*` models on February 26.
   ///
   /// `language` is sent as `languages` to the models that take a list. To hint
   /// at several languages, set `languages` in `providerOptions['openai']`,
@@ -518,8 +519,9 @@ class _OpenAISpeechModel implements SpeechModelV1 {
         'If OpenAI has retired this model, no OpenAI model replaces it on '
         'this endpoint: all of them shut down on January 6, 2027. The '
         'replacement, gpt-realtime-2.1-mini, needs the Realtime API, which '
-        "openai.speech does not support. Use the Realtime API directly or "
-        "another provider's speech model. See "
+        'openai.speech does not support. Use the Realtime API directly or '
+        "another provider's speech model, such as google.speech from "
+        'ai_sdk_google. See '
         'https://developers.openai.com/api/docs/deprecations.',
       );
     }

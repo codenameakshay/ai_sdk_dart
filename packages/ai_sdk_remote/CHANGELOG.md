@@ -1,3 +1,12 @@
+## 3.2.0
+
+- No code changes.
+- Documented the main public API.
+- pub.dev page: a clearer description, search topics, and links to this package's folder
+  and the issue tracker.
+
+---
+
 ## 3.1.0
 
 - No changes. Released with the other AI SDK Dart packages at 3.1.0; sibling

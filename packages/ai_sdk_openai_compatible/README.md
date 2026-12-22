@@ -13,6 +13,7 @@ streaming **once** so the four providers above inherit them. See
 
 ```dart
 import 'package:ai_sdk_openai_compatible/ai_sdk_openai_compatible.dart';
+import 'package:ai_sdk_provider/ai_sdk_provider.dart';
 import 'package:dio/dio.dart';
 
 LanguageModelV4 myModel(String modelId) => OpenAICompatibleChatLanguageModel(

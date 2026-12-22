@@ -185,7 +185,20 @@ void main() {
       print(result.text);
     }
 
-    expect([streaming, structuredOutput, customProviderSnippet], hasLength(3));
+    Future<void> speechSnippet() async {
+      final speech = await generateSpeech(
+        model: google.speech('gemini-3.8-flash-lite-tts'),
+        text: 'Have a wonderful day!',
+      );
+      await File('speech.wav').writeAsBytes(speech.audio);
+    }
+
+    expect([
+      streaming,
+      structuredOutput,
+      customProviderSnippet,
+      speechSnippet,
+    ], hasLength(4));
   });
 
   test('openai README and example snippets compile', () {

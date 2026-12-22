@@ -12,7 +12,7 @@ Verified 2026-09-23 from the official documentation linked below:
 | --- | --- | ---: | --- |
 | OpenAI `/v1/embeddings` | `text-embedding-3-small`, `text-embedding-3-large` | 2048 | Catalog-listed; request/response fixtures |
 | Azure OpenAI embeddings | Region/deployment-specific IDs | 2048 | API contract and fixture; deployment remains caller-defined |
-| Google `batchEmbedContents` | `gemini-embedding-001`, preview `gemini-embedding-2` | Unknown | Official API docs expose the endpoint but no stable per-request count in the checked source; fixtures only |
+| Google `batchEmbedContents` | `gemini-embedding-001`, `gemini-embedding-2` | Unknown | Official API docs expose the endpoint but no stable per-request count in the checked source; fixtures plus the dated `gemini-embedding-2` live check in [provider-canaries.md](provider-canaries.md) |
 | Cohere `/v2/embed` | `embed-v4.0` | 96 | Official Embed reference and fixtures |
 | Mistral `/v1/embeddings` | `mistral-embed` | Unknown | No current official hard limit verified; adapter reports `null` |
 | Groq | No embedding factory in this SDK | N/A | Language-model adapter only; no embedding support claim |
@@ -21,8 +21,10 @@ Verified 2026-09-23 from the official documentation linked below:
 The OpenAI, Azure, and Cohere values are exposed through
 `EmbeddingModelV2.maxEmbeddingsPerCall`; all other adapters retain `null` until
 their current server documentation provides a stable limit. Every adapter
-declares parallel-call behavior separately from request size. This release has
-fixture evidence only; no live authenticated provider claim is made.
+declares parallel-call behavior separately from request size. This table
+records deterministic fixture evidence; see
+[provider-canaries.md](provider-canaries.md) for the dated live API runs
+(Anthropic and Google only).
 
 Sources:
 
@@ -43,14 +45,16 @@ Parent source verification: Azure's quota table explicitly states 2,048 maximum 
 
 The following factories were checked in the current source. A fixture link
 identifies the deterministic evidence for that adapter; it does not mean every
-combination of model, modality, and option is tested. No row has live-service
-qualification in this environment.
+combination of model, modality, and option is tested. Dated live API checks for
+Anthropic and Google are recorded separately in
+[provider-canaries.md](provider-canaries.md); the other providers have fixture
+evidence only.
 
 | Adapter | Implemented public surfaces | Deterministic evidence / remaining boundary |
 |---|---|---|
 | OpenAI | Chat Completions, Responses, embeddings, images, speech, transcription, Files and experimental Batch | [Adapter tests](../packages/ai_sdk_openai/test/); Responses includes two-step citations, native tool media and computer output. Model/account canaries remain required |
 | Anthropic | Messages generation/streaming, tools, reasoning and native structured output | [Provider fixtures](../packages/ai_sdk_anthropic/test/anthropic_provider_test.dart) cover thinking signatures, adaptive effort and wire mappings. No embeddings/image/audio factory is advertised |
-| Google | GenerateContent/StreamGenerateContent, tools, reasoning, native structured output and embeddings | [Provider fixtures](../packages/ai_sdk_google/test/google_provider_test.dart) cover outer-Part thought signatures, tools, sources and files. Native returned media is not a separate universal image-generation API |
+| Google | GenerateContent/StreamGenerateContent, tools, reasoning, native structured output, embeddings and speech | [Provider fixtures](../packages/ai_sdk_google/test/google_provider_test.dart) cover outer-Part thought signatures, tools, sources and files, and [speech fixtures](../packages/ai_sdk_google/test/speech_model_test.dart) cover audio formats and errors. Native returned media is not a separate universal image-generation API |
 | Azure OpenAI | Deployment Chat Completions/embeddings and v1 Responses | [Endpoint regressions](../packages/ai_sdk_azure/test/azure_provider_test.dart) check both Responses modes. Deployment/region/model availability remains account-specific |
 | Cohere | Chat, embeddings and rerank | [Provider fixtures](../packages/ai_sdk_cohere/test/cohere_provider_test.dart); named-tool behavior, embedding integrity and cancellation have separate cases. No image/audio-generation factory |
 | Groq | Chat through the shared compatible adapter | [Provider fixtures](../packages/ai_sdk_groq/test/groq_provider_test.dart); model support differs from OpenAI even when the wire shape is shared |

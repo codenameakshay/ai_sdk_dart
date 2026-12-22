@@ -36,7 +36,7 @@ print('tokens used: ${result.usage}');
 ## Chat Completions
 
 `openai(modelId)` and `openai.chat(modelId)` send Chat Completions requests.
-They work with `generateText` and `streamText` in the same way. A `gpt-6*` ID
+They work with `generateText` and `streamText` in the same way. A GPT-6 or later ID
 adds a `compatibility` warning here, so use a model such as `gpt-5.4-mini`:
 
 ```dart

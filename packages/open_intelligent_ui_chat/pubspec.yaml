@@ -1,6 +1,6 @@
 name: open_intelligent_ui_chat
 description: "Show Open Intelligent UI answers inside an ai_sdk_flutter_ui chat, and send button and form actions back to the model as the next message."
-version: 3.1.0
+version: 3.2.0
 homepage: https://github.com/codenameakshay/ai_sdk_dart
 repository: https://github.com/codenameakshay/ai_sdk_dart/tree/main/packages/open_intelligent_ui_chat
 issue_tracker: https://github.com/codenameakshay/ai_sdk_dart/issues

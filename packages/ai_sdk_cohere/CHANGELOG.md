@@ -1,3 +1,15 @@
+## 3.2.0
+
+- **Fixed: tool calls without argument text.** In 3.1.0 the tool never ran when the provider
+  sent no text for its arguments, streamed or not. Seen live only with Claude, which has its
+  own adapter.
+- Docs: the examples use models that are still served. Not tested against the live API.
+- pub.dev page: a clearer description, search topics, and links to this package's folder
+  and the issue tracker.
+- Added an example.
+
+---
+
 ## 3.1.0
 
 - No changes. Released with the other AI SDK Dart packages at 3.1.0; sibling

@@ -6,8 +6,8 @@ OpenAI provider for [AI SDK Dart](https://pub.dev/packages/ai_sdk_dart). Support
 
 ```yaml
 dependencies:
-  ai_sdk_dart: ^3.1.0
-  ai_sdk_openai: ^3.1.0
+  ai_sdk_dart: ^3.2.0
+  ai_sdk_openai: ^3.2.0
 ```
 
 ## Usage
@@ -39,7 +39,7 @@ The provider has two language-model entry points:
   performed.
 - `openai(modelId)` and `openai.chat(modelId)` send Chat Completions requests.
   On this API, GPT-6 models call tools only without reasoning, or not at all, so
-  a `gpt-6*` ID adds a `compatibility` warning to `result.warnings`. This path
+  a GPT-6 or later ID adds a `compatibility` warning to `result.warnings`. This path
   still suits models such as `gpt-5.4-mini`.
 
 Settings that a model rejects are dropped with a warning. To send one anyway,
@@ -88,7 +88,8 @@ final result = await generateImage(
 OpenAI shuts down all `/v1/audio/speech` models on January 6, 2027.
 `openai.speech` has no OpenAI replacement after that. It still works with another
 server that has the same endpoint, through `OpenAIProvider(baseUrl: ...)`. See
-[`example/example.md`](example/example.md).
+[`example/example.md`](example/example.md). `google.speech` in `ai_sdk_google`
+is another alternative.
 
 ### Reasoning
 

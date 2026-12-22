@@ -1,3 +1,42 @@
+## 3.2.0
+
+- **Fixed: tool calls without argument text.** In 3.1.0 the tool never ran when the provider
+  sent no text for its arguments. Seen live only with Claude, not with OpenAI. The fix covers
+  Responses here, and Chat Completions through `ai_sdk_openai_compatible`.
+- Streamed Responses arguments are kept when the final event leaves them out.
+- **Behavior change: settings that OpenAI's reasoning models reject are dropped or mapped**,
+  with an entry in `result.warnings` for each one, instead of failing. On the o-series,
+  GPT-5 and later, this covers unsupported `reasoning` levels, the penalties, and
+  `temperature` and `topP` while the model reasons. On GPT-6 and later it also covers stop
+  sequences. Values in `providerOptions['openai']` are still sent.
+- **Behavior change: on Chat Completions, reasoning is turned off when a model can call tools
+  there only without it.** The result has a warning. Use `openai.responses(modelId)` to
+  reason with tools.
+- `reasoningSummary` is left out of Chat Completions requests to OpenAI, with a warning. Only
+  the Responses API returns summaries. `topK` also adds a warning on Chat Completions.
+- Responses accepts the camelCase `reasoningEffort` and `reasoningSummary` provider options,
+  and keeps the call's effort when provider options add other `reasoning` fields.
+- Responses streams report their warnings on the stream result too.
+- Image generation: `response_format` is never sent to OpenAI, whose image models reject it,
+  `mediaType` is the format that the API returned instead of always `image/png`, and ignored
+  `aspectRatio`, `seed`, input images and masks add warnings to the model result.
+- Transcription: `gpt-transcribe` gets `language` in the form it accepts, and list options
+  such as `languages` and `keywords` work.
+- Speech: the `alloy` voice is sent to OpenAI when you set none, because OpenAI requires one.
+- OpenAI shuts down every `/v1/audio/speech` model on January 6, 2027. `openai.speech` then
+  works only with another server that has this endpoint. `google.speech` in `ai_sdk_google`
+  is an alternative.
+- An error for a missing or retired model now also says where to find a replacement, and a
+  Chat Completions error asking for `v1/responses` points to `openai.responses(modelId)`. The
+  API's own message comes first.
+- The Chat Completions warning for GPT-6 models now covers later generations too.
+- Not tested against the live API. These changes follow OpenAI's documentation.
+- Docs: the examples use models that are still served.
+- pub.dev page: a clearer description, search topics, and links to this package's folder
+  and the issue tracker.
+
+---
+
 ## 3.1.0
 
 - Chat Completions models for `gpt-6*` IDs now add a `compatibility` warning

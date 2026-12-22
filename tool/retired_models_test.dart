@@ -49,8 +49,7 @@ void main() {
       ..createSync(recursive: true)
       ..writeAsStringSync(text);
 
-    List<String> find({List<String> pending = const []}) =>
-        findRetiredModels(root, models, pending: pending);
+    List<String> find() => findRetiredModels(root, models);
 
     test('reports the file, line and replacement of a retired id', () {
       write('packages/ai_sdk_x/README.md', "intro\ngoogle('gemini-2.0-flash')");
@@ -191,12 +190,6 @@ gemini-1.5-pro
 /// Do not use `whisper-1`.
 ''');
       expect(find().single, startsWith('packages/ai_sdk_x/lib/x.dart:3:'));
-    });
-
-    test('skips a pending folder', () {
-      write('packages/ai_sdk_x/lib/x.dart', '/// whisper-1');
-      expect(find(pending: ['packages/ai_sdk_x/lib/']), isEmpty);
-      expect(find(), hasLength(1));
     });
   });
 }

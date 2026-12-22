@@ -75,7 +75,7 @@ Legend:
 
 - [x] OpenAI language + embedding + image + speech + transcription
 - [x] Anthropic language (extended thinking)
-- [x] Google language + embedding
+- [x] Google language + embedding + speech
 - [x] Azure, Groq, Mistral providers (built on the shared `ai_sdk_openai_compatible` base)
 - [x] Cohere (language + embedding + rerank) and Ollama (language + embedding) providers
 - [x] shared `ai_sdk_openai_compatible` Chat Completions base — tools + multimodal + JSON-schema
@@ -104,7 +104,7 @@ Legend:
 
 ## Multimodal Model APIs
 
-- [x] `experimental_generateSpeech` (interface + OpenAI provider)
+- [x] `experimental_generateSpeech` (interface + OpenAI and Google providers)
 - [x] `experimental_transcribe` (interface + OpenAI provider)
 - [ ] `experimental_generateVideo` — intentionally omitted (no backing provider; see `docs/adr/0003-feature-fates.md`)
 - [x] `rerank` (interface + core + Cohere provider)

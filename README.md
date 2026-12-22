@@ -21,7 +21,7 @@
 [![ai_sdk_openui pub.dev](https://img.shields.io/pub/v/ai_sdk_openui.svg?label=ai_sdk_openui)](https://pub.dev/packages/ai_sdk_openui)
 [![open_intelligent_ui pub.dev](https://img.shields.io/pub/v/open_intelligent_ui.svg?label=open_intelligent_ui)](https://pub.dev/packages/open_intelligent_ui)
 [![CI](https://github.com/codenameakshay/ai_sdk_dart/actions/workflows/ci.yml/badge.svg)](https://github.com/codenameakshay/ai_sdk_dart/actions/workflows/ci.yml)
-[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](https://github.com/codenameakshay/ai_sdk_dart/blob/main/LICENSE)
 [![Dart SDK](https://img.shields.io/badge/dart-%3E%3D3.11-blue?logo=dart)](https://dart.dev)
 
 ---
@@ -32,13 +32,31 @@ AI SDK Dart brings Vercel AI SDK concepts to Dart and Flutter with Dart types,
 streams, and lifecycle primitives. Core workflows share a provider-neutral API;
 provider-specific capabilities remain explicit.
 
+## What's new in 3.2
+
+Version 3.2 fixes the providers for current models. Move every `ai_sdk` and
+`open_intelligent_ui` constraint to `^3.2.0` together, and read the behavior changes in the
+changelogs of the providers you use.
+
+- **Gemini API key** — `ai_sdk_google` now sends the key in a header. Before, the key was in the
+  request URL, so a failed call had it in `AiApiCallError.url`. If anything recorded that field
+  or logged request URLs, rotate the key.
+- **Tools without arguments** — streamed calls to them now run when the provider sends no argument
+  text, as Claude does.
+- **Settings that a model rejects** — OpenAI, Anthropic and Google models drop or map them, with
+  an entry in `result.warnings`, instead of failing.
+- **Claude output limit** — models that think by default get 16000 output tokens instead of 1024
+  when you set no `maxOutputTokens`. A `refusal` now finishes as `contentFilter`.
+- **Gemini speech** — `google.speech(modelId)` works with `generateSpeech`. OpenAI shuts down its
+  own `/v1/audio/speech` models on January 6, 2027.
+
 ## What's new in 3.1
 
 Version 3.1 adds generative UI and fixes streaming bugs. Packages that existed in 3.0 need no
-code changes. Move every `ai_sdk` constraint to `^3.1.0` together.
+code changes.
 
 - **Open Intelligent UI (new)** — a model writes its answer in
-  [OpenUI Lang](packages/ai_sdk_openui) and Flutter renders it as real widgets: layout, text,
+  [OpenUI Lang](https://github.com/codenameakshay/ai_sdk_dart/tree/main/packages/ai_sdk_openui) and Flutter renders it as real widgets: layout, text,
   forms, charts, tables, maps, math and web views. `ai_sdk_openui` is the pure-Dart parser,
   evaluator, validator and prompt generator. `open_intelligent_ui` is the full Flutter renderer;
   for a smaller app, depend on `open_intelligent_ui_core` and add only `_maps`, `_math`, `_web`
@@ -70,8 +88,8 @@ Each package's `CHANGELOG.md` lists the full changes.
 ## What's new in 3.0
 
 Version 3.0 was reviewed against Vercel AI SDK 7.0.111 / provider 4.0.17. See
-the [v2-to-v3 migration guide](docs/migration/v2-to-v3.md) for the full
-upgrade path and the [contract comparison](docs/v3-contract-matrix.md) for the
+the [v2-to-v3 migration guide](https://github.com/codenameakshay/ai_sdk_dart/blob/main/docs/migration/v2-to-v3.md) for the full
+upgrade path and the [contract comparison](https://github.com/codenameakshay/ai_sdk_dart/blob/main/docs/v3-contract-matrix.md) for the
 implementation-by-implementation audit.
 
 - **`instructions`** — the canonical top-level instruction, retained across
@@ -124,12 +142,12 @@ implementation-by-implementation audit.
   explicit `retryOnTransportFailure` now that a lost `tools/call` reply is
   no longer retried automatically by default.
 
-Model IDs remain open strings. The [dated capability catalog](docs/provider-capability-catalog.md)
+Model IDs remain open strings. The [dated capability catalog](https://github.com/codenameakshay/ai_sdk_dart/blob/main/docs/provider-capability-catalog.md)
 separates upstream catalog information from protocol fixtures and live
 evidence; a model appearing in that catalog does not establish every SDK
 feature works with that model. Live-provider qualification (real API
 canaries, device audio for `ai_sdk_realtime`) is tracked separately and
-remains in progress — see [docs/provider-canaries.md](docs/provider-canaries.md).
+remains in progress — see [docs/provider-canaries.md](https://github.com/codenameakshay/ai_sdk_dart/blob/main/docs/provider-canaries.md).
 
 Upgrading from 2.x or earlier? The [2.0 migration guide](https://github.com/codenameakshay/ai_sdk_dart/blob/main/docs/migration-2.0.md)
 covers the V3→V4 provider-seam rename first; apply it before the 3.0 guide
@@ -147,32 +165,32 @@ above.
     <td align="center"><b>Streaming Response</b></td>
   </tr>
   <tr>
-    <td><img src="docs/screenshots/04_chat_multiturn.png" width="280" alt="Multi-turn chat"/></td>
-    <td><img src="docs/screenshots/02_chat_response.png" width="280" alt="Chat response"/></td>
+    <td><img src="https://raw.githubusercontent.com/codenameakshay/ai_sdk_dart/main/docs/screenshots/04_chat_multiturn.png" width="280" alt="Multi-turn chat"/></td>
+    <td><img src="https://raw.githubusercontent.com/codenameakshay/ai_sdk_dart/main/docs/screenshots/02_chat_response.png" width="280" alt="Chat response"/></td>
   </tr>
   <tr>
     <td align="center"><b>Completion</b></td>
     <td align="center"><b>Object Stream</b></td>
   </tr>
   <tr>
-    <td><img src="docs/screenshots/07_completion_haiku_result.png" width="280" alt="Completion result"/></td>
-    <td><img src="docs/screenshots/09_object_japan_result.png" width="280" alt="Object stream result"/></td>
+    <td><img src="https://raw.githubusercontent.com/codenameakshay/ai_sdk_dart/main/docs/screenshots/07_completion_haiku_result.png" width="280" alt="Completion result"/></td>
+    <td><img src="https://raw.githubusercontent.com/codenameakshay/ai_sdk_dart/main/docs/screenshots/09_object_japan_result.png" width="280" alt="Object stream result"/></td>
   </tr>
   <tr>
     <td align="center"><b>Tool Approval (Local tab)</b></td>
     <td align="center"><b>Localized RTL Strings</b></td>
   </tr>
   <tr>
-    <td><img src="docs/screenshots/11_conversation_approval.png" width="280" alt="Local conversation waiting for tool approval"/></td>
-    <td><img src="docs/screenshots/12_conversation_rtl.png" width="280" alt="Conversation with Arabic UI strings and right-to-left layout"/></td>
+    <td><img src="https://raw.githubusercontent.com/codenameakshay/ai_sdk_dart/main/docs/screenshots/11_conversation_approval.png" width="280" alt="Local conversation waiting for tool approval"/></td>
+    <td><img src="https://raw.githubusercontent.com/codenameakshay/ai_sdk_dart/main/docs/screenshots/12_conversation_rtl.png" width="280" alt="Conversation with Arabic UI strings and right-to-left layout"/></td>
   </tr>
   <tr>
     <td align="center"><b>Remote Backend (Remote tab)</b></td>
     <td align="center"><b>Chat Home</b></td>
   </tr>
   <tr>
-    <td><img src="docs/screenshots/13_conversation_remote.png" width="280" alt="Two turns streamed from the reference backend through ai_sdk_remote"/></td>
-    <td><img src="docs/screenshots/01_chat_home.png" width="280" alt="Chat home with the Local and Remote tabs in the navigation bar"/></td>
+    <td><img src="https://raw.githubusercontent.com/codenameakshay/ai_sdk_dart/main/docs/screenshots/13_conversation_remote.png" width="280" alt="Two turns streamed from the reference backend through ai_sdk_remote"/></td>
+    <td><img src="https://raw.githubusercontent.com/codenameakshay/ai_sdk_dart/main/docs/screenshots/01_chat_home.png" width="280" alt="Chat home with the Local and Remote tabs in the navigation bar"/></td>
   </tr>
 </table>
 
@@ -184,24 +202,24 @@ above.
     <td align="center"><b>Tools Chat</b></td>
   </tr>
   <tr>
-    <td><img src="docs/screenshots/adv_01_provider_chat.png" width="280" alt="Provider chat"/></td>
-    <td><img src="docs/screenshots/adv_02_tools_chat.png" width="280" alt="Tools chat"/></td>
+    <td><img src="https://raw.githubusercontent.com/codenameakshay/ai_sdk_dart/main/docs/screenshots/adv_01_provider_chat.png" width="280" alt="Provider chat"/></td>
+    <td><img src="https://raw.githubusercontent.com/codenameakshay/ai_sdk_dart/main/docs/screenshots/adv_02_tools_chat.png" width="280" alt="Tools chat"/></td>
   </tr>
   <tr>
     <td align="center"><b>Image Generation</b></td>
     <td align="center"><b>Multimodal</b></td>
   </tr>
   <tr>
-    <td><img src="docs/screenshots/adv_03_image_gen.png" width="280" alt="Image generation"/></td>
-    <td><img src="docs/screenshots/adv_04_multimodal.png" width="280" alt="Multimodal"/></td>
+    <td><img src="https://raw.githubusercontent.com/codenameakshay/ai_sdk_dart/main/docs/screenshots/adv_03_image_gen.png" width="280" alt="Image generation"/></td>
+    <td><img src="https://raw.githubusercontent.com/codenameakshay/ai_sdk_dart/main/docs/screenshots/adv_04_multimodal.png" width="280" alt="Multimodal"/></td>
   </tr>
   <tr>
     <td align="center"><b>In-memory Conversation</b></td>
     <td align="center"><b>Responses + Web Search</b></td>
   </tr>
   <tr>
-    <td><img src="docs/screenshots/adv_10_conversation.png" width="280" alt="In-memory conversation with a pending tool approval"/></td>
-    <td><img src="docs/screenshots/adv_11_responses.png" width="280" alt="OpenAI Responses answer with reasoning and web-search citations"/></td>
+    <td><img src="https://raw.githubusercontent.com/codenameakshay/ai_sdk_dart/main/docs/screenshots/adv_10_conversation.png" width="280" alt="In-memory conversation with a pending tool approval"/></td>
+    <td><img src="https://raw.githubusercontent.com/codenameakshay/ai_sdk_dart/main/docs/screenshots/adv_11_responses.png" width="280" alt="OpenAI Responses answer with reasoning and web-search citations"/></td>
   </tr>
 </table>
 
@@ -234,7 +252,7 @@ above.
 
 ### 🖼️ Multimodal
 - `generateImage` — image generation (gpt-image-2.6-flare via OpenAI)
-- `generateSpeech` — text-to-speech audio synthesis
+- `generateSpeech` — text-to-speech audio synthesis (Gemini, or a server with OpenAI's speech endpoint)
 - `transcribe` — speech-to-text transcription
 - Image inputs in prompts (multimodal vision)
 
@@ -281,7 +299,7 @@ above.
   consistently across every provider
 
 ### 🧪 Conformance Suite
-- Comprehensive Dart and Flutter tests across every package and both example apps
+- Comprehensive Dart and Flutter tests across every package and the example apps
 - A **99% line-coverage gate** for published package libraries enforced in CI
 - Provider wire-format conformance tests for every provider (plus a typed-error conformance test per provider)
 - `MockEmbeddingModelV2` testing utility for embedding model conformance
@@ -295,7 +313,7 @@ above.
 | [`ai_sdk_dart`](https://pub.dev/packages/ai_sdk_dart) | `dart pub add ai_sdk_dart` | `generateText`, `streamText`, tools, middleware, embeddings, registry |
 | [`ai_sdk_openai`](https://pub.dev/packages/ai_sdk_openai) | `dart pub add ai_sdk_openai` | `openai.responses('gpt-6-luna')` (Responses API), `openai(id)` (Chat Completions), embeddings, image gen, speech, transcription, reasoning options |
 | [`ai_sdk_anthropic`](https://pub.dev/packages/ai_sdk_anthropic) | `dart pub add ai_sdk_anthropic` | `anthropic('claude-haiku-5-5')`, extended thinking, speed options |
-| [`ai_sdk_google`](https://pub.dev/packages/ai_sdk_google) | `dart pub add ai_sdk_google` | `google('gemini-3.5-flash-lite')`, embeddings |
+| [`ai_sdk_google`](https://pub.dev/packages/ai_sdk_google) | `dart pub add ai_sdk_google` | `google('gemini-3.5-flash-lite')`, embeddings, speech |
 | [`ai_sdk_azure`](https://pub.dev/packages/ai_sdk_azure) | `dart pub add ai_sdk_azure` | `AzureOpenAIProvider(endpoint, apiKey)`, language models, embeddings |
 | [`ai_sdk_cohere`](https://pub.dev/packages/ai_sdk_cohere) | `dart pub add ai_sdk_cohere` | `cohere('command-a-plus-05-2026')`, embeddings, reranking |
 | [`ai_sdk_groq`](https://pub.dev/packages/ai_sdk_groq) | `dart pub add ai_sdk_groq` | `groq('openai/gpt-oss-20b')`, ultra-low latency inference |
@@ -316,15 +334,15 @@ above.
 | [`open_intelligent_ui_maps`](https://pub.dev/packages/open_intelligent_ui_maps) | `flutter pub add open_intelligent_ui_maps` | `Map` and `MapMarker` components, drawn with `flutter_map` |
 | [`open_intelligent_ui_math`](https://pub.dev/packages/open_intelligent_ui_math) | `flutter pub add open_intelligent_ui_math` | `Math` component: LaTeX formulas drawn with `flutter_math_fork` |
 | [`open_intelligent_ui_web`](https://pub.dev/packages/open_intelligent_ui_web) | `flutter pub add open_intelligent_ui_web` | `HtmlView` and `YouTube` components, drawn in a web view |
-| [`ai_sdk_realtime`](packages/ai_sdk_realtime) | Unpublished preview | Realtime session and event transport; protocol and device qualification remain in progress |
+| [`ai_sdk_realtime`](https://github.com/codenameakshay/ai_sdk_dart/tree/main/packages/ai_sdk_realtime) | Unpublished preview | Realtime session and event transport; protocol and device qualification remain in progress |
 
 > `ai_sdk_provider` and `ai_sdk_openai_compatible` are transitive dependencies — you **do not** need to add them directly.
 
 ### Model IDs
 
 The named language-model IDs in the provider table come from the
-[provider capability catalog](docs/provider-capability-catalog.md)
-([JSON](docs/provider-capability-catalog.json), retrieved 2026-12-22). Ollama
+[provider capability catalog](https://github.com/codenameakshay/ai_sdk_dart/blob/main/docs/provider-capability-catalog.md)
+([JSON](https://github.com/codenameakshay/ai_sdk_dart/blob/main/docs/provider-capability-catalog.json), retrieved 2026-12-22). Ollama
 uses `ollama(modelId)` because its model ID is a locally installed tag; the
 catalog uses `*` because installed tags vary by server. The catalog is
 advisory, not an allowlist: factories accept caller-supplied model IDs, subject
@@ -334,10 +352,12 @@ model list before pinning an ID in production.
 The catalog records the GPT-6 models (`gpt-6-luna`, `gpt-6-sol`, `gpt-6-astra`)
 on the OpenAI Responses API. Use `openai.responses('gpt-6-luna')` for them.
 `openai('...')` and `openai.chat('...')` send Chat Completions requests, and
-add a `compatibility` warning to `result.warnings` for `gpt-6*` IDs. This
+add a `compatibility` warning to `result.warnings` for GPT-6 and later IDs. This
 repository has not qualified the GPT-6 models on that path, and no live provider
 canary has run for Responses. The catalog reports upstream model information;
-it does not qualify a model for an SDK operation.
+it does not qualify a model for an SDK operation. Claude and Gemini are checked
+against the live APIs; see [docs/provider-canaries.md](https://github.com/codenameakshay/ai_sdk_dart/blob/main/docs/provider-canaries.md)
+for the date and models.
 
 ---
 
@@ -414,8 +434,8 @@ the subscription cancels its active request and runs the cleanup above. Store
 snapshots with `ConversationCodec`; decoding a snapshot does not execute tools.
 
 The backend must implement the pinned UI-message stream protocol. The
-[reference backend](examples/remote_backend) and
-[runnable Dart client](packages/ai_sdk_remote/example/example.dart) demonstrate
+[reference backend](https://github.com/codenameakshay/ai_sdk_dart/tree/main/examples/remote_backend) and
+[runnable Dart client](https://github.com/codenameakshay/ai_sdk_dart/blob/main/packages/ai_sdk_remote/example/example.dart) demonstrate
 the request and response flow without provider credentials. The adapter does
 not retry or resume a disconnected turn automatically.
 
@@ -534,15 +554,15 @@ AiChatScaffold(controller: chat, agent: agent);
 | Text generation | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 | Streaming | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 | Structured output | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
-| Native JSON schema output | ✅ | — | — | ✅ | — | ✅ | ✅ | — |
+| Native JSON schema output | ✅ | ✅ | ✅ | ✅ | — | ✅ | ✅ | — |
 | Tool use | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 | Embeddings | ✅ | — | ✅ | ✅ | ✅ | — | ✅ | ✅ |
 | Reranking | — | — | — | — | ✅ | — | — | — |
 | Image generation | ✅ | — | — | — | — | — | — | — |
-| Speech synthesis | ✅ | — | — | — | — | — | — | — |
+| Speech synthesis | ✅ | — | ✅ | — | — | — | — | — |
 | Transcription | ✅ | — | — | — | — | — | — | — |
 | Extended thinking | — | ✅ | — | — | — | — | — | — |
-| Reasoning options | ✅ | — | ✅ | — | — | — | — | — |
+| Reasoning options | ✅ | ✅ | ✅ | ✅ | — | — | — | — |
 | Multimodal (image input) | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 
 ---
@@ -697,8 +717,8 @@ results.
 - ✅ `generateObject` / structured output (object, array, choice, json) with native JSON schema
 - ✅ `embed` / `embedMany` + `cosineSimilarity`, `wrapEmbeddingModel`
 - ✅ `generateImage` (OpenAI gpt-image-2.6-flare)
-- ✅ `generateSpeech` (OpenAI TTS)
-- ✅ `transcribe` (OpenAI Whisper)
+- ✅ `generateSpeech` (Gemini, OpenAI-compatible speech servers)
+- ✅ `transcribe` (OpenAI gpt-transcribe)
 - ✅ `rerank`
 - ✅ `timeout` parameter on all core functions
 - ✅ `customProvider()` for lightweight on-the-fly provider construction
@@ -726,8 +746,8 @@ results.
 
 Contributions are welcome! Please open an issue first to discuss changes before submitting a PR.
 
-- 🐛 **Bug reports** — use the [Bug Report template](.github/ISSUE_TEMPLATE/bug_report.md)
-- 💡 **Feature requests** — use the [Feature Request template](.github/ISSUE_TEMPLATE/feature_request.md)
+- 🐛 **Bug reports** — use the [Bug Report template](https://github.com/codenameakshay/ai_sdk_dart/blob/main/.github/ISSUE_TEMPLATE/bug_report.md)
+- 💡 **Feature requests** — use the [Feature Request template](https://github.com/codenameakshay/ai_sdk_dart/blob/main/.github/ISSUE_TEMPLATE/feature_request.md)
 - 💬 **Questions & discussions** — use [GitHub Discussions](https://github.com/codenameakshay/ai_sdk_dart/discussions)
 
 ### Running tests
@@ -743,7 +763,7 @@ Run `make benchmark` for the structured-stream throughput benchmark.
 Or run a smaller set of pinned toolchain smoke checks directly:
 
 ```sh
-fvm dart analyze .
+make analyze
 fvm dart test packages/ai_sdk_dart/test/
 fvm dart test packages/ai_sdk_openai/test/
 fvm dart test packages/ai_sdk_anthropic/test/
@@ -812,10 +832,10 @@ make analyze
 make test
 ```
 
-See [docs/v6-parity-matrix.md](docs/v6-parity-matrix.md) for a feature-by-feature parity matrix against Vercel AI SDK v6.
+See [docs/v6-parity-matrix.md](https://github.com/codenameakshay/ai_sdk_dart/blob/main/docs/v6-parity-matrix.md) for a feature-by-feature parity matrix against Vercel AI SDK v6.
 
 ---
 
 ## 📄 License
 
-[MIT](LICENSE)
+[MIT](https://github.com/codenameakshay/ai_sdk_dart/blob/main/LICENSE)

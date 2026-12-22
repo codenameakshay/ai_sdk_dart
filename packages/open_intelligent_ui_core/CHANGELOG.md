@@ -1,3 +1,12 @@
+## 3.2.0
+
+- No code changes.
+- pub.dev page: a clearer description, search topics, and links to this package's folder
+  and the issue tracker.
+- Added an example and screenshots.
+
+---
+
 ## 3.1.0
 
 - Markdown code fences can draw host widgets. The first word of a fence's info string is its tag;

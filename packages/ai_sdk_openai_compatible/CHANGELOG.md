@@ -1,3 +1,14 @@
+## 3.2.0
+
+- **Fixed: tool calls without argument text.** In 3.1.0 the tool never ran when the provider
+  sent no text for its arguments, streamed or not. Seen live only with Claude, which has its
+  own adapter.
+- pub.dev page: a clearer description, search topics, and links to this package's folder
+  and the issue tracker.
+- Added an example.
+
+---
+
 ## 3.1.0
 
 - Added `OpenAICompatibleConfig.warnings`, which the chat model adds ahead of

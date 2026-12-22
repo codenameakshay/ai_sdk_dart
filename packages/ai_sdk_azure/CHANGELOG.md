@@ -1,3 +1,25 @@
+## 3.2.0
+
+- Fixed: a tool now runs when the provider sends no text for its arguments, through the fixes
+  in `ai_sdk_openai_compatible` and `ai_sdk_openai`. Not seen live with Azure.
+- Chat Completions: `max_completion_tokens` in `providerOptions['azure']` now replaces
+  `max_tokens`, which reasoning deployments reject. `maxOutputTokens` is still sent as
+  `max_tokens`.
+- Chat Completions adds a warning when you set `reasoning` or `topK`, because it does not send
+  them.
+- Responses keeps the call's reasoning effort when provider options add other `reasoning`
+  fields, and accepts the camelCase `reasoningEffort` and `reasoningSummary`.
+- Streamed Responses tool arguments are kept when the final event leaves them out, and
+  Responses streams report their warnings on the stream result too.
+- Settings are never adjusted to the model, because a deployment name does not say which model
+  it runs. The README explains what to set for GPT-5 and later deployments.
+- Not tested against the live API.
+- pub.dev page: a clearer description, search topics, and links to this package's folder
+  and the issue tracker.
+- Added an example.
+
+---
+
 ## 3.1.0
 
 - No changes. Released with the other AI SDK Dart packages at 3.1.0; sibling

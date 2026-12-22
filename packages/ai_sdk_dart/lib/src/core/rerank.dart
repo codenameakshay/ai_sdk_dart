@@ -44,7 +44,7 @@ class RankedDocument {
 ///
 /// ```dart
 /// final result = await rerank(
-///   model: cohere.reranking('rerank-v5.0-fast'),
+///   model: cohere.rerank('rerank-v5.0-fast'),
 ///   query: 'What is the capital of France?',
 ///   documents: ['Paris is the capital of France.', 'Berlin is in Germany.'],
 /// );

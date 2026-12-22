@@ -1,3 +1,40 @@
+## 3.2.0
+
+- **Fixed: streamed calls to tools that take no arguments.** Claude sends no argument text for
+  them. In 3.1.0 the tool got an empty string as its input and never ran, and the next step
+  failed with HTTP 400.
+- **Behavior change: a higher default output limit.** Without `maxOutputTokens`, the package
+  now sends 16000 instead of 1024 for models that think by default (Claude 5 and later) and
+  for adaptive thinking on Claude 4.6 to 4.8. Thinking counts against the limit, so 1024
+  could end a response before any text. Long answers can now use more tokens. Set
+  `maxOutputTokens` to choose the limit yourself.
+- **Behavior change: `refusal` finishes as `contentFilter`** instead of `other`. Update code
+  that checks for `other`. `rawFinishReason` is unchanged.
+- **Behavior change: settings that a Claude model rejects are dropped or mapped**, with an
+  entry in `result.warnings` for each one, instead of failing with HTTP 400. This covers
+  thinking settings, `temperature`, `topP`, `topK` and `effort`. API fields that you write
+  into `providerOptions['anthropic']` yourself are sent unchanged.
+- Fixed: calling a model directly, with `doGenerate` or `doStream`, failed without a system
+  prompt. The request had `system: null`, which the API rejects with HTTP 400. `generateText`
+  and `streamText` were not affected.
+- `model_context_window_exceeded` and `server_timeout` now finish as `length`, and
+  `schema_enforcement_failed` as `error`. All three were `other`.
+- `topK` is now sent to the models that accept it. It was ignored before.
+- `reasoning: LanguageModelV4Reasoning.none` now turns thinking off on the Claude 5 models
+  that allow it, such as Haiku 5.5, Opus 5 and Sonnet 5. It only lowered the effort before.
+- `seed`, `presencePenalty` and `frequencyPenalty` add a warning, because the API has no such
+  settings.
+- Thinking tokens are reported in `usage.outputTokens.reasoning`, with the rest in
+  `usage.outputTokens.text`.
+- Checked against the live API on 2026-12-22 with Claude Haiku 5.5 and Sonnet 5.6. The
+  [canary results](https://github.com/codenameakshay/ai_sdk_dart/blob/main/docs/provider-canaries.md)
+  list what was checked and what was not.
+- Docs: the examples use current models and adaptive thinking.
+- pub.dev page: a clearer description, search topics, and links to this package's folder
+  and the issue tracker.
+
+---
+
 ## 3.1.0
 
 - Keep signed thinking blocks that have empty text, as adaptive thinking on

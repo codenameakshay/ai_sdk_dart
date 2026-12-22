@@ -9,7 +9,7 @@ pinned JavaScript SDK dependencies; ordinary unit tests use fake providers.
 
 ### Toolchain
 
-- **Flutter 3.44.3** (pinned in `.fvmrc`) with **Dart 3.12.2**
+- **Flutter 3.50.4** (pinned in `.fvmrc`) with **Dart 3.14.4**
 - **FVM** manages the Flutter version; the `Makefile` uses `fvm flutter` / `fvm dart` as command prefixes.
 - In Cursor Cloud, Flutter is available at `/opt/flutter/bin`. Other environments
   should install FVM and let it resolve the version from `.fvmrc`.

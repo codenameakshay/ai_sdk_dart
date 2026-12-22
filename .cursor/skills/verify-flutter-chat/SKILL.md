@@ -32,7 +32,7 @@ Before you drive a feature, read `features/README.md` and the feature file for i
 
 ## Requirements
 
-- Flutter 3.44.3 through `fvm` (or set `FLUTTER=flutter`), Node.js, `python3`, `curl`, `ss`, `setsid`.
+- Flutter 3.50.4 through `fvm` (or set `FLUTTER=flutter`), Node.js, `python3`, `curl`, `ss`, `setsid`.
 - Chromium or Chrome on `PATH` as `chromium`, `chromium-browser` or `google-chrome`, or set `CHROMIUM=/path`.
 - Playwright for Node. `drive.cjs` looks in this order: `PLAYWRIGHT_MODULE`, a local or global `playwright`/`playwright-core`, then the copy bundled with the global `@playwright/mcp` package. If all fail, run `npm i -g playwright` (Chromium is still the system one, so no browser download is necessary).
 - No API key for the Local, Remote and navigation features of flutter_chat, and none for the advanced_app Widget Gallery, Tools Chat fixtures, Conversation controls, missing-key guards and drawer. The flutter_chat Chat, Completion and Object screens need `OPENAI_API_KEY` in the environment at **build** time (see `features/live-provider-screens.md`). The advanced_app provider pages read `OPENAI_API_KEY`, `ANTHROPIC_API_KEY` and `GOOGLE_API_KEY` at build time (see `features/advanced-app-pages.md`).

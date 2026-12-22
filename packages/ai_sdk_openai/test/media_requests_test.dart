@@ -251,11 +251,10 @@ void main() {
         ('gpt-4o-mini-transcribe', _openAi, 'language'),
         ('whisper-large-v3', _otherServer, 'language'),
       ]) {
-        expect(
-          await transcribe(model, baseUrl: baseUrl, language: 'en'),
-          [('response_format', 'json'), (field, 'en')],
-          reason: '$model at $baseUrl',
-        );
+        expect(await transcribe(model, baseUrl: baseUrl, language: 'en'), [
+          ('response_format', 'json'),
+          (field, 'en'),
+        ], reason: '$model at $baseUrl');
       }
     });
 

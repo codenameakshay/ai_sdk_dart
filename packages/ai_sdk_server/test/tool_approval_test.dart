@@ -451,6 +451,91 @@ void main() {
     expect(results(turns[2]), results(turns[1]));
   });
 
+  test('a provider may count its call ids from zero each time', () async {
+    final turns = <ChatTurn>[];
+    final errors = <Object>[];
+    final deleted = <Object?>[];
+    final model = ScriptedModel([
+      [...callParts('call_0', 'now', {}), finishTools],
+      [
+        ...callParts('call_0', 'delete', {'n': 1}),
+        finishTools,
+      ],
+      [...textParts('One.'), finishStop],
+      [
+        ...callParts('call_0', 'delete', {'n': 2}),
+        finishTools,
+      ],
+      [...callParts('call_0', 'now', {}), finishTools],
+      [...textParts('Two.'), finishStop],
+      [...textParts('Bye.'), finishStop],
+    ]);
+    final handler = handlerFor(
+      model,
+      onTurn: turns.add,
+      onError: (error, _) => errors.add(error),
+      tools: {
+        'delete': simpleTool((input) {
+          deleted.add(input['n']);
+          return 'deleted ${input['n']}';
+        }, approval: true),
+        'now': simpleTool((_) => 'noon'),
+      },
+    );
+    final bench = _Bench();
+    var chat = conversation();
+    for (final question in ['First', 'Second']) {
+      chat = await bench.send(chat.ask(question), to: handler);
+      chat = await bench.send(chat.answer(approved: true), to: handler);
+    }
+    expect(deleted, [1, 2]);
+    await bench.send(chat.ask('Bye'), to: handler);
+
+    // The model reads its own ids, in the order in which it made the calls.
+    final parts = [
+      for (final message in describeMessages(turns.last.messages) as List)
+        ...(message as Map)['parts'] as List,
+    ].cast<Map<Object?, Object?>>();
+    expect(parts.map((part) => part['call']).nonNulls, [
+      for (var i = 0; i < 4; i++) 'call_0',
+    ]);
+    expect(
+      [
+        for (final part in parts)
+          if (part['result'] == 'call_0') (part['output']! as List).last,
+      ],
+      ['noon', 'deleted 1', 'deleted 2', 'noon'],
+    );
+    expect(errors, isEmpty);
+  });
+
+  test('a call that the user never denied cannot be called denied', () async {
+    final bench = _Bench();
+    final done = await bench.send((await bench.ask()).answer(approved: true));
+    for (final approval in [
+      null,
+      {'id': 'x.y.z', 'approved': false, 'reason': 'It failed'},
+    ]) {
+      await expectLater(
+        bench.send(
+          done.ask('Well?'),
+          tamper: (body) => _toolPart(body)
+            ..['state'] = 'output-denied'
+            ..['approval'] = approval,
+        ),
+        _refusedRequest,
+      );
+    }
+    await expectLater(
+      bench.send(
+        done.ask('Well?'),
+        tamper: (body) => _toolPart(body)['state'] = 'output-denied',
+      ),
+      _refusedRequest,
+      reason: 'the answer to this approval was yes',
+    );
+  });
+
   test('an approved tool gets its context, the history and a stream', () async {
     late ToolExecutionOptions seen;
     late Object context;

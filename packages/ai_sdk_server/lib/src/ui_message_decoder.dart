@@ -10,6 +10,7 @@ import 'part_signer.dart';
 class AnsweredCall {
   AnsweredCall._({
     required this.call,
+    required this.wireId,
     required this.visibleInput,
     required this.approvalId,
     required this.issuedAt,
@@ -23,6 +24,10 @@ class AnsweredCall {
        _owner = owner;
 
   final LanguageModelV4ToolCallPart call;
+
+  /// The id under which the client knows the call. It can differ from the
+  /// provider's own.
+  final String wireId;
 
   /// The input as the client shows it, which the signatures cover.
   final Object? visibleInput;
@@ -49,6 +54,7 @@ class DecodedChat {
     this.answered,
     this.continuedMessageId,
     this.nextStep,
+    this.callIds,
   );
 
   final List<Object> _messages;
@@ -61,6 +67,9 @@ class DecodedChat {
 
   /// The number of the response's first step within its message.
   final int nextStep;
+
+  /// Every tool call id that the client already uses.
+  final Set<String> callIds;
 
   /// The history as model messages. A call that is not settled is left without
   /// a result.
@@ -156,6 +165,7 @@ class UiMessageDecoder {
   final bool Function(Uri url) allowFileUrl;
 
   final _answered = <AnsweredCall>[];
+  final _callIds = <String>{};
   String _where = 'messages';
 
   DecodedChat decode(Object? messages) {
@@ -209,7 +219,7 @@ class UiMessageDecoder {
       _where = 'messages';
       _fail('must end with a user message or an answered tool approval');
     }
-    return DecodedChat._(decoded, _answered, continuedId, nextStep);
+    return DecodedChat._(decoded, _answered, continuedId, nextStep, _callIds);
   }
 
   LanguageModelV4ContentPart? _userPart(Object? value) {
@@ -397,6 +407,7 @@ class UiMessageDecoder {
     Map<String, dynamic> part,
   ) {
     final callId = _string(part, 'toolCallId');
+    _callIds.add(callId);
     if (part['state'] == 'input-streaming') return null;
     final providerExecuted = part['providerExecuted'] == true;
     final sealed =
@@ -409,7 +420,7 @@ class UiMessageDecoder {
     final exact = sealed.envelope['input'];
     return (
       LanguageModelV4ToolCallPart(
-        toolCallId: callId,
+        toolCallId: sealed.envelope['id'] as String? ?? callId,
         toolName: name,
         input: (exact is String ? jsonDecode(exact) : part['input']) as Object,
         providerOptions: sealed.metadata,
@@ -435,7 +446,6 @@ class UiMessageDecoder {
         ? step.content.removeLast()
         : add(toolResult(call, ToolResultOutputText(text), isError: true));
 
-    final approval = part['approval'];
     switch (part['state']) {
       case 'input-available':
         addFailed(_interruptedText);
@@ -455,8 +465,9 @@ class UiMessageDecoder {
           );
         }
       case 'output-denied':
-        final reason = approval is Map ? approval['reason'] : null;
-        addFailed(deniedText(reason is String ? reason : null));
+        final answered = _answer(part, call, callEnvelope, step);
+        if (answered.approved) _fail('was approved, so it cannot be denied');
+        addFailed(deniedText(answered.reason));
       case 'output-available':
         add(_signedResult(part, call, part['output'], isError: false));
       case 'output-error':
@@ -476,7 +487,7 @@ class UiMessageDecoder {
         signer.open(
           'tool-result',
           toolResultFields(
-            call.toolCallId,
+            _string(part, 'toolCallId'),
             call.toolName,
             part['input'],
             isError: isError,
@@ -518,6 +529,7 @@ class UiMessageDecoder {
     if (approved is! bool) _fail('needs a boolean "approved"');
     final id = _string(approval, 'id');
     final reason = approval['reason'];
+    final wireId = _string(part, 'toolCallId');
     // <issue time>.<instance>.<signature>
     final segments = id.split('.');
     if (segments.length != 3) _unsigned();
@@ -528,7 +540,7 @@ class UiMessageDecoder {
       approvalFields(
         issued,
         instance,
-        call.toolCallId,
+        wireId,
         call.toolName,
         part['input'],
         callEnvelope['input'],
@@ -538,6 +550,7 @@ class UiMessageDecoder {
     if (!genuine || seconds == null) throw const BadSignature();
     return AnsweredCall._(
       call: call,
+      wireId: wireId,
       visibleInput: part['input'],
       approvalId: id,
       issuedAt: DateTime.fromMillisecondsSinceEpoch(seconds * 1000),

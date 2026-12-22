@@ -25,10 +25,11 @@ class UiMessageEncoder {
     required this.signer,
     required this.tools,
     required this.firstStep,
+    required Iterable<String> usedCallIds,
     required this.describe,
     required this.approvalId,
     required this.messageMetadata,
-  });
+  }) : _usedWireIds = {...usedCallIds};
 
   final void Function(Map<String, Object?> frame) emit;
   final PartSigner signer;
@@ -41,6 +42,7 @@ class UiMessageEncoder {
   /// Issues the id of an approval request.
   final String Function(
     LanguageModelV4ToolCallPart call,
+    String wireId,
     Object? visibleInput,
     Object? exactInput,
   )
@@ -62,6 +64,12 @@ class UiMessageEncoder {
   final _waitingCalls = <LanguageModelV4ToolCallPart>[];
   final _calls = <String, _SentCall>{};
   final _settled = <String>{};
+
+  // Clients key a call by its id in the whole chat, and some providers count
+  // from zero in every step. A repeated id therefore gets a new name for the
+  // client. The provider's own id travels in the signed envelope.
+  final _wireIds = <String, String>{};
+  final Set<String> _usedWireIds;
   final _streamingInputs = <String>{};
   final _early = <StreamTextEvent>[];
 
@@ -107,9 +115,9 @@ class UiMessageEncoder {
       case StreamTextStartStepEvent(:final stepNumber):
         _finishStep();
         _step = firstStep + stepNumber;
-        // Some providers count their call ids from zero in every step.
         _calls.clear();
         _settled.clear();
+        _wireIds.clear();
         _stepIsOpen = true;
         emit({'type': 'start-step'});
       case StreamTextTextStartEvent(:final id, :final providerMetadata):
@@ -218,7 +226,7 @@ class UiMessageEncoder {
         _streamingInputs.add(toolCallId);
         emit({
           'type': 'tool-input-start',
-          'toolCallId': toolCallId,
+          'toolCallId': _wireId(toolCallId),
           'toolName': toolName,
           ..._dynamic(toolName),
         });
@@ -227,7 +235,7 @@ class UiMessageEncoder {
         if (!_streamingInputs.contains(toolCallId)) break;
         emit({
           'type': 'tool-input-delta',
-          'toolCallId': toolCallId,
+          'toolCallId': _wireId(toolCallId),
           'inputTextDelta': delta,
         });
       case StreamTextToolResultEvent(:final toolResult, :final preliminary):
@@ -383,6 +391,15 @@ class UiMessageEncoder {
     calls.forEach(sendCall);
   }
 
+  /// The id under which clients know the current step's call [callId].
+  String _wireId(String callId) => _wireIds.putIfAbsent(callId, () {
+    var id = callId;
+    for (var n = 2; !_usedWireIds.add(id); n++) {
+      id = '$callId#$n';
+    }
+    return id;
+  });
+
   /// Sends a finished tool call.
   void sendCall(LanguageModelV4ToolCallPart call) {
     if (_calls.containsKey(call.toolCallId)) return;
@@ -393,8 +410,10 @@ class UiMessageEncoder {
     final exact = call.input is Map && keepsItsText(input)
         ? null
         : jsonEncode(call.input);
+    final wireId = _wireId(call.toolCallId);
     final sent = _calls[call.toolCallId] = _SentCall(
       call: call,
+      wireId: wireId,
       visibleInput: input,
       exactInput: exact,
       step: _step,
@@ -405,19 +424,18 @@ class UiMessageEncoder {
     );
     emit({
       'type': 'tool-input-available',
-      'toolCallId': call.toolCallId,
+      'toolCallId': wireId,
       'toolName': call.toolName,
       'input': input,
       'providerMetadata': signer.seal(
         'tool-call',
-        toolCallFields(
-          call.toolCallId,
-          call.toolName,
-          input,
-          call.providerExecuted,
-        ),
+        toolCallFields(wireId, call.toolName, input, call.providerExecuted),
         metadata: call.providerOptions,
-        envelope: {'step': _step, 'input': ?exact},
+        envelope: {
+          'step': _step,
+          'input': ?exact,
+          if (wireId != call.toolCallId) 'id': call.toolCallId,
+        },
       ),
       ...sent.flags,
     });
@@ -428,6 +446,7 @@ class UiMessageEncoder {
   void resumeCall(AnsweredCall answered) =>
       _calls[answered.call.toolCallId] = _SentCall(
         call: answered.call,
+        wireId: answered.wireId,
         visibleInput: answered.visibleInput,
         exactInput: null,
         step: answered.step,
@@ -449,12 +468,12 @@ class UiMessageEncoder {
         visible != null && keepsItsText(visible);
     emit({
       'type': isError ? 'tool-output-error' : 'tool-output-available',
-      'toolCallId': result.toolCallId,
+      'toolCallId': sent.wireId,
       isError ? 'errorText' : 'output': visible,
       'providerMetadata': signer.seal(
         'tool-result',
         toolResultFields(
-          result.toolCallId,
+          sent.wireId,
           sent.call.toolName,
           sent.visibleInput,
           isError: isError,
@@ -479,14 +498,16 @@ class UiMessageEncoder {
   void _preliminary(_SentCall sent, LanguageModelV4ToolResultOutput output) =>
       emit({
         'type': 'tool-output-available',
-        'toolCallId': sent.call.toolCallId,
+        'toolCallId': sent.wireId,
         'output': _visible(output).output,
         'preliminary': true,
         ...sent.flags,
       });
 
-  void sendDenied(String callId) =>
-      emit({'type': 'tool-output-denied', 'toolCallId': callId});
+  void sendDenied(String callId) => emit({
+    'type': 'tool-output-denied',
+    'toolCallId': _calls[callId]!.wireId,
+  });
 
   void _approvalRequest(LanguageModelV4ToolCallPart call) {
     if (call.providerExecuted) {
@@ -497,8 +518,13 @@ class UiMessageEncoder {
     final sent = _calls[call.toolCallId]!;
     emit({
       'type': 'tool-approval-request',
-      'approvalId': approvalId(call, sent.visibleInput, sent.exactInput),
-      'toolCallId': call.toolCallId,
+      'approvalId': approvalId(
+        call,
+        sent.wireId,
+        sent.visibleInput,
+        sent.exactInput,
+      ),
+      'toolCallId': sent.wireId,
     });
   }
 
@@ -601,6 +627,7 @@ class _OpenPart {
 class _SentCall {
   const _SentCall({
     required this.call,
+    required this.wireId,
     required this.visibleInput,
     required this.exactInput,
     required this.step,
@@ -608,6 +635,7 @@ class _SentCall {
   });
 
   final LanguageModelV4ToolCallPart call;
+  final String wireId;
   final Object? visibleInput;
   final String? exactInput;
   final int step;

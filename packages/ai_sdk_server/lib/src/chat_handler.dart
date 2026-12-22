@@ -228,9 +228,10 @@ class ChatHandler {
       signer: signer,
       tools: guarded,
       firstStep: chat.nextStep,
+      usedCallIds: chat.callIds,
       describe: _describe,
       messageMetadata: messageMetadata,
-      approvalId: (call, visibleInput, exactInput) {
+      approvalId: (call, wireId, visibleInput, exactInput) {
         final issued = '${DateTime.now().millisecondsSinceEpoch ~/ 1000}';
         final instance = claimApproval == null ? _instance : '';
         final signature = signer.sign(
@@ -238,7 +239,7 @@ class ChatHandler {
           approvalFields(
             issued,
             instance,
-            call.toolCallId,
+            wireId,
             call.toolName,
             visibleInput,
             exactInput,

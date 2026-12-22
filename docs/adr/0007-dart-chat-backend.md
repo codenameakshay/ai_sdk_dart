@@ -33,6 +33,10 @@ reads the history.
 `ai_sdk_remote` does not keep `start-step`. The step number therefore also travels in
 `aiSdkServer`, and the server uses it to split an assistant message into model turns.
 
+Clients key a tool call by its id, and some providers count their ids from zero in every
+answer. A repeated id gets a new name on the wire, such as `call_0#2`. The provider's own
+id travels signed in `aiSdkServer`, and the model reads that one.
+
 ### Trust model
 
 The client holds the history and sends all of it with each request. It is untrusted. The

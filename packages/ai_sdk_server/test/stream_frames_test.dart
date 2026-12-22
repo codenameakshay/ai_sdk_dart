@@ -254,10 +254,19 @@ void main() {
       tools: {'next': simpleTool((_) => 'run ${++runs}')},
     );
     expect(frames.map((frame) => frame['output']).nonNulls, ['run 1', 'run 2']);
-    expect(
-      frames.where((frame) => frame['type'] == 'tool-input-available'),
-      hasLength(2),
-    );
+    // The clients key a call by its id, so each one needs its own there.
+    for (final type in [
+      'tool-input-start',
+      'tool-input-delta',
+      'tool-input-available',
+      'tool-output-available',
+    ]) {
+      expect(
+        frames.where((f) => f['type'] == type).map((f) => f['toolCallId']),
+        ['call_0', 'call_0#2'],
+        reason: type,
+      );
+    }
   });
 
   test('a provider result without its call is left out', () async {

@@ -27,9 +27,7 @@ final _history = RegExp(
 
 /// Folders that other open pull requests are fixing. Delete each entry when its
 /// pull request merges, and delete the list when it is empty.
-const pendingFolders = [
-  'packages/ai_sdk_openai/lib/',
-];
+const pendingFolders = ['packages/ai_sdk_openai/lib/'];
 
 const _skippedDirectories = {'build', 'node_modules', 'Pods', 'ephemeral'};
 const _hiddenDirectories = {'.cursor', '.github'};

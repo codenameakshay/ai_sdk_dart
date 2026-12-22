@@ -122,15 +122,19 @@ class RemoteConversationTransport {
   /// Each event is the whole conversation so far, so show the latest one. The
   /// request starts when you listen, and you can listen once. When the stream
   /// ends normally, the answer's status is `complete`, `interrupted` after an
-  /// `abort` frame, `pendingApproval`, or `failed` after an `error` frame. The
-  /// text of that error is in the answer's `metadata['error']`.
+  /// `abort` frame, `pendingApproval`, or `failed` after an `error` frame
+  /// followed by `finish`. The error text is in the answer's
+  /// `metadata['error']`.
   ///
-  /// To cancel, cancel the stream subscription or [cancellation]. If the
-  /// response has not arrived yet, [cancellation] makes the stream end with a
-  /// [RemoteCancelledException]. After that it ends without an error, and the
-  /// last answer you received keeps its `streaming` status.
+  /// To cancel, cancel the stream subscription or [cancellation]. If
+  /// [cancellation] is already cancelled before you listen, the stream ends
+  /// empty without an error. If you cancel it after listening and before the
+  /// response arrives, the stream ends with a [RemoteCancelledException]. After
+  /// the response arrives it ends without an error, and the last answer keeps
+  /// the status it already had (usually `streaming`).
   ///
-  /// Throws a [StateError] after [dispose]. These errors arrive on the stream:
+  /// Throws a [StateError] after [dispose], or emits one on the stream if
+  /// [dispose] is called before you listen. These errors arrive on the stream:
   ///
   /// - [RemoteProtocolException] when the response breaks the protocol.
   /// - [UnsupportedError] when the conversation has a part that the protocol

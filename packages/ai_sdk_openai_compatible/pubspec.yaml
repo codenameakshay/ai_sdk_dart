@@ -1,5 +1,5 @@
 name: ai_sdk_openai_compatible
-description: "Build an AI SDK Dart provider for any OpenAI-compatible chat API: streaming, tools, images and structured output are already done."
+description: "Build an AI SDK Dart provider for any OpenAI-compatible chat API: streaming, tools, image inputs and structured output are already done."
 version: 3.1.0
 homepage: https://github.com/codenameakshay/ai_sdk_dart
 repository: https://github.com/codenameakshay/ai_sdk_dart/tree/main/packages/ai_sdk_openai_compatible

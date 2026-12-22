@@ -1,5 +1,5 @@
 name: ai_sdk_telemetry
-description: "Send AI SDK Dart metrics, such as token usage and latency, to an OpenTelemetry (OTLP/HTTP JSON) endpoint. For apps with dart:io, not the web."
+description: "Send AI SDK Dart metrics, such as latency, retries and tool counts, to an OpenTelemetry (OTLP/HTTP JSON) endpoint. For apps with dart:io, not the web."
 version: 3.1.0
 homepage: https://github.com/codenameakshay/ai_sdk_dart
 repository: https://github.com/codenameakshay/ai_sdk_dart/tree/main/packages/ai_sdk_telemetry

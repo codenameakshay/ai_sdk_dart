@@ -93,7 +93,8 @@ class OtlpHttpMetricSink implements TelemetryMetricSink {
   /// that is larger is dropped.
   final int maxPayloadBytes;
 
-  /// How many attributes a metric keeps. Defaults to 64. The rest are left out.
+  /// How many attributes a metric or [resourceAttributes] keeps. Defaults to
+  /// 64. The rest are left out.
   final int maxAttributes;
 
   /// The longest list, and the deepest nesting, that an attribute value may
@@ -193,7 +194,7 @@ class OtlpHttpMetricSink implements TelemetryMetricSink {
     }
   }
 
-  /// Exports all waiting metrics.
+  /// Exports all waiting metrics. Does nothing after [dispose].
   ///
   /// If an export is already running, this returns that export's future. On a
   /// failure the metrics stay in the buffer for the next flush, and the future
@@ -214,7 +215,8 @@ class OtlpHttpMetricSink implements TelemetryMetricSink {
   /// closes the client if the sink created it.
   ///
   /// A failed export is reported to [onDiagnostic] and not thrown. Metrics that
-  /// were not sent by then are lost.
+  /// were not sent by then are lost. Throws an [ArgumentError] when [deadline]
+  /// is not positive.
   Future<void> dispose({Duration deadline = const Duration(seconds: 10)}) {
     _validateDeadline(deadline);
     if (_disposed) return Future.value();

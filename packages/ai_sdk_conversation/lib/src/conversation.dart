@@ -749,7 +749,9 @@ class UnknownPart extends ConversationPart {
 ///
 /// ```dart
 /// final text = jsonEncode(ConversationCodec.encode(conversation));
-/// final restored = ConversationCodec.decode(jsonDecode(text));
+/// final restored = ConversationCodec.decode(
+///   jsonDecode(text) as Map<String, dynamic>,
+/// );
 /// ```
 class ConversationCodec {
   /// Returns [value] as a map that `jsonEncode` accepts.

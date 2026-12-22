@@ -5,15 +5,37 @@ import 'dart:typed_data';
 import 'package:ai_sdk_provider/ai_sdk_provider.dart';
 import 'package:dio/dio.dart';
 
+import 'anthropic_model_limits.dart';
+
 /// Anthropic provider for Claude language models.
 ///
-/// Use [call] to get a language model for the given [modelId].
+/// Use [call] to get a language model for the given model id.
 ///
 /// Example:
 /// ```dart
-/// final model = anthropic('claude-3-5-sonnet-20241022');
+/// final model = anthropic('claude-haiku-5-5');
 /// final result = await generateText(model: model, prompt: 'Hello');
 /// ```
+///
+/// Current Claude models reject settings that older ones accept, such as
+/// `temperature` and a thinking budget. Such a setting is dropped or mapped to
+/// the nearest supported one, and the result has a warning for each change.
+/// This is decided from the model id. A Claude id that this package does not
+/// know is treated like the newest models, and any other id is sent unchanged.
+///
+/// To send a value anyway, put the API field in `providerOptions['anthropic']`
+/// yourself, for example `{'temperature': 1}` or
+/// `{'thinking': {'type': 'enabled', 'budget_tokens': 2048}}`. Raw fields are
+/// sent as they are and add no warning. Values from [AnthropicThinkingOptions]
+/// and [AnthropicLanguageModelOptions] are fitted to the model.
+///
+/// Two things are always sent as they are, because no replacement keeps what
+/// they promise. The API answers with HTTP 400, which throws an
+/// [AiApiCallError], when the model does not support them:
+/// - A tool choice that forces a call. Claude Fable 5.1, Opus 5.5, Sonnet 5.5
+///   and later models accept only `auto` and `none`.
+/// - A final assistant message that the model should continue. Claude 4.6 and
+///   later models reject it.
 class AnthropicProvider {
   AnthropicProvider({
     this.apiKey,
@@ -79,62 +101,52 @@ class _AnthropicLanguageModel extends LanguageModelV4 {
   @override
   String get specificationVersion => 'v4';
 
-  @override
-  Future<LanguageModelV4GenerateResult> doGenerate(
-    LanguageModelV4CallOptions options,
-  ) async {
-    final cancellation = DioCancellationScope(options.abortSignal);
-    final resolvedHeaders = await cancellation.run(headers);
-    final po = options.providerOptions != null
-        ? options.providerOptions![provider]
-        : null;
-    var (thinking, cacheControl, effort, cleanedPo) = await cancellation.run(
-      () => _extractAnthropicOptions(po),
+  ({Map<String, dynamic> body, List<LanguageModelV4Warning> warnings})
+  _buildRequest(LanguageModelV4CallOptions options, {required bool stream}) {
+    final (thinking, cacheControl, effort, nativeOptions) =
+        _extractAnthropicOptions(options.providerOptions?[provider]);
+    final fitted = fitAnthropicOptions(
+      modelId,
+      options,
+      thinking: thinking,
+      effort: effort,
     );
-    final providerThinkingConfigured = thinking != null;
-    ({Map<String, dynamic>? thinking, String? effort})? mappedReasoning;
-    if (effort == null) {
-      mappedReasoning = await cancellation.run(
-        () => _anthropicReasoning(
-          options.reasoning,
-          modelId: modelId,
-          maxOutputTokens: options.maxOutputTokens,
-        ),
-      );
-      if (mappedReasoning != null) {
-        thinking ??= mappedReasoning.thinking;
-        effort = mappedReasoning.effort;
-      }
-    }
-    final maxTokens = await cancellation.run(
-      () => _anthropicMaxTokens(
-        requested: options.maxOutputTokens,
-        thinking: thinking,
-        generatedLegacyThinking:
-            !providerThinkingConfigured &&
-            mappedReasoning?.thinking?['type'] == 'enabled',
-      ),
-    );
-    final requestBody = await cancellation.run(
-      () => {
+    return (
+      body: {
         'model': modelId,
-        'max_tokens': maxTokens,
-        'system': options.prompt.system,
+        'max_tokens': fitted.maxTokens,
+        'system': ?options.prompt.system,
         'messages': _toAnthropicMessages(options.prompt),
-        if (options.temperature != null) 'temperature': options.temperature,
-        if (options.topP != null) 'top_p': options.topP,
+        if (stream) 'stream': true,
+        'temperature': ?fitted.temperature,
+        'top_p': ?fitted.topP,
+        'top_k': ?fitted.topK,
         if (options.stopSequences.isNotEmpty)
           'stop_sequences': options.stopSequences,
         if (options.tools.isNotEmpty)
           'tools': options.tools.map(_toAnthropicTool).toList(),
         if (options.toolChoice != null)
           'tool_choice': _toAnthropicToolChoice(options.toolChoice!),
-        'thinking': ?thinking,
+        'thinking': ?fitted.thinking,
         'cache_control': ?cacheControl,
-        ..._anthropicOutputConfig(options.responseFormat, effort: effort),
-        ...?cleanedPo,
+        ..._anthropicOutputConfig(
+          options.responseFormat,
+          effort: fitted.effort,
+        ),
+        ...?nativeOptions,
       },
+      warnings: fitted.warnings,
     );
+  }
+
+  @override
+  Future<LanguageModelV4GenerateResult> doGenerate(
+    LanguageModelV4CallOptions options,
+  ) async {
+    final cancellation = DioCancellationScope(options.abortSignal);
+    final resolvedHeaders = await cancellation.run(headers);
+    final (body: requestBody, warnings: requestWarnings) = await cancellation
+        .run(() => _buildRequest(options, stream: false));
     final Response<Map<String, dynamic>> response;
     try {
       response = await client.post<Map<String, dynamic>>(
@@ -238,7 +250,7 @@ class _AnthropicLanguageModel extends LanguageModelV4 {
     }
 
     final usage = (data['usage'] as Map?)?.cast<String, dynamic>();
-    final warnings = _readWarnings(data['warnings']);
+    final warnings = [...requestWarnings, ..._readWarnings(data['warnings'])];
     return LanguageModelV4GenerateResult(
       content: content,
       finishReason: _mapAnthropicFinishReason(data['stop_reason']?.toString()),
@@ -267,57 +279,8 @@ class _AnthropicLanguageModel extends LanguageModelV4 {
       alwaysCreateToken: true,
     );
     final resolvedHeaders = await cancellation.run(headers);
-    final po = options.providerOptions != null
-        ? options.providerOptions![provider]
-        : null;
-    var (thinking, cacheControl, effort, cleanedPo) = await cancellation.run(
-      () => _extractAnthropicOptions(po),
-    );
-    final providerThinkingConfigured = thinking != null;
-    ({Map<String, dynamic>? thinking, String? effort})? mappedReasoning;
-    if (effort == null) {
-      mappedReasoning = await cancellation.run(
-        () => _anthropicReasoning(
-          options.reasoning,
-          modelId: modelId,
-          maxOutputTokens: options.maxOutputTokens,
-        ),
-      );
-      if (mappedReasoning != null) {
-        thinking ??= mappedReasoning.thinking;
-        effort = mappedReasoning.effort;
-      }
-    }
-    final maxTokens = await cancellation.run(
-      () => _anthropicMaxTokens(
-        requested: options.maxOutputTokens,
-        thinking: thinking,
-        generatedLegacyThinking:
-            !providerThinkingConfigured &&
-            mappedReasoning?.thinking?['type'] == 'enabled',
-      ),
-    );
-    final requestBody = await cancellation.run(
-      () => {
-        'model': modelId,
-        'max_tokens': maxTokens,
-        'system': options.prompt.system,
-        'messages': _toAnthropicMessages(options.prompt),
-        'stream': true,
-        if (options.temperature != null) 'temperature': options.temperature,
-        if (options.topP != null) 'top_p': options.topP,
-        if (options.stopSequences.isNotEmpty)
-          'stop_sequences': options.stopSequences,
-        if (options.tools.isNotEmpty)
-          'tools': options.tools.map(_toAnthropicTool).toList(),
-        if (options.toolChoice != null)
-          'tool_choice': _toAnthropicToolChoice(options.toolChoice!),
-        'thinking': ?thinking,
-        'cache_control': ?cacheControl,
-        ..._anthropicOutputConfig(options.responseFormat, effort: effort),
-        ...?cleanedPo,
-      },
-    );
+    final (body: requestBody, warnings: requestWarnings) = await cancellation
+        .run(() => _buildRequest(options, stream: true));
     final Response<ResponseBody> response;
     try {
       response = await client.post<ResponseBody>(
@@ -358,7 +321,7 @@ class _AnthropicLanguageModel extends LanguageModelV4 {
     var streamStarted = false;
     var sawTerminalEvent = false;
     LanguageModelV4Usage? streamUsage;
-    final streamWarnings = <LanguageModelV4Warning>[];
+    final streamWarnings = [...requestWarnings];
     String? responseId;
     String? responseModel;
     Map<String, dynamic>? lastChunk;
@@ -618,7 +581,7 @@ class _AnthropicLanguageModel extends LanguageModelV4 {
         if (!sawTerminalEvent && !cancellation.isCancelled) {
           if (!streamStarted) {
             streamStarted = true;
-            controller.add(const StreamPartStreamStart());
+            controller.add(StreamPartStreamStart(warnings: requestWarnings));
           }
           controller.add(
             StreamPartError(
@@ -630,13 +593,13 @@ class _AnthropicLanguageModel extends LanguageModelV4 {
         if (!cancellation.isCancelled && !controller.isClosed) {
           if (!streamStarted) {
             streamStarted = true;
-            controller.add(const StreamPartStreamStart());
+            controller.add(StreamPartStreamStart(warnings: requestWarnings));
           }
           controller.add(StreamPartError(error: error));
         }
       } finally {
         if (!streamStarted) {
-          controller.add(const StreamPartStreamStart());
+          controller.add(StreamPartStreamStart(warnings: requestWarnings));
         }
         await controller.close();
         await cancellation.dispose();
@@ -779,7 +742,11 @@ Map<String, dynamic> _toAnthropicToolChoice(LanguageModelV4ToolChoice choice) {
 LanguageModelV4FinishReason _mapAnthropicFinishReason(String? reason) {
   return switch (reason) {
     'end_turn' => LanguageModelV4FinishReason.stop,
-    'max_tokens' => LanguageModelV4FinishReason.length,
+    'max_tokens' ||
+    'model_context_window_exceeded' ||
+    'server_timeout' => LanguageModelV4FinishReason.length,
+    'refusal' => LanguageModelV4FinishReason.contentFilter,
+    'schema_enforcement_failed' => LanguageModelV4FinishReason.error,
     'tool_use' => LanguageModelV4FinishReason.toolCalls,
     'stop_sequence' => LanguageModelV4FinishReason.stop,
     null => LanguageModelV4FinishReason.unknown,
@@ -811,7 +778,12 @@ LanguageModelV4Usage _anthropicUsageFrom(
   LanguageModelV4Usage? previous,
 }) {
   final inputTokens = intOrNull(usage['input_tokens']);
-  final outputTokens = intOrNull(usage['output_tokens']);
+  final outputTokens =
+      intOrNull(usage['output_tokens']) ?? previous?.outputTokens.total;
+  final outputDetails = usage['output_tokens_details'];
+  final reasoningTokens = outputDetails is Map
+      ? intOrNull(outputDetails['thinking_tokens'])
+      : previous?.outputTokens.reasoning;
   final cacheRead = intOrNull(usage['cache_read_input_tokens']);
   final cacheWrite = intOrNull(usage['cache_creation_input_tokens']);
   final hasCache = cacheRead != null || cacheWrite != null;
@@ -845,7 +817,11 @@ LanguageModelV4Usage _anthropicUsageFrom(
       cacheWrite: effectiveCacheWrite,
     ),
     outputTokens: LanguageModelV4OutputTokenUsage(
-      total: outputTokens ?? previous?.outputTokens.total,
+      total: outputTokens,
+      text: outputTokens == null || reasoningTokens == null
+          ? null
+          : outputTokens - reasoningTokens,
+      reasoning: reasoningTokens,
     ),
     raw: usage,
   );
@@ -1041,8 +1017,8 @@ class _ReasoningState {
 /// Extracts Anthropic-specific request options from raw [providerOptions].
 ///
 /// Handles the following sources (in order of precedence):
-/// 1. A `'thinking'` key whose value is already a Map (e.g. from
-///    [AnthropicThinkingOptions.toMap]).
+/// 1. A `'thinking'` key whose value is already a Map: a [TypedThinking] from
+///    [AnthropicThinkingOptions.toMap], or a raw API value.
 /// 2. A legacy `'speed'` key set to `'fast'` → `{type: disabled}`.
 /// 3. A `'cache_control'` or `'cacheControl'` key whose value is a Map.
 ///
@@ -1057,11 +1033,14 @@ _extractAnthropicOptions(Map<String, dynamic>? po) {
   String? effort;
   final cleaned = Map<String, dynamic>.from(po);
 
-  if (po['thinking'] is Map) {
-    thinking = (po['thinking'] as Map).cast<String, dynamic>();
+  final rawThinking = po['thinking'];
+  if (rawThinking is Map) {
+    thinking = rawThinking is TypedThinking
+        ? rawThinking
+        : rawThinking.cast<String, dynamic>();
     cleaned.remove('thinking');
   } else if (po['speed'] == 'fast') {
-    thinking = {'type': 'disabled'};
+    thinking = TypedThinking(const {'type': 'disabled'});
     cleaned.remove('speed');
   }
 
@@ -1099,98 +1078,6 @@ Map<String, dynamic> _anthropicOutputConfig(
       : {
           'output_config': {'effort': effort},
         };
-}
-
-({Map<String, dynamic>? thinking, String? effort})? _anthropicReasoning(
-  LanguageModelV4Reasoning reasoning, {
-  required String modelId,
-  required int? maxOutputTokens,
-}) {
-  if (reasoning == LanguageModelV4Reasoning.providerDefault) return null;
-  final lower = modelId.toLowerCase();
-  final version =
-      RegExp(r'claude-[a-z]+-(\d+)(?:-(\d)(?=-\d{8}$|$))?').firstMatch(lower) ??
-      RegExp(r'claude-(\d+)-(\d)-[a-z]+').firstMatch(lower);
-  final adaptive = version == null
-      ? lower.contains('claude-') &&
-            !lower.contains('claude-3') &&
-            !lower.contains('claude-2') &&
-            !lower.contains('claude-instant')
-      : int.parse(version.group(1)!) > 4 ||
-            (int.parse(version.group(1)!) == 4 &&
-                int.parse(version.group(2) ?? '0') >= 6);
-  if (reasoning == LanguageModelV4Reasoning.none) {
-    return adaptive
-        ? (thinking: null, effort: 'low')
-        : (thinking: {'type': 'disabled'}, effort: null);
-  }
-  if (adaptive) {
-    final effort = switch (reasoning) {
-      LanguageModelV4Reasoning.minimal || LanguageModelV4Reasoning.low => 'low',
-      LanguageModelV4Reasoning.medium => 'medium',
-      LanguageModelV4Reasoning.high => 'high',
-      LanguageModelV4Reasoning.xhigh => 'max',
-      LanguageModelV4Reasoning.providerDefault ||
-      LanguageModelV4Reasoning.none => null,
-    };
-    return (thinking: {'type': 'adaptive'}, effort: effort);
-  }
-  final maximum = maxOutputTokens ?? 4096;
-  final fraction = switch (reasoning) {
-    LanguageModelV4Reasoning.minimal => 0.02,
-    LanguageModelV4Reasoning.low => 0.10,
-    LanguageModelV4Reasoning.medium => 0.30,
-    LanguageModelV4Reasoning.high => 0.60,
-    LanguageModelV4Reasoning.xhigh => 0.90,
-    LanguageModelV4Reasoning.providerDefault ||
-    LanguageModelV4Reasoning.none => 0,
-  };
-  return (
-    thinking: {
-      'type': 'enabled',
-      'budget_tokens': (maximum * fraction).round().clamp(1024, maximum),
-    },
-    effort: null,
-  );
-}
-
-int _anthropicMaxTokens({
-  required int? requested,
-  required Map<String, dynamic>? thinking,
-  required bool generatedLegacyThinking,
-}) {
-  final rawBudget = thinking == null || thinking['type'] != 'enabled'
-      ? null
-      : thinking['budget_tokens'];
-  if (rawBudget != null && rawBudget is! int) {
-    throw ArgumentError.value(
-      rawBudget,
-      'thinking.budget_tokens',
-      'must be an integer',
-    );
-  }
-  final budget = rawBudget as int?;
-  if (budget != null && budget < 1024) {
-    throw ArgumentError.value(
-      budget,
-      'thinking.budget_tokens',
-      'must be at least 1024',
-    );
-  }
-  if (budget != null && requested != null && budget >= requested) {
-    throw ArgumentError.value(
-      requested,
-      'maxOutputTokens',
-      'must be greater than thinking.budget_tokens ($budget)',
-    );
-  }
-
-  final defaultMaximum = generatedLegacyThinking ? 4096 : 1024;
-  if (requested != null) return requested;
-  if (budget != null && !generatedLegacyThinking) {
-    return budget + defaultMaximum;
-  }
-  return defaultMaximum;
 }
 
 AiApiCallError _anthropicTruncatedStreamError(

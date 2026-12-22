@@ -184,6 +184,15 @@ gemini-1.5-pro
       );
     });
 
+    test('an exception works inside a dartdoc comment', () {
+      write('packages/ai_sdk_x/lib/x.dart', '''
+/// <!-- retired-model-ok: whisper-1 -->
+/// OpenAI retires `whisper-1` on February 26, 2027.
+/// Do not use `whisper-1`.
+''');
+      expect(find().single, startsWith('packages/ai_sdk_x/lib/x.dart:3:'));
+    });
+
     test('skips a pending folder', () {
       write('packages/ai_sdk_x/lib/x.dart', '/// whisper-1');
       expect(find(pending: ['packages/ai_sdk_x/lib/']), isEmpty);

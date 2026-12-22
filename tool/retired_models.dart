@@ -14,6 +14,7 @@
 //
 //   // retired-model-ok: dall-e-2
 //   <!-- retired-model-ok: gpt-4.1, gpt-4o -->
+//   /// <!-- retired-model-ok: whisper-1 -->
 import 'dart:convert';
 import 'dart:io';
 
@@ -51,7 +52,7 @@ const _textExtensions = {
 final _examples = RegExp(r'^examples/|^packages/[^/]+/example/|^\.cursor/');
 final _packageLibrary = RegExp(r'^packages/[^/]+/lib/.*\.dart$');
 final _exception = RegExp(r'retired-model-ok:(.*?)(?=-->|\*/|$)');
-final _commentPrefix = RegExp(r'^\s*(?:///?|<!--|#|/\*+|\*)\s*$');
+final _commentPrefix = RegExp(r'^\s*(?:(?:///?|<!--|#|/\*+|\*)\s*)+$');
 final _commentSuffix = RegExp(r'^(?:-->|\*/)?\s*$');
 
 typedef RetiredModel = ({

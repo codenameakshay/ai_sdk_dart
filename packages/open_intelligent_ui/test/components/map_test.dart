@@ -4,6 +4,7 @@ import 'dart:math' as math;
 import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_map/flutter_map.dart' as fm;
 import 'package:flutter_test/flutter_test.dart';
@@ -1357,17 +1358,65 @@ void main() {
   testWidgets('the map background is plain water, with no grid', (
     tester,
   ) async {
-    await _pump(tester, _sf);
-    // By name, because flutter_map 8.2.1 has no PlaceholderGridLayer.
-    expect(
-      find.byWidgetPredicate((w) => '${w.runtimeType}'.contains('GridLayer')),
-      findsNothing,
-    );
-    final water = find.byWidgetPredicate(
-      (w) => w is ColoredBox && w.color == OpenUiTheme.light.mapWater,
-    );
-    expect(water, findsOneWidget);
-    expect(tester.getRect(water), tester.getRect(find.byType(fm.FlutterMap)));
+    Future<void> expectWater(OpenUiTheme theme) async {
+      final map = find.byType(fm.FlutterMap);
+      expect(tester.widget<fm.FlutterMap>(map).options.backgroundColor.a, 0);
+      // By name, because flutter_map 8.2.1 has no PlaceholderGridLayer.
+      expect(
+        find.byWidgetPredicate((w) => '${w.runtimeType}'.contains('GridLayer')),
+        findsNothing,
+      );
+      final water = find.byWidgetPredicate(
+        (w) => w is ColoredBox && w.color == theme.mapWater,
+      );
+      expect(water, findsOneWidget);
+      expect(find.ancestor(of: map, matching: water), findsOneWidget);
+      final clip = find.ancestor(of: water, matching: find.byType(ClipRRect));
+      expect(
+        tester.widget<ClipRRect>(clip).borderRadius,
+        BorderRadius.circular(theme.radii.xxl),
+      );
+      expect(tester.getRect(water), tester.getRect(map));
+
+      // A 65x65 centre patch crosses 8.4.0's 64px/16px grid; (1, 1) sits
+      // outside the 20px rounded corner.
+      final boundary = tester.renderObject<RenderRepaintBoundary>(
+        find.ancestor(of: clip, matching: find.byType(RepaintBoundary)).first,
+      );
+      final rect = tester.getRect(map);
+      final origin = boundary.globalToLocal(rect.topLeft);
+      final center = boundary.globalToLocal(rect.center);
+      final argb = theme.mapWater.toARGB32();
+      final rgba = ((argb << 8) | (argb >>> 24)) & 0xFFFFFFFF;
+      await tester.runAsync(() async {
+        final image = await boundary.toImage(pixelRatio: 1);
+        try {
+          final bytes = (await image.toByteData())!;
+          int px(int x, int y) => bytes.getUint32((y * image.width + x) * 4);
+          final cx = center.dx.floor(), cy = center.dy.floor();
+          for (var dy = -32; dy <= 32; dy++) {
+            for (var dx = -32; dx <= 32; dx++) {
+              if (px(cx + dx, cy + dy) != rgba) {
+                fail('unexpected pixel at (${cx + dx}, ${cy + dy})');
+              }
+            }
+          }
+          expect(px(origin.dx.floor() + 1, origin.dy.floor() + 1), isNot(rgba));
+        } finally {
+          image.dispose();
+        }
+      });
+    }
+
+    const empty = 'root = Col([Map([])])';
+    await _pumpAbove(tester, empty);
+    await expectWater(OpenUiTheme.light);
+    await tester.tap(find.text('Expand'));
+    await tester.pump();
+    await expectWater(OpenUiTheme.light);
+    await tester.pumpWidget(const SizedBox());
+    await _pump(tester, empty, brightness: Brightness.dark);
+    await expectWater(OpenUiTheme.dark);
   });
 
   group('Map tiles', () {

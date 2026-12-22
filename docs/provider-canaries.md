@@ -52,7 +52,7 @@ be qualified accurately.
 
 ## Local runs
 
-Use FVM to resolve the repository's pinned Flutter 3.44.3/Dart toolchain:
+Use FVM to resolve the repository's pinned Flutter 3.50.4/Dart toolchain:
 
 ```bash
 fvm dart analyze tool/canaries
@@ -97,6 +97,6 @@ request with `maxOutputTokens` and a two-minute total timeout; the reasoning
 check uses a 4,096-token output limit. These limits keep scheduled runs
 reviewable and prevent an unbounded request loop.
 
-The workflow uses the pinned Flutter 3.44.3 toolchain and runs the same
+The workflow uses the pinned Flutter 3.50.4 toolchain and runs the same
 analysis and `--live` command shown above. No live canary run has been
 performed in this environment; no provider credentials are configured here.

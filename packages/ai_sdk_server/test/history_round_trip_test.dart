@@ -184,6 +184,23 @@ void main() {
             output: ToolResultOutputErrorJson({'code': 'max_uses_exceeded'}),
           ),
         ),
+        const StreamPartToolCall(
+          toolCall: LanguageModelV4ToolCallPart(
+            toolCallId: 'ws_3',
+            toolName: 'web_search',
+            input: {},
+            providerExecuted: true,
+          ),
+        ),
+        // Marked as failed, with an ordinary JSON value.
+        const StreamPartToolResult(
+          toolResult: LanguageModelV4ToolResultPart(
+            toolCallId: 'ws_3',
+            toolName: 'web_search',
+            isError: true,
+            output: ToolResultOutputJson({'status': 'failed'}),
+          ),
+        ),
         ...textParts('Found it.'),
         finishStop,
       ],

@@ -494,8 +494,9 @@ class UiMessageDecoder {
     return toolResult(
       call,
       switch (sealed.envelope['kind']) {
+        // A failed result travels as text, whatever its kind.
         'json' => ToolResultOutputJson(
-          exact is String ? jsonDecode(exact) : output,
+          exact is String || isError ? jsonDecode(text) : output,
         ),
         'error-json' => ToolResultOutputErrorJson(jsonDecode(text)),
         'error-text' => ToolResultOutputErrorText(text),

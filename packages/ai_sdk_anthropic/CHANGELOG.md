@@ -1,8 +1,5 @@
 ## 3.2.0 - 2026-12-23
 
-- **Fixed: a model called directly without a system prompt failed.** `doGenerate` and
-  `doStream` sent `system: null` in every release up to 3.1.0, and the API rejects that with
-  HTTP 400. `generateText` and `streamText` never sent null.
 - **Behavior change: a higher default output limit.** Without `maxOutputTokens`, the package
   now sends 16000 instead of 1024 for models that think by default (Claude 5 and later) and
   for adaptive thinking on Claude 4.6 to 4.8. Thinking counts against the limit, so 1024
@@ -14,6 +11,9 @@
   entry in `result.warnings` for each one, instead of failing with HTTP 400. This covers a
   thinking budget, `temperature`, `topP`, `topK` and `effort`. API fields that you write
   into `providerOptions['anthropic']` yourself are sent unchanged.
+- Fixed: calling a model directly, with `doGenerate` or `doStream`, failed without a system
+  prompt. The request had `system: null`, which the API rejects with HTTP 400. `generateText`
+  and `streamText` were not affected.
 - `model_context_window_exceeded` and `server_timeout` now finish as `length`, and
   `schema_enforcement_failed` as `error`. All three were `other`.
 - `topK` is now sent to the models that accept it. It was ignored before.

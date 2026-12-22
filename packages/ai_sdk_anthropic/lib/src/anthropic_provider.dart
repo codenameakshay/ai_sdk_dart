@@ -781,9 +781,11 @@ LanguageModelV4Usage _anthropicUsageFrom(
   final outputTokens =
       intOrNull(usage['output_tokens']) ?? previous?.outputTokens.total;
   final outputDetails = usage['output_tokens_details'];
-  final reasoningTokens = outputDetails is Map
-      ? intOrNull(outputDetails['thinking_tokens'])
-      : previous?.outputTokens.reasoning;
+  final reasoningTokens =
+      (outputDetails is Map
+          ? intOrNull(outputDetails['thinking_tokens'])
+          : null) ??
+      previous?.outputTokens.reasoning;
   final cacheRead = intOrNull(usage['cache_read_input_tokens']);
   final cacheWrite = intOrNull(usage['cache_creation_input_tokens']);
   final hasCache = cacheRead != null || cacheWrite != null;

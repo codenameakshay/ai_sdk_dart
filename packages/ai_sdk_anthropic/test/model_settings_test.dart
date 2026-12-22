@@ -739,6 +739,10 @@ void main() {
     for (final (name, sse) in [
       ('ends without events', ''),
       ('ends early', 'data: {"type":"message_start","message":{}}\n\n'),
+      (
+        'emits an error event',
+        'data: {"type":"error","error":{"type":"overloaded_error","message":"Overloaded"}}\n\n',
+      ),
     ]) {
       test('of a stream that $name', () async {
         final result = await _model('claude-haiku-5-5', _Adapter(sse: sse))
@@ -755,6 +759,26 @@ void main() {
         expect(parts.last, isA<StreamPartError>());
       });
     }
+
+    test('of a stream that fails before sending any events', () async {
+      final result =
+          await _model(
+            'claude-haiku-5-5',
+            _Adapter(
+              sseStream: Stream<Uint8List>.error(StateError('stream broke')),
+            ),
+          ).doStream(
+            LanguageModelV4CallOptions(
+              prompt: userPrompt('x'),
+              temperature: 0.2,
+            ),
+          );
+      final parts = await result.stream.toList();
+      expect(_describe((parts.first as StreamPartStreamStart).warnings), [
+        'unsupported:temperature',
+      ]);
+      expect(parts.last, isA<StreamPartError>());
+    });
   });
 
   group('responses of current models', () {
@@ -805,6 +829,40 @@ void main() {
         expect(usage.outputTokens.text, 10);
       }
     });
+
+    test(
+      'keep earlier thinking tokens when a later delta has empty output details',
+      () async {
+        final sse = [
+          {
+            'type': 'message_start',
+            'message': {
+              'id': 'msg_1',
+              'usage': {
+                'input_tokens': 5,
+                'output_tokens': 25,
+                'output_tokens_details': {'thinking_tokens': 20},
+              },
+            },
+          },
+          {
+            'type': 'message_delta',
+            'delta': {'stop_reason': 'end_turn'},
+            'usage': {'output_tokens': 30, 'output_tokens_details': {}},
+          },
+        ].map((event) => 'data: ${jsonEncode(event)}\n\n').join();
+        final streamed = await _model(
+          'claude-opus-5-6',
+          _Adapter(sse: sse),
+        ).doStream(LanguageModelV4CallOptions(prompt: userPrompt('x')));
+        final finish = (await streamed.stream.toList())
+            .whereType<StreamPartFinish>()
+            .single;
+        expect(finish.usage.outputTokens.total, 30);
+        expect(finish.usage.outputTokens.reasoning, 20);
+        expect(finish.usage.outputTokens.text, 10);
+      },
+    );
   });
 }
 
@@ -881,10 +939,11 @@ LanguageModelV4 _model(String modelId, _Adapter adapter) => AnthropicProvider(
 
 /// Records the last request body and answers like the Messages API.
 class _Adapter implements HttpClientAdapter {
-  _Adapter({this.stopReason = 'end_turn', this.sse});
+  _Adapter({this.stopReason = 'end_turn', this.sse, this.sseStream});
 
   final String stopReason;
   final String? sse;
+  final Stream<Uint8List>? sseStream;
   late Map<String, dynamic> body;
 
   static const _usage = {
@@ -911,6 +970,15 @@ class _Adapter implements HttpClientAdapter {
           'stop_reason': stopReason,
           'usage': _usage,
         }),
+      );
+    }
+    if (sseStream != null) {
+      return ResponseBody(
+        sseStream!,
+        200,
+        headers: {
+          'content-type': ['text/event-stream'],
+        },
       );
     }
     final events = [

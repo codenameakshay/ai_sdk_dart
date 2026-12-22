@@ -112,6 +112,13 @@ List<fm.Polyline> _lines(WidgetTester tester) => tester
 
 Finder _button(String tooltip) => find.byTooltip(tooltip);
 
+/// Any of flutter_map's own attribution widgets. Matched by name, because
+/// 8.4.0 deprecates `RichAttributionWidget` and `SimpleAttributionWidget` for
+/// `ExpandableAttributionLayer` and `SimpleAttributionLayer`, which 8.2.1 lacks.
+Finder get _mapOwnAttribution => find.byWidgetPredicate(
+  (widget) => '${widget.runtimeType}'.contains('Attribution'),
+);
+
 void main() {
   group('pinEmoji', () {
     test('is the first emoji, and nothing for words or empty input', () {
@@ -1353,7 +1360,7 @@ void main() {
     ) async {
       await _pump(tester, _sf);
       expect(find.byType(fm.TileLayer), findsNothing);
-      expect(find.byType(fm.RichAttributionWidget), findsNothing);
+      expect(_mapOwnAttribution, findsNothing);
     });
 
     testWidgets(
@@ -1370,7 +1377,7 @@ void main() {
           tester.widget<fm.TileLayer>(find.byType(fm.TileLayer)).urlTemplate,
           tiles.light,
         );
-        expect(find.byType(fm.RichAttributionWidget), findsNothing);
+        expect(_mapOwnAttribution, findsNothing);
         final credit = find.text('Tiles by Test');
         expect(credit, findsOneWidget);
         expect(tester.widget<Text>(credit).style!.fontSize, 8);

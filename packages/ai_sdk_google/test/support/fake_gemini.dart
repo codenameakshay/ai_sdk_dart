@@ -9,7 +9,8 @@ import 'package:test/test.dart';
 ///
 /// Each request takes the next entry of [responses]; the last one repeats. A
 /// streaming request gets the entry as a single event, or one event for each
-/// item when the entry is a list.
+/// item when the entry is a list. An [Exception] entry is thrown, like a failed
+/// connection.
 class FakeGemini implements HttpClientAdapter {
   FakeGemini(this.responses, {this.statusCode = 200});
 
@@ -42,6 +43,7 @@ class FakeGemini implements HttpClientAdapter {
     final index = requests.length.clamp(0, responses.length - 1);
     requests.add(options);
     final response = responses[index];
+    if (response is Exception) throw response;
     final streams =
         options.responseType == ResponseType.stream && statusCode == 200;
     return ResponseBody.fromString(

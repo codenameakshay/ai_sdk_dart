@@ -106,7 +106,7 @@ final checks = PackageChecks(_package, [
     id: 'provider-key-url',
     feature: 'google-provider',
     description:
-        'The API key travels as the ?key= query parameter, model ids get the '
+        'The API key travels in the x-goog-api-key header, model ids get the '
         'models/ prefix once, custom headers pass through, and a missing key '
         'fails before any request.',
     run: (ctx) async {
@@ -141,9 +141,13 @@ final checks = PackageChecks(_package, [
       final requests = ctx.requestsTo(server, _generate, method: 'POST');
       ctx.expectEquals(requests.length, 3, 'request count');
       ctx.expectEquals(
-        requests[0].uri.queryParameters['key'],
+        requests[0].headers['x-goog-api-key'],
         'verify-key',
         'key',
+      );
+      ctx.expect(
+        requests.every((r) => r.uri.query.isEmpty),
+        'Gemini key must not be in the URL',
       );
       ctx.expectEquals(
         requests[0].headers['x-verify-trace'],
@@ -155,7 +159,7 @@ final checks = PackageChecks(_package, [
         'Gemini key must not be sent as Authorization',
       );
       ctx.expectEquals(
-        requests[2].uri.queryParameters['key'],
+        requests[2].headers['x-goog-api-key'],
         'lazy-key',
         'lazy',
       );
@@ -353,8 +357,8 @@ final checks = PackageChecks(_package, [
       ctx.observe('deltas', deltas);
       ctx.observe('usage', usage);
       final request = ctx.singleRequest(server, _stream, method: 'POST');
-      ctx.expectEquals(request.uri.queryParameters['alt'], 'sse', 'alt');
-      ctx.expectEquals(request.uri.queryParameters['key'], 'verify-key', 'key');
+      ctx.expectEquals(request.uri.queryParameters, {'alt': 'sse'}, 'query');
+      ctx.expectEquals(request.headers['x-goog-api-key'], 'verify-key', 'key');
       ctx.expectEquals(
         _generationConfig(request)['maxOutputTokens'],
         64,
@@ -812,7 +816,7 @@ final checks = PackageChecks(_package, [
       final requests = ctx.requestsTo(server, path, method: 'POST');
       ctx.expectEquals(requests.length, 2, 'request count');
       ctx.expectEquals(
-        requests[0].uri.queryParameters['key'],
+        requests[0].headers['x-goog-api-key'],
         'verify-key',
         'key',
       );

@@ -185,9 +185,8 @@ class _GoogleLanguageModel extends LanguageModelV4 {
       requestWarnings = built.warnings;
       response = await client.post<Map<String, dynamic>>(
         '/$modelPath:generateContent',
-        queryParameters: {'key': resolvedApiKey},
         data: requestBody,
-        options: Options(headers: options.headers),
+        options: Options(headers: _headers(options.headers, resolvedApiKey)),
         cancelToken: cancellation.token,
       );
     } on DioException catch (e) {
@@ -386,11 +385,11 @@ class _GoogleLanguageModel extends LanguageModelV4 {
     try {
       response = await client.post<ResponseBody>(
         '/$modelPath:streamGenerateContent',
-        queryParameters: {'alt': 'sse', 'key': resolvedApiKey},
+        queryParameters: {'alt': 'sse'},
         data: requestBody,
         options: Options(
           responseType: ResponseType.stream,
-          headers: options.headers,
+          headers: _headers(options.headers, resolvedApiKey),
         ),
         cancelToken: cancellation.token,
       );
@@ -865,9 +864,8 @@ class _GoogleEmbeddingModel implements EmbeddingModelV2<String> {
       };
       response = await client.post<Map<String, dynamic>>(
         '/$modelPath:batchEmbedContents',
-        queryParameters: {'key': resolvedApiKey},
         data: embedRequest,
-        options: Options(headers: options.headers),
+        options: Options(headers: _headers(options.headers, resolvedApiKey)),
         cancelToken: cancellation.token,
       );
     } on DioException catch (e) {
@@ -1009,15 +1007,7 @@ class _GoogleSpeechModel implements SpeechModelV1 {
           },
           ...providerOptions,
         },
-        options: Options(
-          headers: {
-            if (options.headers != null)
-              for (final entry in options.headers!.entries)
-                if (entry.key.toLowerCase() != 'x-goog-api-key')
-                  entry.key: entry.value,
-            'x-goog-api-key': resolvedApiKey,
-          },
-        ),
+        options: Options(headers: _headers(options.headers, resolvedApiKey)),
         cancelToken: cancellation.token,
       );
     } on DioException catch (e) {
@@ -1175,6 +1165,15 @@ Dio _googleDio({String? baseUrl}) => createProviderDio(
   baseUrl: baseUrl ?? 'https://generativelanguage.googleapis.com/v1beta',
   headers: {'content-type': 'application/json'},
 );
+
+/// The request headers with the API key, which wins over a key in [headers].
+///
+/// The key is never put in the URL, because errors and logs contain the URL.
+Map<String, String> _headers(Map<String, String>? headers, String apiKey) => {
+  for (final MapEntry(:key, :value) in (headers ?? const {}).entries)
+    if (key.toLowerCase() != 'x-goog-api-key') key: value,
+  'x-goog-api-key': apiKey,
+};
 
 AiApiCallError _invalidResponse<T>(Response<T> response, [Object? cause]) =>
     AiApiCallError(

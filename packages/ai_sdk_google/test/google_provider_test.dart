@@ -313,7 +313,7 @@ void main() {
           request.uri.path,
           '/v1beta/models/gemini-2.0-flash:generateContent',
         );
-        expect(request.uri.queryParameters['key'], 'test');
+        expect(request.headers.value('x-goog-api-key'), 'test');
         request.response.statusCode = 200;
         request.response.headers.contentType = ContentType.json;
         request.response.write(
@@ -427,7 +427,7 @@ void main() {
     test('credentials are resolved immediately before each request', () async {
       final apiKeys = <String?>[];
       final server = await _startServer((request) async {
-        apiKeys.add(request.uri.queryParameters['key']);
+        apiKeys.add(request.headers.value('x-goog-api-key'));
         request.response.statusCode = 200;
         request.response.headers.contentType = ContentType.json;
         request.response.write(
@@ -601,7 +601,7 @@ void main() {
       () async {
         final apiKeys = <String, String?>{};
         final server = await _startServer((request) async {
-          apiKeys[request.uri.path] = request.uri.queryParameters['key'];
+          apiKeys[request.uri.path] = request.headers.value('x-goog-api-key');
           switch (request.uri.path) {
             case '/v1beta/models/gemini-2.0-flash:streamGenerateContent':
               request.response.statusCode = 200;
@@ -791,7 +791,7 @@ void main() {
           request.uri.path,
           '/v1beta/models/gemini-2.0-flash:streamGenerateContent',
         );
-        expect(request.uri.queryParameters['key'], 'test');
+        expect(request.headers.value('x-goog-api-key'), 'test');
         expect(request.uri.queryParameters['alt'], 'sse');
         request.response.statusCode = 200;
         request.response.headers.set('content-type', 'text/event-stream');
@@ -1130,7 +1130,7 @@ void main() {
           request.uri.path,
           '/v1beta/models/text-embedding-004:batchEmbedContents',
         );
-        expect(request.uri.queryParameters['key'], 'test');
+        expect(request.headers.value('x-goog-api-key'), 'test');
         request.response.statusCode = 200;
         request.response.headers.contentType = ContentType.json;
         request.response.write(

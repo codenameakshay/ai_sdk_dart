@@ -2,7 +2,7 @@ import 'package:ai_sdk_openui/ai_sdk_openui.dart';
 import 'package:flutter/widgets.dart';
 
 /// The container a block sits directly in, for the reference's structural CSS rules.
-enum SlotParent { card, grid, carouselItem, cardSizedFlow, other }
+enum SlotParent { card, grid, carouselItem, cardSizedFlow, row, other }
 
 /// Wraps one direct child of a container.
 final class BlockSlot extends InheritedWidget {

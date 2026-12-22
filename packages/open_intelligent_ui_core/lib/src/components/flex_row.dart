@@ -406,26 +406,12 @@ class RenderFlexRow extends RenderBox
   }
 
   @override
-  double computeMinIntrinsicHeight(double width) {
-    if (_childrenPerLine case final count? when count > 0) {
-      return _intrinsicHeight(width, min: true);
-    }
-    return _children.fold(
-      0.0,
-      (a, c) => math.max(a, c.getMinIntrinsicHeight(double.infinity)),
-    );
-  }
+  double computeMinIntrinsicHeight(double width) =>
+      _intrinsicHeight(width, min: true);
 
   @override
-  double computeMaxIntrinsicHeight(double width) {
-    if (_childrenPerLine case final count? when count > 0) {
-      return _intrinsicHeight(width, min: false);
-    }
-    return _children.fold(
-      0.0,
-      (a, c) => math.max(a, c.getMaxIntrinsicHeight(double.infinity)),
-    );
-  }
+  double computeMaxIntrinsicHeight(double width) =>
+      _intrinsicHeight(width, min: false);
 
   double _intrinsicHeight(double width, {required bool min}) {
     final children = _children;

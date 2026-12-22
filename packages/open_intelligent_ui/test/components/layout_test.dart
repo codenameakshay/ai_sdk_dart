@@ -614,6 +614,65 @@ void main() {
       );
     });
 
+    group('a percent-width Box', () {
+      final bar = _colored(OpenUiTheme.light.chart[0]);
+      final second = _colored(OpenUiTheme.light.chart[1]);
+      String box(String color, String width, [String rest = '']) =>
+          'Box([], null, null, null, "$color", null, null, "$width", 6$rest)';
+
+      for (final (name, program) in [
+        ('a column', 'root = Col([${box('chart1', '50%')}])'),
+        ('a Box', 'root = Box([${box('chart1', '50%')}])'),
+        (
+          'a fixed-height track',
+          'root = Box([${box('chart1', '50%')}], null, null, null, "surface", '
+              '"full", null, "100%", 6)',
+        ),
+      ]) {
+        testWidgets('sits at the start of $name', (tester) async {
+          await pumpProgram(tester, program);
+          expect(tester.getRect(bar).left, _left);
+          expect(tester.getRect(bar).width, (_right - _left) / 2);
+        });
+      }
+
+      testWidgets('sits at the right edge in RTL', (tester) async {
+        await pumpProgram(
+          tester,
+          'root = Col([${box('chart1', '50%')}])',
+          textDirection: TextDirection.rtl,
+        );
+        expect(tester.getRect(bar).right, _right);
+      });
+
+      testWidgets('takes its share of a Row once', (tester) async {
+        await pumpProgram(
+          tester,
+          'root = Row([${box('chart1', '50%')}, ${box('chart2', '25%')}])',
+        );
+        expect(tester.getRect(bar), const Rect.fromLTWH(_left, 16, 384, 6));
+        expect(tester.getRect(second), const Rect.fromLTWH(408, 16, 192, 6));
+      });
+
+      testWidgets('shrinks in a Row that is too full', (tester) async {
+        await pumpProgram(
+          tester,
+          'root = Row([${box('chart1', '75%')}, ${box('chart2', '50%')}])',
+        );
+        expect(tester.getRect(bar).width, closeTo(456, 0.5));
+        expect(tester.getRect(second).width, closeTo(304, 0.5));
+        expect(tester.getRect(second).right, closeTo(_right, 0.5));
+      });
+
+      testWidgets('gives way to flex in a Row', (tester) async {
+        await pumpProgram(
+          tester,
+          'root = Row([${box('chart1', '50%', ', 1')}, ${box('chart2', '25%')}])',
+        );
+        expect(tester.getRect(bar).width, closeTo(568, 0.5));
+      });
+    });
+
     testWidgets('a width that is not a length is ignored', (tester) async {
       await pumpProgram(
         tester,

@@ -211,9 +211,10 @@ final class _Visit {
 /// itself without an end, or twice in each of two that come back twice, and
 /// so on.
 final class ElementTrail {
-  /// The most components that one evaluation builds inside components it has
-  /// built before. A component that `@Each` or two slots show again does not
-  /// count itself, only the ones in it do.
+  /// The most components that one evaluation builds where a repeated component
+  /// is inside another repeated one. A loop that shows the same card in each
+  /// row does not count, however many components the card has. After the limit
+  /// no component is repeated at all.
   static const maxRepeated = 10000;
 
   final Map<Object, _Visit> _visits = Map.identity();
@@ -270,7 +271,8 @@ final class ElementTrail {
     final visit = known ?? (_visits[source] = _Visit(source));
     if (visit.open) throw _EndlessState.itself(_holderOf(visit.source));
     if (known != null && identical(known.source, source)) visit.repeated = true;
-    if (_repeatDepth > 0) _spend(source, cost);
+    if (_repeatDepth > 1) _spend(source, cost);
+    if (visit.repeated && _repeated > maxRepeated) _spend(source, 0);
     visit.open = true;
     if (visit.repeated) _repeatDepth++;
     try {
@@ -284,7 +286,7 @@ final class ElementTrail {
   /// Counts [el], which has nothing to resolve. In a result that is resolved
   /// once more it is counted already.
   void visitStatic(ElementNode el) {
-    if (_repeatDepth > 0 && _againDepth == 0) _spend(el, _sizeOf(el));
+    if (_repeatDepth > 1 && _againDepth == 0) _spend(el, _sizeOf(el));
   }
 
   /// Notes that `$variable` [name] gave [value].

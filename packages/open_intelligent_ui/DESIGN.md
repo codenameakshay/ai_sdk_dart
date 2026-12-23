@@ -142,6 +142,16 @@ model text ──► OpenUiSession.update(text, streaming)
 21. **Small differences that help a reader.** On a map, a label that overlaps an earlier one hides (the selected pin's
     always shows), and tiles load only once the camera has landed. A table with columns out of sight shows a thin
     bar. A word as the unit of a `Slider` gets a space: "2 people". An undefined `nil` counts as null.
+22. **Content in a painted box can be read.** As in the reference, a hex or `rgb()` background sets the ink to near-black
+    or white. That alone made a white label on a white button, and white text in white fields, cards and calendars.
+    Models paint such boxes often. So what is drawn on the ink turns black or white below 4.5:1, and where the ink
+    has less than 4.5:1 on the canvas, content takes the color of the box as its canvas. Other boxes don't change.
+
+    | Text on its fill | `#1E3A8A` box, light theme | `#FFE0B2` box, dark theme |
+    | --- | --- | --- |
+    | Solid button, chosen pill, picked day | 1.02:1, now 21:1 | 1.08:1, now 19.4:1 |
+    | Outline button, field, date, card, calendar | 1.02:1, now 10.4:1 | 1.08:1, now 15.3:1 |
+    | Dot of a chosen `Pressable` on its own color (a mark) | 1.99:1, now 10.4:1 | 1.22:1, now 15.3:1 |
 
 ## Chat integration
 

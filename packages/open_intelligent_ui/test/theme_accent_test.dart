@@ -143,8 +143,12 @@ root = Box([Button("Go", @ToAssistant("go")), Slider(\$n, 0, 10, 1, "Count"), Ch
       expect(theme.accentHover, theme.inkHover);
       final onBlue = theme.withInk(const Color(0xFF0000FF));
       expect(onBlue.accent, const Color(0xFF0000FF));
-      expect(onBlue.onAccent, theme.onInk);
-      expect(onBlue.checkInk, theme.checkInk);
+      // What is drawn on the ink follows it, where it could not be read.
+      const white = Color(0xFFFFFFFF);
+      final isDark = theme.brightness == Brightness.dark;
+      final onInk = isDark ? white : theme.onInk;
+      expect(onBlue.onAccent, onInk);
+      expect(onBlue.checkInk, white);
     }
   });
 

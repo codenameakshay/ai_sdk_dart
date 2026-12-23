@@ -1,0 +1,14 @@
+{
+ "question": "q39",
+ "model": "claude-haiku-5-5",
+ "askedAt": "2026-12-23T06:05:57.626168Z",
+ "text": "root = Col([title, summary, chart, facts, caption])\ntitle = Title(\"On track for 78 kg by end of March?\", \"lg\")\ngoal = 78\nweights = [82.1, 81.7, 81.9, 81.0, 80.6, 80.8]\nstart = @First(weights)\nlatest = @Last(weights)\navgLoss = @Round((start - latest) / 5, 2)\ndeadline = @Slice(@Today(), 0, 4) + \"-03-31\"\ndaysLeft = @DaysBetween(@Today(), deadline)\nweeksLeft = @Round(daysLeft / 7, 1)\nprojected = @Round(latest - avgLoss * weeksLeft, 1)\nonTrack = projected <= goal\nverdict = onTrack ? \"Yes, at your current pace\" : \"Not quite, at your current pace\"\nsummary = Text(verdict + \". You've dropped \" + @Round(start - latest, 1) + \" kg across six Mondays, about \" + avgLoss + \" kg a week.\")\nrows = @Each(@Range(0, 6), \"i\", {week: \"W\" + (i + 1), kg: weights[i]})\nchart = Chart(\"line\", rows, \"week\", [\"kg\"], \"number\", null, false, 220)\nfacts = Row([Badge(\"Now \" + latest + \" kg\", \"info\"), Badge(\"Need \" + @Round((latest - goal) / weeksLeft, 2) + \" kg/week\", \"warning\"), Badge(\"Projected \" + projected + \" kg on 31 March\", onTrack ? \"success\" : \"warning\")], 2, null, null, true)\ncaption = Caption(\"Based on \" + weeksLeft + \" weeks left until 31 March this year.\")",
+ "finish": "stop",
+ "error": null,
+ "warnings": 0,
+ "inputTokens": 14253,
+ "outputTokens": 2823,
+ "firstTextMs": 10337,
+ "totalMs": 11903,
+ "usd": 0.0028368
+}

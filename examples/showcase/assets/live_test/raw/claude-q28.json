@@ -1,0 +1,14 @@
+{
+ "question": "q28",
+ "model": "claude-haiku-5-5",
+ "askedAt": "2026-12-23T06:05:39.331548Z",
+ "text": "root = Col([title, intro, questions, result])\n$pace = \"Relaxed\"\n$climate = \"Beach\"\n$budget = \"Mid\"\ntitle = Title(\"Which holiday suits you?\", \"xl\")\nintro = Text(\"Answer three quick questions. The best match updates as you go.\", \"md\", \"muted\")\nquestions = Card([Label(\"What pace do you want?\"), SegmentedControl($pace, [\"Relaxed\", \"Active\", \"Cultural\"], true), Label(\"Where do you want to be?\"), SegmentedControl($climate, [\"Beach\", \"Mountains\", \"City\"], true), Label(\"What budget?\"), SegmentedControl($budget, [\"Budget\", \"Mid\", \"Luxury\"], true)])\nholidays = [{name: \"Algarve Beach Break\", text: \"Sandy coves, long lunches and easy days by the sea.\", photo: \"Algarve beach Portugal\", pace: \"Relaxed\", climate: \"Beach\", budget: \"Budget\"}, {name: \"Amalfi Coast\", text: \"Cliff-top villages, boat trips and slow evenings in Positano.\", photo: \"Positano Amalfi Coast\", pace: \"Relaxed\", climate: \"Beach\", budget: \"Luxury\"}, {name: \"Dolomites Hiking\", text: \"Alpine trails, mountain huts and big views every morning.\", photo: \"Dolomites hiking trail\", pace: \"Active\", climate: \"Mountains\", budget: \"Mid\"}, {name: \"Lisbon City Break\", text: \"Tiled streets, tram rides, museums and great food.\", photo: \"Lisbon tram 28\", pace: \"Cultural\", climate: \"City\", budget: \"Mid\"}]\nscored = @Each(holidays, \"h\", {name: h.name, text: h.text, photo: h.photo, pace: h.pace, climate: h.climate, budget: h.budget, score: (h.pace == $pace ? 1 : 0) + (h.climate == $climate ? 1 : 0) + (h.budget == $budget ? 1 : 0)})\nranked = @Sort(scored, \"score\", \"desc\")\ntop = ranked[0]\nbest = Card([SearchImage(top.photo, 1.5), Col([Title(top.name, \"md\"), Row([Badge(top.pace, \"info\"), Badge(top.climate, \"purple\"), Badge(top.budget, \"success\")], 1, null, null, true)], 2), Text(top.text, \"sm\"), Caption(\"Best match: \" + @Plural(top.score, \"of 3 answers\", \"of 3 answers\") )])\nothers = Col(@Each(@Slice(ranked, 1), \"r\", Row([Text(r.name, \"sm\"), Spacer(), Badge(@Plural(r.score, \"match\"))])), 2)\nresult = Col([best, Label(\"Other matches\"), others])",
+ "finish": "stop",
+ "error": null,
+ "warnings": 0,
+ "inputTokens": 14206,
+ "outputTokens": 4163,
+ "firstTextMs": 15040,
+ "totalMs": 17652,
+ "usd": 0.0035021
+}

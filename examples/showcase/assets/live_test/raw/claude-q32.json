@@ -1,0 +1,14 @@
+{
+ "question": "q32",
+ "model": "claude-haiku-5-5",
+ "askedAt": "2026-12-23T06:05:39.157227Z",
+ "text": "root = Col([title, intro, body, tip, warn])\ntitle = Title(\"What happens when you drink too little water\", \"lg\")\nintro = Text(\"You lose water every day through urine, sweat and breathing. When you take in less than you lose, your body starts conserving what it has, and even mild dehydration (about 1 to 2% of body weight) can affect how you feel.\")\nbody = Markdown(\"## What happens, step by step\\n\\n- **Blood gets more concentrated.** Plasma volume drops, so your heart works harder to move the same blood around.\\n- **Thirst kicks in.** Sensors in the brain detect the change and trigger thirst and the release of vasopressin.\\n- **Kidneys hold on to water.** Urine becomes darker and smaller in volume.\\n- **Cooling slows down.** With less fluid for sweat, your body temperature rises more easily, especially during exercise or heat.\\n- **Thinking and mood suffer.** Mild dehydration is linked to headache, tiredness, trouble concentrating and irritability.\\n\\n## Common signs\\n\\n- Dark yellow urine, or peeing less often\\n- Dry mouth, dry skin, thirst\\n- Headache, dizziness, fatigue\\n- Constipation\")\ntip = Text(\"For most healthy adults, drinking fluids steadily through the day and checking that urine is pale yellow is a good way to stay hydrated.\")\nwarn = Quote(\"Severe dehydration is a medical emergency. Get urgent care if someone has very little or no urine, confusion, a racing heartbeat, fainting, or cannot keep fluids down. Call emergency services if they collapse.\", \"Medical guidance\")",
+ "finish": "stop",
+ "error": null,
+ "warnings": 0,
+ "inputTokens": 14206,
+ "outputTokens": 1360,
+ "firstTextMs": 4735,
+ "totalMs": 6812,
+ "usd": 0.0021006
+}

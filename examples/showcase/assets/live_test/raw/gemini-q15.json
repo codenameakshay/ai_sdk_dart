@@ -1,0 +1,14 @@
+{
+ "question": "q15",
+ "model": "gemini-3.5-flash-lite",
+ "askedAt": "2026-12-23T06:04:39.953470Z",
+ "text": "root = Col([head, summary, breakdown, calcForm])\n$distance = 340\n$consumption = 6.2\n$price = 1.75\nhead = Col([Title(\"Trip Fuel Cost Calculator\", \"xl\"), Text(\"Calculate the exact fuel required and total cost for your journey based on distance, efficiency, and fuel price.\", \"md\", \"muted\")], 2)\nlitresUsed = @Round($distance * $consumption / 100, 2)\ntotalCost = @Round(litresUsed * $price, 2)\nsummary = Card([Row([Box([SearchImage(\"fuel pump gas station road trip\", 1.25)], null, null, null, null, null, null, 120), Col([Title(\"Estimated Cost\", \"md\"), Text(@Format(totalCost, \"currency\", 2, \"EUR\"), \"2xl\", \"success\", \"semibold\"), Text(litresUsed + \" litres of fuel required for the trip\", \"sm\", \"muted\")], 2)], 4, \"center\")], \"soft\")\nbreakdown = Grid([Card([Title(\"Distance\", \"sm\"), Text($distance + \" km\", \"lg\", null, \"semibold\")], \"outline\"), Card([Title(\"Consumption\", \"sm\"), Text($consumption + \" L / 100km\", \"lg\", null, \"semibold\")], \"outline\"), Card([Title(\"Fuel Price\", \"sm\"), Text(@Format($price, \"currency\", 2, \"EUR\") + \" / L\", \"lg\", null, \"semibold\")], \"outline\")], 3, 160, 3)\ncalcForm = Card([Title(\"Adjust Trip Details\", \"sm\"), Form([Slider($distance, 50, 1000, 10, \"Distance\", \"km\"), Slider($consumption, 3, 15, 0.1, \"Fuel Consumption\", \"L/100km\"), Slider($price, 1.0, 3.0, 0.05, \"Fuel Price per Litre\", \"€\")])], \"outline\")",
+ "finish": "stop",
+ "error": null,
+ "warnings": 0,
+ "inputTokens": 10691,
+ "outputTokens": 456,
+ "firstTextMs": 682,
+ "totalMs": 1944,
+ "usd": 0.004347299999999999
+}

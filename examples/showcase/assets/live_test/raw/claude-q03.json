@@ -1,0 +1,14 @@
+{
+ "question": "q03",
+ "model": "claude-haiku-5-5",
+ "askedAt": "2026-12-23T06:04:47.515586Z",
+ "text": "root = Col([title, intro, inputs, Grid([rentCard, buyCard], 2, 260, 3), verdict, badges, chart, note])\n$price = 400000\n$down = 80000\n$rate = 6.5\n$rent = 2200\n$years = 5\n$growth = 3\ntitle = Title(\"Rent or buy for five years\", \"xl\")\nintro = Text(\"Buying only pays off if the sale covers the costs of getting in and out. Adjust the numbers to your situation and the comparison updates.\")\ninputs = Card([Title(\"Your numbers\", \"md\"), Row([Input($price, \"Home price\", \"number\"), Input($down, \"Down payment\", \"number\")], 2), Row([Input($rate, \"Mortgage rate %\", \"number\"), Input($rent, \"Monthly rent\", \"number\")], 2), Slider($years, 1, 10, 1, \"Years staying\", \"yrs\"), Slider($growth, 0, 6, 0.5, \"Home price growth per year\", \"%\")], \"outline\", 4, 3)\nloan = $price - $down\nmonths = $years * 12\nr = $rate / 1200\npmt = @Payment(loan, $rate / 12, 360)\nbalance = loan * @Pow(1 + r, months) - pmt * (@Pow(1 + r, months) - 1) / r\nsale = $price * @Pow(1 + $growth / 100, $years)\nproceeds = sale * 0.93 - balance\nownCash = $down + $price * 0.03 + pmt * months + $price * 0.01 * $years\nownNet = ownCash - proceeds\nrentNet = $rent * months\nrentCard = Card([Title(\"Renting\", \"md\"), Text(\"Total rent over \" + $years + \" years\", \"sm\", \"muted\"), Title(@Format(rentNet, \"currency\", 0, \"USD\"), \"2xl\"), Caption(\"No equity, no sale costs, easy to move\")], \"soft\", 4, 2)\nbuyCard = Card([Title(\"Buying\", \"md\"), Text(\"Net cost after selling\", \"sm\", \"muted\"), Title(@Format(ownNet, \"currency\", 0, \"USD\"), \"2xl\"), Caption(\"Down payment, closing, interest and upkeep, minus what you get back\")], \"soft\", 4, 2)\nverdict = Text(ownNet < rentNet ? \"**Buying comes out ahead** at these numbers.\" : \"**Renting comes out ahead** at these numbers.\")\nbadges = Row([Badge(\"Mortgage \" + @Format(pmt, \"currency\", 0, \"USD\") + \"/mo\", \"info\"), Badge(\"Rent now \" + @Format($rent, \"currency\", 0, \"USD\") + \"/mo\", \"warning\"), Badge(\"Home worth \" + @Format(sale, \"currency\", 0, \"USD\") + \" after \" + $years + \" yrs\", \"success\")], 2, null, null, true)\nchartData = [{option: \"Rent\", cost: rentNet}, {option: \"Buy\", cost: ownNet}]\nchart = Chart(\"bar\", chartData, \"option\", [\"cost\"], \"currency\", \"USD\")\nnote = Caption(\"Excludes property tax, insurance, rent increases and any return on the down payment if it were invested.\")",
+ "finish": "stop",
+ "error": null,
+ "warnings": 0,
+ "inputTokens": 14212,
+ "outputTokens": 3918,
+ "firstTextMs": 13747,
+ "totalMs": 16753,
+ "usd": 0.0033802
+}

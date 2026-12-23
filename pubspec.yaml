@@ -52,3 +52,5 @@ workspace:
   - examples/flutter_chat
   - examples/advanced_app
   - examples/remote_backend
+  - examples/showcase
+  - examples/showcase/server

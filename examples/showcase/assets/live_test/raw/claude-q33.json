@@ -1,0 +1,14 @@
+{
+ "question": "q33",
+ "model": "claude-haiku-5-5",
+ "askedAt": "2026-12-23T06:05:41.363107Z",
+ "text": "root = Col([title, intro, diagram, steps, types, note])\ntitle = Title(\"How noise cancelling headphones work\", \"xl\")\nintro = Text(\"They listen to the noise around you, then play back an exact mirror image of it. When the two waves meet at your ear, they cancel out, leaving less sound for you to hear.\")\nwave = Path(\"M0 60 Q 15 20 30 60 T 60 60 T 90 60 T 120 60 T 150 60 T 180 60 T 210 60 T 240 60\", null, \"ink\", 2)\nanti = Path(\"M0 60 Q 15 100 30 60 T 60 60 T 90 60 T 120 60 T 150 60 T 180 60 T 210 60 T 240 60\", null, \"info\", 2)\nflat = Line(0, 60, 240, 60, \"success\", 3)\nscope = Svg([wave, anti, flat], \"0 0 240 120\")\ndiagram = Card([scope, Caption(\"Noise (black) plus its inverted copy (blue) sums to silence (green).\")], \"outline\", 3, 2)\nsteps = List([ListItem(\"Listen\", \"Small outward-facing microphones pick up the sound around you, hundreds of times per second.\"), ListItem(\"Invert\", \"A processor flips the phase of that sound, so each peak becomes a trough.\"), ListItem(\"Play\", \"The speakers output this anti-noise, timed to reach your ear at the same moment as the original.\"), ListItem(\"Cancel\", \"The two waves overlap and interfere destructively, so steady sounds like engines and fans fade.\")], \"number\")\ntypes = Row([Badge(\"Feedforward\", \"info\"), Badge(\"Feedback\", \"purple\"), Badge(\"Hybrid\", \"success\")], 2, \"center\", \"start\", true)\nnote = Text(\"Feedforward mics sit outside the cup and catch noise before it arrives. Feedback mics sit inside and check what actually reaches your ear. Hybrid systems use both. Physical padding and seals also block high-pitched sounds, which ANC handles poorly, so the best headphones combine both approaches.\", \"sm\", \"muted\")",
+ "finish": "stop",
+ "error": null,
+ "warnings": 0,
+ "inputTokens": 14205,
+ "outputTokens": 1919,
+ "firstTextMs": 6389,
+ "totalMs": 9014,
+ "usd": 0.00238
+}

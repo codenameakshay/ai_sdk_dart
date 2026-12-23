@@ -1,0 +1,14 @@
+{
+ "question": "q11",
+ "model": "gemini-3.5-flash-lite",
+ "askedAt": "2026-12-23T06:04:38.007723Z",
+ "text": "root = Col([head, summaryCard, detailCard, breakdownCard])\n\n$principal = 250000\n$rate = 4.5\n$years = 25\n\nmonthlyRate = $rate / 100 / 12\ntotalMonths = $years * 12\nmonthlyPayment = @Payment($principal, $rate / 12, totalMonths)\ntotalPaid = monthlyPayment * totalMonths\ntotalInterest = totalPaid - $principal\n\nhead = Col([\n  Title(\"Mortgage Calculator\", \"xl\"),\n  Text(\"Here is the breakdown for a **$\" + @Format($principal, \"number\", 0) + \"** mortgage at **\" + $rate + \"%** interest over **\" + $years + \" years**.\", \"md\")\n], 2)\n\nsummaryCard = Card([\n  Row([\n    Col([\n      Caption(\"Monthly Payment\"),\n      Title(\"$\" + @Format(monthlyPayment, \"number\", 2), \"2xl\", \"primary\")\n    ], 1),\n    Spacer(),\n    Box([\n      Badge(@Format($rate, \"number\", 1) + \"% Fixed\", \"info\")\n    ], \"col\", null, null, null, null, null, null, \"end\")\n  ], 2),\n  Divider(),\n  Row([\n    Col([\n      Caption(\"Total Interest\"),\n      Text(\"$\" + @Format(totalInterest, \"number\", 0), \"md\", \"semibold\")\n    ], 1),\n    Spacer(),\n    Col([\n      Caption(\"Total Cost\"),\n      Text(\"$\" + @Format(totalPaid, \"number\", 0), \"md\", \"semibold\")\n    ], 1)\n  ], 4)\n], \"soft\", 4, 3)\n\nchartData = [\n  {category: \"Principal\", amount: $principal},\n  {category: \"Interest\", amount: @Round(totalInterest, 2)}\n]\n\nbreakdownCard = Card([\n  Title(\"Payment Breakdown\", \"md\"),\n  Chart(\"donut\", chartData, \"category\", [\"amount\"], \"currency\", null, false, 200),\n  Table([\"Component\", \"Amount\"], [\n    [\"Principal Loan Amount\", \"$\" + @Format($principal, \"number\", 2)],\n    [\"Total Interest Paid\", \"$\" + @Format(totalInterest, \"number\", 2)],\n    [\"Total Payments over \" + $years + \" Years\", \"$\" + @Format(totalPaid, \"number\", 2)]\n  ])\n], \"outline\", 4, 3)",
+ "finish": "stop",
+ "error": null,
+ "warnings": 0,
+ "inputTokens": 10681,
+ "outputTokens": 570,
+ "firstTextMs": 540,
+ "totalMs": 1945,
+ "usd": 0.004629299999999999
+}

@@ -1,0 +1,14 @@
+{
+ "question": "q48",
+ "model": "claude-haiku-5-5",
+ "askedAt": "2026-12-23T06:06:04.741283Z",
+ "text": "root = Col([title, answer, note])\ntitle = Title(\"Use “affect”\", \"lg\")\nanswer = Text(\"The correct word is **affect**, a verb meaning to influence something: *The rain will affect the match.*\")\nnote = Quote(\"“Effect” is usually a noun, as in “the effect of the rain.” It is a verb only in the less common sense of “to bring about,” as in “effect change.”\")",
+ "finish": "stop",
+ "error": null,
+ "warnings": 0,
+ "inputTokens": 14220,
+ "outputTokens": 386,
+ "firstTextMs": 2334,
+ "totalMs": 2754,
+ "usd": 0.001615
+}

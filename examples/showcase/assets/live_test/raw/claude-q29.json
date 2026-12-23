@@ -1,0 +1,14 @@
+{
+ "question": "q29",
+ "model": "claude-haiku-5-5",
+ "askedAt": "2026-12-23T06:05:32.341104Z",
+ "text": "root = Col([title, intro, diagram, steps, facts])\ntitle = Title(\"How a heat pump works\", \"xl\")\nintro = Text(\"A heat pump **moves** heat instead of making it. It takes warmth from outside air, ground or water and carries it indoors, using a refrigerant that boils at very low temperatures.\")\ndiagram = Svg([Rect(16, 40, 72, 80, \"surface\", \"ink\", 2), SvgText(\"Outdoor coil\", 52, 84, 11, \"ink\", \"middle\"), Rect(152, 40, 72, 80, \"surface\", \"ink\", 2), SvgText(\"Indoor coil\", 188, 84, 11, \"ink\", \"middle\"), Line(88, 62, 152, 62, \"danger\", 2), Polygon(\"152,62 144,57 144,67\", \"danger\"), Line(152, 98, 88, 98, \"info\", 2), Polygon(\"88,98 96,93 96,103\", \"info\"), SvgText(\"Warm refrigerant\", 120, 54, 10, \"danger\", \"middle\"), SvgText(\"Cool refrigerant\", 120, 116, 10, \"info\", \"middle\"), SvgText(\"Heat from outside air\", 52, 30, 10, \"muted\", \"middle\")], \"0 0 240 160\")\nsteps = List([\"**Evaporate:** Outdoor liquid refrigerant absorbs heat from the air and turns into a gas, even when it is freezing outside.\", \"**Compress:** A compressor squeezes the gas, which raises its temperature well above room temperature.\", \"**Condense:** The hot gas flows through the indoor coil, gives up its heat to your home and turns back into a liquid.\", \"**Expand:** The liquid passes through a valve, its pressure drops and it cools, ready to absorb heat again.\"], \"number\")\nfacts = Row([Badge(\"About 2 to 4 kWh of heat per kWh of electricity\", \"success\"), Badge(\"Cold-climate models work below -15 °C\", \"info\"), Badge(\"Runs on electricity\", \"warning\")], 2, null, null, true)",
+ "finish": "stop",
+ "error": null,
+ "warnings": 0,
+ "inputTokens": 14201,
+ "outputTokens": 1890,
+ "firstTextMs": 6409,
+ "totalMs": 8784,
+ "usd": 0.0023651
+}

@@ -1,0 +1,14 @@
+{
+ "question": "q14",
+ "model": "claude-haiku-5-5",
+ "askedAt": "2026-12-23T06:04:56.552443Z",
+ "text": "root = Col([title, intro, input, stats, method])\n$cups = 5\ntitle = Title(\"Coffee for a French press\", \"lg\")\nintro = Text(\"A ratio of about 1 part coffee to 16 parts water gives a full, balanced cup. Use a coarse grind.\")\ninput = Input($cups, \"Cups (240 ml each)\", \"number\")\ncups = @Clamp(@Default($cups, 5), 1, 12)\nwater = cups * 240\ncoffee = @Round(water / 16)\ncoffeeStat = Col([Caption(\"Coffee\"), Title(coffee + \" g\", \"xl\")], 1)\nwaterStat = Col([Caption(\"Water\"), Title(water + \" ml\", \"xl\")], 1)\nstats = Row([coffeeStat, waterStat], 4)\nmethod = Card([Title(\"Method\", \"md\"), List([\"Add the coarse grounds to the press.\", \"Pour in the hot water (about 95 °C), stir gently, and put the lid on with the plunger up.\", \"Steep for 4 minutes.\", \"Press down slowly, then pour out right away.\"], \"number\")], \"soft\")",
+ "finish": "stop",
+ "error": null,
+ "warnings": 0,
+ "inputTokens": 14210,
+ "outputTokens": 1551,
+ "firstTextMs": 6643,
+ "totalMs": 7711,
+ "usd": 0.0021965
+}

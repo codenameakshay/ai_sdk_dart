@@ -1,0 +1,14 @@
+{
+ "question": "q19",
+ "model": "claude-haiku-5-5",
+ "askedAt": "2026-12-23T06:05:09.618815Z",
+ "text": "root = Col([title, intro, progress, sections, tip])\n$done = []\ntitle = Title(\"Your moving checklist\", \"xl\")\nintro = Text(\"Work backwards from moving day. Tap a task to tick it off. Jobs are grouped by how far ahead they should happen, so start at the top and move down.\")\nallTasks = @Flatten(phases.items)\nprogress = Row([Caption(@Count($done) + \" of \" + @Count(allTasks) + \" done\"), Spacer(), Badge(@Round(@Percent(@Count($done), @Count(allTasks))) + \"%\", \"success\")], 2)\nphases = [{when: \"About 4 weeks before\", items: [\"Check your lease or contract for the notice period and give notice\", \"Get quotes from removal firms and book one\", \"Declutter and list items to sell, donate or recycle\", \"Check your contents insurance covers the new address\"]}, {when: \"2 to 3 weeks before\", items: [\"Tell your bank, insurers, employer and tax office about the new address\", \"Book broadband and utility switches for your moving date\", \"Arrange mail redirection with your postal service\", \"Book time off work and arrange parking or lift access at the new home\"]}, {when: \"1 week before\", items: [\"Confirm the van time and access with both addresses\", \"Defrost the fridge and freezer\", \"Take final meter readings and arrange final bills\", \"Pack an essentials box for the first night\", \"Update your address with your doctor, dentist and schools\"]}, {when: \"Moving day\", items: [\"Photograph meter readings at both properties\", \"Check the removers' inventory as items come off the van\", \"Do a final walk-through of the old home before handing over keys\", \"Check heating, hot water and smoke alarms at the new home\"]}, {when: \"In the weeks after\", items: [\"Register to vote at the new address\", \"Update your driving licence and vehicle registration\", \"Update online accounts, subscriptions and delivery addresses\", \"Register for council tax and bin collection\"]}]\nsections = Col(@Each(phases, \"p\", Card([Title(p.when, \"md\"), Col(@Each(p.items, \"t\", Pressable([Row([Icon(@Includes($done, t) ? \"check-circle\" : \"circle\", \"sm\"), Text(t, \"sm\", null, null, false, @Includes($done, t))], 2)], @Set($done, @Toggle($done, t)), @Includes($done, t), 2)), 1)])), 3)\ntip = Caption(\"Not sure about a step? Ask me about your lease, your council or a specific task.\")",
+ "finish": "stop",
+ "error": null,
+ "warnings": 0,
+ "inputTokens": 14209,
+ "outputTokens": 2530,
+ "firstTextMs": 9911,
+ "totalMs": 13063,
+ "usd": 0.0026859
+}

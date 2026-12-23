@@ -226,7 +226,7 @@ export CHAT_SECRET=$(openssl rand -base64 32)
 dart run
 ```
 
-**The app:** in the [Flutter chat](#build-a-flutter-chat) above, run `flutter pub add ai_sdk_conversation ai_sdk_remote`. Then delete `agent` and `bookTable`, and replace `chat` and the `body:` of the `Scaffold`:
+**The app:** in the [Flutter chat](#build-a-flutter-chat) above, run `flutter pub add ai_sdk_conversation ai_sdk_remote`. Then delete `agent`, `bookTable` and the two `ai_sdk_dart` imports, and replace `chat` and the `body:` of the `Scaffold`:
 
 ```dart
 import 'package:ai_sdk_conversation/ai_sdk_conversation.dart';

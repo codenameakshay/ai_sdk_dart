@@ -349,6 +349,146 @@ void main() {
     });
   });
 
+  group('defaults that repeat each other', () {
+    /// [count] defaults that each hold the next one as [use] says.
+    String repeating(String Function(String next) use, String end, int count) =>
+        [
+          r'root = Col([Text("rest"), Text("n" + @Count($v1))])',
+          for (var i = 1; i < count; i++) '\$v$i = ${use('\$v${i + 1}')}',
+          '\$v$count = $end',
+        ].join('\n');
+
+    /// The session of [program], which has to be there in a moment.
+    OpenUiSession fast(
+      String program, {
+      Map<String, Object?> state = const {},
+    }) {
+      final watch = Stopwatch()..start();
+      final session = _open(program, state: state)..root;
+      jsonEncode(session.state);
+      expect(watch.elapsed, lessThan(const Duration(seconds: 2)));
+      return session;
+    }
+
+    Object? firstText(OpenUiSession session) =>
+        session.root!.props.elements('children').first.props['text'];
+
+    final tooLarge = matches(
+      r'^The default of \$v\d+ is too large: defaults that read each other '
+      r'add more than 100000 items$',
+    );
+    final uses = <String, (String Function(String), String)>{
+      'as lists': ((next) => '[$next, $next]', '[1]'),
+      'as lists that are joined': ((next) => '$next + $next', '[1]'),
+      'as text': ((next) => '$next + $next', '"${'long text ' * 200}"'),
+      'as records': ((next) => '{a: $next, b: $next, c: $next}', '1'),
+      'in a loop': (
+        (next) => '@Each([1, 2, 3, 4, 5], "i", {n: i, v: $next})',
+        '"end"',
+      ),
+      'in loops over themselves': (
+        (next) => '@Each($next, "a", $next) + @Each($next, "b", $next)',
+        '[1, 2]',
+      ),
+      'in a choice': ((next) => 'true ? [$next, $next] : 0', '[1]'),
+    };
+    for (final MapEntry(key: name, value: (use, end)) in uses.entries) {
+      test('$name stop, and one error names one', () {
+        final program = repeating(use, end, 60);
+        final session = fast(program);
+        expect(firstText(session), 'rest');
+        expect(session.issues, [tooLarge]);
+
+        final saved = jsonDecode(jsonEncode(session.state)) as Map;
+        final restored = fast(program, state: saved.cast());
+        expect(firstText(restored), 'rest');
+        expect(restored.issues, [tooLarge]);
+      });
+    }
+
+    test('through two at each level stop too', () {
+      final session = fast(
+        [
+          'root = Col([Text("rest")])',
+          for (var i = 1; i < 60; i++)
+            for (final name in ['a', 'b'])
+              '\$$name$i = \$a${i + 1} + \$b${i + 1}',
+          '\$a60 = [1]\n\$b60 = [2]',
+        ].join('\n'),
+      );
+      expect(firstText(session), 'rest');
+      expect(session.issues.single, contains('is too large'));
+    });
+
+    test('have their values again when what they start from gets small', () {
+      final session = fast(
+        repeating(
+          (next) => '@Each($next, "i", $next)',
+          r'$start',
+          5,
+        ).replaceFirst('root', '\$start = [1]\nroot'),
+      );
+      expect(session.issues, isEmpty);
+      final watch = Stopwatch()..start();
+      _set(session, r'$start', [for (var i = 0; i < 300; i++) i]);
+      expect(firstText(session), 'rest');
+      expect(session.issues, [tooLarge]);
+      _set(session, r'$start', [1]);
+      expect(session.issues, isEmpty);
+      expect(session.state[r'$v1'], [
+        [
+          [
+            [
+              [1],
+            ],
+          ],
+        ],
+      ]);
+      expect(watch.elapsed, lessThan(const Duration(seconds: 2)));
+    });
+
+    test('leave the small defaults of the answer their values', () {
+      final session = fast(
+        '${repeating((next) => '[$next, $next]', '[1]', 60)}\n'
+        '\$rent = 1200\n\$food = 34\n\$total = \$rent + \$food\n'
+        r'$sum = [$total, {total: $total}]',
+      );
+      expect(session.state[r'$sum'], [
+        1234,
+        {'total': 1234},
+      ]);
+    });
+  });
+
+  test('defaults work with a very large query result', () async {
+    final session = _open(
+      'root = Col([Text("rest"), Text("n" + \$stats.n)])\n'
+      'rows = Query("rows", {}, [])\n'
+      r'$open = @Filter(rows, "done", "==", false)'
+      '\n'
+      r'$sorted = @Sort($open, "n")'
+      '\n'
+      r'$cards = @Each($sorted, "r", {title: r.name, n: r.n, max: $max})'
+      '\n'
+      r'$max = @Max(rows.n)'
+      '\n'
+      r'$stats = {n: @Count($cards), sum: @Sum($open.n), all: $cards}',
+      tools: [
+        OpenUiTool(
+          name: 'rows',
+          call: (_) async => [
+            for (var i = 0; i < 100000; i++)
+              {'name': 'Row $i', 'n': i, 'done': i.isEven},
+          ],
+        ),
+      ],
+    );
+    await pumpEventQueue();
+    expect(session.issues, isEmpty);
+    final texts = session.root!.props.elements('children');
+    expect(texts.last.props['text'], 'n50000');
+  });
+
   test('a store of its own keeps the expression, as lang-core does', () {
     const expression = {'k': 'StateRef'};
     final store = Store()..initialize({r'$t': expression}, const {});

@@ -182,6 +182,29 @@ final class NodeBudget {
   }
 }
 
+/// Thrown when the `+` of one evaluation would copy more than its
+/// [JoinBudget].
+final class JoinLimitExceeded implements Exception {
+  const JoinLimitExceeded();
+
+  @override
+  String toString() => '"+" joins too many or too large values';
+}
+
+/// Counts what the `+` of one evaluation copies, before it does: items of
+/// lists, and text at its [textSize].
+final class JoinBudget {
+  JoinBudget(this._left);
+
+  /// For the page. Real pages stay far below it.
+  JoinBudget.page() : _left = 20000000;
+  int _left;
+
+  void spend(int size) {
+    if ((_left -= size) < 0) throw const JoinLimitExceeded();
+  }
+}
+
 /// Thrown at a value that `$variables` repeat without an end, or too often.
 final class _EndlessState implements Exception {
   const _EndlessState.itself(this.variable) : _limit = null;
@@ -352,6 +375,7 @@ final class EvaluationContext {
     this.locale,
     this.nodes,
     this.trail,
+    this.joins,
     this.eachLists = const [],
   });
 
@@ -370,6 +394,9 @@ final class EvaluationContext {
   /// Caps the components this evaluation builds; null for no cap.
   final NodeBudget? nodes;
 
+  /// Caps what `+` copies; null for no cap.
+  final JoinBudget? joins;
+
   /// The elements this evaluation has resolved; null before the first one.
   final ElementTrail? trail;
 
@@ -383,6 +410,7 @@ final class EvaluationContext {
     void Function(String message)? reportError,
     NodeBudget? nodes,
     ElementTrail? trail,
+    JoinBudget? joins,
     List<Ast>? eachLists,
   }) => EvaluationContext(
     getState: getState ?? this.getState,
@@ -394,6 +422,7 @@ final class EvaluationContext {
     locale: locale,
     nodes: nodes ?? this.nodes,
     trail: trail ?? this.trail,
+    joins: joins ?? this.joins,
     eachLists: eachLists ?? this.eachLists,
   );
 
@@ -406,6 +435,9 @@ final class EvaluationContext {
 
 /// Whether a component's prop is a `$binding` (two-way) prop.
 typedef IsReactiveProp = bool Function(String component, String prop);
+
+/// What a text of [length] counts as next to the items of a list.
+int textSize(int length) => 1 + length ~/ 4;
 
 /// lang-core `evaluate`. [reactive] is lang-core's schema context: present
 /// when evaluating props for rendering.
@@ -449,10 +481,15 @@ Object? evaluate(Ast node, EvaluationContext ctx, [IsReactiveProp? reactive]) {
       switch (op) {
         case '+':
           if (l is String || r is String) {
-            return Js.string(l ?? '') + Js.string(r ?? '');
+            final a = Js.string(l ?? ''), b = Js.string(r ?? '');
+            ctx.joins?.spend(textSize(a.length + b.length));
+            return a + b;
           }
           // lang-core makes a number of each side, so two lists are 0.
-          if (l is List && r is List) return [...l, ...r];
+          if (l is List && r is List) {
+            ctx.joins?.spend(l.length + r.length);
+            return [...l, ...r];
+          }
           return Js.toNumber(l).toDouble() + Js.toNumber(r).toDouble();
         case '-':
           return Js.toNumber(l).toDouble() - Js.toNumber(r).toDouble();

@@ -570,6 +570,7 @@ final class OpenUiSession {
               (name) => saved.containsKey(name)
                   ? _unwrapField(saved[name])
                   : _context.getState(name),
+              saved,
             ),
           ) ==
           Js.stringify(value),
@@ -816,6 +817,16 @@ final class OpenUiSession {
         library.components.keys.toList(),
       ),
       ..._runtimeErrors,
+      if (_calculated.tooLarge case final name?)
+        OpenUiError(
+          source: OpenUiErrorSource.runtime,
+          code: OpenUiErrorCode.runtimeError,
+          statementId: name,
+          message:
+              'The default of $name is too large: defaults that read each '
+              'other add more than ${CalculatedDefaults.maxAdded} items',
+          hint: 'Do not repeat a variable in the default of another one',
+        ),
       for (final message in _refused)
         OpenUiError(
           source: OpenUiErrorSource.runtime,
@@ -977,7 +988,10 @@ final class OpenUiSession {
     try {
       final node = evaluateRoot(
         result,
-        max == null ? _context : _context.copyWith(nodes: NodeBudget(max)),
+        _context.copyWith(
+          nodes: max == null ? null : NodeBudget(max),
+          joins: JoinBudget.page(),
+        ),
         library.isReactive,
         errors,
       );

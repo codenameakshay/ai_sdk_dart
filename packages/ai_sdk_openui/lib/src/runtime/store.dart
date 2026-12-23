@@ -136,6 +136,12 @@ final class Store {
       _track(key);
     }
 
+    void keep(String key, Object? saved) {
+      _state[key] = saved;
+      _pristine.remove(key);
+      _track(key);
+    }
+
     // Versions before 4.0.0 saved the expression. Those keys come first,
     // because the others may read them.
     final (old, values) = (
@@ -143,6 +149,7 @@ final class Store {
       restored.where((key) => !holdsSavedExpression(_state[key])).toList(),
     );
     old.forEach(follow);
+    final empty = <String>[];
     for (final key in values) {
       final saved = _state[key];
       final calculated = wasCalculated(defaults[key], saved);
@@ -153,9 +160,14 @@ final class Store {
           _sameValue(now, saved)) {
         continue;
       }
-      _state[key] = saved;
-      _pristine.remove(key);
-      _track(key);
+      keep(key, saved);
+      if (saved == null) empty.add(key);
+    }
+    // A default that was too large has no value. Whether it still is depends
+    // on the others, which all follow by now.
+    for (final key in empty) {
+      follow(key);
+      if (get(key) != null) keep(key, null);
     }
     _notify();
   }

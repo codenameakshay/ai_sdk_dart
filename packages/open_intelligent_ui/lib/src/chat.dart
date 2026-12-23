@@ -18,5 +18,6 @@ final class OpenUiChat extends chat.OpenUiChat {
     super.fallbackServices = batteryServices,
     super.locale,
     super.records,
+    super.policy,
   }) : super(builders: builders ?? intelligentUiBuilders);
 }

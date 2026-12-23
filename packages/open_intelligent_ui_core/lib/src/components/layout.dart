@@ -89,14 +89,13 @@ Widget buildBox(BuildContext context, OpenUiNode node) {
     child: row ? _cardHead(context, node, content) : content,
   );
   final fixedHeight = OpenUiTheme.length(node.props['height']).px != null;
+  // Not a LayoutBuilder: that cannot be measured, so a Row holding this Box
+  // would break a host's IntrinsicHeight.
   final contained = fixedHeight
-      ? LayoutBuilder(
-          builder: (context, constraints) => OverflowBox(
-            alignment: Alignment.topCenter,
-            minHeight: constraints.maxHeight,
-            maxHeight: double.infinity,
-            child: padded,
-          ),
+      ? OverflowBox(
+          alignment: Alignment.topCenter,
+          maxHeight: double.infinity,
+          child: padded,
         )
       : padded;
   final clipped = clip
@@ -150,15 +149,16 @@ Widget _sized(
   );
   var out = box;
   if (w.px != null || height.px != null) {
-    out = SizedBox(width: w.px, height: height.px, child: out);
-    // A stretched column would widen it; CSS keeps an explicit width.
-    if (w.px != null) {
-      out = Align(
-        alignment: AlignmentDirectional.centerStart,
-        widthFactor: 1,
-        child: out,
-      );
-    }
+    // A stretched slot would widen or heighten it; CSS keeps an explicit size
+    // and puts it at the slot's top start corner.
+    out = ConstraintsTransformBox(
+      alignment: AlignmentDirectional.topStart,
+      constraintsTransform: (c) => c.copyWith(
+        minWidth: w.px == null ? null : 0,
+        minHeight: height.px == null ? null : 0,
+      ),
+      child: SizedBox(width: w.px, height: height.px, child: out),
+    );
   }
   if (w.fraction != null || height.fraction != null) {
     final inner = out;

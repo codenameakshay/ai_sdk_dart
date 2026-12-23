@@ -45,7 +45,11 @@ class OpenAIProvider {
        _client = client ?? _openAiDio(baseUrl: baseUrl),
        _ownsClient = client == null;
 
-  /// API key (defaults to `OPENAI_API_KEY` environment variable).
+  /// API key.
+  ///
+  /// Without it, the provider uses the `OPENAI_API_KEY` that was compiled in with
+  /// `--define` or `--dart-define`. It does not read environment variables, so
+  /// pass the key here in a script or on a server.
   final String? apiKey;
 
   /// Base URL (defaults to `https://api.openai.com/v1`).
@@ -190,9 +194,9 @@ const _gpt6ChatWarnings = [
 ];
 
 /// Default OpenAI provider instance, e.g. `openai.responses('gpt-6-luna')`
-/// or `openai('gpt-5.4-mini')` for Chat Completions. Reads the API key from the
-/// `OPENAI_API_KEY` environment variable unless an [OpenAIProvider] is
-/// constructed explicitly.
+/// or `openai('gpt-5.4-mini')` for Chat Completions. It has a key only
+/// when `OPENAI_API_KEY` was compiled in with `--define` or `--dart-define`. In
+/// a script or on a server, create an [OpenAIProvider] and pass `apiKey:`.
 final openai = OpenAIProvider();
 
 /// Chat Completions model that first fits each call to what the model accepts.

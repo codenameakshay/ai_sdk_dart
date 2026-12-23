@@ -88,6 +88,6 @@ Widget brandedAnswer(BuildContext context, OpenUiSession session) =>
 Version 4.0.0 will move `ai_sdk_flutter_ui` and the `open_intelligent_ui` packages to `material_ui`. It will need Flutter 3.44 or later. There is no date for it yet.
 
 - **Apps that use `material_ui`** will then not need the wrapper on this page.
-- **Apps that still use the old library** can stay on 3.x. Our 4.0.0 widgets will not work in them without changes, because the two libraries have separate themes.
+- **Apps that still use the old library** can stay on 3.x.
 
 Flutter's maintainers [expect to delete the old libraries](https://github.com/flutter/flutter/issues/172942#issuecomment-5966003785) from the SDK in 2027.

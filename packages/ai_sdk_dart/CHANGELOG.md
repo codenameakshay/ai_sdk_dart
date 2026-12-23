@@ -2,6 +2,8 @@
 
 - Added `responses` to `MockLanguageModelV4`: one answer for each call, so that a mock can play
   a tool loop.
+- Ships a skill for coding assistants, `ai-sdk-dart-basics`: keys, `maxSteps`, approval, model
+  ids and tests. Install it with `dart run skills@ get`.
 - Docs: a new README that starts with examples that run without a key, and guides for
   [moving from `google_generative_ai`](https://github.com/codenameakshay/ai_sdk_dart/blob/main/docs/guides/moving-from-google-generative-ai.md)
   and for [choosing a package](https://github.com/codenameakshay/ai_sdk_dart/blob/main/docs/guides/choosing-a-package.md).

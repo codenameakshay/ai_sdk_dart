@@ -30,6 +30,8 @@
   [canary results](https://github.com/codenameakshay/ai_sdk_dart/blob/main/docs/provider-canaries.md)
   list what was checked and what was not.
 - Docs: a clearer README, and examples with current models and adaptive thinking.
+- Docs: the dartdoc of `apiKey` said that the key defaults to an environment variable. It does
+  not: only a key compiled in with `--define` or `--dart-define` is read.
 - pub.dev page: a clearer description, search topics, and links to this package's folder
   and the issue tracker.
 

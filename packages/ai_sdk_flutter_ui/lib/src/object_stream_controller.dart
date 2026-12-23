@@ -28,7 +28,7 @@ import 'streaming_controller_base.dart';
 /// ```
 ///
 /// For a class of your own, convert the values yourself and pass the stream to
-/// [bind]. It is what `useObject` is in the JavaScript AI SDK.
+/// [bind]. This class is what `useObject` is in the JavaScript AI SDK.
 class ObjectStreamController<T> extends StreamingControllerBase {
   /// Creates a controller whose [value] is `initialValue`. The
   /// `notificationScheduler` is for tests: it decides when listeners hear about

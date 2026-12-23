@@ -86,7 +86,9 @@ class StreamObjectResult<T> {
 ///   schema: recipeSchema,
 ///   prompt: 'Write a vegetarian lasagna recipe for 4 people.',
 /// );
-/// result.partialObjectStream.listen(print);
+/// await for (final partial in result.partialObjectStream) {
+///   print(partial);
+/// }
 /// final recipe = await result.object;
 /// ```
 ///

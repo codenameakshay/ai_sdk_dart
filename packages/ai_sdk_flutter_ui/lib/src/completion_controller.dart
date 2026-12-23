@@ -17,8 +17,8 @@ import 'streaming_controller_base.dart';
 /// completion.dispose();
 /// ```
 ///
-/// For a chat, use `ChatController`. It is what `useCompletion` is in the
-/// JavaScript AI SDK.
+/// For a chat, use `ChatController`. This class is what `useCompletion` is in
+/// the JavaScript AI SDK.
 class CompletionController extends StreamingControllerBase {
   /// Creates a controller for [agent]. The `notificationScheduler` is for
   /// tests: it decides when listeners hear about new text.

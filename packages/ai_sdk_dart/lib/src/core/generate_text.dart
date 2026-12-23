@@ -692,13 +692,16 @@ class GenerateTextResult<TOutput> {
 /// Callbacks:
 ///
 /// - [prepareStep] runs before each step and can change it.
-/// - [onStepEnd] runs after each step, and [onEnd] after the whole run.
+/// - [onStepEnd] runs after each step, and [onEnd] once, after a run that
+///   succeeded.
 ///
 /// Errors:
 ///
 /// - An [AiApiCallError] that is retryable, such as a 429, is tried again up to
 ///   [maxRetries] times. Then it becomes an [AiRetryError].
 /// - A tool that throws does not end the run. The model reads the error text.
+///   Only a [TimeoutException] or an [AiOperationCancelledError] from a tool
+///   ends the run.
 /// - [abortSignal] ends the run with an [AiOperationCancelledError], and
 ///   [timeout] with a [TimeoutException].
 /// - An answer that does not fit [output] throws an [AiNoObjectGeneratedError].

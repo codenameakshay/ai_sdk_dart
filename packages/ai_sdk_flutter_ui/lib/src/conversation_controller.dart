@@ -28,12 +28,16 @@ abstract interface class ConversationBackend {
   ///
   /// The future completes when the answer is complete, was stopped, or waits
   /// for an approval. When the run fails, the answer gets the status
-  /// [ConversationMessageStatus.failed]. [RemoteConversationBackend] also
-  /// throws the error, and [LocalConversationBackend] does not.
+  /// [ConversationMessageStatus.failed]. [LocalConversationBackend] does not
+  /// throw the error. [RemoteConversationBackend] does, and when nothing of the
+  /// answer has arrived, it adds no failed message.
   Future<void> send(String text);
 
   /// Stops the running answer. What has arrived stays, with the status
   /// [ConversationMessageStatus.interrupted].
+  ///
+  /// With the backends of this package, an open approval can still be answered
+  /// after it.
   Future<void> interrupt();
 
   /// Replaces the conversation with a stored one, as `ConversationCodec.encode`
@@ -43,7 +47,12 @@ abstract interface class ConversationBackend {
   /// keep the conversation that they had.
   Future<void> restore(Map<String, dynamic> encoded);
 
-  /// Answers the tool approval with [approvalId].
+  /// Answers the tool approval with [approvalId]. When no other approval waits,
+  /// the turn goes on.
+  ///
+  /// [LocalConversationBackend] does not wait for the rest of the answer: follow
+  /// [changes]. The future of [RemoteConversationBackend] completes when that
+  /// answer is complete, and fails when the request fails.
   ///
   /// The backends of this package do nothing when that approval is already
   /// answered or no longer waits. For them, [ConversationChatController]
@@ -55,7 +64,8 @@ abstract interface class ConversationBackend {
   });
 
   /// Stops the running answer and closes [changes]. After it, the other methods
-  /// of the backends in this package throw a [StateError].
+  /// of the backends in this package throw a [StateError], except [interrupt],
+  /// which does nothing.
   Future<void> dispose();
 }
 
@@ -567,6 +577,8 @@ class ConversationChatController extends ChatController {
     }
   }
 
+  /// Stops the running answer and keeps what has arrived. An open approval stays
+  /// in [pendingApprovalRequests] and can still be answered.
   @override
   Future<void> stop() async {
     if (isDisposed) return;

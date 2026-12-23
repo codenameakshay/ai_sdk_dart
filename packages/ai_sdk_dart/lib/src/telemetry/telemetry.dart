@@ -95,8 +95,8 @@ abstract final class AiTelemetryMetrics {
   /// succeeded.
   static const retryCount = 'ai.retry.count';
 
-  /// How many tools the model called. Only for a [generateText] run that
-  /// succeeded.
+  /// How many tool calls the model made, in all steps. Only for a
+  /// [generateText] run that succeeded.
   static const toolCount = 'ai.tool.count';
 
   /// How many steps the run had. Only for a text run that succeeded.
@@ -131,8 +131,8 @@ class TelemetryMetric {
   /// The number. Its unit is part of the name.
   final num value;
 
-  /// The settings' `metadata` and names of [AiTelemetryKeys], after
-  /// [TelemetrySettings.redactAttribute].
+  /// The settings' `metadata`, names of [AiTelemetryKeys], and [name] as
+  /// `ai.metric.name`, after [TelemetrySettings.redactAttribute].
   final Map<String, TelemetryAttributeValue> attributes;
 }
 

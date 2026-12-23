@@ -726,7 +726,8 @@ class StreamTextResult<TOutput> {
   ///   doubled, and when the JSON is complete.
   /// - With [Output.array], each event is the list of complete elements,
   ///   converted with your schema.
-  /// - With [Output.text] and [Output.choice], there are no events.
+  /// - With [Output.text] and [Output.choice], there are no events. The same
+  ///   goes for an [Output.json] answer that is not an object or a list.
   final Stream<Object?> partialOutputStream;
 
   /// The elements of an [Output.array], one by one, converted with your schema.

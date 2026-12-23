@@ -261,9 +261,14 @@ class ToolLoopAgent {
 
   /// Goes on with a turn that waited for the user's approval.
   ///
-  /// It runs the approved calls first, and then asks the model to go on with
-  /// the results. For a denied call, the model reads the reason. So the call
-  /// returns only after the tools have run.
+  /// It runs the approved calls first, one after the other, and then asks the
+  /// model to go on with the results. For a denied call, the model reads the
+  /// reason. So the call returns only after the tools have run, and it throws
+  /// when [abortSignal] or [timeout] ends the run before that.
+  ///
+  /// The results of these calls are in the messages of
+  /// [StreamTextResult.response]. [StreamTextResult.toolResults] has only those
+  /// of later calls.
   ///
   /// [messages] is the history before the paused turn, and [replay] is that
   /// turn. [toolApprovalResponses] needs an answer for each request of the

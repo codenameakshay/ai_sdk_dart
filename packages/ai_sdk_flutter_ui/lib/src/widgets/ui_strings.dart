@@ -16,7 +16,7 @@ String _toolCall(String toolName) => 'Tool call: $toolName';
 /// it.
 ///
 /// These texts are not part of it: the default title of [ReasoningView], the
-/// labels of [UsageView], and what a screen reader says for a chip of
+/// labels of [UsageView], and the tooltip and screen reader text of a chip of
 /// [SourceCitations].
 class AiSdkUiStrings {
   /// Creates labels. What you leave out stays English.
@@ -96,7 +96,8 @@ class AiSdkUiStrings {
   /// The deny button of [ToolApprovalCard].
   final String deny;
 
-  /// The hint in the reason field of [ToolApprovalCard].
+  /// The label of the reason field of [ToolApprovalCard], which it shows with
+  /// [ToolApprovalCard.showReasonField].
   final String approvalReasonHint;
 
   /// What a screen reader says for a message of the user.

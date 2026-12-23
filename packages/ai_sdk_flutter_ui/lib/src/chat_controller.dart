@@ -994,9 +994,10 @@ class ChatController extends StreamingControllerBase {
   }
 
   /// Ends the running answer. Its text stays in [messages], with the status
-  /// [ConversationMessageStatus.interrupted] in [chatMessages].
+  /// [ConversationMessageStatus.interrupted] in [chatMessages]. When no text has
+  /// arrived, no message is added.
   ///
-  /// It also drops open approvals. Use [clearError] to remove an error.
+  /// It also drops open approvals and [errorPartialContent]. An [error] stays.
   Future<void> stop() async {
     if (isDisposed) return;
     final generation = ++nextRequestId;

@@ -8,8 +8,9 @@ import '../utils/utils.dart';
 /// Changes the calls to a language model. Use it with [wrapLanguageModel].
 ///
 /// - [transformParams] changes the options, before either kind of call.
-/// - [wrapGenerate] can replace the call of [generateText].
-/// - [wrapStream] can replace the call of [streamText].
+/// - [wrapGenerate] can replace the call of [generateText] or
+///   [generateObject].
+/// - [wrapStream] can replace the call of [streamText] or [streamObject].
 ///
 /// Extend [LanguageModelMiddlewareBase] to write only the ones that you need.
 abstract interface class LanguageModelMiddleware {
@@ -368,7 +369,8 @@ class _ReasoningTextState {
 /// Removes the Markdown fence when a whole answer is one fenced block, such as
 /// JSON between three backticks.
 ///
-/// It works for [generateText] only: a streamed answer does not change.
+/// It works for [generateText] and [generateObject]. A streamed answer does not
+/// change.
 /// [Output.object], [Output.array] and [Output.json] read a fenced answer
 /// without it.
 LanguageModelMiddleware extractJsonMiddleware() => _ExtractJsonMiddleware();

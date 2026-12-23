@@ -9,7 +9,7 @@ import 'content_direction.dart';
 /// A single chat message rendered as a bubble, styled by its [role].
 ///
 /// In the default transcript ([ChatMessageList]) this renders the **user**
-/// turn — a soft, end-aligned bubble in the host `primary` color. Assistant
+/// turn, as a soft, end-aligned bubble in the host `primary` color. Assistant
 /// turns render flush (bubbleless) for readability. Used standalone, it still
 /// styles every role:
 ///

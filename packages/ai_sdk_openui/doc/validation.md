@@ -192,15 +192,21 @@ into `$defs` for each step a slot lists. The const names the step:
 | `open_url` | `@OpenUrl` |
 | `set` | `@Set` |
 | `reset` | `@Reset` |
+| `run` | `@Run` (no schema of `Steps` lists it) |
 | any other value | the library action of that name, such as `@Copy` |
 
 A param whose schema is a step shape, or a union of step shapes (a `{"type": "null"}` option is
 ignored), is a restricted slot. Each step given to it must be one it lists. The generic `ActionExpression`
-slot (`actionSchema`) takes any step.
+slot (`actionSchema`) takes any step, and so does a union with an option that is no step shape, such as a
+string or a component.
+
+A slot refers to a step shape with a `$ref` into `$defs`. Follow it for every definition that is a step
+shape and no component, also when the library has no action of that name: the slot then lists that name,
+and no step of the library has it.
 
 A validator reports the steps that are written out: the step itself, every step in `Action([...])`, and the
 steps of both branches of a ternary. One that is not in the list is a `type-mismatch` error at the param's
-path, and the prop is dropped.
+path, and the prop is dropped, or the element when the param is required.
 
 It does not report a step that it cannot be sure of, or does not see:
 
@@ -209,10 +215,26 @@ It does not report a step that it cannot be sure of, or does not see:
 - in an action that is written as data, such as `{type: "open_url", url: "..."}`;
 - in a slot inside an object or a list, such as the `action` of each of a param's `items`.
 
-The Dart `OpenUiSession` checks each step again when it runs, in all of these places. A step that the slot does not list
-does not run, nor does the rest of its plan, and the errors of the session have a `runtime-error` that names the step
-and the list. Another client needs a check of its own at that place. This needs no policy; with `allowedActions`, a step
-has to be in both lists.
+The Dart `OpenUiSession` checks each step again when it runs, in all of these places. The steps of a plan run in
+order. A step that the slot does not list does not run, nor does the rest of its plan, and the errors of the session
+have a `runtime-error` that names the step and the list. A plan with a library action that the host handles is then
+saved as failed at that step. Another client needs a check of its own at that place. This needs no policy; with
+`allowedActions`, a step has to be in both lists.
+
+The session finds the slot of an action from the schema of its param:
+
+- An item of a list has the schema in `items`. A field of an object has the one in `properties`, or else the one in
+  `additionalProperties`.
+- In a union (`anyOf` or `oneOf`), each option that can hold the value gives a schema: an option of another JSON type, a
+  component, or an object that has no such field gives none. Two or more make a union, so a slot in it takes the steps
+  of all of them. When one of them can be anything, the action is in no restricted slot.
+
+An action object runs under its `type`, as the table reads it. One without a `type` is `@ToAssistant`. One whose `type`
+is a library action does not run at all. In `{steps: [...]}` and in `Action([...])`, only `open_url` with a string
+`url` and `continue_conversation` objects are steps.
+
+A control without an action has no step to check. When it sends its label to the assistant, as a Button without an
+action does, no slot refuses that.
 
 ## 5. The report
 

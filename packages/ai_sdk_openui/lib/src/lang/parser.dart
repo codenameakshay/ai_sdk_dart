@@ -83,6 +83,14 @@ final class CompiledSchema {
         inline['#/\$defs/$name'] = body;
       }
     }
+    // A slot also lists the step of an action that the library does not have.
+    for (final MapEntry(:key, :value) in defsJson.entries) {
+      if (componentNames != null &&
+          !componentNames.contains(key) &&
+          slotSteps(value) != null) {
+        inline['#/\$defs/$key'] = value;
+      }
+    }
     final components = <String, List<ParamDef>>{};
     for (final MapEntry(:key, :value) in defsJson.entries) {
       final skip = componentNames != null

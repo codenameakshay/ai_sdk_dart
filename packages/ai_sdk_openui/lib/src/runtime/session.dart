@@ -97,25 +97,42 @@ Object? _public(Object? v, CompiledSchema schema, [Object? shape]) =>
       ElementNode() => OpenUiElement._(v, schema),
       ActionPlan() => OpenUiAction._plan(v, slotSteps(shape)),
       ReactiveAssign() => OpenUiBinding._(v),
-      List() => [for (final x in v) _public(x, schema, _shape(shape, 'items'))],
+      List() => [for (final x in v) _public(x, schema, _shape(shape, null))],
       Map() => {
         for (final MapEntry(:key, :value) in v.entries)
-          '$key': _public(
-            value,
-            schema,
-            _shape(_shape(shape, 'properties'), '$key'),
-          ),
+          '$key': _public(value, schema, _shape(shape, '$key')),
       },
       _ => v,
     };
 
-/// The [key] of the JSON Schema [shape], or of its one option beside null.
-Object? _shape(Object? shape, String key) {
+/// The JSON Schema that [shape] gives the field [key] of an object, or an
+/// item of a list for a null [key]. Null when it can be anything; false when
+/// [shape] takes no such object or list. A union gives a union of what its
+/// options give.
+Object? _shape(Object? shape, String? key) {
   if (shape is! Map) return null;
-  final options = shape['anyOf'];
-  if (options is! List) return shape[key];
-  final kinds = options.where((o) => o is! Map || o['type'] != 'null');
-  return kinds.length == 1 ? _shape(kinds.single, key) : null;
+  final options = shape['anyOf'] ?? shape['oneOf'];
+  if (options is List) {
+    final shapes = [
+      for (final option in options)
+        if (_shape(option, key) case final found when found != false) found,
+    ];
+    if (shapes.isEmpty) return false;
+    if (shapes.any((found) => found is! Map)) return null;
+    return shapes.length == 1 ? shapes.single : {'anyOf': shapes};
+  }
+  // A `$ref` is a component here, which is no object or list.
+  if (shape.containsKey(r'$ref')) return false;
+  final type = shape['type'];
+  final kind = key == null ? 'array' : 'object';
+  if (type != null && type != kind && !(type is List && type.contains(kind))) {
+    return false;
+  }
+  if (key == null) return shape['items'];
+  final properties = shape['properties'];
+  return properties is Map && properties.containsKey(key)
+      ? properties[key]
+      : shape['additionalProperties'];
 }
 
 /// Lenient, typed reads of an element's props. A wrong type reads as null.
@@ -217,6 +234,11 @@ typedef _StoppedPlan = ({
 const _actionOfType = {
   ActionEvent.continueConversation: 'ToAssistant',
   ActionEvent.openUrl: 'OpenUrl',
+};
+
+/// The step that a slot lists for each `type` of an action object.
+final _stepOfType = {
+  for (final MapEntry(:key, :value) in actionSteps.entries) value: key,
 };
 
 /// The name of [step] in `ValidationPolicy.allowedActions`.
@@ -1454,11 +1476,12 @@ final class OpenUiSession {
       policy.allowedActions?.contains(action) ?? true;
 
   /// Why [action] does not run: [policy] does not allow it, or its control
-  /// takes only the steps of [slot]. That is then in [errors]. Null when it runs.
-  String? _refuse(String action, Set<String>? slot) {
+  /// takes only the steps of [slot], which lists it as [listed] when that is
+  /// another name. That is then in [errors]. Null when it runs.
+  String? _refuse(String action, Set<String>? slot, {String? listed}) {
     final message = !_isAllowed(action)
         ? 'Action @$action is not allowed'
-        : slot != null && !slot.contains(action)
+        : slot != null && !slot.contains(listed ?? action)
         ? 'Action @$action is not allowed in this control, which takes '
               '${slot.map((step) => '@$step').join(', ')}'
         : null;
@@ -1501,7 +1524,14 @@ final class OpenUiSession {
           ? Js.string(legacy['type'])
           : ActionEvent.continueConversation;
       if (library.actions.any((a) => a.name == type)) return;
-      if (_refuse(_actionOfType[type] ?? type, action?._slot) != null) return;
+      if (_refuse(
+            _actionOfType[type] ?? type,
+            action?._slot,
+            listed: _stepOfType[type],
+          ) !=
+          null) {
+        return;
+      }
       emit(
         event(type, {
           if (legacy['params'] is Map)

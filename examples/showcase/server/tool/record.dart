@@ -263,14 +263,25 @@ Future<void> _walk(
     final parts = {'$key/approved': true, '$key/denied': false};
     // An approval counts once, so a bad answer to it needs a new question.
     for (var attempt = 1; attempt <= _attempts; attempt++) {
-      final before = _eventsIn(_answers[key]);
+      final before = _answers[key];
       final asked = await ask(key, _say(plan, _calendarPrompt));
+      if (asked == null) {
+        // The earlier question and its answers are still good.
+        if (before != null) {
+          _answers[key] = before;
+          // So that the end of the run names the answer that is missing.
+          for (final part in parts.keys) {
+            _refused.putIfAbsent(part, () => []);
+          }
+          save();
+        }
+        return;
+      }
       // A good answer stays while the question is about the same events.
-      if (asked == null || _eventsIn(_answers[key]) != before) {
+      if (_eventsIn(_answers[key]) != _eventsIn(before)) {
         parts.keys.forEach(_answers.remove);
         save();
       }
-      if (asked == null) return;
       for (final MapEntry(key: part, value: approved) in parts.entries) {
         if (_answers.containsKey(part)) continue;
         await once(part, _answerApproval(asked, approved: approved));

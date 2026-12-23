@@ -34,6 +34,21 @@ void main() {
             r'total = Text("Total €" + $sum)',
       ),
     ),
+    'the stops of the day in a state variable': (
+      'plan',
+      planPage
+          .replaceFirst('shown = @Filter', r'$shown = @Filter')
+          .replaceAll('@Each(shown', r'@Each($shown'),
+    ),
+    'a number calculated from a control': (
+      'cost/first',
+      costPage.replaceFirst(
+        'total])',
+        r'total, Text("For " + $n + " nights")])'
+            '\n'
+            r'$n = $nights',
+      ),
+    ),
     'checkboxes in a list': (
       'plan',
       planPage.replaceFirst('ListItem(s.name)', r'Checkbox($done, s.name)'),
@@ -189,6 +204,14 @@ void main() {
       'plan',
       planPage.replaceFirst(', lat: 41.1398, lng: -8.6094', ''),
       'a pin without a position',
+    ),
+    'a list of pins, which draws nothing': (
+      'plan',
+      planPage.replaceFirst(
+        'ListItem(s.name)',
+        'MapMarker(s.name, s.lat, s.lng)',
+      ),
+      'does not show its MapMarker',
     ),
     'a form with another plan': (
       'plan',

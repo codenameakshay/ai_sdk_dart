@@ -93,7 +93,8 @@ out, and the app would say so.
 Claude needed the 16 tries for the page after "Approve" on the first plan. It kept
 adding buttons that the app has no answer for, such as "Plan another weekend in
 Porto". A page may repeat at most four words in a row from the instructions, apart
-from the texts of the form, "Add it to my calendar" and "want to change the plan".
+from "Add it to my calendar" and "want to change the plan". Three of the refusals were
+for the second one, before the script allowed it.
 
 We also looked at every page, but we neither edited an answer nor picked one by hand.
 So the pages have flaws that a script can't see:
@@ -113,9 +114,9 @@ and the last word came, so the app spreads the text evenly between the two.
 
 ```
 Trips -> ConversationChatController -> RemoteConversationBackend -> RemoteConversationTransport
-                                                            |
-                              with a server  -> HTTP -> ai_sdk_server -> Claude or Gemini
-                              without one    -> ReplayClient -> assets/recordings/
+                                                                      |
+                                        with a server  -> HTTP -> ai_sdk_server -> Claude or Gemini
+                                        without one    -> ReplayClient -> assets/recordings/
 ```
 
 - **Answers.** The model writes a small program in OpenUI Lang. `OpenUiChat` from

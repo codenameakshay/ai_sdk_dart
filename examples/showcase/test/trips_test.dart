@@ -226,6 +226,21 @@ void main() {
     expect(trips.chat.chatMessages, hasLength(2));
   });
 
+  test('a second tap on "Ask again" does not ask twice', () async {
+    final trips = recordedTrips(speed: 20);
+    addTearDown(trips.dispose);
+    final sending = trips.chat.sendText(planPrompt);
+    while (trips.chat.status != ChatStatus.streaming) {
+      await Future<void>.delayed(const Duration(milliseconds: 5));
+    }
+    await trips.chat.stop();
+    await sending;
+    final first = trips.askAgain();
+    await Future<void>.delayed(Duration.zero);
+    await Future.wait([first, trips.askAgain()]);
+    expect(trips.chat.chatMessages, hasLength(2));
+  });
+
   test('a new trip can start right after an answer', () async {
     final trips = recordedTrips();
     addTearDown(trips.dispose);

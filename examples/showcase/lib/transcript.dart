@@ -214,8 +214,6 @@ class _Turn extends StatelessWidget {
   }
 }
 
-/// Keeps map tiles away from an answer until its map has come to rest.
-///
 /// Which model wrote an answer, and when.
 class _Source extends StatelessWidget {
   const _Source({required this.message});

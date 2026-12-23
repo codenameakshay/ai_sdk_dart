@@ -306,6 +306,8 @@ class Trips extends ChangeNotifier {
 
   /// Asks the last question again.
   Future<void> askAgain() async {
+    // A second tap must not ask twice.
+    if (_chat.isLoading) return;
     final controller = _chat.conversationController;
     if (controller.retryInfo.isAvailable) return _chat.reload();
     // After a stopped calendar question a retry is not allowed, because its tool

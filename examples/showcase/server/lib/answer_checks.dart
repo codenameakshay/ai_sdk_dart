@@ -119,6 +119,13 @@ List<String> _elementProblems(_Page page) {
     )) {
       problems.add('an empty ${element.typeName}');
     }
+    if (element.typeName == 'List' &&
+        element.props
+            .list('items')
+            .whereType<OpenUiElement>()
+            .any((item) => item.typeName == 'MapMarker')) {
+      problems.add('a List that does not show its MapMarker');
+    }
   }
   for (final (lat, lng) in page.pins) {
     if (lat == null || lng == null) {
@@ -168,11 +175,23 @@ List<String> _controlProblems(_Page page) {
 /// another way passes if some of its amounts, always the same ones, add up.
 List<String> costProblems(String text) {
   final start = _Page(text);
-  final numbers = [
+  Object as(String name, int value) =>
+      start.state[name] is String ? '$value' : value;
+  final twos = [
     for (final MapEntry(:key, :value) in start.state.entries)
       if (num.tryParse('$value') == 2 &&
           start.views.any((view) => '${view.state[key]}' != '$value'))
         key,
+  ];
+  // Without those that are calculated from another one, as in `$n = $nights`.
+  final numbers = [
+    for (final name in twos)
+      if (twos.every(
+        (other) =>
+            other == name ||
+            '${_Page(text, {other: as(other, 3)}).state[name]}' == '2',
+      ))
+        name,
   ];
   if (numbers.length != 2) {
     return ['not two controls that start at 2, but $numbers'];
@@ -180,8 +199,6 @@ List<String> costProblems(String text) {
   if (!start.texts.join('|').toLowerCase().contains('estimate')) {
     return ['does not say that the prices are estimates'];
   }
-  Object as(String name, int value) =>
-      start.state[name] is String ? '$value' : value;
   final reasons = <String>{};
   // Which of the two is the travellers does not show, so try both ways.
   for (final names in [numbers, numbers.reversed.toList()]) {
@@ -320,8 +337,17 @@ class _Page {
         control.props.number('max'),
       ])
         if (value != null && value != state[variable])
-          _Page(text, {...state, variable: value}),
+          _choose(elements.indexOf(control), value),
     ];
+  }
+
+  _Page _choose(int index, Object value) {
+    // Through the control, so that calculated values follow.
+    final copy = _Page(text, state);
+    copy.session
+        .field('', copy.elements[index].props.binding('value'))
+        .set(value);
+    return _Page(text, copy.session.state);
   }
 
   /// What a press on each button sends, if anything, and the page after it.

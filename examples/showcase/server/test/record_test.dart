@@ -18,8 +18,9 @@ const _calendar = {
 /// Gives a good answer to every question about the first plan, and a bad one to
 /// the form.
 class _FakeModel extends LanguageModelV4 {
-  _FakeModel(this.file);
+  _FakeModel(this.file, {this.refusesCalendar = false});
   final File file;
+  final bool refusesCalendar;
 
   /// The keys of the answers in [file] at the time of each question.
   final saved = <String, Set<String>>{};
@@ -52,7 +53,7 @@ class _FakeModel extends LanguageModelV4 {
   }
 
   List<LanguageModelV4StreamPart> _answer(String prompt) {
-    if (prompt.contains('calendar')) {
+    if (prompt.contains('calendar') && !refusesCalendar) {
       return const [
         StreamPartToolCall(
           toolCall: LanguageModelV4ToolCallPart(
@@ -93,10 +94,13 @@ void main() {
   tearDown(() => folder.deleteSync(recursive: true));
 
   /// Runs the recorder as a new process would, and returns what it asked.
-  Future<(int, Map<String, Set<String>>)> run(List<String> args) {
+  Future<(int, Map<String, Set<String>>)> run(
+    List<String> args, {
+    bool refusesCalendar = false,
+  }) {
     final (path, uri) = (file.path, folder.uri);
     return Isolate.run(() async {
-      final model = _FakeModel(File(path));
+      final model = _FakeModel(File(path), refusesCalendar: refusesCalendar);
       final code = await record(['claude', ...args], {'claude': model}, uri);
       return (code, model.saved);
     });
@@ -204,6 +208,17 @@ void main() {
     expect(
       _read(file, 'answers')['calendar/first/approved']['recordedOn'],
       isNot('2026-01-01'),
+    );
+  });
+
+  test('keeps the calendar question and its good answer when the model does '
+      'not ask it again', () async {
+    write(answers: all.difference({'calendar/first/denied'}));
+    final (code, _) = await run(['missing'], refusesCalendar: true);
+    expect(code, 1);
+    expect(
+      _read(file, 'answers').keys,
+      unorderedEquals(all.difference({'calendar/first/denied'})),
     );
   });
 

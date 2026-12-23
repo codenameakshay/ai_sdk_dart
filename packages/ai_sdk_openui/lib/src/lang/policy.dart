@@ -1,7 +1,9 @@
 import 'dart:convert';
 
 import '../runtime/builtins.dart' show builtinStepSpecs;
+import '../runtime/response_bundle.dart' show parseResponseBundle;
 import 'ast.dart';
+import 'message.dart';
 import 'parser.dart';
 import 'validation.dart';
 
@@ -132,6 +134,10 @@ final class ValidationReport {
 
 /// Checks [program] against [schema] and [policy] without running it. Works
 /// from a spec's JSON Schema alone, so a server needs no library object.
+///
+/// With [ValidationPolicy.allowedActions], a text with `]]>openui:` marker
+/// lines is also checked as the stored message that a client reads it as: the
+/// program of its last content section, and the saved state of its context.
 ValidationReport validateProgram(
   String program,
   CompiledSchema schema, {
@@ -139,6 +145,44 @@ ValidationReport validateProgram(
   ValidationPolicy policy = const ValidationPolicy(),
   Set<String> boundNames = const {},
   Map<String, JsonSchema> boundSchemas = const {},
+}) {
+  ValidationReport check(String text) => _validate(
+    text,
+    schema,
+    rootName: rootName,
+    policy: policy,
+    boundNames: boundNames,
+    boundSchemas: boundSchemas,
+  );
+  final report = check(program);
+  if (policy.allowedActions == null || !program.contains(']]>')) return report;
+  final stored = parseResponseBundle(program, streaming: false).program;
+  final seen = {for (final issue in report.issues) jsonEncode(issue.toJson())};
+  final issues = [
+    ...report.issues,
+    if (stored != program)
+      for (final issue in check(stored).issues)
+        if (issue.code == 'action-not-allowed' &&
+            seen.add(jsonEncode(issue.toJson())))
+          issue,
+  ];
+  _Walk(policy, schema, issues).saved(parseMessage(program).context, '');
+  return ValidationReport(
+    issues: issues,
+    hasRoot: report.hasRoot,
+    nodes: report.nodes,
+    depth: report.depth,
+    statements: report.statements,
+  );
+}
+
+ValidationReport _validate(
+  String program,
+  CompiledSchema schema, {
+  required String? rootName,
+  required ValidationPolicy policy,
+  required Set<String> boundNames,
+  required Map<String, JsonSchema> boundSchemas,
 }) {
   final result = parseProgram(
     program,
@@ -337,6 +381,21 @@ final class _Walk {
         this.ast(ast, mutation.statementId, '/$name', 0, null);
         _checksObjects = true;
       }
+    }
+  }
+
+  /// The `type` fields of saved state, which is JSON.
+  void saved(Object? v, String path) {
+    switch (v) {
+      case List():
+        for (var i = 0; i < v.length; i++) {
+          saved(v[i], '$path/$i');
+        }
+      case Map():
+        if (v.containsKey('type')) _type(v['type'], 'context', path, null);
+        for (final e in v.entries) {
+          saved(e.value, '$path/${e.key}');
+        }
     }
   }
 

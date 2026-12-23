@@ -114,6 +114,23 @@ each prefix is another program, and a session runs the controls of a prefix. So 
 user has clicked already. For an edit, validate the merged program (`mergeStatements`) and not the patch: a patch
 replaces statements by name and has no root of its own.
 
+**A text with marker lines.** A client reads a text that has lines such as `]]>openui:content` as a stored message, not
+as one program. Its program is the body of the last `]]>openui:content` section, or the text before the first marker
+when there is none, without a `]]>openui:scripts` section. A `]]>openui:context` section after it is saved state: JSON,
+whose first object gives the `$variables` their values. A marker counts wherever its line is, also inside a string of
+the program. In Dart, `parseResponseBundle` gives that program and `parseMessage` the context; they follow lang-core's
+`parseMessage` and react-lang.
+
+So with `allowedActions`, a text that contains `]]>` gets two more checks, after the check of the whole text:
+
+1. The program that the client reads is validated like any text. Its `action-not-allowed` issues are added after the
+   other issues. An issue that is already there with the same fields is not added again.
+2. In the context, when it is JSON, each object with a `type` field is checked by the rules above. Its issue has the
+   `statementId` `context`, no `component`, and the path of the object in the JSON, such as `/0/$go`.
+
+`ok` follows all issues. `stats`, and every issue with another code, are those of the whole text. A validator that
+cannot split a stored message can refuse every text with a `]]>openui:` line, when its model does not write such lines.
+
 The list is about actions. These are not actions, and the list does not stop them:
 
 - a component that acts by itself: `Link` and `Markdown` open their links, `Code` has a button that copies its text, and

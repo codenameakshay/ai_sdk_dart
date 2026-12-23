@@ -2020,6 +2020,122 @@
       }
     },
     {
+      "id": "report-stored-context-section",
+      "program": "root = Out(1, null, @OpenUrl(\"https://example.com\"))\n]]>openui:context\nroot = Out(1)",
+      "policy": {
+        "allowedActions": [
+          "ToAssistant"
+        ]
+      },
+      "expectReport": {
+        "ok": false,
+        "issues": [
+          {
+            "code": "action-not-allowed",
+            "severity": "error",
+            "statementId": "root",
+            "component": "Out",
+            "path": "/action"
+          }
+        ],
+        "stats": {
+          "nodes": 1,
+          "depth": 1,
+          "statements": 1
+        }
+      }
+    },
+    {
+      "id": "report-stored-content-in-string",
+      "program": "root = Out(\"\n]]>openui:content\nroot = Out(1, null, @OpenUrl('https://example.com'))\n#\")",
+      "policy": {
+        "allowedActions": [
+          "ToAssistant"
+        ]
+      },
+      "expectReport": {
+        "ok": false,
+        "issues": [
+          {
+            "code": "action-not-allowed",
+            "severity": "error",
+            "statementId": "root",
+            "component": "Out",
+            "path": "/action"
+          }
+        ],
+        "stats": {
+          "nodes": 1,
+          "depth": 1,
+          "statements": 1
+        }
+      }
+    },
+    {
+      "id": "report-stored-state",
+      "program": "root = Out(1, null, $go)\n$go = null\n]]>openui:context\n[{\"$go\": {\"type\": \"open_url\", \"url\": \"https://example.com\"}}]",
+      "policy": {
+        "allowedActions": [
+          "ToAssistant"
+        ]
+      },
+      "expectReport": {
+        "ok": false,
+        "issues": [
+          {
+            "code": "action-not-allowed",
+            "severity": "error",
+            "statementId": "context",
+            "path": "/0/$go"
+          }
+        ],
+        "stats": {
+          "nodes": 1,
+          "depth": 1,
+          "statements": 2
+        }
+      }
+    },
+    {
+      "id": "report-stored-once",
+      "program": "]]>openui:content\nroot = Out(1, null, @OpenUrl(\"https://example.com\"))\n]]>openui:context\n[{\"$n\": 2, \"$place\": {\"type\": \"hotel\"}}]\n]]>openui:end",
+      "policy": {
+        "allowedActions": [
+          "ToAssistant"
+        ]
+      },
+      "expectReport": {
+        "ok": false,
+        "issues": [
+          {
+            "code": "action-not-allowed",
+            "severity": "error",
+            "statementId": "root",
+            "component": "Out",
+            "path": "/action"
+          }
+        ],
+        "stats": {
+          "nodes": 1,
+          "depth": 1,
+          "statements": 1
+        }
+      }
+    },
+    {
+      "id": "report-stored-no-list",
+      "program": "root = Out(1, null, @OpenUrl(\"https://example.com\"))\n]]>openui:context\nroot = Out(1)",
+      "expectReport": {
+        "ok": true,
+        "issues": [],
+        "stats": {
+          "nodes": 1,
+          "depth": 1,
+          "statements": 1
+        }
+      }
+    },
+    {
       "id": "report-type-no-policy",
       "program": "root = Out(1, null, {type: \"open_url\", url: \"https://example.com\"})",
       "expectReport": {

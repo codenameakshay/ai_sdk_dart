@@ -52,6 +52,23 @@ void main() {
     ]);
   });
 
+  // An app can have a `switch` over all of them, which a new one would break.
+  // `ParseMeta.leftOut` shows how to report something new.
+  test('the validation codes are the ones of lang-core and bound records', () {
+    expect(ValidationCode.values.map((code) => code.name), [
+      'missingRequired',
+      'nullRequired',
+      'unknownComponent',
+      'inlineReserved',
+      'excessArgs',
+      'typeMismatch',
+      'unknownFunction',
+      'noRoot',
+      'boundOnly',
+      'unknownBoundPath',
+    ]);
+  });
+
   test('every validation code has a session error code', () {
     for (final code in ValidationCode.values) {
       expect(OpenUiErrorCode.values.byName(code.name).wire, code.wire);

@@ -827,6 +827,13 @@ final class OpenUiSession {
           hint:
               'The entire response must be valid openui-lang code starting with root = ${library.rootName}(...)',
         ),
+      for (final issue in result?.meta.leftOut ?? const <ParseIssue>[])
+        OpenUiError(
+          source: OpenUiErrorSource.parser,
+          code: OpenUiErrorCode.tooManyNodes,
+          message: issue.message,
+          statementId: issue.statementId,
+        ),
       ...enrichErrors(
         result?.meta.errors ?? const [],
         library.toJsonSchema(),

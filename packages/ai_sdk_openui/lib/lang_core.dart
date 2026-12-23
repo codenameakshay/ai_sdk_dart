@@ -35,6 +35,7 @@ export 'src/lang/parser.dart'
     show
         CompiledSchema,
         MutationStatementInfo,
+        ParseIssue,
         ParseMeta,
         ParseResult,
         Parser,

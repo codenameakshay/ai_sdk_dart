@@ -284,41 +284,34 @@ bool isRuntimeExpr(Ast node) => switch (node) {
   _ => false,
 };
 
+/// The nodes right below [node], each once: most args of a call are in its
+/// `mappedProps` too.
+List<Ast> childAsts(Ast node) => switch (node) {
+  CompNode(:final args, :final mappedProps?) => [
+    ...args,
+    for (final prop in mappedProps.values)
+      if (!args.any((arg) => identical(arg, prop))) prop,
+  ],
+  CompNode(:final args) => args,
+  ArrNode(:final elements) => elements,
+  ObjNode(:final entries) => [for (final (_, value) in entries) value],
+  BinOpNode(:final left, :final right) => [left, right],
+  UnaryOpNode(:final operand) => [operand],
+  TernaryNode(:final condition, :final then, :final otherwise) => [
+    condition,
+    then,
+    otherwise,
+  ],
+  MemberNode(:final object) => [object],
+  IndexNode(:final object, :final index) => [object, index],
+  AssignNode(:final value) => [value],
+  _ => const [],
+};
+
 void walkAst(Ast node, void Function(Ast node) visit) {
   visit(node);
-  switch (node) {
-    case CompNode():
-      for (final a in node.args) {
-        walkAst(a, visit);
-      }
-      for (final a in node.mappedProps?.values ?? const <Ast>[]) {
-        walkAst(a, visit);
-      }
-    case ArrNode():
-      for (final e in node.elements) {
-        walkAst(e, visit);
-      }
-    case ObjNode():
-      for (final (_, v) in node.entries) {
-        walkAst(v, visit);
-      }
-    case BinOpNode():
-      walkAst(node.left, visit);
-      walkAst(node.right, visit);
-    case UnaryOpNode():
-      walkAst(node.operand, visit);
-    case TernaryNode():
-      walkAst(node.condition, visit);
-      walkAst(node.then, visit);
-      walkAst(node.otherwise, visit);
-    case MemberNode():
-      walkAst(node.object, visit);
-    case IndexNode():
-      walkAst(node.object, visit);
-      walkAst(node.index, visit);
-    case AssignNode():
-      walkAst(node.value, visit);
-    default:
+  for (final child in childAsts(node)) {
+    walkAst(child, visit);
   }
 }
 

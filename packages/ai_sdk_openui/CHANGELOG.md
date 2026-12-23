@@ -18,6 +18,8 @@
   `__records` entry has the names of the `$variables` that were filled from a record. State
   saved by 3.1.0 still restores.
 - Fixed: saved state with a negative or infinite cursor or attempt threw. It is ignored now.
+- `ActionPlan` has the new fields `source`, `calls`, `eachLists` and `inEach`, and
+  `ReactiveAssign` has `eachLists`. Retries use them. All are optional.
 - Docs: a clearer README.
 - pub.dev page: a clearer description, search topics, and links to this package's folder
   and the issue tracker.

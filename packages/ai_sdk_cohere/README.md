@@ -12,8 +12,8 @@ of the instructions. The `reasoning` setting is ignored.
 
 ```yaml
 dependencies:
-  ai_sdk_dart: ^3.2.0
-  ai_sdk_cohere: ^3.2.0
+  ai_sdk_dart: ^3.3.0
+  ai_sdk_cohere: ^3.3.0
 ```
 
 ## Usage

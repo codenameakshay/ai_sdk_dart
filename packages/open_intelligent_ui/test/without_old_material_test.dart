@@ -1,10 +1,17 @@
+import 'package:ai_sdk_dart/ai_sdk_dart.dart'
+    show ModelMessage, ModelMessageRole, ToolLoopAgent;
+import 'package:ai_sdk_dart/test.dart' show MockLanguageModelV4;
+import 'package:ai_sdk_flutter_ui/ai_sdk_flutter_ui.dart'
+    show AiChatScaffold, ChatController;
 import 'package:flutter/cupertino.dart' show CupertinoDatePicker;
 import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:open_intelligent_ui/chat.dart' show OpenUiChat;
 import 'package:open_intelligent_ui/open_intelligent_ui.dart';
-import 'package:open_intelligent_ui_chat/open_intelligent_ui_chat.dart';
+import 'package:open_intelligent_ui_chat/open_intelligent_ui_chat.dart'
+    hide OpenUiChat;
 
 /// Shows [child] in an app without the theme, localizations and Material of
 /// package:flutter/material.dart, as an app that uses material_ui is to our
@@ -108,6 +115,58 @@ $due = "2030-05-17"
 root = Card([DatePicker($due, "Due"), Text($due)])''');
     await tester.tap(find.text('05/17/2030'));
     await tester.pumpAndSettle();
+    expect(find.byIcon(Icons.edit_outlined), findsNothing);
+    await tester.tap(find.text('20'));
+    await tester.pump();
+    await tester.tap(find.text('OK'));
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+    expect(find.text('2030-05-20'), findsOneWidget);
+  });
+
+  // The chat adds the localizations before the answer does, so the answer
+  // finds them. The overlay of the app still has none.
+  testWidgets('the date picker of an answer in a chat offers no typing', (
+    tester,
+  ) async {
+    final controller = ChatController(
+      initialMessages: const [
+        ModelMessage(
+          role: ModelMessageRole.assistant,
+          content:
+              r'root = Card([DatePicker($due, "Due"), Text($due)])'
+              '\n'
+              r'$due = "2030-05-17"',
+        ),
+      ],
+    );
+    final agent = ToolLoopAgent(model: MockLanguageModelV4());
+    final chat = OpenUiChat(controller: controller, agent: agent);
+    addTearDown(() {
+      chat.dispose();
+      controller.dispose();
+    });
+    await _pump(
+      tester,
+      SizedBox(
+        height: 500,
+        child: AiChatScaffold(
+          controller: controller,
+          agent: agent,
+          chatMessageBuilder: chat.buildMessage,
+        ),
+      ),
+    );
+    await tester.pump();
+    await tester.tap(find.text('05/17/2030'));
+    await tester.pumpAndSettle();
+    if (find.byIcon(Icons.edit_outlined).evaluate().isNotEmpty) {
+      await tester.tap(find.byIcon(Icons.edit_outlined));
+      await tester.pumpAndSettle();
+      await tester.longPress(find.byType(EditableText).last);
+      await tester.pumpAndSettle();
+    }
+    expect(tester.takeException(), isNull);
     expect(find.byIcon(Icons.edit_outlined), findsNothing);
     await tester.tap(find.text('20'));
     await tester.pump();

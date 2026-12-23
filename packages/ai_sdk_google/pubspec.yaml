@@ -1,6 +1,6 @@
 name: ai_sdk_google
 description: "Community Google Gemini provider for AI SDK Dart: use Gemini models for text, streaming, tools, structured output, embeddings and text-to-speech."
-version: 3.2.0
+version: 3.3.0
 homepage: https://github.com/codenameakshay/ai_sdk_dart
 repository: https://github.com/codenameakshay/ai_sdk_dart/tree/main/packages/ai_sdk_google
 issue_tracker: https://github.com/codenameakshay/ai_sdk_dart/issues
@@ -16,10 +16,10 @@ environment:
   sdk: ^3.11.1
 
 dependencies:
-  ai_sdk_provider: ^3.2.0
+  ai_sdk_provider: ^3.3.0
   dio: ^5.9.0
 
 dev_dependencies:
-  ai_sdk_dart: ^3.2.0
+  ai_sdk_dart: ^3.3.0
   lints: ^6.1.0
   test: ^1.25.0

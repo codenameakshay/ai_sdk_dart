@@ -1,6 +1,6 @@
 # Using the Flutter packages in a `material_ui` app
 
-Flutter 3.50 marks `package:flutter/material.dart` and `package:flutter/cupertino.dart` as deprecated in favour of the [`material_ui`](https://pub.dev/packages/material_ui) and [`cupertino_ui`](https://pub.dev/packages/cupertino_ui) packages, and a new app from `flutter create` uses `material_ui`. `ai_sdk_flutter_ui` and the `open_intelligent_ui` packages still use the old libraries, because they support Flutter 3.41.3 and later, and `material_ui` 1.0.0 needs Flutter 3.44.
+Flutter 3.50 marks `package:flutter/material.dart` and `package:flutter/cupertino.dart` as deprecated in favour of the [`material_ui`](https://pub.dev/packages/material_ui) and [`cupertino_ui`](https://pub.dev/packages/cupertino_ui) packages, and a new app from `flutter create` uses `material_ui`. `ai_sdk_flutter_ui` and the `open_intelligent_ui` packages still use the old libraries in 3.x, because they support Flutter 3.41.3 and later, and `material_ui` 1.0.0 needs Flutter 3.44. [Version 4.0.0 will move them](#moving-our-packages-to-material_ui).
 
 Since 3.3.0 our widgets work in both kinds of app. In a `material_ui` app, add one wrapper so that they also use your theme and language. Earlier versions show errors in such an app, so upgrade first.
 
@@ -85,6 +85,9 @@ Widget brandedAnswer(BuildContext context, OpenUiSession session) =>
 
 ## Moving our packages to `material_ui`
 
-Moving our packages to `material_ui` breaks apps that still use the old library, so it cannot happen in a 3.x release. Nothing has been decided for 4.0.0 or any later major version, and there is no date.
+Version 4.0.0 will move `ai_sdk_flutter_ui` and the `open_intelligent_ui` packages to `material_ui`. It will need Flutter 3.44 or later. There is no date for it yet.
 
-If our packages move to `material_ui`, they will need at least the Flutter version that `material_ui` requires. That is Flutter 3.44 for `material_ui` 1.0.0, and Flutter 3.47 for 1.4.0 and later. After such a move, `material_ui` apps would not need the wrapper on this page, and apps that still use the old library could stay on 3.x. Flutter's maintainers [expect to delete the old libraries](https://github.com/flutter/flutter/issues/172942#issuecomment-5966003785) from the SDK in 2027.
+- **Apps that use `material_ui`** will then not need the wrapper on this page.
+- **Apps that still use the old library** can stay on 3.x.
+
+Flutter's maintainers [expect to delete the old libraries](https://github.com/flutter/flutter/issues/172942#issuecomment-5966003785) from the SDK in 2027.

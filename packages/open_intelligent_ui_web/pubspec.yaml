@@ -1,6 +1,6 @@
 name: open_intelligent_ui_web
 description: "Web views for Open Intelligent UI answers in Flutter: HTML pages written by the model and YouTube videos, shown inside the answer."
-version: 3.2.0
+version: 3.3.0
 homepage: https://github.com/codenameakshay/ai_sdk_dart
 repository: https://github.com/codenameakshay/ai_sdk_dart/tree/main/packages/open_intelligent_ui_web
 issue_tracker: https://github.com/codenameakshay/ai_sdk_dart/issues
@@ -30,3 +30,7 @@ dependencies:
     path: ../open_intelligent_ui_core
   web: ^1.1.1
   webview_flutter: ^4.13.0
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter

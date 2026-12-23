@@ -65,7 +65,11 @@ class AnthropicProvider {
        _client = client ?? _anthropicDio(baseUrl: baseUrl),
        _ownsClient = client == null;
 
-  /// API key (defaults to `ANTHROPIC_API_KEY` environment variable).
+  /// API key.
+  ///
+  /// Without it, the provider uses the `ANTHROPIC_API_KEY` that was compiled in with
+  /// `--define` or `--dart-define`. It does not read environment variables, so
+  /// pass the key here in a script or on a server.
   final String? apiKey;
 
   /// Base URL for the API.

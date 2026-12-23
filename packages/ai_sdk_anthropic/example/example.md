@@ -8,7 +8,7 @@ dart pub add ai_sdk_dart ai_sdk_anthropic
 
 The top-level `anthropic` factory reads
 `const String.fromEnvironment('ANTHROPIC_API_KEY')`. Use it with
-`fvm dart run --define=ANTHROPIC_API_KEY=sk-ant-... bin/app.dart`, or read
+`dart run --define=ANTHROPIC_API_KEY=sk-ant-... bin/app.dart`, or read
 `Platform.environment['ANTHROPIC_API_KEY']` yourself and pass `apiKey:` to
 `AnthropicProvider` in server and CLI apps.
 

@@ -68,22 +68,24 @@ void main() {
       expect(find().single, contains('2027-04-30'));
     });
 
-    test('scans examples, dartdoc, issue templates and agent skills', () {
+    test('scans examples, dartdoc, issue templates, skills and llms.txt', () {
       const paths = [
         '.cursor/skills/verify/driver/lib/checks.dart',
         '.github/ISSUE_TEMPLATE/bug_report.md',
         'docs/guide.md',
         'examples/app/lib/main.dart',
+        'llms.txt',
         'packages/ai_sdk_x/example/example.dart',
+        'packages/ai_sdk_x/skills/chat/references/chat.dart',
       ];
       for (final path in paths) {
         write(path, "const model = 'whisper-1';");
       }
       write('packages/ai_sdk_x/lib/x.dart', "  /// openai('whisper-1')");
-      expect(find().map((problem) => problem.split(':').first), [
-        ...paths,
-        'packages/ai_sdk_x/lib/x.dart',
-      ]);
+      expect(
+        find().map((problem) => problem.split(':').first),
+        unorderedEquals([...paths, 'packages/ai_sdk_x/lib/x.dart']),
+      );
     });
 
     test('ignores library code, tests, history and generated folders', () {

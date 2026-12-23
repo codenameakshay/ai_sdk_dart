@@ -305,9 +305,10 @@ version. A minor version can add codes; treat an unknown code with `"severity": 
 A statement that others use is built again for each use. The parser limits that for every program, also without a
 policy: the second and later uses may add 100,000 nodes (25,000 while an answer streams), where 16 characters of text
 count as one more node. `maxNodes` also limits the components that these uses add. One statement may nest 500 deep,
-and so may a statement together with the statements that it uses. The parser leaves out the statement that goes over a
-limit, before it builds it, and reports `too-many-nodes` once for each limit, and once for each statement that is too
-deep itself. `stats` then describes only a part of the program, `orphaned` is empty, and there is no `undeclared-state`.
+and so may a statement together with the statements that it uses. The parser leaves out a statement that goes over a
+limit, before it builds it. It reports `too-many-nodes` for the first statement that each limit leaves out, and for every
+one that is too deep itself. `stats` then describes only a part of the program, `orphaned` is empty, and there is no
+`undeclared-state`.
 A lang-core `StreamParser` uses the limit of 25,000 until a call gets `complete: true`. A lang-core `ParseResult` has
 these errors in `meta.leftOut` and not in `meta.errors`, because lang-core has no code for them; `toJson()` lists both.
 

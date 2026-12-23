@@ -142,6 +142,25 @@ void main() {
     expect(streaming.getResult(complete: true).meta.leftOut, isEmpty);
   });
 
+  test('each limit has an error, also when one statement is over two', () {
+    // `many` nests too deep in `deep`. At the page its third use adds too much,
+    // and `big` is the first new statement over that limit.
+    final program = [
+      'root = Out([deep, many, many, many, more])',
+      'deep = ${'[' * 450}many${']' * 450}',
+      'many = ${'[' * 80}${List.filled(30, 'big').join(', ')}${']' * 80}',
+      'more = [${List.filled(30, 'big').join(', ')}]',
+      'big = [${List.filled(2000, 1).join(', ')}]',
+    ].join('\n');
+    final issues = _library.validate(program).issues.where((i) => !i.isWarning);
+    expect(issues.map((issue) => (issue.code, issue.statementId)), [
+      ('too-many-nodes', 'many'),
+      ('too-many-nodes', 'big'),
+    ]);
+    expect(issues.first.message, contains('500 deep'));
+    expect(issues.last.message, contains('100000 nodes'));
+  });
+
   test('what only a statement that is left out uses is no orphan', () {
     final deep = '${'[' * 600}c${']' * 600}';
     for (final program in [

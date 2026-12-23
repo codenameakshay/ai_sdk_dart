@@ -559,7 +559,13 @@ final class _Ctx extends ValidationContext {
         ? 'statements that are used again add more than $maxRepeatedNodes nodes'
         : null;
     if (reason != null) {
-      leaveOut(name, reason, report: _limitsReached.add(reason));
+      // One that is left out already has its error, for another limit maybe:
+      // the next statement over this one still needs to say so.
+      leaveOut(
+        name,
+        reason,
+        report: !leftOutNames.containsKey(name) && _limitsReached.add(reason),
+      );
       return null;
     }
     final wasRepeating = _repeating;

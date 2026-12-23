@@ -1,0 +1,14 @@
+{
+ "question": "q45",
+ "model": "claude-haiku-5-5",
+ "askedAt": "2026-12-23T06:06:03.798255Z",
+ "text": "root = Col([title, intro, recetas])\ntitle = Title(\"Recetas con garbanzos, espinacas y huevos\", \"xl\")\nintro = Text(\"Tres ideas sencillas que combinan los tres ingredientes, desde un guiso casero hasta una cena rápida.\")\nrecetas = Grid([receta1, receta2, receta3], 3, 240, 3)\nreceta1 = Card([SearchImage(\"garbanzos con espinacas guiso\", 1.5), Title(\"Garbanzos con espinacas\", \"md\"), Row([Badge(\"40 min\", null, \"clock\"), Badge(\"Fácil\", \"success\")], 1, null, null, true), Text(\"Garbanzos cocidos guisados con espinacas, ajo, pimentón y un chorrito de aceite de oliva.\", \"sm\")])\nreceta2 = Card([SearchImage(\"huevos al horno con espinacas y garbanzos\", 1.5), Title(\"Huevos al horno sobre garbanzos\", \"md\"), Row([Badge(\"25 min\", null, \"clock\"), Badge(\"Rápida\", \"info\")], 1, null, null, true), Text(\"Huevos cocidos sobre una cama de garbanzos y espinacas salteadas con tomate.\", \"sm\")])\nreceta3 = Card([SearchImage(\"tortilla de espinacas y garbanzos\", 1.5), Title(\"Tortilla de espinacas y garbanzos\", \"md\"), Row([Badge(\"20 min\", null, \"clock\"), Badge(\"Económica\", \"warning\")], 1, null, null, true), Text(\"Una tortilla jugosa con garbanzos triturados ligeramente y espinacas salteadas.\", \"sm\")])",
+ "finish": "stop",
+ "error": null,
+ "warnings": 0,
+ "inputTokens": 14220,
+ "outputTokens": 1275,
+ "firstTextMs": 4189,
+ "totalMs": 6155,
+ "usd": 0.0020595
+}

@@ -1,0 +1,306 @@
+import 'dart:async';
+
+import 'package:ai_sdk_flutter_ui/ai_sdk_flutter_ui.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:open_intelligent_ui_chat/open_intelligent_ui_chat.dart';
+import 'package:open_intelligent_ui_core/open_intelligent_ui_core.dart';
+
+import 'demo.dart';
+import 'home_page.dart' show answerWidth;
+import 'live_test.dart';
+import 'program_panel.dart';
+import 'trips.dart' show pageBuilders, pageServices;
+
+/// The questions of the live test, and how each model did.
+class LiveTestPage extends StatefulWidget {
+  const LiveTestPage({super.key});
+
+  @override
+  State<LiveTestPage> createState() => _LiveTestPageState();
+}
+
+class _LiveTestPageState extends State<LiveTestPage> {
+  late final Future<LiveTest> _test = LiveTest.load(
+    DefaultAssetBundle.of(context),
+  );
+  var _model = TripModel.claude;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final muted = theme.textTheme.bodyMedium?.copyWith(
+      color: theme.colorScheme.onSurfaceVariant,
+      height: 1.5,
+    );
+    return Scaffold(
+      appBar: AppBar(title: const Text('More questions')),
+      body: SafeArea(
+        child: FutureBuilder(
+          future: _test,
+          builder: (context, snapshot) {
+            final test = snapshot.data;
+            if (test == null) return const SizedBox.shrink();
+            final passed = test.passed(_model);
+            return Center(
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: answerWidth),
+                child: ListView(
+                  padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
+                  children: [
+                    Text(
+                      'A separate test asked both models '
+                      '${test.questions.length} questions, once each, with '
+                      'the default instructions of the package. These are the '
+                      'answers as they came, also the bad ones.',
+                      style: muted,
+                    ),
+                    const SizedBox(height: 16),
+                    Align(
+                      alignment: AlignmentDirectional.centerStart,
+                      child: _ModelSwitch(
+                        model: _model,
+                        onChanged: (model) => setState(() => _model = model),
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                    Text(
+                      '${_model.label} passed every check of the test in '
+                      '$passed of ${test.questions.length}.',
+                      style: theme.textTheme.titleSmall,
+                    ),
+                    const SizedBox(height: 8),
+                    for (final question in test.questions) ...[
+                      const Divider(),
+                      ListTile(
+                        contentPadding: EdgeInsets.zero,
+                        title: Text(question.text),
+                        subtitle: test.failedChecks(question, _model).isEmpty
+                            ? null
+                            : const Text('Failed a check'),
+                        trailing: const Icon(Icons.chevron_right_rounded),
+                        onTap: () => Navigator.of(context).push(
+                          MaterialPageRoute<void>(
+                            builder: (_) => TestAnswerPage(
+                              test: test,
+                              question: question,
+                              model: _model,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+            );
+          },
+        ),
+      ),
+    );
+  }
+}
+
+class _ModelSwitch extends StatelessWidget {
+  const _ModelSwitch({required this.model, required this.onChanged});
+  final TripModel model;
+  final ValueChanged<TripModel> onChanged;
+
+  @override
+  Widget build(BuildContext context) => SegmentedButton<TripModel>(
+    showSelectedIcon: false,
+    segments: [
+      for (final model in TripModel.values)
+        ButtonSegment(value: model, label: Text(model.label)),
+    ],
+    selected: {model},
+    onSelectionChanged: (models) => onChanged(models.single),
+  );
+}
+
+/// Plays one answer of the live test at the speed at which it came.
+class TestAnswerPage extends StatefulWidget {
+  const TestAnswerPage({
+    super.key,
+    required this.test,
+    required this.question,
+    required this.model,
+  });
+
+  final LiveTest test;
+  final TestQuestion question;
+  final TripModel model;
+
+  @override
+  State<TestAnswerPage> createState() => _TestAnswerPageState();
+}
+
+class _TestAnswerPageState extends State<TestAnswerPage>
+    with SingleTickerProviderStateMixin {
+  late TripModel _model = widget.model;
+  late final _ticker = createTicker(_onTick);
+  final _shown = ValueNotifier('');
+  OpenUiAnswers? _answers;
+  TestAnswer? _answer;
+  var _isDone = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _play();
+  }
+
+  Future<void> _play() async {
+    _ticker.stop();
+    final model = _model;
+    final answer = await widget.test.answer(widget.question, model);
+    if (!mounted || model != _model) return;
+    _answers?.dispose();
+    setState(() {
+      _answer = answer;
+      _answers = OpenUiAnswers(library: intelligentUi);
+      _isDone = false;
+      _shown.value = '';
+    });
+    unawaited(_ticker.start());
+  }
+
+  void _onTick(Duration elapsed) {
+    final answer = _answer!;
+    if (elapsed >= answer.total) return _finish();
+    final text = answer.at(elapsed);
+    if (text == _shown.value) return;
+    _answers!.update('answer', text, streaming: true);
+    final isFirst = _shown.value.isEmpty;
+    _shown.value = text;
+    if (isFirst) setState(() {});
+  }
+
+  void _finish() {
+    _ticker.stop();
+    _answers!.update('answer', _answer!.text, streaming: false);
+    setState(() {
+      _shown.value = _answer!.text;
+      _isDone = true;
+    });
+  }
+
+  @override
+  void dispose() {
+    _ticker.dispose();
+    _answers?.dispose();
+    _shown.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    appBar: AppBar(
+      title: Text(_model.label),
+      actions: [
+        IconButton(
+          tooltip: 'What the model wrote',
+          icon: const Icon(Icons.code_rounded),
+          onPressed: () => showProgramSheet(
+            context,
+            (_) => ValueListenableBuilder(
+              valueListenable: _shown,
+              builder: (_, program, _) =>
+                  ProgramView(program: program, isStreaming: !_isDone),
+            ),
+          ),
+        ),
+        const SizedBox(width: 4),
+      ],
+    ),
+    body: SafeArea(
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.fromLTRB(16, 12, 16, 32),
+        child: Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: answerWidth),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                OpenUiUserMessage(text: widget.question.text),
+                const SizedBox(height: 12),
+                if (_shown.value.isNotEmpty)
+                  OpenUiAnswerView(
+                    // A new run has new answers under the same id.
+                    key: ObjectKey(_answers),
+                    answers: _answers!,
+                    id: 'answer',
+                    builders: pageBuilders,
+                    fallbackServices: pageServices,
+                    onToAssistant: (_) => _say(
+                      'This test asked only first questions, so there is no '
+                      'answer to that.',
+                    ),
+                  ),
+                const SizedBox(height: 12),
+                if (_answer != null)
+                  _isDone
+                      ? _Facts(page: widget, model: _model, answer: _answer!)
+                      : _waiting(),
+                const SizedBox(height: 20),
+                Align(
+                  alignment: AlignmentDirectional.centerStart,
+                  child: _ModelSwitch(
+                    model: _model,
+                    onChanged: (model) {
+                      setState(() => _model = model);
+                      unawaited(_play());
+                    },
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    ),
+  );
+
+  Widget _waiting() => Wrap(
+    alignment: WrapAlignment.spaceBetween,
+    crossAxisAlignment: WrapCrossAlignment.center,
+    children: [
+      const TypingIndicator(label: 'Writing the page'),
+      TextButton(onPressed: _finish, child: const Text('Show it now')),
+    ],
+  );
+
+  void _say(String text) => ScaffoldMessenger.of(context)
+    ..hideCurrentSnackBar()
+    ..showSnackBar(SnackBar(content: Text(text)));
+}
+
+/// Where an answer comes from, how fast it came, and what the test says.
+class _Facts extends StatelessWidget {
+  const _Facts({required this.page, required this.model, required this.answer});
+  final TestAnswerPage page;
+  final TripModel model;
+  final TestAnswer answer;
+
+  @override
+  Widget build(BuildContext context) {
+    String seconds(Duration time) =>
+        (time.inMilliseconds / 1000).toStringAsFixed(1);
+    final failed = page.test.failedChecks(page.question, model);
+    final photos = answer.text.contains('SearchImage(');
+    return Text(
+      [
+        '${answer.modelId}, the only try. First text after '
+            '${seconds(answer.firstText)} s, all of it after '
+            '${seconds(answer.total)} s.',
+        failed.isEmpty
+            ? 'It passed every check of the test.'
+            : 'It failed: ${failed.join(', ').toLowerCase()}.',
+        if (photos) 'The grey boxes are photos, which this demo does not load.',
+      ].join(' '),
+      style: Theme.of(context).textTheme.bodySmall?.copyWith(
+        color: Theme.of(context).colorScheme.onSurfaceVariant,
+        height: 1.5,
+      ),
+    );
+  }
+}

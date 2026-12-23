@@ -19,7 +19,11 @@ import 'trip_store.dart';
 /// Where the app gets its answers when it is not playing recorded ones.
 typedef TripServer = ({Uri url, String token});
 
-final _builders = composeBuilders([mapBuilders]);
+/// Draws the widgets of a page, the map included.
+final pageBuilders = composeBuilders([mapBuilders]);
+
+/// What the widgets of a page may use where the app sets nothing.
+const pageServices = OpenUiServices(icons: lucideIconResolver);
 
 /// A saved trip: its chat, and what the list shows about it.
 class Trip {
@@ -273,8 +277,8 @@ class Trips extends ChangeNotifier {
     _answers = OpenUiChat(
       controller: _chat,
       send: _sendFromPage,
-      builders: _builders,
-      fallbackServices: const OpenUiServices(icons: lucideIconResolver),
+      builders: pageBuilders,
+      fallbackServices: pageServices,
     );
   }
 

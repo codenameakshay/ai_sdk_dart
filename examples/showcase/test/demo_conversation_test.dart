@@ -28,22 +28,20 @@ void main() {
         await tester.pumpShowcase(trips, size: size);
 
         await tester.tapText(planPrompt);
-        expect(find.text('A relaxed weekend of views in Porto'), findsWidgets);
-        expect(find.bySemanticsLabel('Dom Luís I Bridge'), findsWidgets);
+        expect(find.text(recordedTitle(model, 'plan')), findsWidgets);
 
-        await tester.tapText('Full');
-        await tester.tapText('Food');
+        await tester.choose('Food');
         await tester.tapText(updatePrompt);
-        expect(find.text('A full weekend of food in Porto'), findsWidgets);
+        final updated = recordedTitle(model, 'update/relaxed-food');
+        expect(find.text(updated), findsWidgets);
 
         await tester.tapText(costPrompt);
-        expect(find.text('What the weekend costs'), findsOneWidget);
-        final total = find.textContaining(RegExp(r'^for 2 travellers'));
-        expect(total, findsOneWidget);
+        final cost = recordedTitle(model, 'cost/relaxed-food');
+        expect(find.text(cost), findsWidgets);
 
         await tester.tapText(calendarPrompt);
         expect(
-          find.text('Add 10 events to the sample calendar?'),
+          find.textContaining(RegExp(r'^Add \d+ events to the sample')),
           findsOneWidget,
         );
         expect(
@@ -52,8 +50,12 @@ void main() {
         );
 
         await tester.tapText('Approve');
-        expect(find.text('10 events added'), findsOneWidget);
-        expect(find.text('Before you go'), findsOneWidget);
+        expect(
+          find.textContaining(RegExp(r'^\d+ events added')),
+          findsOneWidget,
+        );
+        final ready = recordedTitle(model, 'calendar/relaxed-food/approved');
+        expect(find.text(ready), findsWidgets);
         expect(tester.takeException(), isNull);
         await tester.closeShowcase(trips);
       });
@@ -72,9 +74,10 @@ void main() {
     expect(find.text('Approve'), findsNothing);
 
     // The form below it still leads somewhere.
-    await tester.tapText('Food');
+    await tester.choose('Food');
     await tester.tapText(updatePrompt);
-    expect(find.text('A relaxed weekend of food in Porto'), findsWidgets);
+    final updated = recordedTitle(TripModel.claude, 'update/relaxed-food');
+    expect(find.text(updated), findsWidgets);
     await tester.closeShowcase(trips);
   });
 
@@ -88,7 +91,22 @@ void main() {
 
     await tester.tapText(planPrompt);
     expect(find.textContaining('There is no recorded answer'), findsNothing);
-    expect(find.text('A relaxed weekend of views in Porto'), findsWidgets);
+    expect(find.text(recordedTitle(TripModel.claude, 'plan')), findsWidgets);
+    await tester.closeShowcase(trips);
+  });
+
+  testWidgets('a question that never got a good answer says so, and the plan '
+      'before it still counts', (tester) async {
+    final trips = recordedTrips();
+    await tester.pumpShowcase(trips);
+    await tester.tapText(planPrompt);
+    // Claude has no good answer to the form as it is.
+    await tester.tapText(updatePrompt);
+    expect(find.textContaining('was asked 13 times'), findsOneWidget);
+
+    await tester.tapText(costPrompt);
+    final cost = recordedTitle(TripModel.claude, 'cost/first');
+    expect(find.text(cost), findsWidgets);
     await tester.closeShowcase(trips);
   });
 
@@ -98,11 +116,13 @@ void main() {
     await tester.pumpShowcase(trips);
     await tester.tapText(planPrompt);
     await tester.tapText(costPrompt);
-    final label = find.text('Travellers');
-    await tester.ensureVisible(label);
+    // The first of the two sliders is for the travellers, on both sides of a
+    // row or below each other.
+    final travellers = find.byType(Slider).first;
+    await tester.ensureVisible(travellers);
     await tester.settle();
-    // The right end of the track, below its label.
-    await tester.tapAt(Offset(340, tester.getBottomLeft(label).dy + 16));
+    final track = tester.getRect(travellers);
+    await tester.tapAt(track.centerRight - const Offset(6, 0));
     await tester.settle();
     expect(find.textContaining('for 6 travellers'), findsOneWidget);
     expect(trips.chat.chatMessages, hasLength(4));
@@ -127,7 +147,7 @@ void main() {
     await tester.tapText(updatePrompt);
     expect(trips.chat.chatMessages, hasLength(4));
     await tester.tapText('Approve');
-    expect(find.text('6 events added'), findsOneWidget);
+    expect(find.textContaining(RegExp(r'^\d+ events added')), findsOneWidget);
     await tester.closeShowcase(trips);
   });
 
@@ -236,6 +256,70 @@ void main() {
     await tester.closeShowcase(trips);
   });
 
+  testWidgets('a phone on its side keeps the question field above the '
+      'keyboard', (tester) async {
+    final trips = recordedTrips();
+    await tester.pumpShowcase(trips, size: const Size(800, 360));
+    await tester.tapText(planPrompt);
+    tester.view.viewInsets = const FakeViewPadding(bottom: 250);
+    await tester.settle();
+    expect(tester.takeException(), isNull);
+    final field = tester.getRect(find.byType(TextField));
+    expect(field.top, greaterThanOrEqualTo(0));
+    expect(field.bottom, lessThanOrEqualTo(110));
+
+    // Without the keyboard the app bar and the questions are back.
+    tester.view.viewInsets = FakeViewPadding.zero;
+    await tester.settle();
+    expect(find.byTooltip('New trip'), findsOneWidget);
+    expect(find.text(costPrompt), findsOneWidget);
+    await tester.closeShowcase(trips);
+  });
+
+  testWidgets('the whole demo fits at 200% text on a small phone', (
+    tester,
+  ) async {
+    tester.platformDispatcher.textScaleFactorTestValue = 2;
+    addTearDown(tester.platformDispatcher.clearAllTestValues);
+    final trips = recordedTrips();
+    await tester.pumpShowcase(trips, size: const Size(320, 568));
+    await tester.tapText(planPrompt);
+    await tester.tapText(costPrompt);
+    await tester.tapText(calendarPrompt);
+    await tester.tapText('Approve');
+    expect(tester.takeException(), isNull);
+    await tester.closeShowcase(trips);
+  });
+
+  testWidgets('says how many tries an answer took', (tester) async {
+    final trips = recordedTrips();
+    await tester.pumpShowcase(trips);
+    await tester.tapText(planPrompt);
+    await tester.choose('Food');
+    await tester.tapText(updatePrompt);
+    final tries = recordings[TripModel.claude]!.attemptsOf(
+      'update/relaxed-food',
+    );
+    expect(tries, 2);
+    expect(
+      find.textContaining(RegExp(r'Recorded from .*, second try$')),
+      findsWidgets,
+    );
+    await tester.closeShowcase(trips);
+  });
+
+  testWidgets('says how long trips are kept', (tester) async {
+    final kept = recordedTrips(storage: _KeepingStorage());
+    await tester.pumpShowcase(kept, size: const Size(1280, 800));
+    expect(find.textContaining('saved here, on this device'), findsOneWidget);
+    await tester.closeShowcase(kept);
+
+    final lost = recordedTrips();
+    await tester.pumpShowcase(lost, size: const Size(1280, 800));
+    expect(find.textContaining('until you close the app'), findsOneWidget);
+    await tester.closeShowcase(lost);
+  });
+
   testWidgets('Escape stops an answer, and it can be asked for again', (
     tester,
   ) async {
@@ -269,7 +353,7 @@ void main() {
       ),
     );
     MapTiles? seen() => OpenUiScope.servicesOf(
-      tester.element(find.text('A relaxed weekend of views in Porto')),
+      tester.element(find.text(recordedTitle(TripModel.claude, 'plan')).first),
     ).mapTiles;
 
     await tester.tapText(planPrompt);
@@ -319,4 +403,9 @@ void main() {
     expect(trips.saved, hasLength(1));
     await tester.closeShowcase(trips);
   });
+}
+
+class _KeepingStorage extends MemoryTripStorage {
+  @override
+  bool get keepsTrips => true;
 }

@@ -11,6 +11,9 @@ class FileTripStorage implements TripStorage {
   final Directory folder;
 
   @override
+  bool get keepsTrips => true;
+
+  @override
   Future<List<String>> readAll() async {
     if (!folder.existsSync()) return const [];
     final texts = <String>[];

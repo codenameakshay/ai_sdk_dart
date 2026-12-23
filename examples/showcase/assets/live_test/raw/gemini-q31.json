@@ -1,0 +1,14 @@
+{
+ "question": "q31",
+ "model": "gemini-3.5-flash-lite",
+ "askedAt": "2026-12-23T06:04:55.434161Z",
+ "text": "root = Col([header, introCard, interactiveCalc, timelineSection, summaryCard])\n\n$principal = 100\n$rate = 8\n$years = 5\n\nheader = Col([\n  Title(\"The Snowball Effect of Money\", \"2xl\"),\n  Text(\"How a little bit of cash today turns into a mountain tomorrow.\", \"md\", \"muted\")\n], 2)\n\nintroCard = Card([\n  Row([\n    Box([SearchImage(\"pile of gold coins and piggy bank\", 1.33)], null, null, null, null, null, null, 120),\n    Col([\n      Title(\"Meet Compound Interest\", \"md\"),\n      Row([Badge(\"Money makes money\", \"success\"), Badge(\"Teen friendly\", \"purple\")], 1, null, null, true),\n      Text(\"Compound interest is when you earn interest not just on your original savings, but also on the interest you've already piled up. It's like rolling a snowball down a snowy hill!\", \"sm\")\n    ], 2)\n  ], 4, \"start\")\n], \"soft\")\n\ninteractiveCalc = Card([\n  Title(\"Try the Money Snowball Machine\", \"md\"),\n  Text(\"Play with the sliders to see how your money grows over time.\", \"sm\"),\n  Grid([\n    Input($principal, \"Starting Money ($)\", \"text\"),\n    Slider($rate, 1, 20, 1, \"Yearly Interest Rate\", \"%\"),\n    Slider($years, 1, 30, 1, \"Time (Years)\", \" years\")\n  ], 3, 160, 4),\n  Divider(),\n  Row([\n    Col([\n      Caption(\"Your Total Cash\"),\n      Title(\"$\" + @Format(@Round(finalAmount, 2), \"number\"), \"xl\")\n    ], 1),\n    Spacer(),\n    Col([\n      Caption(\"Free Money Earned\"),\n      Title(\"+$\" + @Format(@Round(interestEarned, 2), \"number\"), \"success\")\n    ], 1)\n  ], 4)\n], \"outline\")\n\nyearsList = @Range(1, $years + 1)\ncalcRows = @Each(yearsList, \"y\", {\n  year: y,\n  amount: @Round($principal * @Pow(1 + $rate / 100, y), 2)\n})\nfinalAmount = @Last(calcRows.amount)\ninterestEarned = finalAmount - $principal\n\ntimelineSection = Col([\n  Title(\"Watch it grow year by year\", \"lg\"),\n  Table([\"Year\", \"Total Amount\"], @Each(calcRows, \"r\", [\n    \"Year \" + r.year,\n    \"$\" + @Format(r.amount, \"number\")\n  ]))\n], 3)\n\nsummaryCard = Card([\n  Title(\"The Golden Rules\", \"sm\"),\n  List([\n    ListItem(\"Start Early\", \"Time is your superpower. Starting at 15 instead of 25 doubles your final pile.\"),\n    ListItem(\"Be Consistent\", \"Adding just $10 a month adds fuel to your snowball.\"),\n    ListItem(\"Leave It Alone\", \"Letting it sit uninterrupted lets the magic do its work.\")\n  ], \"bullet\")\n], \"soft\")",
+ "finish": "stop",
+ "error": null,
+ "warnings": 0,
+ "inputTokens": 10660,
+ "outputTokens": 733,
+ "firstTextMs": 868,
+ "totalMs": 2757,
+ "usd": 0.0050305
+}

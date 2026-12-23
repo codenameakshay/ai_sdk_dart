@@ -59,11 +59,24 @@ const _dark = ColorScheme(
   outlineVariant: Color(0xFF343E36),
 );
 
+/// Fonts for the few symbols of the stored answers that Figtree lacks. A browser
+/// would fetch them from another server, or show boxes. Elsewhere the system has
+/// them, and its emoji are the ones that people know.
+const _symbolFonts = [
+  'Noto Sans Symbols Subset',
+  'Noto Sans Math Subset',
+  'Noto Color Emoji Subset',
+];
+
 final lightTheme = _theme(_light);
 final darkTheme = _theme(_dark);
 
 ThemeData _theme(ColorScheme scheme) {
-  final base = ThemeData(colorScheme: scheme, fontFamily: 'Figtree');
+  final base = ThemeData(
+    colorScheme: scheme,
+    fontFamily: 'Figtree',
+    fontFamilyFallback: kIsWeb ? _symbolFonts : null,
+  );
   return base.copyWith(
     scaffoldBackgroundColor: scheme.surface,
     appBarTheme: AppBarTheme(

@@ -188,7 +188,9 @@ class _EventRow extends StatelessWidget {
       color: Theme.of(context).colorScheme.onSurfaceVariant,
       fontFeatures: const [FontFeature.tabularFigures()],
     );
-    final scaler = MediaQuery.textScalerOf(context);
+    // Wide enough for the text at its own size: Android enlarges big sizes less
+    // than small ones.
+    final timeWidth = 52 * MediaQuery.textScalerOf(context).scale(14) / 14;
     return MergeSemantics(
       child: Padding(
         padding: const EdgeInsets.symmetric(vertical: 5),
@@ -196,7 +198,7 @@ class _EventRow extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             SizedBox(
-              width: scaler.scale(52),
+              width: timeWidth,
               child: Text(time, style: muted),
             ),
             Expanded(child: Text(title, style: style)),

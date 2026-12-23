@@ -1,0 +1,14 @@
+{
+ "question": "q29",
+ "model": "gemini-3.5-flash-lite",
+ "askedAt": "2026-12-23T06:04:53.117729Z",
+ "text": "root = Col([head, carousel, sectionTitle, details, summary])\n\n$mode = \"heating\"\n\nhead = Col([\n  Title(\"How a Heat Pump Works\", \"2xl\"),\n  Text(\"Unlike traditional heaters that create warmth by burning fuel or using electric resistance, a heat pump **moves heat** from one place to another. It uses the same refrigeration cycle as your refrigerator, just in reverse.\", \"lg\", \"muted\")\n], 2)\n\ncarousel = Carousel([\n  Card([\n    SearchImage(\"modern heat pump outdoor compressor unit\", 1.33),\n    Col([\n      Title(\"1. Evaporation\", \"md\"),\n      Text(\"Liquid refrigerant absorbs heat from the outside air (even when it is freezing) and turns into a gas.\", \"sm\")\n    ], 2)\n  ]),\n  Card([\n    SearchImage(\"compressor motor mechanical engineering\", 1.33),\n    Col([\n      Title(\"2. Compression\", \"md\"),\n      Text(\"A compressor squeezes the gas, dramatically increasing its temperature and pressure.\", \"sm\")\n    ], 2)\n  ]),\n  Card([\n    SearchImage(\"home central heating radiator\", 1.33),\n    Col([\n      Title(\"3. Condensation\", \"md\"),\n      Text(\"The hot gas releases its heat into your home as it condenses back into a liquid.\", \"sm\")\n    ], 2)\n  ]),\n  Card([\n    SearchImage(\"expansion valve refrigeration\", 1.33),\n    Col([\n      Title(\"4. Expansion\", \"md\"),\n      Text(\"The liquid passes through an expansion valve, dropping the pressure and cooling it down to repeat the cycle.\", \"sm\")\n    ], 2)\n  ])\n], 260)\n\nsectionTitle = Title(\"Heating vs. Cooling Mode\", \"xl\")\n\ndetails = Grid([\n  Card([\n    Row([\n      Icon(\"flame\", \"md\", \"danger\"),\n      Title(\"Heating Mode\", \"md\")\n    ], 2),\n    Text(\"In winter, the system extracts thermal energy from outdoor air and pumps it indoors to warm your living space.\", \"sm\"),\n    Quote(\"Can efficiently heat a home even when outdoor temperatures drop below freezing.\")\n  ]),\n  Card([\n    Row([\n      Icon(\"snowflake\", \"md\", \"info\"),\n      Title(\"Cooling Mode\", \"md\")\n    ], 2),\n    Text(\"In summer, the process reverses. The system pulls heat out of your indoor air and releases it outside.\", \"sm\"),\n    Quote(\"Acts exactly like a standard air conditioner during hot summer months.\")\n  ])\n], 2, 280)\n\nsummary = Card([\n  Title(\"Why are they so efficient?\", \"md\"),\n  Text(\"Because heat pumps **move** heat rather than create it, they can deliver up to **3 to 4 units of heat energy** for every 1 unit of electrical energy they consume. This makes them significantly more efficient than electric baseboard heaters or fossil fuel furnaces.\", \"sm\")\n], \"soft\", 4)",
+ "finish": "stop",
+ "error": null,
+ "warnings": 0,
+ "inputTokens": 10660,
+ "outputTokens": 676,
+ "firstTextMs": 542,
+ "totalMs": 2403,
+ "usd": 0.004888
+}

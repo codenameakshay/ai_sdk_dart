@@ -1,0 +1,14 @@
+{
+ "question": "q23",
+ "model": "claude-haiku-5-5",
+ "askedAt": "2026-12-23T06:05:20.189997Z",
+ "text": "root = Col([title, intro, progress, groups, tip])\n$packed = []\ntitle = Title(\"Packing for a four-day autumn hike\", \"xl\")\nintro = Text(\"Autumn brings cold mornings, wet afternoons and short days. Dress in layers, keep your sleeping bag and electronics dry, and tap each item as you pack it.\")\nprogress = Badge(@Count($packed) + \" of \" + @Count(items) + \" packed\", \"success\")\ncats = [\"Clothing\", \"Shelter and sleep\", \"Navigation and safety\", \"Food and water\", \"Extras\"]\nitems = [{name: \"Merino base layer\", group: \"Clothing\"}, {name: \"Fleece mid-layer\", group: \"Clothing\"}, {name: \"Waterproof shell jacket\", group: \"Clothing\"}, {name: \"Hiking trousers\", group: \"Clothing\"}, {name: \"Warm hat and gloves\", group: \"Clothing\"}, {name: \"Wool socks (4 pairs)\", group: \"Clothing\"}, {name: \"Hiking boots\", group: \"Clothing\"}, {name: \"Tent\", group: \"Shelter and sleep\"}, {name: \"Sleeping bag rated to 0 C\", group: \"Shelter and sleep\"}, {name: \"Insulated sleeping mat\", group: \"Shelter and sleep\"}, {name: \"Headlamp and spare batteries\", group: \"Navigation and safety\"}, {name: \"Paper map and compass\", group: \"Navigation and safety\"}, {name: \"First aid kit\", group: \"Navigation and safety\"}, {name: \"Power bank\", group: \"Navigation and safety\"}, {name: \"2 L water bottle and filter\", group: \"Food and water\"}, {name: \"Trail lunches and snacks\", group: \"Food and water\"}, {name: \"Stove and fuel\", group: \"Food and water\"}, {name: \"Trekking poles\", group: \"Extras\"}, {name: \"Sunscreen and lip balm\", group: \"Extras\"}, {name: \"Dry bags for electronics\", group: \"Extras\"}]\ngroups = Grid(@Each(cats, \"c\", Card([Title(c, \"md\"), Col(@Each(@Filter(items, \"group\", \"==\", c), \"it\", Pressable([Row([Icon(@Includes($packed, it.name) ? \"check-circle\" : \"circle\", \"sm\"), Text(it.name, \"sm\", null, null, false, @Includes($packed, it.name))], 2)], @Set($packed, @Toggle($packed, it.name)), @Includes($packed, it.name), 2)), 1)])), 2, 260, 3)\ntip = Quote(\"Autumn weather changes fast. Check the forecast the night before and pack for temperatures about 10 C colder than the daytime high.\", \"Trip planning tip\")",
+ "finish": "stop",
+ "error": null,
+ "warnings": 0,
+ "inputTokens": 14211,
+ "outputTokens": 2488,
+ "firstTextMs": 7731,
+ "totalMs": 10567,
+ "usd": 0.0026651000000000005
+}

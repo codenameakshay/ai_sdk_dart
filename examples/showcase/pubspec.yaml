@@ -31,8 +31,21 @@ flutter:
   uses-material-design: true
   assets:
     - assets/recordings/
+    - assets/live_test/
+    - assets/live_test/raw/
     - assets/fonts/OFL.txt
+    - assets/fonts/OFL-Noto.txt
   fonts:
     - family: Figtree
       fonts:
         - asset: assets/fonts/Figtree.ttf
+    # Only the symbols that the recorded answers use and Figtree lacks.
+    - family: Noto Sans Symbols Subset
+      fonts:
+        - asset: assets/fonts/NotoSans-symbols.ttf
+    - family: Noto Sans Math Subset
+      fonts:
+        - asset: assets/fonts/NotoSansMath-symbols.ttf
+    - family: Noto Color Emoji Subset
+      fonts:
+        - asset: assets/fonts/NotoColorEmoji-symbols.ttf

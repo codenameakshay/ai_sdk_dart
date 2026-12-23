@@ -1,4 +1,3 @@
-import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
@@ -22,17 +21,16 @@ final recordings = {
     model: Recording.fromJson(recordingText(model)),
 };
 
-/// The text of each recorded answer of [model], by its key.
-Map<String, String> recordedTexts(TripModel model) {
-  final answers = (jsonDecode(recordingText(model)) as Map)['answers'] as Map;
-  return {
-    for (final MapEntry(:key, :value) in answers.entries)
-      key as String: [
-        for (final frame in value as List)
-          if ((frame as List)[1] case final String text) text,
-      ].join(),
-  };
-}
+/// The program that [model] wrote for [key].
+String recordedText(TripModel model, String key) => [
+  for (final event in recordings[model]!.eventsOf(key)!)
+    if ((event as List)[1] case final String text) text,
+].join();
+
+/// The first title on the page that answers [key]. The models choose their own
+/// words, so the tests read them from the recording.
+String recordedTitle(TripModel model, String key) =>
+    RegExp(r'Title\("([^"]+)"').firstMatch(recordedText(model, key))![1]!;
 
 /// Trips that play the recording without waiting.
 Trips recordedTrips({TripStorage? storage, double speed = double.infinity}) =>
@@ -47,12 +45,16 @@ extension ShowcaseTester on WidgetTester {
   Future<void> pumpShowcase(
     Trips trips, {
     Size size = const Size(390, 844),
+    AssetBundle? assets,
   }) async {
     view
       ..physicalSize = size
       ..devicePixelRatio = 1;
     addTearDown(view.reset);
-    await pumpWidget(WeekenderApp(trips: trips, loadMapTiles: false));
+    final app = WeekenderApp(trips: trips, loadMapTiles: false);
+    await pumpWidget(
+      assets == null ? app : DefaultAssetBundle(bundle: assets, child: app),
+    );
     await settle();
   }
 
@@ -70,6 +72,17 @@ extension ShowcaseTester on WidgetTester {
     await pump();
     await tap(find.text(text).last);
     await settle();
+  }
+
+  /// Picks [option] in a form of a page: a pill, a segment or a list to open.
+  Future<void> choose(String option) async {
+    if (find.text(option).evaluate().isEmpty) {
+      final list = find.byWidgetPredicate((widget) => widget is DropdownButton);
+      await ensureVisible(list.last);
+      await tap(list.last);
+      await settle();
+    }
+    await tapText(option);
   }
 
   Future<void> ask(String question) async {

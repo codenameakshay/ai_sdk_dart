@@ -10,6 +10,7 @@ import 'package:open_intelligent_ui_core/open_intelligent_ui_core.dart'
 import 'calendar_card.dart';
 import 'demo.dart';
 import 'home_page.dart' show answerWidth;
+import 'live_test_page.dart';
 import 'replay_client.dart';
 import 'trips.dart';
 
@@ -298,7 +299,8 @@ class _Source extends StatelessWidget {
         .firstOrNull;
     final text = trip.isRecorded && recording != null
         ? 'Recorded from $model on '
-              '${MaterialLocalizations.of(context).formatShortDate(recording.recordedOn)}'
+              '${MaterialLocalizations.of(context).formatShortDate(recording.recordedOn)}, '
+              '${_ordinal(message.metadata['attempts'])} try'
         : model == null
         ? null
         : 'Written by $model';
@@ -314,6 +316,13 @@ class _Source extends StatelessWidget {
     );
   }
 }
+
+String _ordinal(Object? attempts) => switch (attempts) {
+  2 => 'second',
+  3 => 'third',
+  final int n when n > 3 => '${n}th',
+  _ => 'first',
+};
 
 class _Stopped extends StatelessWidget {
   const _Stopped({required this.text, required this.onRetry});
@@ -356,7 +365,9 @@ class _Problem extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    if (error is NoRecordedAnswer) return _NotRecorded(chat: chat);
+    if (error case NoRecordedAnswer(:final failedAttempts)) {
+      return _NotRecorded(chat: chat, failedAttempts: failedAttempts);
+    }
     final reason = failed.metadata['error'];
     return Padding(
       padding: const EdgeInsets.only(top: 12),
@@ -378,8 +389,9 @@ class _Problem extends StatelessWidget {
 
 /// Says that a question has no recorded answer, and offers those that have.
 class _NotRecorded extends StatelessWidget {
-  const _NotRecorded({required this.chat});
+  const _NotRecorded({required this.chat, required this.failedAttempts});
   final ConversationChatController chat;
+  final int failedAttempts;
 
   @override
   Widget build(BuildContext context) {
@@ -398,9 +410,13 @@ class _NotRecorded extends StatelessWidget {
           spacing: 12,
           children: [
             Text(
-              'There is no recorded answer to that. This demo has no model '
-              'behind it, only answers recorded earlier. These questions have '
-              'one:',
+              failedAttempts > 0
+                  ? 'There is no good answer to that. While recording, the '
+                        'model was asked $failedAttempts times, and no answer '
+                        'passed the checks. These questions have one:'
+                  : 'There is no recorded answer to that. This demo has no '
+                        'model behind it, only answers recorded earlier. These '
+                        'questions have one:',
               style: theme.textTheme.bodyLarge,
             ),
             Wrap(
@@ -408,8 +424,8 @@ class _NotRecorded extends StatelessWidget {
               runSpacing: 8,
               children: [
                 for (final question in questions)
-                  ActionChip(
-                    label: Text(question),
+                  QuestionButton(
+                    question,
                     onPressed: () => chat.sendText(question),
                   ),
               ],
@@ -417,6 +433,30 @@ class _NotRecorded extends StatelessWidget {
           ],
         ),
       ),
+    );
+  }
+}
+
+/// A question to tap. Not an [ActionChip]: a screen reader in the browser calls
+/// that a checkbox.
+class QuestionButton extends StatelessWidget {
+  const QuestionButton(this.question, {super.key, required this.onPressed});
+  final String question;
+  final VoidCallback onPressed;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return OutlinedButton(
+      style: OutlinedButton.styleFrom(
+        foregroundColor: scheme.onSurface,
+        side: BorderSide(color: scheme.outlineVariant),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+        minimumSize: const Size(0, 40),
+      ),
+      onPressed: onPressed,
+      child: Text(question),
     );
   }
 }
@@ -485,6 +525,21 @@ class EmptyTrip extends StatelessWidget {
                   style: theme.textTheme.bodyMedium?.copyWith(
                     color: scheme.onSurfaceVariant,
                     height: 1.5,
+                  ),
+                ),
+                const SizedBox(height: 20),
+                const Divider(),
+                ListTile(
+                  contentPadding: EdgeInsets.zero,
+                  title: const Text('More questions'),
+                  subtitle: const Text(
+                    '50 other questions, asked once each. Nothing was picked.',
+                  ),
+                  trailing: const Icon(Icons.chevron_right_rounded),
+                  onTap: () => Navigator.of(context).push(
+                    MaterialPageRoute<void>(
+                      builder: (_) => const LiveTestPage(),
+                    ),
                   ),
                 ),
               ],

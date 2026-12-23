@@ -1,0 +1,14 @@
+{
+ "question": "q42",
+ "model": "gemini-3.5-flash-lite",
+ "askedAt": "2026-12-23T06:05:02.870611Z",
+ "text": "root = Col([head, carousel, builder, recipeCard])\n\n$base = \"Quinoa\"\n$protein = \"Grilled Chicken\"\n$dressing = \"Lemon Herb Vinaigrette\"\n$cals = 450\n$time = 15\n\nhead = Col([Title(\"Build Your Healthy Lunch\", \"xl\"), Text(\"Pick a base and protein below, or let us suggest a balanced bowl for your midday energy.\", \"md\", \"muted\")], 2)\n\ncarousel = Carousel([\n  SearchImage(\"Mediterranean quinoa bowl with grilled chicken\", 1.25),\n  SearchImage(\"Fresh green salad with salmon and avocado\", 1.25),\n  SearchImage(\"Healthy grain bowl with roasted vegetables\", 1.25)\n], 280)\n\nbuilder = Card([\n  Title(\"Customize Your Bowl\", \"md\"),\n  Grid([\n    Select($base, [\"Quinoa\", \"Brown Rice\", \"Baby Spinach\", \"Kale\"], \"Base\"),\n    Select($protein, [\"Grilled Chicken\", \"Baked Salmon\", \"Crispy Tofu\", \"Boiled Eggs\"], \"Protein\"),\n    Select($dressing, [\"Lemon Herb Vinaigrette\", \"Tahini Lime\", \"Balsamic Olive Oil\", \"Greek Yogurt Ranch\"], \"Dressing\")\n  ], 3, 160, 3),\n  Row([\n    Badge(\"Est. \" + $cals + \" kcal\", \"success\"),\n    Badge($time + \" mins prep\", \"info\"),\n    Spacer(),\n    Button(\"Surprise Me\", @Set($base, \"Brown Rice\"), \"outline\", null, \"sm\", \"sparkles\")\n  ], 2, null, null, true)\n], \"soft\")\n\nrecipeCard = Card([\n  Title(\"Today's Chef Recommendation: \" + $protein + \" & \" + $base, \"md\"),\n  Text(\"A nutrient-dense combination designed for steady focus and light digestion. Tossed with fresh greens and your choice of \" + $dressing + \".\", \"sm\"),\n  List([\n    ListItem(\"Base\", $base),\n    ListItem(\"Protein\", $protein),\n    ListItem(\"Dressing\", $dressing),\n    ListItem(\"Estimated Fiber\", \"8g\")\n  ], \"bullet\"),\n  Button(\"Generate Shopping List\", @ToAssistant(\"Give me a grocery list for a \" + $base + \" bowl with \" + $protein), \"solid\", \"primary\", \"md\", \"shopping-cart\")\n], \"outline\")",
+ "finish": "stop",
+ "error": null,
+ "warnings": 0,
+ "inputTokens": 10658,
+ "outputTokens": 541,
+ "firstTextMs": 1025,
+ "totalMs": 2487,
+ "usd": 0.0045499
+}

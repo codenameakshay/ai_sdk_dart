@@ -1,0 +1,14 @@
+{
+ "question": "q44",
+ "model": "claude-haiku-5-5",
+ "askedAt": "2026-12-23T06:06:01.262402Z",
+ "text": "root = Col([title, intro, table, note])\ntitle = Title(\"Trinkgeld in Italien, Frankreich und Deutschland\", \"lg\")\nintro = Text(\"In allen drei Ländern ist Trinkgeld freiwillig. Die Erwartungen unterscheiden sich aber deutlich.\")\ntable = Table([\"Land\", \"Üblich\", \"Hinweis\"], [[\"Italien\", \"Kaum erwartet, 0–10 %\", \"Die Bedienung (coperto/servizio) steht oft schon auf der Rechnung. Bei sehr gutem Service lässt man ein paar Euro da.\"], [\"Frankreich\", \"Ca. 5–10 % oder aufrunden\", \"Der Service ist gesetzlich im Preis enthalten (service compris). Extra ist eine Geste für guten Service.\"], [\"Deutschland\", \"5–10 %\", \"Beim Bezahlen den Betrag nennen, z. B. „18 Euro, stimmt so“. Bei kleinen Beträgen wird oft aufgerundet.\"]])\nnote = Caption(\"Faustregel: Wenn Sie zufrieden sind, geben Sie in Deutschland etwa 10 %, in Frankreich und Italien genügt oft ein kleiner Betrag.\")",
+ "finish": "stop",
+ "error": null,
+ "warnings": 0,
+ "inputTokens": 14225,
+ "outputTokens": 1020,
+ "firstTextMs": 3773,
+ "totalMs": 5278,
+ "usd": 0.0019325
+}

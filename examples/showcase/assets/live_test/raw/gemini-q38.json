@@ -1,0 +1,14 @@
+{
+ "question": "q38",
+ "model": "gemini-3.5-flash-lite",
+ "askedAt": "2026-12-23T06:05:00.380099Z",
+ "text": "root = Col([head, summaryCards, chartSection, insightsCard])\n\n$total = 55\n$yesCount = 34\n$noCount = 12\n$maybeCount = 9\n\n$yesPct = @Round(@Percent($yesCount, $total), 1)\n$noPct = @Round(@Percent($noCount, $total), 1)\n$maybePct = @Round(@Percent($maybeCount, $total), 1)\n\nhead = Col([\n  Title(\"Team Survey Results\", \"xl\"),\n  Text(\"Overview of the recent team feedback collection. Total responses: **\" + $total + \"**.\", \"md\", \"muted\")\n], 2)\n\nsummaryCards = Grid([\n  Card([\n    Row([Icon(\"check-circle\", \"md\", \"success\"), Spacer(), Badge(\"Majority\", \"success\")], 2),\n    Text(\"Yes\", \"sm\", \"muted\"),\n    Title($yesCount + \" votes\", \"xl\"),\n    Text($yesPct + \"% of total responses\", \"xs\", \"muted\")\n  ], \"soft\", 3),\n  Card([\n    Row([Icon(\"x-circle\", \"md\", \"danger\"), Spacer(), Badge(\"Minority\", \"danger\")], 2),\n    Text(\"No\", \"sm\", \"muted\"),\n    Title($noCount + \" votes\", \"xl\"),\n    Text($noPct + \"% of total responses\", \"xs\", \"muted\")\n  ], \"soft\", 3),\n  Card([\n    Row([Icon(\"help-circle\", \"md\", \"warning\"), Spacer(), Badge(\"Neutral\", \"warning\")], 2),\n    Text(\"Don't Know\", \"sm\", \"muted\"),\n    Title($maybeCount + \" votes\", \"xl\"),\n    Text($maybePct + \"% of total responses\", \"xs\", \"muted\")\n  ], \"soft\", 3)\n], 3, 200, 3)\n\nchartData = [\n  {response: \"Yes\", count: 34},\n  {response: \"No\", count: 12},\n  {response: \"Don't know\", count: 9}\n]\n\nchartSection = Card([\n  Title(\"Response Distribution\", \"md\"),\n  Chart(\"bar\", chartData, \"response\", [\"count\"], \"number\", null, false, 220)\n], \"outline\", 4, 3)\n\ninsightsCard = Card([\n  Title(\"Key Takeaway\", \"md\"),\n  Text(\"A clear majority of **\" + $yesPct + \"%** voted in favor, indicating strong alignment on the proposal. However, the **\" + $maybePct + \"** undecided votes suggest an opportunity to provide more clarity before the next phase.\", \"sm\"),\n  Row([\n    Button(\"Share Report\", @CopyToClipboard(\"Survey Results:\\nYes: 34 (\" + $yesPct + \"%)\\nNo: 12 (\" + $noPct + \"%)\\nDon't know: 9 (\" + $maybePct + \"%)\\nTotal: 55\"), \"outline\", null, \"sm\", \"copy\"),\n    Button(\"Discuss with Team\", @ToAssistant(\"Let's discuss how to address the undecided feedback.\"), \"solid\", null, \"sm\", \"message-square\")\n  ], 2)\n], \"soft\", 4, 3)",
+ "finish": "stop",
+ "error": null,
+ "warnings": 0,
+ "inputTokens": 10681,
+ "outputTokens": 738,
+ "firstTextMs": 638,
+ "totalMs": 2457,
+ "usd": 0.0050493
+}

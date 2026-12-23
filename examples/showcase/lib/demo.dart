@@ -31,8 +31,14 @@ String plainQuestion(String text) => text
 /// The follow-up questions that the latest plan in [conversation] still lacks.
 List<String> nextQuestions(Conversation conversation) {
   final open = <String>[];
-  for (final message in conversation.messages) {
+  final messages = conversation.messages;
+  for (final (index, message) in messages.indexed) {
     if (message.role != ConversationRole.user) continue;
+    // A question without an answer has changed no plan.
+    if (messages.elementAtOrNull(index + 1)?.role !=
+        ConversationRole.assistant) {
+      continue;
+    }
     final text = message.parts.whereType<TextPart>().firstOrNull?.text ?? '';
     final question = plainQuestion(parseMessage(text).content);
     if (question == plainQuestion(planPrompt) ||

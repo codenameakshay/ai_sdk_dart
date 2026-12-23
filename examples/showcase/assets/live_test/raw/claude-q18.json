@@ -1,0 +1,14 @@
+{
+ "question": "q18",
+ "model": "claude-haiku-5-5",
+ "askedAt": "2026-12-23T06:05:06.256311Z",
+ "text": "root = Col([title, intro, grid, shop, again])\ntitle = Title(\"A week of vegetarian dinners for two\", \"xl\")\nintro = Text(\"Seven dinners, each ready in under an hour, with one shared shopping list at the bottom.\", \"md\", \"muted\")\nplan = [{day: \"Mon\", dish: \"Chickpea and spinach curry\", time: \"30 min\", text: \"Simmer chickpeas, tomatoes and spinach with garam masala, then serve with rice and yoghurt.\"}, {day: \"Tue\", dish: \"Mushroom stroganoff\", time: \"25 min\", text: \"Seared chestnut mushrooms in a creamy paprika sauce over tagliatelle.\"}, {day: \"Wed\", dish: \"Black bean tacos\", time: \"20 min\", text: \"Warm black beans with cumin, then crunchy slaw, avocado and lime in soft tortillas.\"}, {day: \"Thu\", dish: \"Halloumi traybake\", time: \"35 min\", text: \"Roast peppers, courgette and halloumi with lemon and oregano until golden.\"}, {day: \"Fri\", dish: \"Margherita flatbreads\", time: \"15 min\", text: \"Top flatbreads with passata, mozzarella and a handful of rocket straight from the oven.\"}, {day: \"Sat\", dish: \"Lentil shepherd's pie\", time: \"50 min\", text: \"Brown lentils in a rich tomato base under a golden mashed potato crust.\"}, {day: \"Sun\", dish: \"Aubergine parmigiana\", time: \"60 min\", text: \"Layers of roasted aubergine, passata and melted mozzarella, baked until bubbling.\"}]\ncards = @Each(plan, \"d\", Card([SearchImage(d.dish + \" dish\", 1.5), Col([Title(d.day + \": \" + d.dish, \"md\"), Badge(d.time, null, \"clock\")], 2), Text(d.text, \"sm\")]))\ngrid = Grid(cards, 3, 240, 3)\nshopItems = [\"Chickpeas (2 tins)\", \"Baby spinach (200 g)\", \"Basmati rice (250 g)\", \"Tagliatelle (250 g)\", \"Chestnut mushrooms (300 g)\", \"Tortillas (8)\", \"Black beans (1 tin)\", \"Avocado (2)\", \"Halloumi (250 g)\", \"Peppers and courgette (3 each)\", \"Mozzarella (250 g)\", \"Flatbread (2 packs)\", \"Rocket (1 bag)\", \"Brown lentils (200 g)\", \"Potatoes (1 kg)\", \"Aubergines (2)\", \"Passata (1 litre)\"]\nshopList = List(shopItems, \"bullet\")\ncopy = Button(\"Copy list\", @CopyToClipboard(@Join(shopItems, \"\\n\")), \"outline\", null, \"sm\", \"copy\")\nshop = Card([Title(\"Shopping list\", \"md\"), shopList, copy])\nagain = Button(\"Plan another week\", @ToAssistant(\"Plan another week of vegetarian dinners for two\"), \"soft\", null, \"md\", \"refresh-cw\")",
+ "finish": "stop",
+ "error": null,
+ "warnings": 0,
+ "inputTokens": 14209,
+ "outputTokens": 2779,
+ "firstTextMs": 8489,
+ "totalMs": 12132,
+ "usd": 0.0028104000000000002
+}

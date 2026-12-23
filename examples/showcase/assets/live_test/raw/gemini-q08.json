@@ -1,0 +1,14 @@
+{
+ "question": "q08",
+ "model": "gemini-3.5-flash-lite",
+ "askedAt": "2026-12-23T06:04:19.014854Z",
+ "text": "root = Col([head, summary, controls, breakdown, tips])\n$length = 5\n$width = 4\n$height = 2.5\n$doors = 1\n$windows = 2\n$coats = 2\n$coverage = 12\n\nhead = Col([Title(\"Paint Calculator\", \"xl\"), Text(\"Calculate how much paint you need for your room dimensions and openings.\", \"md\", \"muted\")], 2)\n\nwallArea = (2 * ($length + $height)) * $height\nceilingArea = $length * $width\ndoorArea = $doors * 1.8\nwindowArea = $windows * 1.5\ntotalWallArea = wallArea - (doorArea + windowArea)\ntotalSurface = totalWallArea + ceilingArea\ntotalPaintNeeded = @Round((totalSurface * $coats) / $coverage, 1)\ncansNeeded = @Ceil(totalPaintNeeded / 2.5)\n\nsummary = Card([Row([Box([SearchImage(\"interior wall painting roller\", 1.33)], null, null, null, null, null, null, 120), Col([Title(totalPaintNeeded + \" Liters Total\", \"lg\"), Text(\"Based on \" + $coats + \" coats for \" + @Round(totalSurface, 1) + \" m² of surface area.\", \"sm\", \"muted\"), Row([Badge(cansNeeded + \" cans (2.5L each)\", \"info\"), Badge(@Round(totalSurface, 1) + \" m² total area\", \"success\")], 1, null, null, true)], 2)], 4, \"start\")], \"soft\")\n\ncontrols = Card([Title(\"Room Details\", \"sm\"), Form([Grid([Input($length, \"Length (m)\", \"number\", \"5\"), Input($width, \"Width (m)\", \"number\", \"4\"), Input($height, \"Height (m)\", \"number\", \"2.5\"), Input($doors, \"Doors\", \"number\", \"1\"), Input($windows, \"Windows\", \"number\", \"2\"), Input($coats, \"Number of coats\", \"number\", \"2\")], 3, 160, 3)])], \"outline\")\n\nbreakdown = Card([Title(\"Area Breakdown\", \"sm\"), Table([\"Surface\", \"Dimensions / Count\", \"Area (m²)\"], [[\"Walls\", $length + \"m × \" + $width + \"m room\", @Round(wallArea, 1)], [\"Ceiling\", $length + \"m × \" + $width + \"m\", @Round(ceilingArea, 1)], [\"Openings\", $doors + \" doors, \" + $windows + \" windows\", @Round(doorArea + windowArea, 1)], [\"Net Paint Area\", \"Walls minus openings + ceiling\", @Round(totalSurface, 1)]])], \"outline\")\n\ntips = Card([Title(\"Painting Tips\", \"sm\"), List([ListItem(\"Primer\", \"Apply a primer coat if painting over dark colors or bare plaster.\"), ListItem(\"Cut-in first\", \"Paint corners and edges with a brush before rolling the main areas.\"), ListItem(\"Leftovers\", \"Buy one extra small can for touch-ups later.\")], \"bullet\")], \"outline\")",
+ "finish": "stop",
+ "error": null,
+ "warnings": 0,
+ "inputTokens": 10678,
+ "outputTokens": 697,
+ "firstTextMs": 1096,
+ "totalMs": 2843,
+ "usd": 0.0049459
+}

@@ -1,0 +1,14 @@
+{
+ "question": "q37",
+ "model": "claude-haiku-5-5",
+ "askedAt": "2026-12-23T06:05:52.621406Z",
+ "text": "root = Col([title, intro, kpis, chart, cutCard, tips])\n$cut = 20\ntitle = Title(\"Where your money goes each month\", \"lg\")\nintro = Text(\"Rent takes more than half of your spending. The quickest savings are in going out and food, then the gym if you rarely use it.\")\nrows = [{name: \"Rent\", amount: 640}, {name: \"Food\", amount: 210}, {name: \"Going out\", amount: 130}, {name: \"Transport\", amount: 95}, {name: \"Gym\", amount: 60}]\ntotal = @Sum(rows.amount)\nkpis = Row([Badge(\"Total \" + @Format(total, \"currency\", 0, \"USD\"), \"info\"), Badge(\"Rent is \" + @Format(@Percent(rows[0].amount, total), \"percent\", 0) + \" of it\", \"warning\")], 2, null, null, true)\nchart = Chart(\"bar\", rows, \"name\", [\"amount\"], \"currency\", \"USD\")\nsaving = @Round((rows[1].amount + rows[2].amount) * $cut / 100)\ncutCard = Card([Title(\"What if you cut back?\", \"md\"), Slider($cut, 0, 50, 5, \"Cut food and going out by\", \"%\"), Text(\"That saves \" + @Format(saving, \"currency\", 0, \"USD\") + \" a month, or \" + @Format(saving * 12, \"currency\", 0, \"USD\") + \" a year.\", \"sm\")])\ntips = Col([Title(\"Where to start\", \"md\"), List([ListItem(\"Going out: $130\", \"Set a monthly cap and pay from a separate card. Cooking at home one more night a week often covers it.\"), ListItem(\"Food: $210\", \"Plan a weekly shop from a list and batch cook to cut down on takeaways.\"), ListItem(\"Gym: $60\", \"Keep it only if you use it weekly. Many gyms let you pause or downgrade.\"), ListItem(\"Transport: $95\", \"Compare a monthly pass with cycling or walking for short trips.\")])])",
+ "finish": "stop",
+ "error": null,
+ "warnings": 0,
+ "inputTokens": 14236,
+ "outputTokens": 2433,
+ "firstTextMs": 9210,
+ "totalMs": 11254,
+ "usd": 0.0026401000000000003
+}

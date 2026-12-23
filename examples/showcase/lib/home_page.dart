@@ -13,8 +13,9 @@ import 'trips.dart';
 /// From this width on, the trips stay on the screen beside the answer.
 const _wide = 1000.0;
 
-/// The widest that an answer gets: a map and a table fit side by side.
-const answerWidth = 1000.0;
+/// The widest that an answer gets. A model designs its page as one column, and a
+/// wider one stretches maps and cards that are mostly empty.
+const answerWidth = 760.0;
 
 class HomePage extends StatefulWidget {
   const HomePage({super.key, required this.trips, required this.onToggleTheme});
@@ -61,16 +62,11 @@ class _HomePageState extends State<HomePage> {
 
   void _toggleProgram({required bool wide}) {
     if (wide) return setState(() => _showProgram = !_showProgram);
-    showModalBottomSheet<void>(
-      context: context,
-      isScrollControlled: true,
-      showDragHandle: true,
-      builder: (_) => FractionallySizedBox(
-        heightFactor: 0.7,
-        child: ListenableBuilder(
-          listenable: _trips,
-          builder: (_, _) => ProgramPanel(chat: _trips.chat),
-        ),
+    showProgramSheet(
+      context,
+      (_) => ListenableBuilder(
+        listenable: _trips,
+        builder: (_, _) => ProgramPanel(chat: _trips.chat),
       ),
     );
   }
@@ -95,6 +91,11 @@ class _HomePageState extends State<HomePage> {
     listenable: _trips,
     builder: (context, _) {
       final wide = MediaQuery.sizeOf(context).width >= _wide;
+      // A phone on its side with the keyboard open.
+      final isShort =
+          MediaQuery.sizeOf(context).height -
+              MediaQuery.viewInsetsOf(context).bottom <
+          320;
       Widget rail({VoidCallback? onDone}) => TripRail(
         trips: _trips,
         onDelete: _delete,
@@ -105,6 +106,7 @@ class _HomePageState extends State<HomePage> {
         // A new trip starts with a fresh scroll position and question field.
         key: ValueKey(_trips.current.id),
         trips: _trips,
+        isShort: isShort,
       );
       return Scaffold(
         key: _scaffold,
@@ -116,45 +118,52 @@ class _HomePageState extends State<HomePage> {
                       rail(onDone: Scaffold.of(context).closeDrawer),
                 ),
               ),
-        appBar: AppBar(
-          automaticallyImplyLeading: !wide,
-          toolbarHeight: math.max(
-            kToolbarHeight,
-            MediaQuery.textScalerOf(context).scale(46),
-          ),
-          titleSpacing: wide ? 24 : 0,
-          title: _Header(trips: _trips),
-          actions: [
-            IconButton(
-              tooltip: 'What the model wrote',
-              isSelected: wide ? _showProgram : null,
-              icon: const Icon(Icons.code_rounded),
-              onPressed: () => _toggleProgram(wide: wide),
-            ),
-            if (!wide)
-              IconButton(
-                tooltip: 'New trip',
-                icon: const Icon(Icons.add_rounded),
-                onPressed: _trips.startNew,
-              ),
-            SizedBox(width: wide ? 16 : 4),
-          ],
-        ),
-        body: wide
-            ? Row(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Expanded(child: page),
-                  if (_showProgram) ...[
-                    const VerticalDivider(),
-                    SizedBox(
-                      width: 380,
-                      child: ProgramPanel(chat: _trips.chat),
+        appBar: isShort
+            ? null
+            : AppBar(
+                automaticallyImplyLeading: !wide,
+                toolbarHeight: math.max(
+                  kToolbarHeight,
+                  46 * MediaQuery.textScalerOf(context).scale(14) / 14,
+                ),
+                titleSpacing: wide ? 24 : 0,
+                title: _Header(trips: _trips),
+                actions: [
+                  IconButton(
+                    tooltip: 'What the model wrote',
+                    isSelected: wide ? _showProgram : null,
+                    icon: const Icon(Icons.code_rounded),
+                    onPressed: () => _toggleProgram(wide: wide),
+                  ),
+                  if (!wide)
+                    IconButton(
+                      tooltip: 'New trip',
+                      icon: const Icon(Icons.add_rounded),
+                      onPressed: _trips.startNew,
                     ),
-                  ],
+                  SizedBox(width: wide ? 16 : 4),
                 ],
-              )
-            : page,
+              ),
+        // The sides of a phone on its side can have a camera in them.
+        body: SafeArea(
+          top: isShort,
+          bottom: false,
+          child: wide
+              ? Row(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Expanded(child: page),
+                    if (_showProgram) ...[
+                      const VerticalDivider(),
+                      SizedBox(
+                        width: 380,
+                        child: ProgramPanel(chat: _trips.chat),
+                      ),
+                    ],
+                  ],
+                )
+              : page,
+        ),
       ).withRail(wide ? rail() : null);
     },
   );
@@ -213,62 +222,79 @@ class _Header extends StatelessWidget {
 }
 
 class _TripPage extends StatelessWidget {
-  const _TripPage({super.key, required this.trips});
+  const _TripPage({super.key, required this.trips, required this.isShort});
   final Trips trips;
+
+  /// Whether there is room for little more than the question field.
+  final bool isShort;
 
   @override
   Widget build(BuildContext context) {
     final chat = trips.chat;
-    return Column(
-      children: [
-        Expanded(child: Transcript(trips: trips)),
-        // Where the page ends and the questions begin.
-        ListenableBuilder(
-          listenable: chat,
-          builder: (_, _) => chat.chatMessages.isEmpty
-              ? const SizedBox.shrink()
-              : const Divider(),
-        ),
-        ListenableBuilder(
-          listenable: chat,
-          builder: (context, _) {
-            final asking = chat.status == ChatStatus.awaitingApproval;
-            return Center(
-              heightFactor: 1,
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: answerWidth),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    if (trips.storageError != null)
-                      const _Notice(
-                        'This trip could not be saved. It is lost when you '
-                        'close the app.',
-                      ),
-                    if (!trips.canAsk)
-                      const _Notice(
-                        'This trip was planned with a server. Start the app '
-                        'with that server to go on with it.',
-                      )
-                    else
-                      _NextQuestions(chat: chat),
-                    ChatComposer(
-                      isLoading: chat.isLoading,
-                      enabled: trips.canAsk && !asking,
-                      hintText: asking
-                          ? 'Approve or deny first'
-                          : 'Ask about your weekend',
-                      onStop: chat.stop,
-                      onSend: chat.sendText,
-                    ),
-                  ],
-                ),
+    return LayoutBuilder(
+      builder: (context, constraints) => Column(
+        children: [
+          Expanded(child: Transcript(trips: trips)),
+          // Where the page ends and the questions begin.
+          ListenableBuilder(
+            listenable: chat,
+            builder: (_, _) => chat.chatMessages.isEmpty
+                ? const SizedBox.shrink()
+                : const Divider(),
+          ),
+          // Large text or a keyboard in landscape can leave less room than
+          // this needs. Then it scrolls, with the question field in sight.
+          ConstrainedBox(
+            constraints: BoxConstraints(
+              maxHeight: math.max(0, constraints.maxHeight - 1),
+            ),
+            child: SingleChildScrollView(
+              reverse: true,
+              child: ListenableBuilder(
+                listenable: chat,
+                builder: (context, _) => _ask(chat),
               ),
-            );
-          },
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _ask(ConversationChatController chat) {
+    final asking = chat.status == ChatStatus.awaitingApproval;
+    return Center(
+      heightFactor: 1,
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: answerWidth),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            if (trips.storageError != null)
+              const _Notice(
+                'This trip could not be saved. It is lost when you close the '
+                'app.',
+              ),
+            if (!trips.canAsk)
+              const _Notice(
+                'This trip was planned with a server. Start the app with that '
+                'server to go on with it.',
+              )
+            else if (!isShort)
+              _NextQuestions(chat: chat),
+            ChatComposer(
+              isLoading: chat.isLoading,
+              enabled: trips.canAsk && !asking,
+              hintText: asking
+                  ? 'Approve or deny first'
+                  : 'Ask about your weekend',
+              onStop: chat.stop,
+              onSend: chat.sendText,
+            ),
+          ],
         ),
-      ],
+      ),
     );
   }
 }
@@ -291,10 +317,7 @@ class _NextQuestions extends StatelessWidget {
         spacing: 8,
         children: [
           for (final question in questions)
-            ActionChip(
-              label: Text(question),
-              onPressed: () => chat.sendText(question),
-            ),
+            QuestionButton(question, onPressed: () => chat.sendText(question)),
         ],
       ),
     );

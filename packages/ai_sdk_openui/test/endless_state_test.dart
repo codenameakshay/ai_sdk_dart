@@ -259,14 +259,40 @@ void main() {
   });
 
   test('a component of a shared component counts once in each row', () {
-    final rows = List.filled(2500, 1).join(', ');
+    final rows = List.filled(1500, 1).join(', ');
     final session = _open(
-      'root = Out(@Each([$rows], "i", Out(Out(\$card))))\n'
+      'root = Out(@Each([$rows], "i", Out(Out(\$outer))))\n'
       '\$name = "n"\n'
+      '\$outer = [Out(\$card)]\n'
       r'$card = [Out([$name, Out("a"), Out("b"), Out("c")])]',
     );
-    expect(_texts(session).where((text) => text == 'c'), hasLength(2500));
+    expect(_texts(session).where((text) => text == 'c'), hasLength(1500));
     expect(session.errors, isEmpty);
+  });
+
+  test('a loop may show a card of many components in many rows', () {
+    final rows = List.filled(3000, 1).join(', ');
+    final session = _open(
+      'root = Out(@Each([$rows], "i", Out(\$card)))\n'
+      '\$name = "n"\n'
+      '\$card = [Out([${List.filled(8, r'Out($name)').join(', ')}])]',
+    );
+    expect(_texts(session), hasLength(24000));
+    expect(session.errors, isEmpty);
+  });
+
+  test('many variables that all show each other end soon', () {
+    final names = [for (var i = 0; i < 80; i++) '\$v$i'];
+    final session = _open(
+      [
+        r'root = Out([Out("rest"), Out($v0)])',
+        for (final name in names)
+          '$name = [${names.map((n) => 'Out($n)').join(', ')}]',
+      ].join('\n'),
+    );
+    expect(_texts(session), ['rest']);
+    expect(_elements(session.root).length, lessThan(12000));
+    expect(session.errors.length, lessThanOrEqualTo(names.length + 1));
   });
 
   test('components in components of a loop take no extra time', () {

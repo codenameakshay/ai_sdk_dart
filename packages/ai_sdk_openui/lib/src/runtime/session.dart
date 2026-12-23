@@ -175,6 +175,23 @@ typedef _StoppedPlan = ({
   bool corrected,
 });
 
+/// The action in `ValidationPolicy.allowedActions` that each `type` of an
+/// action object runs.
+const _actionOfType = {
+  ActionEvent.continueConversation: 'ToAssistant',
+  ActionEvent.openUrl: 'OpenUrl',
+};
+
+/// The name of [step] in `ValidationPolicy.allowedActions`.
+String _actionOf(ActionStep step) => switch (step) {
+  RunStep() => 'Run',
+  ToAssistantStep() => 'ToAssistant',
+  OpenUrlStep() => 'OpenUrl',
+  SetStep() => 'Set',
+  ResetStep() => 'Reset',
+  CustomStep(:final name) => name,
+};
+
 const _actionPlansStateKey = '__plans';
 
 /// Beside `__plans`, which older versions read: they skip this entry.
@@ -299,7 +316,14 @@ final class OpenUiSession {
   /// [ValidationPolicy.unknownComponents] gives no [root] when the program
   /// names a component the library lacks; [ValidationPolicy.maxNodes] caps the
   /// evaluated tree, `@Each` expansions included, and past it gives no [root]
-  /// and a `too-many-nodes` error. Its other limits apply only to `validate`.
+  /// and a `too-many-nodes` error.
+  ///
+  /// [ValidationPolicy.allowedActions] is checked when a step runs, wherever it
+  /// comes from: the program, a Query, saved state, or a control without an
+  /// action, which is a `ToAssistant`. A refused step sends nothing, the steps
+  /// after it do not run, and [errors] has an `action-not-allowed` error.
+  ///
+  /// Its other limits apply only to `validate`.
   final ValidationPolicy policy;
 
   final Map<String, _Run> _actions = {};
@@ -352,6 +376,9 @@ final class OpenUiSession {
   OpenUiError? _parseException;
   List<OpenUiError> _runtimeErrors = const [];
   List<OpenUiError> _renderErrors = [];
+
+  /// The actions that [policy] refused since the answer last settled.
+  final Set<String> _refused = {};
   bool _renderReportScheduled = false;
   (String, String?, bool)? _parseKey;
   String _lastErrorKey = '';
@@ -383,6 +410,9 @@ final class OpenUiSession {
             restoredStateKey == _restoredStateKey)) {
       return;
     }
+    // A refusal belongs to the answer that is shown. While that still streams,
+    // each chunk is the same answer.
+    if (text != _text && !_streaming) _refused.clear();
     _text = text;
     _streaming = streaming;
     _restoredStateKey = restoredStateKey;
@@ -561,7 +591,12 @@ final class OpenUiSession {
       final phase = ActionPhase.values.asNameMap()[value['phase']];
       if (phase == null || phase == ActionPhase.idle) continue;
       final cut = phase == ActionPhase.pending || phase == ActionPhase.unknown;
-      final unknown = cut && resolveAction != null;
+      // A model can write saved state: the host is not asked about an action
+      // that is not allowed.
+      final unknown =
+          cut &&
+          resolveAction != null &&
+          _isAllowed(value['name'] is String ? value['name'] as String : '');
       final resolving = _actions['$key']?.phase == ActionPhase.unknown;
       _actions['$key'] = (
         phase: unknown
@@ -715,6 +750,12 @@ final class OpenUiSession {
         library.components.keys.toList(),
       ),
       ..._runtimeErrors,
+      for (final action in _refused)
+        OpenUiError(
+          source: OpenUiErrorSource.runtime,
+          code: OpenUiErrorCode.actionNotAllowed,
+          message: _refusal(action),
+        ),
       ..._renderErrors,
       ..._queries.getSnapshot().errors,
     ];
@@ -1496,11 +1537,24 @@ final class OpenUiSession {
     _setRun(base, _settled(result, attempt));
   }
 
+  bool _isAllowed(String action) =>
+      policy.allowedActions?.contains(action) ?? true;
+
+  String _refusal(String action) => 'Action @$action is not allowed';
+
+  /// Whether [policy] refuses [action], which is then in [errors].
+  bool _refuses(String action) {
+    if (_isAllowed(action)) return false;
+    if (_refused.add(action)) _onChange();
+    return true;
+  }
+
   /// Runs a click. A plan runs its steps in order: `@Set` evaluates at click
   /// time, a failed Mutation stops the plan, host steps go to [emit]. With
   /// no action, the [label] goes to the assistant (a Button without an
   /// action). Plain text runs while it streams; an OpenUI Cloud bundle
-  /// does not run until it is complete and valid.
+  /// does not run until it is complete and valid. A step that [policy] does
+  /// not allow stops the plan.
   Future<void> run(
     OpenUiAction? action, {
     required String label,
@@ -1529,6 +1583,7 @@ final class OpenUiSession {
           ? Js.string(legacy['type'])
           : ActionEvent.continueConversation;
       if (library.actions.any((a) => a.name == type)) return;
+      if (_refuses(_actionOfType[type] ?? type)) return;
       emit(
         event(type, {
           if (legacy['params'] is Map)
@@ -1541,6 +1596,7 @@ final class OpenUiSession {
     }
     final plan = action?._plan;
     if (plan == null) {
+      if (_refuses('ToAssistant')) return;
       emit(event(ActionEvent.continueConversation, const {}, label));
       return;
     }
@@ -1607,6 +1663,17 @@ final class OpenUiSession {
       for (var index = start; index < steps.length; index++) {
         if (_disposed) return;
         final step = steps[index];
+        final action = _actionOf(step);
+        if (_refuses(action)) {
+          if (guarded && !_disposed) {
+            _writePlan(planKey!, (
+              phase: ActionPhase.failed,
+              cursor: index,
+              message: _refusal(action),
+            ));
+          }
+          return;
+        }
         results = _resultsBefore(steps, index, retry);
         if (guarded) {
           _startStep(retry!, current, index);

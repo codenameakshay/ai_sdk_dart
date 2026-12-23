@@ -27,7 +27,10 @@ enum OpenUiErrorCode {
   unknownBoundPath('unknown-bound-path'),
 
   /// The evaluated answer has more components than `ValidationPolicy.maxNodes`.
-  tooManyNodes('too-many-nodes');
+  tooManyNodes('too-many-nodes'),
+
+  /// A step was refused: `ValidationPolicy.allowedActions` does not have it.
+  actionNotAllowed('action-not-allowed');
 
   const OpenUiErrorCode(this.wire);
   final String wire;

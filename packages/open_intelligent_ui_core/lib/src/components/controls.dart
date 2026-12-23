@@ -326,8 +326,10 @@ class IuiButton extends StatelessWidget {
                     : toneColor;
                 foreground = theme.onTone;
               } else {
-                background = hovered && !pressed ? theme.inkHover : theme.ink;
-                foreground = theme.onInk;
+                background = hovered && !pressed
+                    ? theme.accentHover
+                    : theme.accent;
+                foreground = theme.onAccent;
               }
           }
           final s = theme.styleOf('Button', variant);
@@ -461,9 +463,9 @@ Widget buildIconButton(BuildContext context, OpenUiNode node) {
                 Colors.transparent,
               ),
               'solid' => (
-                hovered && !pressed ? theme.inkHover : theme.ink,
-                theme.onInk,
-                theme.ink,
+                hovered && !pressed ? theme.accentHover : theme.accent,
+                theme.onAccent,
+                theme.accent,
               ),
               _ => (
                 Color.alphaBlend(overlay ?? Colors.transparent, theme.canvas),
@@ -630,7 +632,7 @@ Widget buildPressable(BuildContext context, OpenUiNode node) {
                       borderRadius: shape,
                       border: Border.all(
                         color: ring
-                            ? theme.ink.withValues(alpha: 0.2)
+                            ? theme.accent.withValues(alpha: 0.2)
                             : Colors.transparent,
                       ),
                     ),
@@ -657,7 +659,7 @@ Widget buildPressable(BuildContext context, OpenUiNode node) {
                         height: 18,
                         alignment: Alignment.center,
                         decoration: BoxDecoration(
-                          color: theme.ink,
+                          color: theme.accent,
                           shape: BoxShape.circle,
                         ),
                         child: CustomPaint(
@@ -1073,7 +1075,7 @@ Widget buildSlider(BuildContext context, OpenUiNode node) {
             trackHeight: 24,
             activeTrackColor: theme.rangeTrack,
             inactiveTrackColor: theme.rangeTrack,
-            thumbColor: theme.ink,
+            thumbColor: theme.accent,
             thumbShape: const RoundSliderThumbShape(
               enabledThumbRadius: 9,
               elevation: 0,
@@ -1236,14 +1238,14 @@ Widget buildCheckbox(BuildContext context, OpenUiNode node) {
                 height: boxSize,
                 alignment: Alignment.center,
                 decoration: BoxDecoration(
-                  color: checked ? theme.ink : Colors.transparent,
+                  color: checked ? theme.accent : Colors.transparent,
                   borderRadius: BorderRadius.circular(boxRadius),
                   border: checked
                       ? null
                       : Border.all(color: theme.muted, width: 1.5),
                 ),
                 child: checked
-                    ? Glyph('check', size: 13, color: theme.onInk)
+                    ? Glyph('check', size: 13, color: theme.onAccent)
                     : null,
               ),
               const SizedBox(width: 9),
@@ -1377,7 +1379,7 @@ Widget buildRadioGroup(BuildContext context, OpenUiNode node) {
             size: variant == 'list' ? null : theme.fontSizeOf('RadioGroup', 15),
             height: variant == 'list' ? null : 22 / 15,
             weight: variant == 'cards' ? theme.typography.medium : null,
-            color: variant == 'pills' && selected ? theme.onInk : theme.ink,
+            color: variant == 'pills' && selected ? theme.onAccent : theme.ink,
           ),
         ),
         if (o.description != null) ...[
@@ -1417,7 +1419,7 @@ Widget buildRadioGroup(BuildContext context, OpenUiNode node) {
                     alignment: Alignment.center,
                     decoration: BoxDecoration(
                       shape: BoxShape.circle,
-                      color: selected ? theme.ink : Colors.transparent,
+                      color: selected ? theme.accent : Colors.transparent,
                       border: selected
                           ? null
                           : Border.all(color: theme.muted, width: 1.5),
@@ -1425,7 +1427,7 @@ Widget buildRadioGroup(BuildContext context, OpenUiNode node) {
                     child: selected
                         ? DecoratedBox(
                             decoration: BoxDecoration(
-                              color: theme.onInk,
+                              color: theme.onAccent,
                               shape: BoxShape.circle,
                             ),
                             child: const SizedBox.square(dimension: 6),
@@ -1452,11 +1454,11 @@ Widget buildRadioGroup(BuildContext context, OpenUiNode node) {
                 : const EdgeInsets.symmetric(vertical: 9, horizontal: 16),
             decoration: BoxDecoration(
               color: selected
-                  ? (cards ? theme.pressed : theme.ink)
+                  ? (cards ? theme.pressed : theme.accent)
                   : (hovered ? theme.hover : Colors.transparent),
               borderRadius: BorderRadius.circular(cards ? theme.radii.xl : 999),
               border: Border.all(
-                color: selected ? theme.ink : theme.border,
+                color: selected ? theme.accent : theme.border,
                 width: ringWidth,
               ),
             ),
@@ -1680,8 +1682,8 @@ ThemeData _materialTheme(OpenUiTheme t) => ThemeData(
   fontFamily: t.fontFamily,
   colorScheme: ColorScheme(
     brightness: t.brightness,
-    primary: t.ink,
-    onPrimary: t.onInk,
+    primary: t.accent,
+    onPrimary: t.onAccent,
     secondary: t.ink,
     onSecondary: t.onInk,
     error: t.status['danger'] ?? t.ink,

@@ -4,6 +4,7 @@ import 'package:ai_sdk_provider/ai_sdk_provider.dart';
 import 'package:flutter/material.dart';
 
 import '../theme/ai_motion.dart';
+import 'material_host.dart';
 import 'ui_strings.dart';
 
 /// Creates an image provider for a remote URL that the host application has
@@ -56,7 +57,9 @@ class MessageImage extends StatelessWidget {
   final RemoteImageProviderBuilder? remoteImageProviderBuilder;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => MaterialHost(builder: _build);
+
+  Widget _build(BuildContext context) {
     final mediaType = image.mediaType;
     final data = image.image;
     final strings = AiSdkUiStringsScope.of(context);
@@ -196,7 +199,9 @@ class MessageAttachment extends StatelessWidget {
   final VoidCallback? onTap;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => MaterialHost(builder: _build);
+
+  Widget _build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     final textTheme = Theme.of(context).textTheme;
     final strings = AiSdkUiStringsScope.of(context);
@@ -288,7 +293,9 @@ class MessageReasoningFileAttachment extends StatelessWidget {
   final LanguageModelV4ReasoningFilePart file;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => MaterialHost(builder: _build);
+
+  Widget _build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     final textTheme = Theme.of(context).textTheme;
     final strings = AiSdkUiStringsScope.of(context);

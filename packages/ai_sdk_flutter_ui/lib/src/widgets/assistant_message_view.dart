@@ -2,6 +2,7 @@ import 'package:ai_sdk_dart/ai_sdk_dart.dart';
 import 'package:ai_sdk_provider/ai_sdk_provider.dart';
 import 'package:flutter/material.dart';
 
+import 'material_host.dart';
 import 'message_media.dart';
 import 'reasoning_view.dart';
 import 'source_citations.dart';
@@ -83,7 +84,9 @@ class AssistantMessageView extends StatelessWidget {
   final double spacing;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => MaterialHost(builder: _build);
+
+  Widget _build(BuildContext context) {
     final children = <Widget>[];
 
     final parts = message.parts;
@@ -166,6 +169,7 @@ class AssistantMessageView extends StatelessWidget {
       label: text,
       readOnly: true,
       child: SelectionArea(
+        contextMenuBuilder: hostedAreaMenu,
         child: Text(text, textDirection: contentDirection(text), style: style),
       ),
     );

@@ -5,6 +5,8 @@ import 'package:ai_sdk_flutter_ui/ai_sdk_flutter_ui.dart';
 import 'package:flutter/material.dart';
 
 import 'package:open_intelligent_ui_core/open_intelligent_ui_core.dart';
+// ignore: implementation_imports
+import 'package:open_intelligent_ui_core/src/material_host.dart';
 
 import 'answer_view.dart';
 
@@ -272,7 +274,9 @@ class _OpenUiUserMessageState extends State<OpenUiUserMessage> {
   bool _open = false;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => MaterialHost(builder: _build);
+
+  Widget _build(BuildContext context) {
     final message = parseMessage(widget.text);
     final fields = formFields(message.context);
     final scheme = Theme.of(context).colorScheme;

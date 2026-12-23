@@ -4,6 +4,7 @@ import 'package:ai_sdk_openui/ai_sdk_openui.dart';
 import 'package:flutter/material.dart';
 
 import '../localizations.dart';
+import '../material_host.dart';
 import '../theme.dart';
 import '../view.dart';
 import 'controls.dart' show Press;
@@ -130,6 +131,7 @@ class _CodeBlockState extends State<_CodeBlock> {
             scrollDirection: Axis.horizontal,
             padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
             child: SelectableText(
+              contextMenuBuilder: hostedTextMenu,
               widget.code,
               style: TextStyle(
                 fontFamily: theme.monoFontFamily,

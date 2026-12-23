@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../object_stream_controller.dart';
 import '../theme/ai_motion.dart';
 import 'chat_error_view.dart';
+import 'material_host.dart';
 import 'pretty_json.dart';
 
 /// Signature for rendering the current value of an [ObjectStreamController].
@@ -46,7 +47,9 @@ class ObjectStreamView<T> extends StatelessWidget {
   final Widget? emptyState;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => MaterialHost(builder: _build);
+
+  Widget _build(BuildContext context) {
     return ListenableBuilder(
       listenable: controller,
       builder: (context, _) {

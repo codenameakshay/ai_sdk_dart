@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 
 import 'form_validation.dart';
 import 'localizations.dart';
+import 'material_host.dart';
 import 'services.dart';
 import 'theme.dart';
 
@@ -119,7 +120,9 @@ class _OpenUiViewState extends State<OpenUiView> {
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => MaterialHost(builder: _build);
+
+  Widget _build(BuildContext context) {
     final session = widget.session;
     final ambient =
         context.dependOnInheritedWidgetOfExactType<OpenUiScope>()?.services ??

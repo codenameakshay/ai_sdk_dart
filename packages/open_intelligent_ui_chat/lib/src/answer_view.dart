@@ -5,6 +5,8 @@ import 'package:flutter/widgets.dart';
 
 import 'package:open_intelligent_ui_core/components.dart' show MarkdownBlocks;
 import 'package:open_intelligent_ui_core/open_intelligent_ui_core.dart';
+// ignore: implementation_imports
+import 'package:open_intelligent_ui_core/src/material_host.dart';
 
 /// Renders one answer of an [OpenUiAnswers] by its message [id]: its program,
 /// or its text as Markdown prose when a finished message is not a program.
@@ -108,5 +110,7 @@ class _OpenUiAnswerViewState extends State<OpenUiAnswerView> {
   }
 }
 
-Widget _markdown(BuildContext context, String text) =>
-    SelectionArea(child: MarkdownBlocks(text));
+Widget _markdown(BuildContext context, String text) => SelectionArea(
+  contextMenuBuilder: hostedAreaMenu,
+  child: MarkdownBlocks(text),
+);

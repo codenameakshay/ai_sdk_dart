@@ -554,7 +554,7 @@ Object? _sum(BinOpNode node, EvaluationContext ctx) {
 
 /// [value] as text; null when that is too long.
 String? _text(Object? value, EvaluationContext ctx, String what) =>
-    value is List && isTooLong(value)
+    value is List && isTooLong(value, records: false)
     ? _tooLong(what, ctx)
     : Js.string(value ?? '');
 

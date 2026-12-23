@@ -221,6 +221,10 @@ final class ElementTrail {
   final Map<ElementNode, int> _sizes = Map.identity();
   final Map<Object, String> _holders = Map.identity();
   final Set<String> _read = {};
+
+  /// Whether a variable that was read holds an element or an expression. Until
+  /// then nothing can come back, and most pages need no trail.
+  bool _holdsSyntax = false;
   final Map<String, Object?> _unsearched = {};
   final Set<String> _reported = {};
   var _last = r'A $variable';
@@ -233,6 +237,7 @@ final class ElementTrail {
 
   /// [el] with the props that [resolve] gives it.
   ElementNode visit(ElementNode el, Map<String, Object?> Function() resolve) {
+    if (!_holdsSyntax) return el.withProps(resolve());
     final known = _visits[el];
     // A result of this evaluation, resolved once more.
     final again = known != null && !identical(known.source, el);
@@ -252,6 +257,7 @@ final class ElementTrail {
   /// a result still holds counts: each time a result is resolved again, the
   /// lists and records of a `$variable` in it expand.
   Object? visitExpression(Ast expression, Object? Function() resolve) {
+    if (!_holdsSyntax) return resolve();
     final again = _againDepth;
     if (again > 0) _spend(expression, 1);
     // What it gives is new, not a result that is resolved once more.
@@ -291,7 +297,10 @@ final class ElementTrail {
 
   /// Notes that `$variable` [name] gave [value].
   void read(String name, Object? value) {
-    if (_read.add(name)) _unsearched[name] = value;
+    if (_read.add(name)) {
+      _unsearched[name] = value;
+      _holdsSyntax = _holdsSyntax || holdsSyntax(value);
+    }
     _last = name;
   }
 
@@ -342,6 +351,14 @@ final class ElementTrail {
     _ => 0,
   };
 }
+
+/// Whether [value] is or holds an element or an expression.
+bool holdsSyntax(Object? value) => switch (value) {
+  ElementNode() || Ast() => true,
+  List() => value.any(holdsSyntax),
+  Map() => value.values.any(holdsSyntax),
+  _ => false,
+};
 
 /// What evaluation reads from: state, statement refs, library calls.
 final class EvaluationContext {

@@ -10,9 +10,19 @@
       "description": "A chip with a restricted action.",
       "signature": "Chip(label: string, action?: @ToAssistant | @Set)"
     },
+    "Field": {
+      "description": "A field of one type.",
+      "signature": "Field(type: string, label?: string)"
+    },
     "Out": {
       "description": "Shows a value, an amount and an action.",
       "signature": "Out(value: any, amount?: $bound<any>, action?: ActionExpression, payment?: {amount: $bound<any>}, money?: $bound<{minor: number, currency: string}>, choice?: $bound<string> | number)"
+    }
+  },
+  "functions": {
+    "Put": {
+      "description": "Copy of the rows with setField set to setValue.",
+      "signature": "Put(rows: any[], setField: string, setValue: any) → any[]"
     }
   },
   "id": "validator-conformance",
@@ -95,6 +105,22 @@
         },
         "required": [
           "label"
+        ],
+        "type": "object"
+      },
+      "Field": {
+        "additionalProperties": false,
+        "description": "A field of one type.",
+        "properties": {
+          "type": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "type"
         ],
         "type": "object"
       },
@@ -209,17 +235,49 @@
       }
     },
     "additionalProperties": false,
+    "functions": {
+      "Put": {
+        "description": "Copy of the rows with setField set to setValue.",
+        "params": {
+          "additionalProperties": false,
+          "properties": {
+            "rows": {
+              "items": {},
+              "type": "array"
+            },
+            "setField": {
+              "type": "string"
+            },
+            "setValue": {}
+          },
+          "required": [
+            "rows",
+            "setField",
+            "setValue"
+          ],
+          "type": "object"
+        },
+        "returns": {
+          "items": {},
+          "type": "array"
+        }
+      }
+    },
     "properties": {
       "Out": {
         "$ref": "#/$defs/Out"
       },
       "Chip": {
         "$ref": "#/$defs/Chip"
+      },
+      "Field": {
+        "$ref": "#/$defs/Field"
       }
     },
     "required": [
       "Out",
-      "Chip"
+      "Chip",
+      "Field"
     ],
     "type": "object"
   }

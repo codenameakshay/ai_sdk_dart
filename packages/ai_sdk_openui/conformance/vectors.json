@@ -1471,6 +1471,734 @@
           "statements": 1
         }
       }
+    },
+    {
+      "id": "report-type-literal",
+      "program": "root = Out([{type: \"open_url\", url: \"https://example.com\"}, {type: \"hotel\"}, {type: 1}])",
+      "policy": {
+        "allowedActions": [
+          "ToAssistant"
+        ]
+      },
+      "expectReport": {
+        "ok": false,
+        "issues": [
+          {
+            "code": "action-not-allowed",
+            "severity": "error",
+            "statementId": "root",
+            "component": "Out",
+            "path": "/value/0"
+          }
+        ],
+        "stats": {
+          "nodes": 1,
+          "depth": 1,
+          "statements": 1
+        }
+      }
+    },
+    {
+      "id": "report-type-anywhere",
+      "program": "root = Out($rows)\n$rows = [{name: \"a\", action: {type: \"open_url\"}}]",
+      "policy": {
+        "allowedActions": [
+          "ToAssistant"
+        ]
+      },
+      "expectReport": {
+        "ok": false,
+        "issues": [
+          {
+            "code": "action-not-allowed",
+            "severity": "error",
+            "statementId": "$rows",
+            "path": "/0/action"
+          }
+        ],
+        "stats": {
+          "nodes": 1,
+          "depth": 1,
+          "statements": 2
+        }
+      }
+    },
+    {
+      "id": "report-type-computed",
+      "program": "root = Out(1, null, {type: \"open_\" + \"url\", url: \"https://example.com\"})",
+      "policy": {
+        "allowedActions": [
+          "ToAssistant"
+        ]
+      },
+      "expectReport": {
+        "ok": false,
+        "issues": [
+          {
+            "code": "action-not-allowed",
+            "severity": "error",
+            "statementId": "root",
+            "component": "Out",
+            "path": "/action"
+          }
+        ],
+        "stats": {
+          "nodes": 1,
+          "depth": 1,
+          "statements": 1
+        }
+      }
+    },
+    {
+      "id": "report-type-computed-escape",
+      "program": "root = Out(1, null, {type: \"open\" + \"\\u005f\" + \"url\", url: \"https://example.com\"})",
+      "policy": {
+        "allowedActions": [
+          "ToAssistant"
+        ]
+      },
+      "expectReport": {
+        "ok": false,
+        "issues": [
+          {
+            "code": "action-not-allowed",
+            "severity": "error",
+            "statementId": "root",
+            "component": "Out",
+            "path": "/action"
+          }
+        ],
+        "stats": {
+          "nodes": 1,
+          "depth": 1,
+          "statements": 1
+        }
+      }
+    },
+    {
+      "id": "report-type-ternary",
+      "program": "root = Out([{type: $on ? \"hotel\" : \"food\"}])\n$on = true",
+      "policy": {
+        "allowedActions": [
+          "ToAssistant"
+        ]
+      },
+      "expectReport": {
+        "ok": true,
+        "issues": [],
+        "stats": {
+          "nodes": 1,
+          "depth": 1,
+          "statements": 2
+        }
+      }
+    },
+    {
+      "id": "report-type-ternary-step",
+      "program": "root = Out([{type: $on ? \"hotel\" : \"open_url\"}])\n$on = true",
+      "policy": {
+        "allowedActions": [
+          "ToAssistant"
+        ]
+      },
+      "expectReport": {
+        "ok": false,
+        "issues": [
+          {
+            "code": "action-not-allowed",
+            "severity": "error",
+            "statementId": "root",
+            "component": "Out",
+            "path": "/value/0"
+          }
+        ],
+        "stats": {
+          "nodes": 1,
+          "depth": 1,
+          "statements": 2
+        }
+      }
+    },
+    {
+      "id": "report-type-prop",
+      "program": "root = Out([Field($kind)])\n$kind = \"text\"",
+      "policy": {
+        "allowedActions": [
+          "ToAssistant"
+        ]
+      },
+      "expectReport": {
+        "ok": true,
+        "issues": [],
+        "stats": {
+          "nodes": 2,
+          "depth": 2,
+          "statements": 2
+        }
+      }
+    },
+    {
+      "id": "report-type-prop-literal",
+      "program": "root = Out([Field(\"open_url\")])",
+      "policy": {
+        "allowedActions": [
+          "ToAssistant"
+        ]
+      },
+      "expectReport": {
+        "ok": false,
+        "issues": [
+          {
+            "code": "action-not-allowed",
+            "severity": "error",
+            "statementId": "root",
+            "component": "Field",
+            "path": "/value/0/type"
+          }
+        ],
+        "stats": {
+          "nodes": 2,
+          "depth": 2,
+          "statements": 1
+        }
+      }
+    },
+    {
+      "id": "report-type-prop-read",
+      "program": "root = Out(Field($kind).props)\n$kind = \"text\"",
+      "policy": {
+        "allowedActions": [
+          "ToAssistant"
+        ]
+      },
+      "expectReport": {
+        "ok": false,
+        "issues": [
+          {
+            "code": "action-not-allowed",
+            "severity": "error",
+            "statementId": "root",
+            "component": "Field",
+            "path": "/value"
+          }
+        ],
+        "stats": {
+          "nodes": 2,
+          "depth": 2,
+          "statements": 2
+        }
+      }
+    },
+    {
+      "id": "report-type-prop-read-string",
+      "program": "root = Out(Field($kind)['pr\\ops'])\n$kind = \"text\"",
+      "policy": {
+        "allowedActions": [
+          "ToAssistant"
+        ]
+      },
+      "expectReport": {
+        "ok": false,
+        "issues": [
+          {
+            "code": "action-not-allowed",
+            "severity": "error",
+            "statementId": "root",
+            "component": "Field",
+            "path": "/value"
+          }
+        ],
+        "stats": {
+          "nodes": 2,
+          "depth": 2,
+          "statements": 2
+        }
+      }
+    },
+    {
+      "id": "report-type-prop-read-text",
+      "program": "root = Out([Field($kind), \"The props of a film\"])\n$kind = \"text\"",
+      "policy": {
+        "allowedActions": [
+          "ToAssistant"
+        ]
+      },
+      "expectReport": {
+        "ok": false,
+        "issues": [
+          {
+            "code": "action-not-allowed",
+            "severity": "error",
+            "statementId": "root",
+            "component": "Field",
+            "path": "/value/0/type"
+          }
+        ],
+        "stats": {
+          "nodes": 2,
+          "depth": 2,
+          "statements": 2
+        }
+      }
+    },
+    {
+      "id": "report-type-prop-read-query",
+      "program": "root = Out([Field($kind)])\n$kind = \"text\"\nq = Query(\"rows\", {field: \"props\"})",
+      "policy": {
+        "allowedActions": [
+          "ToAssistant"
+        ]
+      },
+      "expectReport": {
+        "ok": false,
+        "issues": [
+          {
+            "code": "action-not-allowed",
+            "severity": "error",
+            "statementId": "root",
+            "component": "Field",
+            "path": "/value/0/type"
+          }
+        ],
+        "stats": {
+          "nodes": 2,
+          "depth": 2,
+          "statements": 3
+        }
+      }
+    },
+    {
+      "id": "report-type-prop-read-computed-key",
+      "program": "root = Out([Field($kind), $rows[$i]])\n$kind = \"text\"\n$rows = []\n$i = 0",
+      "policy": {
+        "allowedActions": [
+          "ToAssistant"
+        ]
+      },
+      "expectReport": {
+        "ok": false,
+        "issues": [
+          {
+            "code": "action-not-allowed",
+            "severity": "error",
+            "statementId": "root",
+            "component": "Field",
+            "path": "/value/0/type"
+          }
+        ],
+        "stats": {
+          "nodes": 2,
+          "depth": 2,
+          "statements": 4
+        }
+      }
+    },
+    {
+      "id": "report-type-prop-read-field",
+      "program": "root = Out([Field($kind), @Put([], $f, 1)])\n$kind = \"text\"\n$f = \"n\"",
+      "policy": {
+        "allowedActions": [
+          "ToAssistant"
+        ]
+      },
+      "expectReport": {
+        "ok": false,
+        "issues": [
+          {
+            "code": "action-not-allowed",
+            "severity": "error",
+            "statementId": "root",
+            "component": "Field",
+            "path": "/value/0/type"
+          }
+        ],
+        "stats": {
+          "nodes": 2,
+          "depth": 2,
+          "statements": 3
+        }
+      }
+    },
+    {
+      "id": "report-type-set-field",
+      "program": "root = Out(@Put([{id: 1}], \"type\", \"open_url\"))",
+      "policy": {
+        "allowedActions": [
+          "ToAssistant"
+        ]
+      },
+      "expectReport": {
+        "ok": false,
+        "issues": [
+          {
+            "code": "action-not-allowed",
+            "severity": "error",
+            "statementId": "root",
+            "component": "Out",
+            "path": "/value"
+          }
+        ],
+        "stats": {
+          "nodes": 1,
+          "depth": 1,
+          "statements": 1
+        }
+      }
+    },
+    {
+      "id": "report-type-set-field-computed",
+      "program": "root = Out(@Put([{id: 1}], $f, \"open_url\"))\n$f = \"type\"",
+      "policy": {
+        "allowedActions": [
+          "ToAssistant"
+        ]
+      },
+      "expectReport": {
+        "ok": false,
+        "issues": [
+          {
+            "code": "action-not-allowed",
+            "severity": "error",
+            "statementId": "root",
+            "component": "Out",
+            "path": "/value"
+          }
+        ],
+        "stats": {
+          "nodes": 1,
+          "depth": 1,
+          "statements": 2
+        }
+      }
+    },
+    {
+      "id": "report-type-set-field-other",
+      "program": "root = Out(@Put([{id: 1}], $f, \"hotel\"))\n$f = \"kind\"",
+      "policy": {
+        "allowedActions": [
+          "ToAssistant"
+        ]
+      },
+      "expectReport": {
+        "ok": true,
+        "issues": [],
+        "stats": {
+          "nodes": 1,
+          "depth": 1,
+          "statements": 2
+        }
+      }
+    },
+    {
+      "id": "report-type-computed-data",
+      "program": "root = Out([{type: $kind}])\n$kind = \"hotel\"",
+      "policy": {
+        "allowedActions": [
+          "ToAssistant"
+        ]
+      },
+      "expectReport": {
+        "ok": false,
+        "issues": [
+          {
+            "code": "action-not-allowed",
+            "severity": "error",
+            "statementId": "root",
+            "component": "Out",
+            "path": "/value/0"
+          }
+        ],
+        "stats": {
+          "nodes": 1,
+          "depth": 1,
+          "statements": 2
+        }
+      }
+    },
+    {
+      "id": "report-type-computed-steps",
+      "program": "root = Out(1, null, {type: @ToAssistant(\"Hi\").steps[0].type})",
+      "policy": {
+        "allowedActions": [
+          "OpenUrl",
+          "Pay"
+        ]
+      },
+      "expectReport": {
+        "ok": false,
+        "issues": [
+          {
+            "code": "action-not-allowed",
+            "severity": "error",
+            "statementId": "root",
+            "component": "Out",
+            "path": "/action"
+          },
+          {
+            "code": "action-not-allowed",
+            "severity": "error",
+            "statementId": "root",
+            "component": "Out",
+            "path": "/action/type"
+          }
+        ],
+        "stats": {
+          "nodes": 1,
+          "depth": 1,
+          "statements": 1
+        }
+      }
+    },
+    {
+      "id": "report-type-reads-steps",
+      "program": "root = Out({type: \"open\" + @ToAssistant(\"Hi\").steps[0].type[8] + \"url\"})",
+      "policy": {
+        "allowedActions": [
+          "ToAssistant"
+        ]
+      },
+      "expectReport": {
+        "ok": false,
+        "issues": [
+          {
+            "code": "action-not-allowed",
+            "severity": "error",
+            "statementId": "root",
+            "component": "Out",
+            "path": "/value"
+          }
+        ],
+        "stats": {
+          "nodes": 1,
+          "depth": 1,
+          "statements": 1
+        }
+      }
+    },
+    {
+      "id": "report-type-reads-computed-key",
+      "program": "root = Out({type: \"open\" + @ToAssistant(\"Hi\")[$k][0].type[8] + \"url\"})\n$k = \"st\" + \"eps\"",
+      "policy": {
+        "allowedActions": [
+          "ToAssistant"
+        ]
+      },
+      "expectReport": {
+        "ok": false,
+        "issues": [
+          {
+            "code": "action-not-allowed",
+            "severity": "error",
+            "statementId": "root",
+            "component": "Out",
+            "path": "/value"
+          }
+        ],
+        "stats": {
+          "nodes": 1,
+          "depth": 1,
+          "statements": 2
+        }
+      }
+    },
+    {
+      "id": "report-type-duplicate",
+      "program": "root = Out([{type: \"open_url\", type: \"hotel\"}, {type: \"hotel\", type: \"open_url\"}])",
+      "policy": {
+        "allowedActions": [
+          "ToAssistant"
+        ]
+      },
+      "expectReport": {
+        "ok": false,
+        "issues": [
+          {
+            "code": "action-not-allowed",
+            "severity": "error",
+            "statementId": "root",
+            "component": "Out",
+            "path": "/value/1"
+          }
+        ],
+        "stats": {
+          "nodes": 1,
+          "depth": 1,
+          "statements": 1
+        }
+      }
+    },
+    {
+      "id": "report-type-query",
+      "program": "root = Out(q.rows)\nq = Query(\"find_places\", {type: \"open_url\"}, {rows: [{type: \"open_url\"}]})",
+      "policy": {
+        "allowedActions": [
+          "ToAssistant"
+        ]
+      },
+      "expectReport": {
+        "ok": false,
+        "issues": [
+          {
+            "code": "action-not-allowed",
+            "severity": "error",
+            "statementId": "q",
+            "path": "/defaults"
+          }
+        ],
+        "stats": {
+          "nodes": 1,
+          "depth": 1,
+          "statements": 2
+        }
+      }
+    },
+    {
+      "id": "report-type-all-allowed",
+      "program": "root = Out(1, null, {type: \"open_\" + \"url\", url: \"https://example.com\"})",
+      "policy": {
+        "allowedActions": [
+          "OpenUrl",
+          "ToAssistant"
+        ]
+      },
+      "expectReport": {
+        "ok": true,
+        "issues": [],
+        "stats": {
+          "nodes": 1,
+          "depth": 1,
+          "statements": 1
+        }
+      }
+    },
+    {
+      "id": "report-stored-context-section",
+      "program": "root = Out(1, null, @OpenUrl(\"https://example.com\"))\n]]>openui:context\nroot = Out(1)",
+      "policy": {
+        "allowedActions": [
+          "ToAssistant"
+        ]
+      },
+      "expectReport": {
+        "ok": false,
+        "issues": [
+          {
+            "code": "action-not-allowed",
+            "severity": "error",
+            "statementId": "root",
+            "component": "Out",
+            "path": "/action"
+          }
+        ],
+        "stats": {
+          "nodes": 1,
+          "depth": 1,
+          "statements": 1
+        }
+      }
+    },
+    {
+      "id": "report-stored-content-in-string",
+      "program": "root = Out(\"\n]]>openui:content\nroot = Out(1, null, @OpenUrl('https://example.com'))\n#\")",
+      "policy": {
+        "allowedActions": [
+          "ToAssistant"
+        ]
+      },
+      "expectReport": {
+        "ok": false,
+        "issues": [
+          {
+            "code": "action-not-allowed",
+            "severity": "error",
+            "statementId": "root",
+            "component": "Out",
+            "path": "/action"
+          }
+        ],
+        "stats": {
+          "nodes": 1,
+          "depth": 1,
+          "statements": 1
+        }
+      }
+    },
+    {
+      "id": "report-stored-state",
+      "program": "root = Out(1, null, $go)\n$go = null\n]]>openui:context\n[{\"$go\": {\"type\": \"open_url\", \"url\": \"https://example.com\"}}]",
+      "policy": {
+        "allowedActions": [
+          "ToAssistant"
+        ]
+      },
+      "expectReport": {
+        "ok": false,
+        "issues": [
+          {
+            "code": "action-not-allowed",
+            "severity": "error",
+            "statementId": "context",
+            "path": "/0/$go"
+          }
+        ],
+        "stats": {
+          "nodes": 1,
+          "depth": 1,
+          "statements": 2
+        }
+      }
+    },
+    {
+      "id": "report-stored-once",
+      "program": "]]>openui:content\nroot = Out(1, null, @OpenUrl(\"https://example.com\"))\n]]>openui:context\n[{\"$n\": 2, \"$place\": {\"type\": \"hotel\"}}]\n]]>openui:end",
+      "policy": {
+        "allowedActions": [
+          "ToAssistant"
+        ]
+      },
+      "expectReport": {
+        "ok": false,
+        "issues": [
+          {
+            "code": "action-not-allowed",
+            "severity": "error",
+            "statementId": "root",
+            "component": "Out",
+            "path": "/action"
+          }
+        ],
+        "stats": {
+          "nodes": 1,
+          "depth": 1,
+          "statements": 1
+        }
+      }
+    },
+    {
+      "id": "report-stored-no-list",
+      "program": "root = Out(1, null, @OpenUrl(\"https://example.com\"))\n]]>openui:context\nroot = Out(1)",
+      "expectReport": {
+        "ok": true,
+        "issues": [],
+        "stats": {
+          "nodes": 1,
+          "depth": 1,
+          "statements": 1
+        }
+      }
+    },
+    {
+      "id": "report-type-no-policy",
+      "program": "root = Out(1, null, {type: \"open_url\", url: \"https://example.com\"})",
+      "expectReport": {
+        "ok": true,
+        "issues": [],
+        "stats": {
+          "nodes": 1,
+          "depth": 1,
+          "statements": 1
+        }
+      }
     }
   ]
 }

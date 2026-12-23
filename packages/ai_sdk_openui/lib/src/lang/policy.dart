@@ -1,8 +1,9 @@
 import 'dart:convert';
 
 import '../runtime/builtins.dart' show builtinStepSpecs;
+import '../runtime/response_bundle.dart' show parseResponseBundle;
 import 'ast.dart';
-import 'js.dart';
+import 'message.dart';
 import 'parser.dart';
 import 'validation.dart';
 
@@ -133,6 +134,10 @@ final class ValidationReport {
 
 /// Checks [program] against [schema] and [policy] without running it. Works
 /// from a spec's JSON Schema alone, so a server needs no library object.
+///
+/// With [ValidationPolicy.allowedActions], a text with `]]>openui:` marker
+/// lines is also checked as the stored message that a client reads it as: the
+/// program of its last content section, and the saved state of its context.
 ValidationReport validateProgram(
   String program,
   CompiledSchema schema, {
@@ -140,6 +145,44 @@ ValidationReport validateProgram(
   ValidationPolicy policy = const ValidationPolicy(),
   Set<String> boundNames = const {},
   Map<String, JsonSchema> boundSchemas = const {},
+}) {
+  ValidationReport check(String text) => _validate(
+    text,
+    schema,
+    rootName: rootName,
+    policy: policy,
+    boundNames: boundNames,
+    boundSchemas: boundSchemas,
+  );
+  final report = check(program);
+  if (policy.allowedActions == null || !program.contains(']]>')) return report;
+  final stored = parseResponseBundle(program, streaming: false).program;
+  final seen = {for (final issue in report.issues) jsonEncode(issue.toJson())};
+  final issues = [
+    ...report.issues,
+    if (stored != program)
+      for (final issue in check(stored).issues)
+        if (issue.code == 'action-not-allowed' &&
+            seen.add(jsonEncode(issue.toJson())))
+          issue,
+  ];
+  _Walk(policy, schema, issues).saved(parseMessage(program).context, '');
+  return ValidationReport(
+    issues: issues,
+    hasRoot: report.hasRoot,
+    nodes: report.nodes,
+    depth: report.depth,
+    statements: report.statements,
+  );
+}
+
+ValidationReport _validate(
+  String program,
+  CompiledSchema schema, {
+  required String? rootName,
+  required ValidationPolicy policy,
+  required Set<String> boundNames,
+  required Map<String, JsonSchema> boundSchemas,
 }) {
   final result = parseProgram(
     program,
@@ -180,7 +223,12 @@ ValidationReport validateProgram(
         statementId: name,
       ),
   ];
-  final walk = _Walk(policy, schema, issues, result.stateDeclarations);
+  final walk = _Walk(
+    policy,
+    schema,
+    issues,
+    readsProps: policy.allowedActions != null && _readsProps(result, schema),
+  );
   final root = result.root;
   final entry = root?.statementId ?? 'root';
   if (root != null) {
@@ -218,18 +266,82 @@ ValidationReport validateProgram(
 
 final _steps = {for (final s in builtinStepSpecs) s.name};
 
+/// The `type` of an action that is written as data, and the step it runs. A
+/// control runs no other step from data: an object with another type goes to
+/// the host as an event of that type.
+const _stepTypes = {
+  'open_url': 'OpenUrl',
+  'continue_conversation': 'ToAssistant',
+};
+
+/// Whether [result] can read the props of an element, which have the `type`
+/// that a component got. It reads them with the member `props`, with a string
+/// that has that word, or with a computed key: an index that is not a literal,
+/// or an argument that is not a literal for a param that takes the name of a
+/// field.
+bool _readsProps(ParseResult result, CompiledSchema schema) {
+  var reads = false;
+  void visit(Ast node) {
+    switch (node) {
+      case StrNode(:final value):
+        reads |= value.contains('props');
+      case MemberNode(:final field):
+        reads |= field == 'props';
+      case IndexNode(:final index):
+        reads |= !literalValue(index).found;
+      case CompNode(:final name, :final args):
+        final params = schema.calls[name]?.params ?? const <ParamDef>[];
+        for (final (i, param) in params.take(args.length).indexed) {
+          reads |=
+              _fieldParam.hasMatch(param.name) && !literalValue(args[i]).found;
+        }
+      default:
+    }
+  }
+
+  void walk(Object? value) {
+    switch (value) {
+      case Ast():
+        walkAst(value, visit);
+      case String():
+        reads |= value.contains('props');
+      case ElementNode(:final props):
+        props.values.forEach(walk);
+      case List():
+        value.forEach(walk);
+      case Map():
+        value.values.forEach(walk);
+    }
+  }
+
+  walk(result.root);
+  walk(result.rootExpression);
+  walk(result.stateDeclarations);
+  for (final query in result.queryStatements) {
+    walk([query.toolAst, query.argsAst, query.defaultsAst, query.refreshAst]);
+  }
+  for (final mutation in result.mutationStatements) {
+    walk([mutation.toolAst, mutation.argsAst]);
+  }
+  return reads;
+}
+
+/// The params that take the name of a field: `field`, `rowKey`, `setField`.
+final _fieldParam = RegExp('(field|key)\$', caseSensitive: false);
+
 final class _Walk {
-  _Walk(this.policy, this.schema, this.issues, this.stateDeclarations);
+  _Walk(this.policy, this.schema, this.issues, {this.readsProps = true});
 
   final ValidationPolicy policy;
   final CompiledSchema schema;
   final List<ValidationIssue> issues;
-  final Map<String, Object?> stateDeclarations;
-  final Set<String> _checkingStates = {};
-  final Set<Ast> _resolvingStatePaths = {};
-  final Set<Ast> _resolvingKnownValues = {};
-  final Set<Ast> _resolvingLegacySteps = {};
-  final Map<String, List<Object?>> _actionAliases = {};
+
+  /// Whether the program can read the props of an element.
+  final bool readsProps;
+
+  /// False in what a Query or Mutation sends: the host's tool gets it, and what
+  /// comes back is data that only the session sees.
+  var _checksObjects = true;
   int nodes = 0;
   int depth = 0;
   var _deep = false;
@@ -238,11 +350,9 @@ final class _Walk {
     final sid = el.statementId ?? id;
     final base = el.statementId != null ? '' : path; // paths are per statement
     _component(el.typeName, sid, base, level);
-    final params = schema.components[el.typeName] ?? const <ParamDef>[];
     for (final MapEntry(:key, :value) in el.props.entries) {
-      final param = params.where((p) => p.name == key).firstOrNull;
-      if (param != null && _isActionSlot(param.schema)) {
-        _scanLegacyActions(value, sid, '$base/$key', el.typeName);
+      if (key == 'type') {
+        _type(value, sid, '$base/$key', el.typeName, prop: true);
       }
       this.value(value, sid, '$base/$key', level, el.typeName);
     }
@@ -256,7 +366,9 @@ final class _Walk {
       ('refresh', query.refreshAst),
     ]) {
       if (ast != null) {
+        _checksObjects = name == 'defaults';
         this.ast(ast, query.statementId, '/$name', 0, null);
+        _checksObjects = true;
       }
     }
   }
@@ -267,8 +379,25 @@ final class _Walk {
       ('args', mutation.argsAst),
     ]) {
       if (ast != null) {
+        _checksObjects = false;
         this.ast(ast, mutation.statementId, '/$name', 0, null);
+        _checksObjects = true;
       }
+    }
+  }
+
+  /// The `type` fields of saved state, which is JSON.
+  void saved(Object? v, String path) {
+    switch (v) {
+      case List():
+        for (var i = 0; i < v.length; i++) {
+          saved(v[i], '$path/$i');
+        }
+      case Map():
+        if (v.containsKey('type')) _type(v['type'], 'context', path, null);
+        for (final e in v.entries) {
+          saved(e.value, '$path/${e.key}');
+        }
     }
   }
 
@@ -300,6 +429,7 @@ final class _Walk {
           value(v[i], sid, '$path/$i', level, component);
         }
       case Map():
+        if (v.containsKey('type')) _type(v['type'], sid, path, component);
         for (final e in v.entries) {
           value(e.value, sid, '$path/${e.key}', level, component);
         }
@@ -332,51 +462,19 @@ final class _Walk {
         }
         if (!node.isAtCall && schema.components.containsKey(name)) {
           _component(name, sid, path, level + 1);
-          final params = schema.components[name] ?? const <ParamDef>[];
-          for (var index = 0; index < args.length; index++) {
-            final a = args[index];
-            final param = index < params.length ? params[index] : null;
-            if (param != null && _isActionSlot(param.schema)) {
-              _scanLegacyActions(a, sid, path, name);
-            }
+          _typeArgs(node, sid, path, name);
+          for (final a in args) {
             ast(a, sid, path, level + 1, name);
           }
-        } else if (name == 'Each' && args.length >= 3) {
-          walk(args[0]);
-          walk(args[1]);
-          final alias = switch (args[1]) {
-            RefNode(:final name) => name,
-            StrNode(:final value) => value,
-            _ => null,
-          };
-          final values = _eachValues(args[0]);
-          final previous = alias == null ? null : _actionAliases[alias];
-          if (alias != null) {
-            if (values == null) {
-              _actionAliases.remove(alias);
-            } else {
-              _actionAliases[alias] = values;
-            }
-          }
-          try {
-            for (var i = 2; i < args.length; i++) {
-              walk(args[i]);
-            }
-          } finally {
-            if (alias != null) {
-              if (previous == null) {
-                _actionAliases.remove(alias);
-              } else {
-                _actionAliases[alias] = previous;
-              }
-            }
-          }
         } else {
+          _typeArgs(node, sid, path, component);
           args.forEach(walk);
         }
       case ArrNode(:final elements):
         elements.forEach(walk);
       case ObjNode(:final entries):
+        final type = entries.where((entry) => entry.$1 == 'type').lastOrNull;
+        if (type != null) _type(type.$2, sid, path, component);
         for (final (_, v) in entries) {
           walk(v);
         }
@@ -400,446 +498,86 @@ final class _Walk {
     }
   }
 
-  void _scanLegacyActions(
-    Object? value,
+  /// Reports a `type` field that names a step outside
+  /// [ValidationPolicy.allowedActions], or that is computed: any object can end
+  /// up where a control takes its action, so it does not matter where this one
+  /// is, and a program has too many ways to build a name. The [prop] of a
+  /// component is in no object until the program reads the props of an element.
+  void _type(
+    Object? type,
     String sid,
     String path,
     String? component, {
-    bool requireStringUrl = false,
+    bool prop = false,
   }) {
-    switch (value) {
-      case Map():
-        _scanLegacyMap(
-          value,
-          sid,
-          path,
-          component,
-          requireStringUrl: requireStringUrl,
-        );
-      case List():
-        for (var i = 0; i < value.length; i++) {
-          _scanLegacyActions(
-            value[i],
-            sid,
-            '$path/$i',
-            component,
-            requireStringUrl: requireStringUrl,
-          );
-        }
-      case Ast():
-        switch (value) {
-          case ObjNode(:final entries):
-            final literal = literalValue(value);
-            if (literal.found) {
-              _scanLegacyActions(
-                literal.value,
-                sid,
-                path,
-                component,
-                requireStringUrl: requireStringUrl,
-              );
-              break;
-            }
-            final steps = _lastField(entries, 'steps');
-            final planSteps = steps == null ? null : _statePathValues(steps);
-            if (planSteps != null &&
-                planSteps.any((value) => value is List || value is ArrNode)) {
-              for (final value in planSteps) {
-                if (value is List) {
-                  _scanLegacyPlanSteps(value, sid, path, component);
-                } else if (value is ArrNode) {
-                  _scanLegacyPlanSteps(value.elements, sid, path, component);
-                }
-              }
-            } else {
-              _scanLegacyStepAst(
-                value,
-                sid,
-                path,
-                component,
-                requireStringUrl: requireStringUrl,
-              );
-            }
-          case ArrNode(:final elements):
-            for (var i = 0; i < elements.length; i++) {
-              _scanLegacyActions(
-                elements[i],
-                sid,
-                '$path/$i',
-                component,
-                requireStringUrl: requireStringUrl,
-              );
-            }
-          case CompNode(name: 'Action', args: final args):
-            if (args.isNotEmpty) {
-              _scanLegacyActions(
-                args.first,
-                sid,
-                '$path/steps',
-                component,
-                requireStringUrl: true,
-              );
-            }
-          case RefNode(:final name):
-            for (final item in _actionAliases[name] ?? const <Object?>[]) {
-              _scanLegacyActions(
-                item,
-                sid,
-                path,
-                component,
-                requireStringUrl: requireStringUrl,
-              );
-            }
-          case TernaryNode(:final then, :final otherwise):
-            _scanLegacyActions(
-              then,
-              sid,
-              path,
-              component,
-              requireStringUrl: requireStringUrl,
-            );
-            _scanLegacyActions(
-              otherwise,
-              sid,
-              path,
-              component,
-              requireStringUrl: requireStringUrl,
-            );
-          case MemberNode() || IndexNode():
-            if (_resolvingStatePaths.add(value)) {
-              try {
-                final resolvedValues = _statePathValues(value);
-                if (resolvedValues != null) {
-                  for (final resolved in resolvedValues) {
-                    _scanLegacyActions(
-                      resolved,
-                      sid,
-                      path,
-                      component,
-                      requireStringUrl: requireStringUrl,
-                    );
-                  }
-                }
-              } finally {
-                _resolvingStatePaths.remove(value);
-              }
-            }
-          case StateRefNode(:final name):
-            if (_checkingStates.add(name) &&
-                stateDeclarations.containsKey(name)) {
-              _scanLegacyActions(
-                stateDeclarations[name],
-                sid,
-                '$path/\$$name',
-                component,
-                requireStringUrl: requireStringUrl,
-              );
-              _checkingStates.remove(name);
-            }
-          default:
-        }
-    }
-  }
-
-  List<Object?>? _statePathValues(Ast node) {
-    if (!_resolvingKnownValues.add(node)) return null;
-    try {
-      final literal = literalValue(node);
-      if (literal.found) return [literal.value];
-      switch (node) {
-        case StateRefNode(:final name):
-          if (!stateDeclarations.containsKey(name)) return null;
-          final value = stateDeclarations[name];
-          if (value is Ast &&
-              (value is StateRefNode ||
-                  value is MemberNode ||
-                  value is IndexNode)) {
-            return _statePathValues(value);
-          }
-          return [value];
-        case RefNode(:final name):
-          return _actionAliases[name];
-        case MemberNode(:final object, :final field):
-          final objects = _statePathValues(object);
-          return _projectStateValues(objects, field);
-        case IndexNode(:final object, :final index):
-          final literalIndex = literalValue(index);
-          if (!literalIndex.found) return null;
-          final objects = _statePathValues(object);
-          return _projectStateValues(objects, Js.string(literalIndex.value));
-        case ObjNode() || ArrNode():
-          return [node];
-        default:
-          return null;
-      }
-    } finally {
-      _resolvingKnownValues.remove(node);
-    }
-  }
-
-  List<Object?>? _projectStateValues(List<Object?>? objects, String key) {
-    if (objects == null) return null;
-    final values = <Object?>[];
-    for (final object in objects) {
-      final value = _stateProperty(object, key);
-      if (value is Ast) {
-        final literal = literalValue(value);
-        if (literal.found) {
-          values.add(literal.value);
-        } else if (value is StateRefNode ||
-            value is MemberNode ||
-            value is IndexNode) {
-          values.addAll(_statePathValues(value) ?? [value]);
-        } else {
-          values.add(value);
-        }
-      } else {
-        values.add(value);
-      }
-    }
-    return values;
-  }
-
-  Object? _stateProperty(Object? object, String key) {
-    if (object is ObjNode) return _lastField(object.entries, key);
-    if (object is ArrNode) {
-      if (key == 'length') return NumNode(object.elements.length);
-      if (Js.isArrayIndex(key) && int.parse(key) < object.elements.length) {
-        return object.elements[int.parse(key)];
-      }
-      return null;
-    }
-    return Js.property(object, key);
-  }
-
-  List<Object?>? _eachValues(Ast source) {
-    if (source case ArrNode(:final elements)) {
-      final values = <Object?>[];
-      for (final element in elements) {
-        final elementValues = _statePathValues(element);
-        if (elementValues == null) return null;
-        values.addAll(elementValues);
-      }
-      return values;
-    }
-    final sourceValues = _statePathValues(source);
-    if (sourceValues == null) return null;
-    final values = <Object?>[];
-    for (final value in sourceValues) {
-      if (value is List) {
-        values.addAll(value);
-      } else if (value is ArrNode) {
-        values.addAll(value.elements);
-      } else {
-        return null;
-      }
-    }
-    return values;
-  }
-
-  bool _mayBeString(Object? value) {
-    if (value is String) return true;
-    if (value is! Ast) return false;
-    final knownValues = _statePathValues(value);
-    return knownValues == null || knownValues.any((known) => known is String);
-  }
-
-  Ast? _lastField(List<(String, Ast)> entries, String name) =>
-      entries.reversed.where((entry) => entry.$1 == name).firstOrNull?.$2;
-
-  void _scanLegacyMap(
-    Map value,
-    String sid,
-    String path,
-    String? component, {
-    required bool requireStringUrl,
-  }) {
-    final steps = value['steps'];
-    if (steps is List) {
-      _scanLegacyPlanSteps(steps, sid, path, component);
-    } else if (steps is Ast) {
-      final planSteps = _statePathValues(steps);
-      if (planSteps != null &&
-          planSteps.any((value) => value is List || value is ArrNode)) {
-        for (final value in planSteps) {
-          if (value is List) {
-            _scanLegacyPlanSteps(value, sid, path, component);
-          } else if (value is ArrNode) {
-            _scanLegacyPlanSteps(value.elements, sid, path, component);
-          }
-        }
-      } else {
-        _scanLegacyStep(
-          value,
-          sid,
-          path,
-          component,
-          requireStringUrl: requireStringUrl,
-        );
-      }
-    } else {
-      _scanLegacyStep(
-        value,
-        sid,
-        path,
-        component,
-        requireStringUrl: requireStringUrl,
-      );
-    }
-  }
-
-  void _scanLegacyPlanSteps(
-    Iterable<Object?> steps,
-    String sid,
-    String path,
-    String? component,
-  ) {
-    var index = 0;
-    for (final step in steps) {
-      if (step is Ast) {
-        _scanLegacyStepAst(
-          step,
-          sid,
-          '$path/steps/$index',
-          component,
-          requireStringUrl: true,
-        );
-      } else {
-        _scanLegacyStep(
-          step,
-          sid,
-          '$path/steps/$index',
-          component,
-          requireStringUrl: true,
-        );
-      }
-      index++;
-    }
-  }
-
-  void _scanLegacyStep(
-    Object? value,
-    String sid,
-    String path,
-    String? component, {
-    required bool requireStringUrl,
-  }) {
-    if (value is! Map) return;
-    final type = value['type'];
-    if (type is String) {
-      _legacyActionType(
-        type,
-        sid,
-        path,
-        component,
-        openUrlIsValid: !requireStringUrl || _mayBeString(value['url']),
-      );
-    }
-  }
-
-  void _scanLegacyStepAst(
-    Ast value,
-    String sid,
-    String path,
-    String? component, {
-    required bool requireStringUrl,
-  }) {
-    if (value is! ObjNode) {
-      if (value is! RefNode &&
-          value is! StateRefNode &&
-          value is! MemberNode &&
-          value is! IndexNode) {
-        return;
-      }
-      if (!_resolvingLegacySteps.add(value)) return;
-      try {
-        for (final candidate in _statePathValues(value) ?? const <Object?>[]) {
-          if (candidate is Map) {
-            _scanLegacyStep(
-              candidate,
-              sid,
-              path,
-              component,
-              requireStringUrl: requireStringUrl,
-            );
-          } else if (candidate is ObjNode) {
-            _scanLegacyStepAst(
-              candidate,
-              sid,
-              path,
-              component,
-              requireStringUrl: requireStringUrl,
-            );
-          }
-        }
-      } finally {
-        _resolvingLegacySteps.remove(value);
-      }
-      return;
-    }
-    final type = _lastField(value.entries, 'type');
-    if (type != null) {
-      final typeValues = _statePathValues(type);
-      for (final typeValue in typeValues ?? const <Object?>[]) {
-        if (typeValue is! String) continue;
-        _legacyActionType(
-          typeValue,
-          sid,
-          path,
-          component,
-          openUrlIsValid:
-              !requireStringUrl ||
-              _mayBeString(_lastField(value.entries, 'url')),
-        );
-      }
-    }
-  }
-
-  bool _isActionSlot(Object? schemaNode) {
-    bool hasStepShape(Object? node) {
-      if (node is Map) {
-        final properties = node['properties'];
-        final typeSchema = properties is Map ? properties['type'] : null;
-        if (typeSchema is Map &&
-            const {
-              'open_url',
-              'continue_conversation',
-            }.contains(typeSchema['const'])) {
-          return true;
-        }
-        return ['anyOf', 'oneOf'].any(
-          (key) => node[key] is List && (node[key] as List).any(hasStepShape),
-        );
-      }
-      return false;
-    }
-
-    return hasStepShape(schemaNode);
-  }
-
-  void _legacyActionType(
-    String type,
-    String sid,
-    String path,
-    String? component, {
-    bool openUrlIsValid = true,
-  }) {
-    final action = switch (type) {
-      'open_url' when openUrlIsValid => 'OpenUrl',
-      'continue_conversation' => 'ToAssistant',
-      _ => null,
-    };
     final allowed = policy.allowedActions;
-    if (action != null && allowed != null && !allowed.contains(action)) {
-      issues.add(
-        ValidationIssue(
-          code: 'action-not-allowed',
-          message: 'Action @$action is not allowed',
-          statementId: sid,
-          component: component,
-          path: path.isEmpty ? null : path,
-        ),
-      );
+    if (allowed == null || !_checksObjects) return;
+    final refused = {
+      for (final MapEntry(:key, :value) in _stepTypes.entries)
+        if (!allowed.contains(value)) key: value,
+    };
+    if (refused.isEmpty) return;
+    final message = _refusal(type, refused, computed: !prop || readsProps);
+    if (message == null) return;
+    issues.add(
+      ValidationIssue(
+        code: 'action-not-allowed',
+        message: message,
+        statementId: sid,
+        component: component,
+        path: path.isEmpty ? null : path,
+      ),
+    );
+  }
+
+  /// Why [type] is not a fine `type` field, or null when it is one: a string
+  /// that is no step of [refused], a number, a boolean, null, or a ternary
+  /// whose two results are fine. Anything else is refused when [computed].
+  String? _refusal(
+    Object? type,
+    Map<String, String> refused, {
+    required bool computed,
+  }) {
+    if (type is TernaryNode) {
+      return _refusal(type.then, refused, computed: computed) ??
+          _refusal(type.otherwise, refused, computed: computed);
+    }
+    final literal = type is Ast
+        ? literalValue(type)
+        : (found: true, value: type);
+    switch (literal.value) {
+      case final String word when literal.found:
+        final action = refused[word];
+        return action == null ? null : 'Action @$action is not allowed';
+      case num() || bool() || null when literal.found:
+        return null;
+      default:
+        return computed
+            ? 'A computed "type" can be an action that is not allowed: '
+                  '${refused.values.map((name) => '@$name').join(', ')}'
+            : null;
+    }
+  }
+
+  /// The `type` fields that a call sets: the argument of a param with that
+  /// name, which can be read back from the props of an element or the params of
+  /// an action, and the value of `@Update(list, field, value, "type", ...)`,
+  /// also when the name of that field is computed.
+  void _typeArgs(CompNode call, String sid, String path, String? component) {
+    final args = call.args;
+    final props = call.isAtCall ? null : schema.components[call.name];
+    final params =
+        props ?? schema.calls[call.name]?.params ?? const <ParamDef>[];
+    for (final (i, param) in params.take(args.length).indexed) {
+      if (param.name == 'type') {
+        _type(args[i], sid, path, component, prop: props != null);
+      }
+      if (param.name == 'setField' && i + 1 < args.length) {
+        final field = literalValue(args[i]);
+        if (!field.found || field.value == 'type') {
+          _type(args[i + 1], sid, path, component);
+        }
+      }
     }
   }
 

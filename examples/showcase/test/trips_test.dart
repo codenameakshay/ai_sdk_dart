@@ -55,9 +55,6 @@ class _SlowStorage extends MemoryTripStorage {
   }
 }
 
-List<ConversationMessage> _messages(Trips trips) =>
-    trips.chat.conversationController.backend.conversation.messages;
-
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
@@ -208,42 +205,6 @@ void main() {
     await asking;
   });
 
-  test('edits of two answers at once are both kept', () async {
-    final trips = recordedTrips();
-    addTearDown(trips.dispose);
-    await trips.chat.sendText(planPrompt);
-    await trips.chat.sendText(costPrompt);
-    final backend = trips.chat.conversationController.backend;
-    ConversationMessage edited(ConversationMessage message, String text) =>
-        ConversationMessage(
-          id: message.id,
-          role: message.role,
-          parts: [TextPart(id: '${message.id}-text', text: text)],
-        );
-    final before = _messages(trips);
-    final edits = backend as ConversationMessageEditBackend;
-    await Future.wait([
-      edits.updateMessage(edited(before[1], 'one')),
-      edits.updateMessage(edited(before[3], 'two')),
-    ]);
-    expect(answerText(_messages(trips)[1]), 'one');
-    expect(answerText(_messages(trips)[3]), 'two');
-  });
-
-  test('an edit right before a question does not stop the answer', () async {
-    final trips = recordedTrips();
-    addTearDown(trips.dispose);
-    await trips.chat.sendText(planPrompt);
-    final edits =
-        trips.chat.conversationController.backend
-            as ConversationMessageEditBackend;
-    final edit = edits.updateMessage(_messages(trips)[1]);
-    await trips.chat.sendText(costPrompt);
-    await edit;
-    expect(_messages(trips), hasLength(4));
-    expect(_messages(trips).last.status, ConversationMessageStatus.complete);
-  });
-
   test('leaving a trip stops its answer, and asking again works', () async {
     final trips = recordedTrips(speed: 5);
     addTearDown(trips.dispose);
@@ -260,7 +221,7 @@ void main() {
     );
 
     trips.open(trip);
-    await trips.chat.reload();
+    await trips.askAgain();
     expect(trips.chat.status, ChatStatus.ready);
     expect(trips.chat.chatMessages, hasLength(2));
   });

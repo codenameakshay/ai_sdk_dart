@@ -13,7 +13,6 @@ import 'package:open_intelligent_ui_maps/open_intelligent_ui_maps.dart';
 
 import 'demo.dart';
 import 'replay_client.dart';
-import 'trip_backend.dart';
 import 'trip_store.dart';
 
 /// Where the app gets its answers when it is not playing recorded ones.
@@ -283,11 +282,9 @@ class Trips extends ChangeNotifier {
     _lastSaved = _encoded(trip.conversation);
     _chat = ConversationChatController(
       ConversationController(
-        TripBackend(
-          RemoteConversationBackend(
-            initial: trip.conversation,
-            transport: _transportFor(trip),
-          ),
+        RemoteConversationBackend(
+          initial: trip.conversation,
+          transport: _transportFor(trip),
         ),
       ),
     )..addListener(_onChatChange);
@@ -307,10 +304,22 @@ class Trips extends ChangeNotifier {
     }
   }
 
+  /// Asks the last question again.
+  Future<void> askAgain() async {
+    final controller = _chat.conversationController;
+    if (controller.retryInfo.isAvailable) return _chat.reload();
+    // After a stopped calendar question a retry is not allowed, because its tool
+    // may have run. Here it runs only after a new approval.
+    final question = controller.conversation.messages.lastWhere(
+      (message) => message.role == ConversationRole.user,
+    );
+    await _chat.sendText(answerText(question));
+  }
+
   RemoteConversationTransport _transportFor(Trip trip) {
     final server = this.server;
-    // The model travels in a header, because the transport cannot add a field
-    // to the body.
+    // The model travels in a header: the server has a handler for each model,
+    // and picks it before it reads the body.
     Map<String, String> headers() => {
       modelHeader: trip.model.name,
       if (!trip.isRecorded && server != null)

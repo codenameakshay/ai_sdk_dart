@@ -80,8 +80,29 @@ A script checks each recorded answer
 the controls, presses the button, adds up the costs for all 30 combinations, and
 refuses text that repeats the instructions. If an answer fails, the recorder asks
 again. The line below each page says how many tries it took, and the recording keeps
-the reasons for each refusal. A question that never got a good answer is left out,
-and the app says so. We also looked at every recorded page. Nobody edited an answer.
+the reasons for each refusal. A question that never got a good answer would be left
+out, and the app would say so.
+
+| On 23 December 2026 | `claude-haiku-5-5` | `gemini-3.5-flash-lite` |
+| --- | --- | --- |
+| Recorded answers | 25 of 25 | 25 of 25 |
+| Good on the first try | 19 | 14 |
+| Refused answers in all | 26 | 20 |
+| Most tries for one answer | 16 | 5 |
+
+Claude needed the 16 tries for the page after "Approve" on the first plan. It kept
+adding buttons that the app has no answer for, such as "Plan another weekend in
+Porto". A page may repeat at most four words in a row from the instructions, apart
+from the texts of the form, "Add it to my calendar" and "want to change the plan".
+
+We also looked at every page, but we neither edited an answer nor picked one by hand.
+So the pages have flaws that a script can't see:
+
+- Gemini's page after "Deny" on the relaxed plan with food says that the stops are
+  listed there. They are not.
+- Claude's page after "Approve" on the first plan offers to change the pace "above".
+  The form is on the page before it.
+- On Gemini's first cost page, the label of the total touches the price.
 
 "More questions" is different: a separate test asked 50 questions once each, with the
 default instructions, and nothing was asked again or left out. The files in
@@ -91,7 +112,7 @@ and the last word came, so the app spreads the text evenly between the two.
 ## How it works
 
 ```
-Trips -> ConversationChatController -> TripBackend -> RemoteConversationTransport
+Trips -> ConversationChatController -> RemoteConversationBackend -> RemoteConversationTransport
                                                             |
                               with a server  -> HTTP -> ai_sdk_server -> Claude or Gemini
                               without one    -> ReplayClient -> assets/recordings/
@@ -109,8 +130,8 @@ Trips -> ConversationChatController -> TripBackend -> RemoteConversationTranspor
   recorded plan belongs to one model, so there a change starts a new trip.
 - **Saved trips.** `ConversationCodec` turns a trip into JSON. In a browser the trips
   stay in its storage. The native apps keep them only until you close the app.
-- **Gaps in the SDK.** `lib/trip_backend.dart` holds most of the workarounds.
-  Search for "SDK gap" to find them all.
+- **Gaps in the SDK.** Search for "SDK gap" to find what this app does itself because
+  the packages don't.
 
 ## The server
 
@@ -127,9 +148,11 @@ your own machine may call it. It logs errors without prompts, answers or keys.
 
 ## The map
 
-On the web, light mode loads tiles from OpenStreetMap under its
-[tile policy](https://operations.osmfoundation.org/policies/tiles/). Dark mode and
-the native apps show the pins on a plain background. The tests load no tiles.
+In light mode, the map loads tiles from OpenStreetMap under its
+[tile policy](https://operations.osmfoundation.org/policies/tiles/). If you build your
+own app from this one, put its name into `userAgent` in `lib/theme.dart`. Dark mode
+shows the pins on a plain background, because OpenStreetMap has no dark tiles. The
+tests load no tiles.
 
 ## Record the answers again
 
@@ -142,7 +165,9 @@ GOOGLE_API_KEY=... dart run tool/record.dart gemini
 This asks each model 25 questions, up to three times each, and prints the reason for
 each refusal and the cost. A calendar question can come more often: each approval
 counts once, so a bad answer after it needs a new question. The file is written after
-every answer. If the recorder stops halfway, go on with `missing`. To ask for less:
+every answer. If the recorder stops halfway, go on with `missing`. On 23 December 2026 a
+full run cost about US$0.06 for Claude and US$0.18 for Gemini, and the answers that were
+still missing cost a few cents more. To ask for less:
 
 | Command | What it records |
 | --- | --- |

@@ -144,8 +144,11 @@ OpenUiTheme _answerTheme(ThemeData theme) {
 const _openStreetMap = MapTiles(
   light: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
   dark: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
-  attribution: '© OpenStreetMap contributors',
-  // Only the web build can open a link, see `open_link_web.dart`.
+  // Only the web build can open a link, see `open_link_web.dart`. The native
+  // apps write the address.
+  attribution: kIsWeb
+      ? '© OpenStreetMap contributors'
+      : '© OpenStreetMap contributors, openstreetmap.org/copyright',
   attributionUrl: kIsWeb ? 'https://www.openstreetmap.org/copyright' : null,
   userAgent: 'Weekender/1.0 (showcase app of AI SDK Dart)',
 );

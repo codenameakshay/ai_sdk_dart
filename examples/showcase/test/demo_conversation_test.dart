@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:ai_sdk_flutter_ui/ai_sdk_flutter_ui.dart' show ChatStatus;
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
@@ -161,6 +162,63 @@ void main() {
     trips.open(trip);
     await tester.settle();
     expect(find.textContaining('for 6 travellers'), findsOneWidget);
+    await tester.closeShowcase(trips);
+  });
+
+  testWidgets('a slider on an older page works while the next answer arrives, '
+      'and the trip remembers it', (tester) async {
+    final trips = recordedTrips(speed: 5);
+    await tester.pumpShowcase(trips);
+    Future<void> finish() async {
+      for (var i = 0; i < 40 && trips.chat.isLoading; i++) {
+        await tester.settle();
+      }
+    }
+
+    for (final question in [planPrompt, costPrompt]) {
+      unawaited(trips.chat.sendText(question));
+      await finish();
+    }
+    unawaited(trips.chat.sendText(calendarPrompt));
+    await tester.pump(const Duration(milliseconds: 40));
+    expect(trips.chat.isLoading, isTrue);
+    final travellers = find.byType(Slider).first;
+    await tester.ensureVisible(travellers);
+    await tester.pump(const Duration(milliseconds: 10));
+    final track = tester.getRect(travellers);
+    await tester.tapAt(track.centerRight - const Offset(6, 0));
+    await tester.pump(const Duration(milliseconds: 10));
+    expect(trips.chat.isLoading, isTrue);
+    expect(find.textContaining('for 6 travellers'), findsOneWidget);
+
+    await finish();
+    expect(trips.chat.status, ChatStatus.awaitingApproval);
+    expect(find.textContaining('for 6 travellers'), findsOneWidget);
+    await tester.settle();
+    final trip = trips.saved.single;
+    trips.startNew();
+    await tester.settle();
+    trips.open(trip);
+    await tester.settle();
+    expect(find.textContaining('for 6 travellers'), findsOneWidget);
+    await tester.closeShowcase(trips);
+  });
+
+  testWidgets('a stopped calendar question can be asked again', (tester) async {
+    final trips = recordedTrips(speed: 5);
+    await tester.pumpShowcase(trips);
+    await tester.tapText(planPrompt);
+    unawaited(trips.chat.sendText(calendarPrompt));
+    final preparing = find.text('Preparing the events');
+    for (var i = 0; i < 30 && preparing.evaluate().isEmpty; i++) {
+      await tester.runAsync(() => Future<void>.delayed(Duration.zero));
+      await tester.pump(const Duration(milliseconds: 20));
+    }
+    expect(preparing, findsOneWidget);
+    unawaited(trips.chat.stop());
+    await tester.settle();
+    await tester.tapText('Ask again');
+    expect(find.text('Approve'), findsOneWidget);
     await tester.closeShowcase(trips);
   });
 

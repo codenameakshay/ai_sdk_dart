@@ -13,43 +13,32 @@ const _plans = [
   'full-views',
 ];
 
-/// What has no recorded answer, because none passed in many attempts.
-const _leftOut = {
-  'claude': {'calendar/first/approved', 'calendar/first/denied'},
-  'gemini': {'calendar/first/approved', 'calendar/first/denied'},
-};
-
 void main() {
   // Tests also run from the root of the repository.
   final folder = Directory('../assets/recordings').existsSync()
       ? '../assets/recordings'
       : 'examples/showcase/assets/recordings';
-  for (final MapEntry(key: model, value: leftOut) in _leftOut.entries) {
+  for (final model in ['claude', 'gemini']) {
     group(model, () {
       final source = File('$folder/$model.json').readAsStringSync();
       final recording = jsonDecode(source) as Map;
       final answers = (recording['answers'] as Map).cast<String, Map>();
 
-      test('answers every question about every plan, or says why not', () {
+      test('answers every question about every plan', () {
         expect(
           answers.keys,
-          unorderedEquals(
-            {
-              'plan',
-              for (final plan in _plans) ...[
-                if (plan != 'first') 'update/$plan',
-                'cost/$plan',
-                'calendar/$plan',
-                'calendar/$plan/approved',
-                'calendar/$plan/denied',
-              ],
-            }.difference(leftOut),
-          ),
+          unorderedEquals([
+            'plan',
+            for (final plan in _plans) ...[
+              if (plan != 'first') 'update/$plan',
+              'cost/$plan',
+              'calendar/$plan',
+              'calendar/$plan/approved',
+              'calendar/$plan/denied',
+            ],
+          ]),
         );
-        expect(
-          (recording['unanswered'] as Map).keys,
-          leftOut.where((key) => key.startsWith('update/')),
-        );
+        expect(recording['unanswered'], isEmpty);
       });
 
       for (final MapEntry(:key, :value) in answers.entries) {

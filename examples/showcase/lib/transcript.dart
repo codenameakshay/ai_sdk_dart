@@ -185,7 +185,7 @@ class _Turn extends StatelessWidget {
               text: unanswered
                   ? 'This question has no answer.'
                   : 'You stopped this answer.',
-              onRetry: chat.reload,
+              onRetry: trips.askAgain,
             ),
       ],
     );
@@ -311,7 +311,7 @@ class _Problem extends StatelessWidget {
                   'this model, and that the app has its token.'
             : 'The answer did not arrive. Check that the server is running, '
                   'then try again.',
-        onRetry: trips.canAsk ? trips.chat.reload : null,
+        onRetry: trips.canAsk ? trips.askAgain : null,
       ),
     );
   }

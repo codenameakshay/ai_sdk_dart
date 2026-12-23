@@ -453,6 +453,16 @@ Widget _ring(OpenUiTheme theme) => Container(
   ),
 );
 
+final _iconName = RegExp(r'^[a-z][a-z0-9]*(-[a-z0-9]+)*$');
+
+/// Whether [marker] is exactly the name of an icon that can be drawn here,
+/// such as "map-pin". "Sun" is a day and "x" a step, and both stay text.
+bool _isIconMarker(BuildContext context, String? marker) =>
+    marker != null &&
+    !_stepMarker.hasMatch(marker) &&
+    _iconName.hasMatch(marker) &&
+    Glyph.has(context, marker);
+
 Widget _customMarker(OpenUiTheme theme, String marker) {
   if (_stepMarker.hasMatch(marker)) {
     return Container(
@@ -502,8 +512,13 @@ Widget buildList(BuildContext context, OpenUiNode node) {
       if (item is String || item is num || _isListItem(item)) (index, item),
   ];
   final customs = [for (final (_, item) in entries) _itemMarker(item)];
-  final wide = customs.any((m) => m != null && m.length > 2);
-  final chips = customs.any((m) => m != null && _stepMarker.hasMatch(m));
+  final icons = [for (final m in customs) _isIconMarker(context, m)];
+  final wide = customs.indexed.any(
+    (m) => m.$2 != null && m.$2!.length > 2 && !icons[m.$1],
+  );
+  final chips =
+      icons.contains(true) ||
+      customs.any((m) => m != null && _stepMarker.hasMatch(m));
   final hasColumn = !none || customs.any((m) => m != null);
   final bullet = !numbered && !none;
   final compact = MediaQuery.sizeOf(context).width <= 640;
@@ -518,7 +533,8 @@ Widget buildList(BuildContext context, OpenUiNode node) {
   for (final (k, (index, item)) in entries.indexed) {
     final last = k == entries.length - 1;
     final custom = customs[k];
-    final textMarker = custom != null && !_stepMarker.hasMatch(custom);
+    final icon = icons[k];
+    final textMarker = custom != null && !icon && !_stepMarker.hasMatch(custom);
     final rich = item is OpenUiElement && _isRich(item);
     final id = item is OpenUiElement
         ? node.childId(item, k, slot: 'items')
@@ -535,7 +551,9 @@ Widget buildList(BuildContext context, OpenUiNode node) {
         : _richText(context, node, jsString(item), const TextStyle());
 
     Widget? mark;
-    if (custom != null) {
+    if (icon) {
+      mark = Glyph(custom, size: 16, color: theme.muted, strokeWidth: 2);
+    } else if (custom != null) {
       mark = _customMarker(theme, custom);
     } else if (!none) {
       mark = ExcludeSemantics(
@@ -548,7 +566,7 @@ Widget buildList(BuildContext context, OpenUiNode node) {
     }
     final markerBox = mark == null
         ? null
-        : numbered && !textMarker
+        : numbered && !textMarker && !icon
         ? SizedBox.square(
             dimension: 24,
             child: custom == null

@@ -131,6 +131,9 @@ model text ──► OpenUiSession.update(text, streaming)
 18. **List functions also take their values as separate arguments:** `@Max($n - 1, 1)`, and the same for `@Min`,
     `@Sum`, `@Avg`, `@Count`, `@First` and `@Last`. lang-core gives 0 or nothing for that, and reports no error, so
     a page showed wrong totals. A list as the first argument works as in lang-core.
+19. **A `ListItem` marker that is exactly an icon's name draws that icon.** The reference shows the name as text, and
+    models write "map-pin" or "utensils" beside every row. Only a lower-case name of an icon that can be drawn
+    counts, so "Sun", "09:00", "x" and an app's own text stay text.
 
 ## Chat integration
 

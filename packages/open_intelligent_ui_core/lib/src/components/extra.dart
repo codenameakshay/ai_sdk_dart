@@ -26,7 +26,7 @@ Widget buildCarousel(BuildContext context, OpenUiNode node) {
   if (RepeatedLayout.isUsedUp(context)) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
-      spacing: gap,
+      spacing: items.isEmpty ? 0 : gap,
       children: [for (final item in items) item.widget],
     );
   }

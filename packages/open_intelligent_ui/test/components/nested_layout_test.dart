@@ -97,6 +97,7 @@ Future<OpenUiSession> _pump(
   bool streaming = false,
   double width = 390,
   List<ActionEvent>? events,
+  Map<String, OpenUiBuilder> own = const {},
 }) async {
   tester.view.physicalSize = Size(width, 2000);
   tester.view.devicePixelRatio = 1;
@@ -114,7 +115,7 @@ Future<OpenUiSession> _pump(
             onToAssistant: events?.add,
             builders: (name) => name == 'Caption'
                 ? (context, node) => _Counted(child: caption(context, node))
-                : intelligentUiBuilders(name),
+                : own[name] ?? intelligentUiBuilders(name),
           ),
         ),
       ),
@@ -178,6 +179,46 @@ void main() {
       }
     }
     expect(find.text('end'), findsOneWidget);
+  });
+
+  testWidgets('a row measures a text with a component of the app in it that '
+      'has a LayoutBuilder', (tester) async {
+    const program =
+        'Row([Col([Text(["A", Badge("B")])]), '
+        'Text("Harder to change quickly, but house sharing is an option.")])';
+    await _pump(
+      tester,
+      program,
+      own: {
+        'Badge': (context, node) =>
+            LayoutBuilder(builder: (context, box) => const Text('B')),
+      },
+    );
+    expect(tester.takeException(), isNull);
+    expect(tester.getSize(find.text('B')).width, greaterThan(0));
+  });
+
+  for (final (name, empty) in [
+    ('Row', 'Row([])'),
+    ('Grid', 'Grid([])'),
+    ('Carousel', 'Carousel([])'),
+    ('Col with a gap', 'Col([], 2)'),
+  ]) {
+    testWidgets('a row measures an empty $name deep in rows', (tester) async {
+      String row(String x) =>
+          'Row([$x, Caption("Harder to change quickly, but house sharing or '
+          'refinancing are long-term options.")], 1, "stretch")';
+      await _pump(tester, _nested(7, [row], 'Col([$empty, Caption("x")])'));
+      expect(tester.takeException(), isNull);
+      expect(find.text('x'), findsOneWidget);
+    });
+  }
+
+  testWidgets('a timer deep in a Table has the width that it needs', (
+    tester,
+  ) async {
+    await _pump(tester, _nested(8, [_containers['Table']!], 'Timer(10, "T")'));
+    expect(tester.takeException(), isNull);
   });
 
   for (final MapEntry(key: name, value: container) in {

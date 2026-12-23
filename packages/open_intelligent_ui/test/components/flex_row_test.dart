@@ -397,4 +397,51 @@ void main() {
       expect(rect.bottom, lessThanOrEqualTo(row.bottom));
     }
   });
+
+  testWidgets('a row that gets a limited height in a later frame makes room '
+      'for a stretched child that grew by itself', (tester) async {
+    final tall = ValueNotifier(false);
+    final limited = ValueNotifier(false);
+    addTearDown(tall.dispose);
+    addTearDown(limited.dispose);
+    // The same widget in each build, as the page in an app that changes
+    // nothing but the room around it.
+    final row = FlexRow(
+      align: FlexAlign.stretch,
+      children: [
+        ValueListenableBuilder(
+          valueListenable: tall,
+          builder: (context, tall, _) =>
+              Column(children: [_box(_a, 40, tall ? 90 : 20)]),
+        ),
+        _box(_b, 50, 30),
+      ],
+    );
+    await tester.pumpWidget(
+      Align(
+        alignment: Alignment.topLeft,
+        child: SingleChildScrollView(
+          child: ValueListenableBuilder(
+            valueListenable: limited,
+            builder: (context, limited, child) => ConstrainedBox(
+              constraints: BoxConstraints(
+                maxWidth: 300,
+                maxHeight: limited ? 1000 : double.infinity,
+              ),
+              child: child,
+            ),
+            child: row,
+          ),
+        ),
+      ),
+    );
+    expect(_render(tester).size.height, 30);
+    tall.value = true;
+    await tester.pump(const Duration(milliseconds: 16));
+    // The stretched child has a fixed height, so the row does not know yet.
+    expect(tester.takeException(), isFlutterError);
+    limited.value = true;
+    await tester.pump(const Duration(milliseconds: 16));
+    expect(_render(tester).size.height, 90);
+  });
 }

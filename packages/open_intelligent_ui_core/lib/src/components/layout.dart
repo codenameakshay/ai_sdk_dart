@@ -472,7 +472,8 @@ Widget _column(
   final column = Column(
     crossAxisAlignment: cross,
     mainAxisAlignment: main,
-    spacing: gap ?? 0,
+    // Flutter gives a column that has a gap and no child a height below 0.
+    spacing: items.isEmpty ? 0 : gap ?? 0,
     children: flow
         ? [
             for (final (i, item) in items.indexed) ...[

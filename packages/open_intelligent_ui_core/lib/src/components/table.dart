@@ -509,8 +509,9 @@ class RenderIuiTable extends RenderBox
           max: child.getMaxIntrinsicWidth(double.infinity),
         );
       case _Kind.unmeasured:
-        // Room for the next table and what is in it; the table scrolls sideways.
-        const min = 240.0;
+        // Room for the next table and what is in it, or for what cannot be
+        // narrower, such as a timer; the table scrolls sideways.
+        final min = math.max(240.0, minContentWidth(child));
         return (min: min, max: math.max(min, _availableWidth / _columns));
       case _Kind.component:
         child.layout(

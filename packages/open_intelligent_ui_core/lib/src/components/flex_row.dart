@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 
 import 'package:flutter/rendering.dart';
+import 'package:flutter/scheduler.dart';
 import 'package:flutter/widgets.dart';
 
 /// How a [FlexRow] child takes free space: `grow` 0 keeps its own width
@@ -144,10 +145,17 @@ double minContentWidth(RenderBox child) {
   _measuresWords = true;
   final checking = RenderObject.debugCheckingIntrinsics;
   try {
+    // Only in debug builds: a LayoutBuilder of the app throws when it is asked,
+    // and Flutter lets a box that an error leaves in a dry layout do no other
+    // one. The flag makes the LayoutBuilder count as 0 there too, but Flutter
+    // remembers nothing then.
+    assert(() {
+      if (_refusesQuestions(child)) RenderObject.debugCheckingIntrinsics = true;
+      return true;
+    }());
     return child.getMinIntrinsicWidth(double.infinity);
   } on FlutterError {
-    // Only in debug builds, for a LayoutBuilder of the app. The flag makes it
-    // count as 0 there too.
+    // Another box that throws in debug builds.
     RenderObject.debugCheckingIntrinsics = true;
     return child.getMinIntrinsicWidth(double.infinity);
   } finally {
@@ -158,6 +166,20 @@ double minContentWidth(RenderBox child) {
 
 /// Whether [minContentWidth] runs.
 bool _measuresWords = false;
+
+/// Whether a LayoutBuilder that is not in a [RoomBuilder] can be asked in
+/// [box]. Nothing asks a child that a Stack gives a place.
+bool _refusesQuestions(RenderObject box) {
+  if (box is _RenderRoom) return false;
+  if (box is RenderAbstractLayoutBuilderMixin) return true;
+  var refuses = false;
+  box.visitChildren((child) {
+    final data = child.parentData;
+    if (refuses || data is StackParentData && data.isPositioned) return;
+    refuses = _refusesQuestions(child);
+  });
+  return refuses;
+}
 
 /// A [LayoutBuilder] that [minContentWidth] can ask, and counts as 0.
 class RoomBuilder extends StatelessWidget {
@@ -511,7 +533,10 @@ class RenderFlexRow extends RenderBox
 
   /// The lines of the last layout. A row around this one that stretches it lays
   /// it out a second time right after, with the same width and a limited height.
-  ({double available, List<_Line> lines})? _found;
+  ///
+  /// They hold for one frame: a child that this row stretched does not tell the
+  /// row when its content grows later.
+  ({double available, Duration frame, List<_Line> lines})? _found;
 
   @override
   void markNeedsLayout() {
@@ -546,10 +571,16 @@ class RenderFlexRow extends RenderBox
   void performLayout() {
     final available = constraints.maxWidth;
     final again = constraints.hasBoundedHeight;
-    final lines = again && _found?.available == available
-        ? _found!.lines
+    final frame = SchedulerBinding.instance.currentSystemFrameTimeStamp;
+    final found = _found;
+    final lines =
+        again &&
+            found != null &&
+            found.available == available &&
+            found.frame == frame
+        ? found.lines
         : _layoutLines(available);
-    _found = again ? null : (available: available, lines: lines);
+    _found = again ? null : (available: available, frame: frame, lines: lines);
     var top = 0.0;
     var widest = 0.0;
     for (final (k, line) in lines.indexed) {

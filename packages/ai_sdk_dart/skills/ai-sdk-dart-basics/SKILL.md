@@ -21,16 +21,19 @@ signatures in the package source, not from memory.
   can read it out of the build, also when it comes from `--dart-define`. The
   model call belongs on a server. Do not build it with the key inside and
   mention the risk afterwards.
-- **`anthropic(...)`, `openai(...)`, `google(...)` and the other ready-made
-  providers do not read the environment.** They need the key at compile time.
-  In a script or on a server, create the provider and pass `apiKey:`, as below.
+- **Providers do not read `Platform.environment`.** `anthropic(...)`,
+  `openai(...)`, `google(...)` and the other keyed defaults only read a key
+  compiled in with `--define` (`ollama` needs no key, and `AzureOpenAIProvider`
+  needs `endpoint:` and `apiKey:`). In a script or on a server, construct the
+  provider and pass `apiKey:`, as below.
 - **Ask before a tool writes, deletes, sends or pays.** Set
   `approvalPolicy: ToolApprovalPolicy.always` on the tool. The run then stops,
-  and a chat from `ai_sdk_flutter_ui` or a server from `ai_sdk_server` asks the
-  user. A command line program can ask inside `execute` instead, before it
-  changes anything, and return the refusal as the result.
+  and a chat from `ai_sdk_flutter_ui` (or a client talking to `ai_sdk_server`)
+  asks the user. In a command line program, omit `approvalPolicy` and ask inside
+  `execute` instead, before changing anything, and return a refusal as the
+  result.
 - **Do not write a model id from memory.** Take it from the Providers table in
-  this package's `README.md`, or from the provider's own list of models. If you
+  `ai_sdk_dart`'s `README.md`, or from the provider's own list of models. If you
   can open neither, ask the developer.
 
 ## A tool in a script
@@ -112,5 +115,5 @@ void main() {
 
 ## More
 
-The package's `README.md` covers structured output, streaming, errors and
+`ai_sdk_dart`'s `README.md` covers structured output, streaming, errors and
 deadlines. Each `ai_sdk_*` package has its own.

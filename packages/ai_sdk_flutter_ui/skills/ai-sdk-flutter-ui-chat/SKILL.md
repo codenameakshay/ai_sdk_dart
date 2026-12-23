@@ -65,11 +65,13 @@ class MyApp extends StatelessWidget {
 - `AiChatScaffold.conversation` disposes its controller when it leaves the
   tree. With tabs, keep it in an `IndexedStack`, or pass
   `disposeConversationController: false` and dispose it yourself.
-- In an app that imports `material_ui`, the chat has Flutter's default colors
-  until you add this to `MaterialApp`:
-  `builder: (context, child) => MaterialUiCompatibilityBridge(child: child!)`.
-  It is marked deprecated, because it is temporary. An app that imports
-  `package:flutter/material.dart` does not need it.
+- In an app that imports `material_ui`, the chat uses Flutter's default colors
+  and English labels until you add this to `MaterialApp`:
+  `builder: (context, child) => MaterialUiCompatibilityBridge(child: child!)`
+  (marked deprecated because it is temporary; add
+  `// ignore: deprecated_member_use`). In an app that imports
+  `package:flutter/material.dart` (including older Flutter), use that import in
+  the snippets instead and skip the bridge.
 
 ## A tool that changes something in the app
 

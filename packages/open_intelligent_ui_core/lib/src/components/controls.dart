@@ -1061,6 +1061,7 @@ Widget buildSlider(BuildContext context, OpenUiNode node) {
             FlexRowItem(
               grow: 1,
               zeroBasis: true,
+              keepWords: true,
               child: Text(label ?? '', style: small),
             ),
             FlexRowItem(

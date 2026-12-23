@@ -1342,6 +1342,28 @@ void main() {
     }
   });
 
+  testWidgets('a value never breaks the words of a Slider label', (
+    tester,
+  ) async {
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    addTearDown(tester.view.reset);
+    tester.view
+      ..physicalSize = const Size(352, 800)
+      ..devicePixelRatio = 1;
+    for (final (scale, lines) in [(1.0, 2), (2.0, 3)]) {
+      tester.platformDispatcher.textScaleFactorTestValue = scale;
+      await pumpProgram(
+        tester,
+        'root = Slider(4, 1, 12, 1, "Number of travellers", "people")',
+      );
+      final label = tester.getRect(find.text('Number of travellers'));
+      final value = tester.getRect(find.text('4 people'));
+      // At 200% "travellers" has no room beside the value.
+      expect(value.top >= label.bottom, scale == 2, reason: '$scale');
+      expect(label.height, lessThanOrEqualTo(18 * scale * lines));
+    }
+  });
+
   testWidgets('the label row of a Slider fits at every text size', (
     tester,
   ) async {

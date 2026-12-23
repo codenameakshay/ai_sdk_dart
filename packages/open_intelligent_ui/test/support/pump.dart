@@ -74,3 +74,8 @@ Future<Pumped> pumpProgram(
   await tester.pump();
   return Pumped(session, events, copied, opened);
 }
+
+/// Finds a [Tooltip] by its message. `find.byTooltip` misses the ones of
+/// `material_ui` that are hidden from screen readers, as the map's are.
+Finder findTooltip(String message) =>
+    find.byWidgetPredicate((w) => w is Tooltip && w.message == message);

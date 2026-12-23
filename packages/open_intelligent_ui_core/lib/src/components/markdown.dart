@@ -145,6 +145,7 @@ List<InlineSpan> inlineSpans(
 }) {
   final theme = OpenUiTheme.of(context);
   final services = OpenUiScope.servicesOf(context);
+  final opensLinks = ElementScope.isCompleteOf(context);
   final base = DefaultTextStyle.of(context).style.merge(style);
   var linkCount = 0;
 
@@ -202,7 +203,9 @@ List<InlineSpan> inlineSpans(
       } else {
         final close = token.indexOf('](');
         final label = token.substring(1, close);
-        final href = webUri(token.substring(close + 2, token.length - 1));
+        final href = opensLinks
+            ? webUri(token.substring(close + 2, token.length - 1))
+            : null;
         if (href == null) {
           out.addAll(walk(label, current, link));
         } else {

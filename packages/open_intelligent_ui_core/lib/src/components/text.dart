@@ -367,7 +367,10 @@ Widget buildBadge(BuildContext context, OpenUiNode node) {
 
 Widget buildLink(BuildContext context, OpenUiNode node) {
   final text = node.props.string('text') ?? '';
-  final uri = webUri(node.props['url']);
+  // A part of an address opens another page.
+  final uri = node.props.incompleteProps.contains('url')
+      ? null
+      : webUri(node.props['url']);
   if (uri == null) return Text(text);
   final base = DefaultTextStyle.of(context).style;
   final resting = node.theme.borderStrong;

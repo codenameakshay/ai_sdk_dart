@@ -155,7 +155,9 @@ class _Unsupported extends StatelessWidget {
 /// view runs, a thumbnail that opens the video.
 Widget buildYouTube(BuildContext context, OpenUiNode node) {
   final id = youTubeId(jsString(node.props['video'] ?? ''));
-  if (id == null) return const SizedBox.shrink();
+  if (id == null || node.props.incompleteProps.contains('video')) {
+    return const SizedBox.shrink();
+  }
   final title = node.props.string('title');
   final label = title == null || title.isEmpty
       ? OpenUiLocalizations.of(context).youTubeVideo

@@ -224,6 +224,9 @@ final class Props {
   /// not send or store a value of an element that is not complete.
   bool get isComplete => missingProps(_node).isEmpty;
 
+  /// The props in which a value is missing because of a limit.
+  Set<String> get incompleteProps => {...missingProps(_node).keys};
+
   /// Why a text of the element is missing, if one is. It can be the label, and
   /// a control must not send a part of it.
   String? get _missingText => missingProps(_node).entries
@@ -1229,8 +1232,19 @@ final class OpenUiSession {
   /// A field's value and setter: a `$binding` writes its `$variable`;
   /// anything else is a form field named [name] (inside [formName]), whose
   /// value starts as [bound]. Like react-lang's `useStateField`, the stored
-  /// wrapper is `{value}`.
-  FieldState field(String name, Object? bound, {String? formName}) {
+  /// wrapper is `{value}`. Without [canSet] the setter does nothing: for a
+  /// control that would store a value of props that are not complete.
+  FieldState field(
+    String name,
+    Object? bound, {
+    String? formName,
+    bool canSet = true,
+  }) {
+    final field = _field(name, bound, formName: formName);
+    return canSet ? field : FieldState._(field.value, (_) {});
+  }
+
+  FieldState _field(String name, Object? bound, {String? formName}) {
     final p = bound is OpenUiBinding ? bound._assign : null;
     if (p != null) {
       return FieldState._(

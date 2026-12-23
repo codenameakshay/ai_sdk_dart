@@ -285,6 +285,25 @@ void main() {
       expect(p.session.state[r'$stop'], 'Golden Gate Bridge');
     });
 
+    testWidgets('a part of a name over a limit is not selected', (
+      tester,
+    ) async {
+      final many = [
+        for (var i = 0; i < 30; i++) 'b$i = b${i + 1} + b${i + 1}',
+        'b30 = 1',
+      ].join('\n');
+      final p = await _pump(
+        tester,
+        'root = Map([MapMarker("Oslo" + b0, 37.79, -122.39), '
+        'MapMarker("Rome", 37.80, -122.45)], false, \$stop)\n'
+        '\$stop = "Rome"\n$many',
+      );
+      await _settle(tester);
+      await tester.tap(find.text('Oslo'));
+      await tester.pump();
+      expect(p.session.state[r'$stop'], 'Rome');
+    });
+
     testWidgets('the selected emoji pin is 34 wide with a 3px ink ring', (
       tester,
     ) async {

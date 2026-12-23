@@ -18,7 +18,8 @@ Widget buildTimer(BuildContext context, OpenUiNode node) {
       name: label != null && label.isNotEmpty ? label : null,
     ),
     label: label,
-    streaming: node.isStreaming,
+    // It counts down from its own value, which can miss a part.
+    canRun: !node.isStreaming && node.props.isComplete,
   );
 }
 
@@ -35,11 +36,11 @@ class CountdownTimer extends StatefulWidget {
     super.key,
     required this.field,
     required this.label,
-    required this.streaming,
+    required this.canRun,
   });
   final FieldState field;
   final String? label;
-  final bool streaming;
+  final bool canRun;
 
   @override
   State<CountdownTimer> createState() => _CountdownTimerState();
@@ -154,7 +155,7 @@ class _CountdownTimerState extends State<CountdownTimer> {
                             ? strings.start
                             : strings.resume),
                   size: 'sm',
-                  onTap: widget.streaming || left == 0 ? null : _toggle,
+                  onTap: !widget.canRun || left == 0 ? null : _toggle,
                 ),
                 const SizedBox(width: 8),
                 IuiButton(
@@ -162,7 +163,7 @@ class _CountdownTimerState extends State<CountdownTimer> {
                   label: strings.reset,
                   variant: 'ghost',
                   size: 'sm',
-                  onTap: widget.streaming || _startedAt == null ? null : _reset,
+                  onTap: !widget.canRun || _startedAt == null ? null : _reset,
                 ),
               ],
             ),

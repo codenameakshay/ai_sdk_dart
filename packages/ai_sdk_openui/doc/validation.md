@@ -293,10 +293,19 @@ version. A minor version can add codes; treat an unknown code with `"severity": 
 | `incomplete` | error | the program ends inside an unfinished statement |
 | `unresolved` | warning | a reference is never defined |
 | `orphaned` | warning | a statement is not reachable from the root |
-| `too-many-nodes` | error | over `maxNodes` |
+| `too-many-nodes` | error | over `maxNodes`, or over the limits below |
 | `too-deep` | error | over `maxDepth`; reported once |
 | `string-too-long` | error | over `maxStringLength` |
 | `action-not-allowed` | error | a step or action outside `allowedActions`, or a `type` field that names one or is computed (section 2) |
+
+A statement that others use is built again for each use. The parser limits that for every program, also without a
+policy: the second and later uses may add 100,000 nodes (25,000 while an answer streams), where 16 characters of text
+count as one more node. `maxNodes` also limits the components that these uses add. One statement may nest 500 deep,
+and so may a statement together with the statements that it uses. The parser leaves out the statement that goes over a
+limit, before it builds it, and reports `too-many-nodes` once for each limit. `stats` then describes only a part of the
+program, and `orphaned` is empty. A lang-core `StreamParser` uses the limit of 25,000 until a call gets
+`complete: true`. A lang-core `ParseResult` has these errors in `meta.leftOut` and not in `meta.errors`, because
+lang-core has no code for them; `toJson()` lists both.
 
 ## 6. Conformance vectors
 

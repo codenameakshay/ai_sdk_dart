@@ -190,8 +190,11 @@ ValidationReport _validate(
     rootName: rootName,
     boundNames: boundNames,
     boundSchemas: boundSchemas,
+    maxNodes: policy.maxNodes,
   );
   final issues = <ValidationIssue>[
+    for (final (:code, :message, :statementId) in result.meta.leftOut)
+      ValidationIssue(code: code, message: message, statementId: statementId),
     for (final e in result.meta.errors)
       ValidationIssue(
         code: e.code.wire,
@@ -246,7 +249,14 @@ ValidationReport _validate(
     walk.value(value, key, '', 0, null);
   }
   final max = policy.maxNodes;
-  if (max != null && walk.nodes > max) {
+  if (max != null &&
+      walk.nodes > max &&
+      // The parser has reported this limit when it left out a statement for it.
+      !issues.any(
+        (issue) =>
+            issue.code == 'too-many-nodes' &&
+            issue.message.endsWith(tooManyComponents(max)),
+      )) {
     issues.add(
       ValidationIssue(
         code: 'too-many-nodes',

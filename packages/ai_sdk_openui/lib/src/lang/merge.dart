@@ -25,7 +25,7 @@ String mergeStatements(
     order.add(s.id);
   }
   for (final s in patchStmts) {
-    if (s.ast is NullNode) {
+    if (s.ast is NullNode && !identical(s.ast, nestedTooDeep)) {
       merged.remove(s.id);
       asts.remove(s.id);
       final idx = order.indexOf(s.id);
@@ -111,6 +111,8 @@ void _gcUnreachable(
   String rootId,
 ) {
   if (!asts.containsKey(rootId)) return;
+  // What a statement that nests too deep uses is not known.
+  if (asts.values.any((ast) => identical(ast, nestedTooDeep))) return;
   final reachable = {rootId};
   final queue = [rootId];
   while (queue.isNotEmpty) {

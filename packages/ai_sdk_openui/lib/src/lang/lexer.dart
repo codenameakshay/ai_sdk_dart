@@ -252,9 +252,21 @@ num _parseNumberLiteral(String text) {
       : d;
 }
 
+/// How deep one statement nests. Real answers stay below 50, and a few
+/// thousand levels fill the stack.
+const maxNesting = 500;
+
+/// What [parseExpression] gives for tokens that nest more than [maxNesting]
+/// deep. It acts like null; compare it with [identical].
+// ignore: prefer_const_constructors
+final Ast nestedTooDeep = NullNode();
+
+final class _NestedTooDeep implements Exception {}
+
 /// lang-core `parseExpression`: a Pratt parser over one statement's tokens.
 Ast parseExpression(List<Token> tokens) {
   var pos = 0;
+  var depth = 0;
   Token cur() => pos < tokens.length ? tokens[pos] : const Token(T.eof);
   Token adv() {
     final tok = cur();
@@ -434,15 +446,27 @@ Ast parseExpression(List<Token> tokens) {
     }
   }
 
+  void deeper() {
+    if (++depth > maxNesting) throw _NestedTooDeep();
+  }
+
   parseExpr = (int minPrec) {
+    final outer = depth;
+    deeper();
     var left = parsePrefix();
     while (infixPrec(cur()) > minPrec) {
+      deeper(); // `a + b + c` nests at its left.
       left = parseInfix(left);
     }
+    depth = outer;
     return left;
   };
 
-  return parseExpr(0);
+  try {
+    return parseExpr(0);
+  } on _NestedTooDeep {
+    return nestedTooDeep;
+  }
 }
 
 String _numberKey(num v) => Js.numberToString(v);

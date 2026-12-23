@@ -1,5 +1,7 @@
 import 'dart:convert';
 
+import 'ast.dart';
+
 /// JavaScript value semantics for OpenUI Lang runtime values.
 ///
 /// Runtime values are `Object?`: `String`, `num`, `bool`, `null`,
@@ -148,13 +150,17 @@ abstract final class Js {
   /// them (`3`, `0` for -0, `1e+21`), non-finite numbers and values with no
   /// JSON form are null, and elements, plans and AST nodes are the plain
   /// objects lang-core makes.
-  static String stringify(Object? value) {
+  ///
+  /// In lang-core's form the args of a call are in its `mappedProps` again, so
+  /// the text doubles with each call inside a call. [argsOnce] leaves the
+  /// second ones out, for a text that is only a key.
+  static String stringify(Object? value, {bool argsOnce = false}) {
     final out = StringBuffer();
-    _writeJson(value, out);
+    _writeJson(value, out, argsOnce);
     return out.toString();
   }
 
-  static void _writeJson(Object? value, StringBuffer out) {
+  static void _writeJson(Object? value, StringBuffer out, bool argsOnce) {
     switch (value) {
       case String():
         out.write(jsonEncode(value));
@@ -162,13 +168,25 @@ abstract final class Js {
         out.write(numberToString(value));
       case bool():
         out.write(value);
+      case CompNode(:final args, :final mappedProps?) when argsOnce:
+        _writeJson(
+          {
+            ...value.jsFields,
+            'mappedProps': {
+              for (final MapEntry(:key, value: prop) in mappedProps.entries)
+                if (!args.any((arg) => identical(arg, prop))) key: prop,
+            },
+          },
+          out,
+          argsOnce,
+        );
       case JsFields():
-        _writeJson(value.jsFields, out);
+        _writeJson(value.jsFields, out, argsOnce);
       case List():
         out.write('[');
         for (var i = 0; i < value.length; i++) {
           if (i > 0) out.write(',');
-          _writeJson(value[i], out);
+          _writeJson(value[i], out, argsOnce);
         }
         out.write(']');
       case Map():
@@ -186,7 +204,7 @@ abstract final class Js {
           out
             ..write(jsonEncode(key))
             ..write(':');
-          _writeJson(v, out);
+          _writeJson(v, out, argsOnce);
         }
         out.write('}');
       default:

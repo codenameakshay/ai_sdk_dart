@@ -418,6 +418,7 @@ final class ParseReport {
 
   bool get hasRoot => _result.root != null || _result.rootExpression != null;
   List<String> get errors => [
+    for (final issue in _result.meta.leftOut) issue.message,
     for (final e in _result.meta.errors)
       if (!e.isWarning) e.message,
   ];
@@ -430,6 +431,7 @@ final class ParseReport {
   bool get isClean =>
       hasRoot &&
       _result.meta.errors.isEmpty &&
+      _result.meta.leftOut.isEmpty &&
       unresolved.isEmpty &&
       orphaned.isEmpty;
 }

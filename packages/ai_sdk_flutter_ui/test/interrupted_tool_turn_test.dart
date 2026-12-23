@@ -268,7 +268,7 @@ void main() {
                 _ => null,
               },
         ].whereType<String>().toList();
-        expect(parts, ['call a', 'result a']);
+        expect(parts, ['call a', 'result a', 'call b', 'result b']);
       },
     );
 

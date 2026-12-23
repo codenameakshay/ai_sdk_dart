@@ -320,7 +320,7 @@ print(result.text);
 ```
 
 - **To ask the user first**, add `approvalPolicy: ToolApprovalPolicy.always` to the tool. The run then stops, and `result.toolApprovalRequests` has the question.
-- **To run the function yourself**, as before, leave out both `execute` and `maxSteps`, and read `result.toolCalls`. With a higher `maxSteps`, the model gets the error "Tool has no executor." instead of your result.
+- **To run the function yourself**, as before, leave out both `execute` and `maxSteps`, and read `result.toolCalls`. To send your own result back, also pass `stopOnToolWithoutExecute: true`. Then the run stops at the call, and `result.responseMessages` has no result for it. Without it, the model gets the error "Tool has no executor." instead of your result.
 - **`FunctionCallingConfig`** is now `toolChoice:`, with `ToolChoiceAuto()`, `ToolChoiceRequired()`, `ToolChoiceNone()` or `ToolChoiceSpecific(toolName: 'getWeather')` from `ai_sdk_provider`. It can name one function, not a list.
 
 ## Safety settings
@@ -360,7 +360,7 @@ if (result.finishReason == LanguageModelV4FinishReason.contentFilter) {
 }
 ```
 
-**A blocked answer behaves differently.** `response.text` threw a `GenerativeAIException`. `result.text` does not throw: it is empty, or has the text from before the block. So check `finishReason`. Some reasons, such as `PROHIBITED_CONTENT` for an answer, arrive as `other`. `rawFinishReason` always has Google's own word.
+**A blocked answer behaves differently.** `response.text` threw a `GenerativeAIException`. `result.text` does not throw: it is empty, or has the text from before the block. So check `finishReason`. The reasons that mean blocked content, such as `SAFETY` or `PROHIBITED_CONTENT`, arrive as `contentFilter`. `rawFinishReason` always has Google's own word.
 
 ## JSON output
 

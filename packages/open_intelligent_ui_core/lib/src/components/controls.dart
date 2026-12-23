@@ -1052,21 +1052,27 @@ Widget buildSlider(BuildContext context, OpenUiNode node) {
     mainAxisSize: MainAxisSize.min,
     children: [
       if (label != null || unit.isNotEmpty)
-        Row(
-          crossAxisAlignment: CrossAxisAlignment.baseline,
-          textBaseline: TextBaseline.alphabetic,
+        // The value goes below the label when it has no room beside it.
+        FlexRow(
+          gap: 12,
+          align: FlexAlign.baseline,
+          wrap: true,
           children: [
-            Expanded(child: Text(label ?? '', style: small)),
-            const SizedBox(width: 12),
-            Text(
-              readout,
-              softWrap: false,
-              style: _text(
-                theme,
-                size: theme.fontSizeOf('Slider.value', 12),
-                height: 1.4,
-                weight: theme.typography.medium,
-                tabular: true,
+            FlexRowItem(
+              grow: 1,
+              zeroBasis: true,
+              child: Text(label ?? '', style: small),
+            ),
+            FlexRowItem(
+              child: Text(
+                readout,
+                style: _text(
+                  theme,
+                  size: theme.fontSizeOf('Slider.value', 12),
+                  height: 1.4,
+                  weight: theme.typography.medium,
+                  tabular: true,
+                ),
               ),
             ),
           ],

@@ -58,7 +58,7 @@ class FlexRowItem extends ParentDataWidget<_FlexRowData> {
 
 enum FlexJustify { start, center, end, between }
 
-enum FlexAlign { start, center, end, stretch }
+enum FlexAlign { start, center, end, stretch, baseline }
 
 /// A CSS flex row (`display: flex; min-width: 0` children): children keep
 /// their natural width, free space goes to growers (or to [justify]), and when
@@ -300,6 +300,15 @@ class RenderFlexRow extends RenderBox
         );
         height = math.max(height, c.size.height);
       }
+      double baselineOf(RenderBox c) => _alignOf(c) == FlexAlign.baseline
+          ? c.getDistanceToBaseline(TextBaseline.alphabetic) ?? 0
+          : 0;
+      final baseline = kids.map(baselineOf).fold(0.0, math.max);
+      for (final c in kids) {
+        if (_alignOf(c) == FlexAlign.baseline) {
+          height = math.max(height, baseline - baselineOf(c) + c.size.height);
+        }
+      }
       if (!_wrap) height = constraints.constrainHeight(height);
       for (final (i, c) in kids.indexed) {
         if (_alignOf(c) == FlexAlign.stretch) {
@@ -328,6 +337,7 @@ class RenderFlexRow extends RenderBox
       for (final c in kids) {
         final y = switch (_alignOf(c)) {
           FlexAlign.start || FlexAlign.stretch => 0.0,
+          FlexAlign.baseline => baseline - baselineOf(c),
           FlexAlign.end => height - c.size.height,
           FlexAlign.center => (height - c.size.height) / 2,
         };
@@ -423,9 +433,23 @@ class RenderFlexRow extends RenderBox
             : child.getMaxIntrinsicHeight(widths[i]);
         rowHeight = math.max(rowHeight, height);
       }
-      total += rowHeight;
+      total += math.max(rowHeight, _baselineHeight(kids, widths));
     }
     return total;
+  }
+
+  /// The height of the children that stand on one baseline.
+  double _baselineHeight(List<RenderBox> kids, List<double> widths) {
+    var above = 0.0, below = 0.0;
+    for (final (i, c) in kids.indexed) {
+      if (_alignOf(c) != FlexAlign.baseline) continue;
+      final constraints = BoxConstraints.tightFor(width: widths[i]);
+      final baseline =
+          c.getDryBaseline(constraints, TextBaseline.alphabetic) ?? 0;
+      above = math.max(above, baseline);
+      below = math.max(below, c.getDryLayout(constraints).height - baseline);
+    }
+    return above + below;
   }
 
   @override
@@ -448,6 +472,7 @@ class RenderFlexRow extends RenderBox
           c.getDryLayout(BoxConstraints.tightFor(width: widths[i])).height,
         );
       }
+      height = math.max(height, _baselineHeight(kids, widths));
       widest = math.max(
         widest,
         widths.fold(0.0, (a, b) => a + b) + _gap * math.max(0, kids.length - 1),

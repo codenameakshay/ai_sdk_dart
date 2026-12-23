@@ -1341,4 +1341,51 @@ void main() {
       expect(find.text(shown), findsOneWidget, reason: unit);
     }
   });
+
+  testWidgets('the label row of a Slider fits at every text size', (
+    tester,
+  ) async {
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    String value12(bool below) => below ? '12 nights a year' : '12 days';
+    for (final (scale, width, below) in [
+      (1.0, 390.0, false),
+      (2.0, 390.0, false),
+      (2.0, 180.0, true),
+      (3.0, 180.0, true),
+    ]) {
+      tester.view
+        ..physicalSize = Size(width, 800)
+        ..devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      tester.platformDispatcher.textScaleFactorTestValue = scale;
+      await pumpProgram(
+        tester,
+        'root = Slider(12, 1, 60, 1, "Stay", "${below ? 'nights a year' : 'days'}")',
+      );
+      expect(tester.takeException(), isNull, reason: '$scale $width');
+      final label = tester.getRect(find.text('Stay'));
+      final value = tester.getRect(find.text(value12(below)));
+      if (below) {
+        expect(value.top, greaterThanOrEqualTo(label.bottom));
+      } else {
+        expect(value.right, width - 16);
+        expect(value.left, greaterThan(label.left));
+        double baseline(String text) {
+          final box = tester.renderObject<RenderBox>(
+            find.descendant(
+              of: find.text(text),
+              matching: find.byType(RichText),
+            ),
+          );
+          return box.localToGlobal(Offset.zero).dy +
+              box.getDryBaseline(box.constraints, TextBaseline.alphabetic)!;
+        }
+
+        expect(
+          baseline('12 days'),
+          moreOrLessEquals(baseline('Stay'), epsilon: 0.01),
+        );
+      }
+    }
+  });
 }

@@ -1,0 +1,14 @@
+{
+ "question": "q50",
+ "model": "claude-haiku-5-5",
+ "askedAt": "2026-12-23T06:06:05.202455Z",
+ "text": "root = Col([title, body, cover])\ntitle = Title(\"Pride and Prejudice\", \"lg\")\nbody = Text(\"*Pride and Prejudice* was written by **Jane Austen**. It was published anonymously in 1813 and is one of the most widely read novels in English.\")\ncover = SearchImage(\"Pride and Prejudice book cover\", 1.5, \"md\")",
+ "finish": "stop",
+ "error": null,
+ "warnings": 0,
+ "inputTokens": 14207,
+ "outputTokens": 395,
+ "firstTextMs": 2082,
+ "totalMs": 2427,
+ "usd": 0.0016182
+}

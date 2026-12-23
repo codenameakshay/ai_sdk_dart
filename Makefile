@@ -43,7 +43,7 @@ FLUTTER_PUBLISH := ai_sdk_flutter_ui open_intelligent_ui_core open_intelligent_u
                    open_intelligent_ui_math open_intelligent_ui_chat open_intelligent_ui
 PUBLISH_PKGS := ai_sdk_provider ai_sdk_openai_compatible ai_sdk_openai ai_sdk_anthropic \
                 ai_sdk_google ai_sdk_azure ai_sdk_cohere ai_sdk_groq ai_sdk_mistral \
-                ai_sdk_ollama ai_sdk_dart ai_sdk_json_schema ai_sdk_conversation ai_sdk_remote ai_sdk_mcp ai_sdk_telemetry ai_sdk_openui
+                ai_sdk_ollama ai_sdk_dart ai_sdk_server ai_sdk_json_schema ai_sdk_conversation ai_sdk_remote ai_sdk_mcp ai_sdk_telemetry ai_sdk_openui
 
 # Build --dart-define flags from env vars (only included when the var is set)
 DART_DEFINES :=
@@ -72,7 +72,7 @@ ifdef GOOGLE_API_KEY
 endif
 
 .PHONY: all get run run-web run-advanced run-advanced-web run-basic run-mcp \
-        test test-web test-examples analyze format format-check dry-run publish help \
+        test test-dart test-web test-examples analyze format format-check dry-run publish help \
         coverage coverage-check benchmark catalog-check test-mcp-reference \
         test-openui-conformance site site-pictures
 
@@ -138,6 +138,11 @@ test-openui-conformance:
 	npm ci --ignore-scripts --prefix packages/ai_sdk_openui/tool/conformance
 	cd packages/ai_sdk_openui && node tool/conformance/run.mjs test/fixtures/spec.json conformance/vectors.json
 
+## Analyze and test the pure Dart packages only (CI runs it on their lowest Dart)
+test-dart:
+	$(DART) analyze --fatal-infos $(foreach p,$(DART_PKGS),packages/$(p)/lib)
+	TZ=UTC $(DART) test $(foreach p,$(DART_PKGS),packages/$(p)/test/)
+
 ## Run the example tests only (CI pairs this with coverage-check)
 test-examples:
 	$(DART) --enable-asserts run $(DART_APP)/test/client_lifetime_test.dart
@@ -147,7 +152,7 @@ test-examples:
 
 ## Run one analyzer over the whole workspace (packages, examples, tool)
 analyze:
-	$(DART) tool/analyze.dart
+	$(DART) analyze --fatal-infos
 
 ## Run the structured-stream benchmark and print JSON results
 benchmark:
@@ -225,6 +230,7 @@ help:
 	@echo "  make run-mcp           Run the MCP CLI demo (works without a key)"
 	@echo "  make test              Run all package tests"
 	@echo "  make test-web          Run the OpenUI engine tests on dart2js (Node)"
+	@echo "  make test-dart         Analyze and test the pure Dart packages only"
 	@echo "  make test-examples     Run the example app tests only"
 	@echo "  make analyze           Run dart analyze across all packages"
 	@echo "  make format            Format all Dart source files"

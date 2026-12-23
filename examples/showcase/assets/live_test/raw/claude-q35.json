@@ -1,0 +1,14 @@
+{
+ "question": "q35",
+ "model": "claude-haiku-5-5",
+ "askedAt": "2026-12-23T06:05:48.753879Z",
+ "text": "root = Col([title, intro, kpis, chart, note])\nbills = [{month: \"Jan\", amount: 92}, {month: \"Feb\", amount: 88}, {month: \"Mar\", amount: 71}, {month: \"Apr\", amount: 55}, {month: \"May\", amount: 43}, {month: \"Jun\", amount: 40}]\ntitle = Title(\"Electricity bills, January to June\", \"xl\")\nintro = Text(\"Your bill has fallen every month this year, from 92 in January to 40 in June. The steepest drop was from February to March.\")\ntotal = @Sum(bills.amount)\navg = @Avg(bills.amount)\ndrop = @Change(@Last(bills).amount, @First(bills).amount)\nkpis = Row([Card([Caption(\"Total, six months\"), Title(@Format(total, \"number\", 0), \"lg\")]), Card([Caption(\"Average month\"), Title(@Format(avg, \"number\", 0), \"lg\")]), Card([Caption(\"Down since January\"), Title(@Format(@Abs(drop), \"percent\", 0), \"lg\")])], 2)\nchart = Chart(\"line\", bills, \"month\", [\"amount\"], \"number\", null, false, 220)\nnote = Text(\"The fall is steady, and the spring months are where most of it happened. Lower heating use would explain much of it, but I can't confirm that from the bills alone.\", \"sm\", \"muted\")",
+ "finish": "stop",
+ "error": null,
+ "warnings": 0,
+ "inputTokens": 14230,
+ "outputTokens": 1967,
+ "firstTextMs": 8161,
+ "totalMs": 9592,
+ "usd": 0.0024065
+}

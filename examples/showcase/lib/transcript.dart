@@ -1,15 +1,12 @@
-import 'dart:async';
-
 import 'package:ai_sdk_conversation/ai_sdk_conversation.dart';
 import 'package:ai_sdk_flutter_ui/ai_sdk_flutter_ui.dart';
 import 'package:ai_sdk_remote/ai_sdk_remote.dart' show RemoteProtocolException;
 import 'package:material_ui/material_ui.dart';
-import 'package:open_intelligent_ui_core/open_intelligent_ui_core.dart'
-    show OpenUiScope, OpenUiServices;
 
 import 'calendar_card.dart';
 import 'demo.dart';
 import 'home_page.dart' show answerWidth;
+import 'live_test_page.dart';
 import 'replay_client.dart';
 import 'trips.dart';
 
@@ -164,19 +161,15 @@ class _Turn extends StatelessWidget {
             if (entries[message.id] case final entry?)
               KeyedSubtree(
                 key: ValueKey(message.id),
-                child: _TilesAtRest(
-                  isComplete:
-                      message.status == ConversationMessageStatus.complete,
-                  child: trips.answers.buildMessage(
-                    context,
-                    entry,
-                    message.status == ConversationMessageStatus.streaming,
-                  ),
+                child: trips.answers.buildMessage(
+                  context,
+                  entry,
+                  message.status == ConversationMessageStatus.streaming,
                 ),
               ),
           if (message.role == ConversationRole.assistant &&
               message.status == ConversationMessageStatus.complete)
-            _Source(trip: trips.current, trips: trips, message: message),
+            _Source(message: message),
         ],
         if (isLast)
           if (chat.isLoading)
@@ -185,19 +178,14 @@ class _Turn extends StatelessWidget {
               child: TypingIndicator(label: 'Writing the page'),
             )
           else if (chat.error case final error?)
-            _Problem(
-              chat: chat,
-              error: error,
-              failed: last,
-              canRetry: trips.canAsk,
-            )
+            _Problem(trips: trips, error: error, failed: last)
           else if ((unanswered || stopped) && trips.canAsk)
             _Stopped(
               // A saved question does not say why it has no answer.
               text: unanswered
                   ? 'This question has no answer.'
                   : 'You stopped this answer.',
-              onRetry: chat.reload,
+              onRetry: trips.askAgain,
             ),
       ],
     );
@@ -226,79 +214,20 @@ class _Turn extends StatelessWidget {
   }
 }
 
-/// Keeps map tiles away from an answer until its map has come to rest.
-///
-/// SDK gap: the map starts with the whole world, moves for every new pin, and
-/// flies to its place for almost a second once the answer is complete. It would
-/// load tiles that nobody looks at, and the tile policy forbids that.
-class _TilesAtRest extends StatefulWidget {
-  const _TilesAtRest({required this.isComplete, required this.child});
-  final bool isComplete;
-  final Widget child;
-
-  @override
-  State<_TilesAtRest> createState() => _TilesAtRestState();
-}
-
-class _TilesAtRestState extends State<_TilesAtRest> {
-  Timer? _landing;
-  var _atRest = false;
-
-  @override
-  void initState() {
-    super.initState();
-    _wait();
-  }
-
-  @override
-  void didUpdateWidget(_TilesAtRest oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    _wait();
-  }
-
-  void _wait() {
-    if (!widget.isComplete) return;
-    _landing ??= Timer(const Duration(milliseconds: 1200), () {
-      setState(() => _atRest = true);
-    });
-  }
-
-  @override
-  void dispose() {
-    _landing?.cancel();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) => OpenUiScope(
-    services: _atRest
-        ? OpenUiScope.servicesOf(context)
-        : const OpenUiServices(),
-    child: widget.child,
-  );
-}
-
 /// Which model wrote an answer, and when.
 class _Source extends StatelessWidget {
-  const _Source({
-    required this.trip,
-    required this.trips,
-    required this.message,
-  });
-  final Trip trip;
-  final Trips trips;
+  const _Source({required this.message});
   final ConversationMessage message;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final model = message.metadata['model'];
-    final recording = trips.recordings.values
-        .where((recording) => recording.modelId == model)
-        .firstOrNull;
-    final text = trip.isRecorded && recording != null
+    final recordedOn = message.metadata['recordedOn'];
+    final text = recordedOn is String
         ? 'Recorded from $model on '
-              '${MaterialLocalizations.of(context).formatShortDate(recording.recordedOn)}'
+              '${MaterialLocalizations.of(context).formatShortDate(DateTime.parse(recordedOn))}, '
+              '${_ordinal(message.metadata['attempts'])} try'
         : model == null
         ? null
         : 'Written by $model';
@@ -314,6 +243,16 @@ class _Source extends StatelessWidget {
     );
   }
 }
+
+String _ordinal(Object? attempts) => switch (attempts) {
+  2 => 'second',
+  3 => 'third',
+  final int n when n > 20 && n % 10 == 1 => '${n}st',
+  final int n when n > 20 && n % 10 == 2 => '${n}nd',
+  final int n when n > 20 && n % 10 == 3 => '${n}rd',
+  final int n when n > 3 => '${n}th',
+  _ => 'first',
+};
 
 class _Stopped extends StatelessWidget {
   const _Stopped({required this.text, required this.onRetry});
@@ -344,19 +283,19 @@ class _Stopped extends StatelessWidget {
 
 class _Problem extends StatelessWidget {
   const _Problem({
-    required this.chat,
+    required this.trips,
     required this.error,
     required this.failed,
-    required this.canRetry,
   });
-  final ConversationChatController chat;
+  final Trips trips;
   final Object error;
   final ConversationMessage failed;
-  final bool canRetry;
 
   @override
   Widget build(BuildContext context) {
-    if (error is NoRecordedAnswer) return _NotRecorded(chat: chat);
+    if (error case NoRecordedAnswer(:final failedAttempts)) {
+      return _NotRecorded(trips: trips, failedAttempts: failedAttempts);
+    }
     final reason = failed.metadata['error'];
     return Padding(
       padding: const EdgeInsets.only(top: 12),
@@ -370,7 +309,7 @@ class _Problem extends StatelessWidget {
                   'this model, and that the app has its token.'
             : 'The answer did not arrive. Check that the server is running, '
                   'then try again.',
-        onRetry: canRetry ? chat.reload : null,
+        onRetry: trips.canAsk ? trips.askAgain : null,
       ),
     );
   }
@@ -378,14 +317,18 @@ class _Problem extends StatelessWidget {
 
 /// Says that a question has no recorded answer, and offers those that have.
 class _NotRecorded extends StatelessWidget {
-  const _NotRecorded({required this.chat});
-  final ConversationChatController chat;
+  const _NotRecorded({required this.trips, required this.failedAttempts});
+  final Trips trips;
+  final int failedAttempts;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final chat = trips.chat;
     final questions = {
-      ...nextQuestions(chat.conversationController.conversation),
+      ...nextQuestions(
+        chat.conversationController.conversation,
+      ).where(trips.hasRecordedAnswer),
       planPrompt,
     };
     return Semantics(
@@ -398,9 +341,13 @@ class _NotRecorded extends StatelessWidget {
           spacing: 12,
           children: [
             Text(
-              'There is no recorded answer to that. This demo has no model '
-              'behind it, only answers recorded earlier. These questions have '
-              'one:',
+              failedAttempts > 0
+                  ? 'There is no good answer to that. While recording, the '
+                        'model was asked $failedAttempts times, and no answer '
+                        'passed the checks. These questions have one:'
+                  : 'There is no recorded answer to that. This demo has no '
+                        'model behind it, only answers recorded earlier. These '
+                        'questions have one:',
               style: theme.textTheme.bodyLarge,
             ),
             Wrap(
@@ -408,8 +355,8 @@ class _NotRecorded extends StatelessWidget {
               runSpacing: 8,
               children: [
                 for (final question in questions)
-                  ActionChip(
-                    label: Text(question),
+                  QuestionButton(
+                    question,
                     onPressed: () => chat.sendText(question),
                   ),
               ],
@@ -417,6 +364,30 @@ class _NotRecorded extends StatelessWidget {
           ],
         ),
       ),
+    );
+  }
+}
+
+/// A question to tap. Not an [ActionChip]: a screen reader in the browser calls
+/// that a checkbox.
+class QuestionButton extends StatelessWidget {
+  const QuestionButton(this.question, {super.key, required this.onPressed});
+  final String question;
+  final VoidCallback onPressed;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return OutlinedButton(
+      style: OutlinedButton.styleFrom(
+        foregroundColor: scheme.onSurface,
+        side: BorderSide(color: scheme.outlineVariant),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+        minimumSize: const Size(0, 40),
+      ),
+      onPressed: onPressed,
+      child: Text(question),
     );
   }
 }
@@ -485,6 +456,21 @@ class EmptyTrip extends StatelessWidget {
                   style: theme.textTheme.bodyMedium?.copyWith(
                     color: scheme.onSurfaceVariant,
                     height: 1.5,
+                  ),
+                ),
+                const SizedBox(height: 20),
+                const Divider(),
+                ListTile(
+                  contentPadding: EdgeInsets.zero,
+                  title: const Text('More questions'),
+                  subtitle: const Text(
+                    '50 other questions, asked once each. Nothing was picked.',
+                  ),
+                  trailing: const Icon(Icons.chevron_right_rounded),
+                  onTap: () => Navigator.of(context).push(
+                    MaterialPageRoute<void>(
+                      builder: (_) => const LiveTestPage(),
+                    ),
                   ),
                 ),
               ],

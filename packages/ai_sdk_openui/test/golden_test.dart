@@ -21,9 +21,24 @@ String firstDifference(String actual, String expected) {
   return 'identical';
 }
 
+/// The reference's [text] with [descriptionUpdates], as JSON strings in spec.json.
+String updated(String text, {bool json = false}) {
+  String inText(String description) {
+    if (!json) return description;
+    final encoded = jsonEncode(description);
+    return encoded.substring(1, encoded.length - 1);
+  }
+
+  for (final MapEntry(:key, :value) in descriptionUpdates.entries) {
+    text = text.replaceAll(inText(key), inText(value));
+  }
+  return text;
+}
+
 void main() {
   group('spec.json', () {
-    final expected = jsonDecode(fixture('spec.json')) as Map<String, Object?>;
+    final spec = updated(fixture('spec.json'), json: true);
+    final expected = jsonDecode(spec) as Map<String, Object?>;
     final actual = intelligentUi.toSpec();
 
     test('every component signature and description matches', () {
@@ -66,13 +81,9 @@ void main() {
       }
     });
 
-    test('the whole file is byte-identical', () {
+    test('the whole file is byte-identical, but for our descriptions', () {
       final text = intelligentUi.toSpecJson();
-      expect(
-        text,
-        fixture('spec.json'),
-        reason: firstDifference(text, fixture('spec.json')),
-      );
+      expect(text, spec, reason: firstDifference(text, spec));
     });
   });
 
@@ -95,7 +106,7 @@ void main() {
       'the chat prompt is system-prompt.txt brought up to date with its source',
       () {
         final text = '${intelligentUi.systemPrompt(chatPrompt)}\n';
-        final want = current(fixture('system-prompt.txt'));
+        final want = updated(current(fixture('system-prompt.txt')));
         expect(text == want, isTrue, reason: firstDifference(text, want));
       },
     );
@@ -104,10 +115,19 @@ void main() {
       'the dashboard prompt is dashboard-system-prompt.txt brought up to date with its source',
       () {
         final text = '${intelligentUi.systemPrompt(dashboardPrompt())}\n';
-        final want = current(fixture('dashboard-system-prompt.txt'));
+        final want = updated(current(fixture('dashboard-system-prompt.txt')));
         expect(text == want, isTrue, reason: firstDifference(text, want));
       },
     );
+
+    test('each description we changed is still in the reference', () {
+      final reference = jsonDecode(fixture('spec.json')).toString();
+      for (final MapEntry(key: theirs, value: ours)
+          in descriptionUpdates.entries) {
+        expect(reference, contains(theirs));
+        expect(reference, isNot(contains(ours)));
+      }
+    });
 
     test(
       'the drift only updates and adds lines, never removes golden content',

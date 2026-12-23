@@ -73,6 +73,7 @@ class ToolLoopAgent {
     this.tools = const {},
     this.maxSteps = 1,
     this.maxToolConcurrency = 1,
+    this.stopOnToolWithoutExecute = false,
     this.stopConditions = const [],
     this.approvalPolicy,
     this.approvalPolicyFor,
@@ -95,6 +96,15 @@ class ToolLoopAgent {
 
   /// Maximum number of tool calls admitted concurrently for each step.
   final int maxToolConcurrency;
+
+  /// Whether a run stops when the model calls a tool without `execute`, so that
+  /// the app can run it. False by default: the call gets the error result "Tool
+  /// has no executor." and the loop goes on. See [streamText].
+  ///
+  /// Leave it false for an agent behind an `ai_sdk_server` chat. A client cannot
+  /// send the result back, because the server refuses results that it did not
+  /// sign.
+  final bool stopOnToolWithoutExecute;
   final List<StopCondition> stopConditions;
   final ToolApprovalPolicy? approvalPolicy;
   final ToolApprovalPolicySelector? approvalPolicyFor;
@@ -130,6 +140,7 @@ class ToolLoopAgent {
       tools: tools,
       maxSteps: maxSteps,
       maxToolConcurrency: maxToolConcurrency,
+      stopOnToolWithoutExecute: stopOnToolWithoutExecute,
       stopConditions: stopConditions,
       abortSignal: abortSignal,
       timeout: timeout,
@@ -184,6 +195,7 @@ class ToolLoopAgent {
       tools: tools,
       maxSteps: maxSteps,
       maxToolConcurrency: maxToolConcurrency,
+      stopOnToolWithoutExecute: stopOnToolWithoutExecute,
       stopConditions: stopConditions,
       toolApprovalResponses: toolApprovalResponses,
       approvalPolicy: approvalPolicy ?? this.approvalPolicy,
@@ -334,6 +346,7 @@ class ToolLoopAgent {
         tools: tools,
         maxSteps: maxSteps,
         maxToolConcurrency: maxToolConcurrency,
+        stopOnToolWithoutExecute: stopOnToolWithoutExecute,
         stopConditions: stopConditions,
         toolApprovalResponses: const [],
         abortSignal: scope.signal,

@@ -18,17 +18,17 @@ pulling in `image_picker`/`file_selector`/`url_launcher`. Everything themes via
 
 ```yaml
 dependencies:
-  ai_sdk_dart: ^3.2.0
-  ai_sdk_flutter_ui: ^3.2.0
-  ai_sdk_openai: ^3.2.0   # or another provider
+  ai_sdk_dart: ^3.3.0
+  ai_sdk_flutter_ui: ^3.3.0
+  ai_sdk_openai: ^3.3.0   # or another provider
 ```
 
 New here? [Build a Flutter chat](https://pub.dev/packages/ai_sdk_dart#build-a-flutter-chat) is a
 complete app that needs no key.
 
-> **Using `material_ui`?** New apps from `flutter create` in Flutter 3.50 do. Our widgets work there.
-> Add one wrapper to use your app's colors: see
-> [Using the Flutter packages in a `material_ui` app](https://github.com/codenameakshay/ai_sdk_dart/blob/main/docs/material-ui.md).
+> **Needs Flutter 3.44 or later.** The widgets use the [`material_ui`](https://pub.dev/packages/material_ui)
+> package. An app that still uses `package:flutter/material.dart` works too, and needs a wrapper to pass on its
+> colors: see [Moving to 4.0.0 and `material_ui`](https://github.com/codenameakshay/ai_sdk_dart/blob/main/docs/material-ui.md).
 
 > **Keep provider keys out of your app.** `openai(...)` below reads a key that `--dart-define`
 > compiles into the app, where anyone can read it. That is for your own machine only. For users, run
@@ -59,7 +59,7 @@ final agent = ToolLoopAgent(
 import 'package:ai_sdk_dart/ai_sdk_dart.dart';
 import 'package:ai_sdk_flutter_ui/ai_sdk_flutter_ui.dart';
 import 'package:ai_sdk_openai/ai_sdk_openai.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 class ChatPage extends StatefulWidget {
   const ChatPage({super.key});
@@ -247,7 +247,7 @@ public state. Use them piecemeal, or drop in `AiChatScaffold` for a full chat sc
 import 'package:ai_sdk_dart/ai_sdk_dart.dart';
 import 'package:ai_sdk_flutter_ui/ai_sdk_flutter_ui.dart';
 import 'package:ai_sdk_openai/ai_sdk_openai.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 class ChatScreen extends StatefulWidget {
   const ChatScreen({super.key});

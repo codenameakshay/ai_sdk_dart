@@ -10,6 +10,9 @@ class LocalStorageTripStorage implements TripStorage {
   static const _prefix = 'weekender.trip.';
 
   @override
+  bool get keepsTrips => true;
+
+  @override
   Future<List<String>> readAll() async => [
     for (var i = 0; i < window.localStorage.length; i++)
       if (window.localStorage.key(i) case final key?

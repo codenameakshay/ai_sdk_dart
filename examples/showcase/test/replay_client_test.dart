@@ -15,6 +15,9 @@ Map<String, dynamic> _user(String text) => {
   ],
 };
 
+/// Any answer: only answered questions change the plan.
+const _answer = {'role': 'assistant', 'parts': <Object>[]};
+
 String _submit(String pace, String focus) =>
     ']]>openui:content\nUpdate my plan\n]]>openui:context\n'
     '${jsonEncode([
@@ -52,11 +55,16 @@ void main() {
     test('names the plan that a question is about', () {
       final plan = _user(planPrompt);
       final update = _user(_submit('Full', 'Food'));
-      expect(recordingKey([plan, _user(costPrompt)]), 'cost/first');
-      expect(recordingKey([plan, update]), 'update/full-food');
+      expect(recordingKey([plan, _answer, _user(costPrompt)]), 'cost/first');
+      expect(recordingKey([plan, _answer, update]), 'update/full-food');
       expect(
-        recordingKey([plan, update, _user(calendarPrompt)]),
+        recordingKey([plan, _answer, update, _answer, _user(calendarPrompt)]),
         'calendar/full-food',
+      );
+      // The update got no answer, so the first plan still counts.
+      expect(
+        recordingKey([plan, _answer, update, _user(costPrompt)]),
+        'cost/first',
       );
     });
 
@@ -69,7 +77,9 @@ void main() {
       expect(
         recordingKey([
           _user(planPrompt),
+          _answer,
           _user(updatePrompt),
+          _answer,
           _user(costPrompt),
         ]),
         'cost/first',
@@ -118,7 +128,7 @@ void main() {
     // The first words took the model about a second.
     expect(clock.elapsedMilliseconds, greaterThan(20));
     expect(last!.messages.last.status, ConversationMessageStatus.streaming);
-    final whole = recordedTexts(TripModel.claude)['plan']!;
+    final whole = recordedText(TripModel.claude, 'plan');
     final part = last.messages.last.parts.whereType<TextPart>().single.text;
     expect(part.length, lessThan(whole.length));
   });

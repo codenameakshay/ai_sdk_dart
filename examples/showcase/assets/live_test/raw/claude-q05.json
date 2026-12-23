@@ -1,0 +1,14 @@
+{
+ "question": "q05",
+ "model": "claude-haiku-5-5",
+ "askedAt": "2026-12-23T06:04:39.186210Z",
+ "text": "root = Col([title, intro, options, verdict])\ntitle = Title(\"Acoustic or electric for learning guitar?\", \"xl\")\nintro = Text(\"Both work well. The better choice depends on the music you want to play and how you plan to practise. For most beginners, **acoustic** builds stronger fundamentals, while **electric** is easier on the fingers and more fun early on if you're drawn to rock or blues.\")\noptions = Grid([ac, el], 2, 280, 3)\nac = Card([SearchImage(\"acoustic guitar\", 1.25), Col([Title(\"Acoustic\", \"md\"), Row([Badge(\"Builds finger strength\", \"success\"), Badge(\"No amp needed\", \"info\")], 1, null, null, true)], 2), Text(\"Heavier strings and higher action mean sore fingertips at first. You learn to play with real pressure and clean technique, and you can pick it up and play anywhere.\", \"sm\"), Col([Row([Caption(\"Best for\"), Spacer(), Text(\"Folk, singer-songwriters, country\", \"sm\")]), Row([Caption(\"Trade-off\"), Spacer(), Text(\"Sore fingers at first\", \"sm\")])], 1)], \"outline\", 4)\nel = Card([SearchImage(\"electric guitar\", 1.25), Col([Title(\"Electric\", \"md\"), Row([Badge(\"Light strings\", \"info\"), Badge(\"Needs an amp\", \"warning\")], 1, null, null, true)], 2), Text(\"Thinner strings and lower action make chords and bends easier early on, so beginners often stick with it longer. You'll need an amp and cable, and practice is less portable.\", \"sm\"), Col([Row([Caption(\"Best for\"), Spacer(), Text(\"Rock, blues, metal\", \"sm\")]), Row([Caption(\"Trade-off\"), Spacer(), Text(\"Extra gear to buy\", \"sm\")])], 1)], \"outline\", 4)\nverdict = Quote(\"Pick the one you're excited to play every day. If you want to learn songs you already love, the style of music matters more than the technique debate. Many players start on acoustic and switch later, and the skills carry over.\", \"Practical advice\")",
+ "finish": "stop",
+ "error": null,
+ "warnings": 0,
+ "inputTokens": 14211,
+ "outputTokens": 1916,
+ "firstTextMs": 6382,
+ "totalMs": 8422,
+ "usd": 0.0023791000000000003
+}

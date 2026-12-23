@@ -1,0 +1,14 @@
+{
+ "question": "q01",
+ "model": "claude-haiku-5-5",
+ "askedAt": "2026-12-23T06:04:14.574380Z",
+ "text": "root = Col([title, intro, inputs, cards, verdict])\n$km = 12000\n$fuelPrice = 1.75\n$power = 0.3\n$petrolUse = 6.5\n$evUse = 17\n$premium = 8000\n$years = 5\ntitle = Title(\"Electric or petrol at 12,000 km a year?\", \"xl\")\nintro = Text(\"Running costs are only part of the answer. Adjust the numbers to your own car and local prices, and the comparison updates.\", \"md\", \"muted\")\ninputs = Card([Title(\"Your numbers\", \"md\"), Grid([Slider($km, 5000, 30000, 500, \"Km per year\"), Slider($years, 1, 10, 1, \"Years you keep the car\"), Slider($petrolUse, 4, 12, 0.5, \"Petrol car, litres per 100 km\"), Slider($evUse, 12, 25, 0.5, \"Electric car, kWh per 100 km\"), Slider($fuelPrice, 1, 3, 0.05, \"Petrol price per litre\"), Slider($power, 0.1, 0.6, 0.01, \"Electricity price per kWh\"), Slider($premium, 0, 20000, 500, \"Electric car price premium\")], 2, null, 3)], null, 4, 3)\npetrolCost = $km / 100 * $petrolUse * $fuelPrice\nevCost = $km / 100 * $evUse * $power\nsaving = petrolCost - evCost\npayback = saving > 0 ? $premium / saving : 0\ntotal = saving * $years - $premium\npetrolCard = Card([Title(\"Petrol car\", \"md\"), Title(@Format(petrolCost, \"number\", 0) + \" a year\", \"2xl\"), Caption(\"Fuel only\")], \"soft\")\nevCard = Card([Title(\"Electric car\", \"md\", \"success\"), Title(@Format(evCost, \"number\", 0) + \" a year\", \"2xl\", \"success\"), Caption(\"Electricity, mostly charged at home\")], \"soft\")\ncards = Grid([petrolCard, evCard], 2, null, 3)\nverdictText = saving > 0 ? \"At these numbers the electric car costs less to run, and its price premium is recovered in about \" + @Round(payback, 1) + \" years. Over \" + $years + \" years you come out ahead by about \" + @Format(total, \"number\", 0) + \".\" : \"At these numbers the petrol car is cheaper to run. Electric only wins if the price premium falls or your charging costs change.\"\nverdict = Col([Row([Badge(\"Saves \" + @Format(saving, \"number\", 0) + \" a year\", \"success\"), Badge(\"Pays back in \" + @Round(payback, 1) + \" years\", \"info\")], 2, null, null, true), Text(verdictText, \"md\")], 3)",
+ "finish": "stop",
+ "error": null,
+ "warnings": 0,
+ "inputTokens": 14220,
+ "outputTokens": 3314,
+ "firstTextMs": 12457,
+ "totalMs": 15156,
+ "usd": 0.003079
+}

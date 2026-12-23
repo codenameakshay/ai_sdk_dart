@@ -1,6 +1,5 @@
 // webview_flutter_platform_interface is what webview_flutter builds on; a fake
 // platform from it is how a test supplies a web view.
-// ignore_for_file: depend_on_referenced_packages
 import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';

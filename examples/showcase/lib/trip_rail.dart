@@ -76,20 +76,27 @@ class TripRail extends StatelessWidget {
                   'Changing the model starts a new trip.',
                   style: theme.textTheme.bodySmall?.copyWith(color: muted),
                 ),
+              // Not a SwitchListTile: it reports too small a height with large
+              // text, and the footer is laid out by that height.
               MergeSemantics(
-                child: Row(
-                  children: [
-                    Expanded(
-                      child: Text(
-                        'Dark mode',
-                        style: theme.textTheme.bodyMedium,
+                child: InkWell(
+                  excludeFromSemantics: true,
+                  onTap: () =>
+                      onToggleTheme(theme.brightness != Brightness.dark),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          'Dark mode',
+                          style: theme.textTheme.bodyMedium,
+                        ),
                       ),
-                    ),
-                    Switch(
-                      value: theme.brightness == Brightness.dark,
-                      onChanged: onToggleTheme,
-                    ),
-                  ],
+                      Switch(
+                        value: theme.brightness == Brightness.dark,
+                        onChanged: onToggleTheme,
+                      ),
+                    ],
+                  ),
                 ),
               ),
             ],
@@ -148,7 +155,9 @@ class TripRail extends StatelessWidget {
                 child: Padding(
                   padding: const EdgeInsets.fromLTRB(20, 20, 20, 12),
                   child: Text(
-                    'Your trips are saved here, on this device.',
+                    trips.storage.keepsTrips
+                        ? 'Your trips are saved here, on this device.'
+                        : 'Your trips stay here until you close the app.',
                     style: theme.textTheme.bodySmall?.copyWith(color: muted),
                   ),
                 ),

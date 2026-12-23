@@ -298,7 +298,7 @@ void main() {
   });
 
   test(
-    'remote retry reports unsupported without contacting the transport',
+    'remote retry without a question does not contact the transport',
     () async {
       final backend = RemoteConversationBackend(
         transport: RemoteConversationTransport(
@@ -308,11 +308,11 @@ void main() {
       );
       expect(
         backend.retryInfo.availability,
-        ConversationRetryAvailability.unsupported,
+        ConversationRetryAvailability.noFailedTurn,
       );
       await expectLater(
         backend.retryLastTurn(),
-        throwsA(isA<RetryUnsupportedError>()),
+        throwsA(isA<RetryUnsafeError>()),
       );
       await backend.dispose();
     },
@@ -605,6 +605,27 @@ void main() {
       await backend.dispose();
     },
   );
+
+  test('chat reload does nothing while a local request runs', () async {
+    final model = HoldingTextModel('partial answer');
+    final backend = LocalConversationBackend(
+      agent: ToolLoopAgent(model: model),
+      initial: _empty(),
+    );
+    final chat = ConversationChatController(ConversationController(backend));
+    addTearDown(chat.dispose);
+
+    unawaited(chat.sendText('hello'));
+    await pumpUntil(() => chat.status == ChatStatus.streaming);
+    await chat.reload();
+    expect(chat.error, isNull);
+    expect(chat.status, ChatStatus.streaming);
+
+    model.finish();
+    await pumpUntil(() => chat.status == ChatStatus.ready);
+    expect(chat.status, ChatStatus.ready);
+    expect(chat.messages.last.text, 'partial answer');
+  });
 
   test('conversation chat keeps the failed partial in messages', () async {
     final model = HoldingTextModel('partial answer');

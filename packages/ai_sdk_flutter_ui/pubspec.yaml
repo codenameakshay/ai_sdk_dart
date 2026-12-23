@@ -1,6 +1,6 @@
 name: ai_sdk_flutter_ui
 description: "Flutter widgets and controllers for AI chat: streaming messages, tool calls, approvals, reasoning and sources, driven by AI SDK Dart."
-version: 3.2.0
+version: 3.3.0
 homepage: https://github.com/codenameakshay/ai_sdk_dart
 repository: https://github.com/codenameakshay/ai_sdk_dart/tree/main/packages/ai_sdk_flutter_ui
 issue_tracker: https://github.com/codenameakshay/ai_sdk_dart/issues
@@ -29,9 +29,9 @@ dependencies:
   ai_sdk_dart:
     # ignore: invalid_dependency
     path: ../ai_sdk_dart
-  ai_sdk_provider: ^3.2.0
-  ai_sdk_conversation: ^3.2.0
-  ai_sdk_remote: ^3.2.0
+  ai_sdk_provider: ^3.3.0
+  ai_sdk_conversation: ^3.3.0
+  ai_sdk_remote: ^3.3.0
 
 dev_dependencies:
   flutter_test:

@@ -1,4 +1,4 @@
-## 3.2.0
+## 3.3.0
 
 - Added `parseToolArguments`, which adapters use to read a tool call's arguments. Blank text
   gives an empty map.

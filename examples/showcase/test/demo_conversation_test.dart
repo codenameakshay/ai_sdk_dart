@@ -1,14 +1,13 @@
 import 'dart:async';
 
+import 'package:ai_sdk_flutter_ui/ai_sdk_flutter_ui.dart' show ChatStatus;
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:open_intelligent_ui_chat/open_intelligent_ui_chat.dart';
-import 'package:open_intelligent_ui_core/open_intelligent_ui_core.dart';
 import 'package:showcase/demo.dart';
-import 'package:showcase/theme.dart';
 import 'package:showcase/transcript.dart';
 import 'package:showcase/trip_store.dart';
 import 'package:showcase/trips.dart';
@@ -28,22 +27,20 @@ void main() {
         await tester.pumpShowcase(trips, size: size);
 
         await tester.tapText(planPrompt);
-        expect(find.text('A relaxed weekend of views in Porto'), findsWidgets);
-        expect(find.bySemanticsLabel('Dom Luís I Bridge'), findsWidgets);
+        expect(find.text(recordedTitle(model, 'plan')), findsWidgets);
 
-        await tester.tapText('Full');
-        await tester.tapText('Food');
+        await tester.choose('Food');
         await tester.tapText(updatePrompt);
-        expect(find.text('A full weekend of food in Porto'), findsWidgets);
+        final updated = recordedTitle(model, 'update/relaxed-food');
+        expect(find.text(updated), findsWidgets);
 
         await tester.tapText(costPrompt);
-        expect(find.text('What the weekend costs'), findsOneWidget);
-        final total = find.textContaining(RegExp(r'^for 2 travellers'));
-        expect(total, findsOneWidget);
+        final cost = recordedTitle(model, 'cost/relaxed-food');
+        expect(find.text(cost), findsWidgets);
 
         await tester.tapText(calendarPrompt);
         expect(
-          find.text('Add 10 events to the sample calendar?'),
+          find.textContaining(RegExp(r'^Add \d+ events to the sample')),
           findsOneWidget,
         );
         expect(
@@ -52,8 +49,12 @@ void main() {
         );
 
         await tester.tapText('Approve');
-        expect(find.text('10 events added'), findsOneWidget);
-        expect(find.text('Before you go'), findsOneWidget);
+        expect(
+          find.textContaining(RegExp(r'^\d+ events added')),
+          findsOneWidget,
+        );
+        final ready = recordedTitle(model, 'calendar/relaxed-food/approved');
+        expect(find.text(ready), findsWidgets);
         expect(tester.takeException(), isNull);
         await tester.closeShowcase(trips);
       });
@@ -72,9 +73,10 @@ void main() {
     expect(find.text('Approve'), findsNothing);
 
     // The form below it still leads somewhere.
-    await tester.tapText('Food');
+    await tester.choose('Food');
     await tester.tapText(updatePrompt);
-    expect(find.text('A relaxed weekend of food in Porto'), findsWidgets);
+    final updated = recordedTitle(TripModel.claude, 'update/relaxed-food');
+    expect(find.text(updated), findsWidgets);
     await tester.closeShowcase(trips);
   });
 
@@ -88,7 +90,51 @@ void main() {
 
     await tester.tapText(planPrompt);
     expect(find.textContaining('There is no recorded answer'), findsNothing);
-    expect(find.text('A relaxed weekend of views in Porto'), findsWidgets);
+    expect(find.text(recordedTitle(TripModel.claude, 'plan')), findsWidgets);
+    await tester.closeShowcase(trips);
+  });
+
+  testWidgets('a question that never got a good answer says so, and the plan '
+      'before it still counts', (tester) async {
+    final trips = changedTrips((recording) {
+      (recording['answers'] as Map).remove('update/relaxed-views');
+      recording['unanswered'] = {
+        'update/relaxed-views': ['bad', 'bad', 'bad', 'bad'],
+      };
+    });
+    await tester.pumpShowcase(trips);
+    await tester.tapText(planPrompt);
+    await tester.tapText(updatePrompt);
+    expect(find.textContaining('was asked 4 times'), findsOneWidget);
+
+    await tester.tapText(costPrompt);
+    final cost = recordedTitle(TripModel.claude, 'cost/first');
+    expect(find.text(cost), findsWidgets);
+    await tester.closeShowcase(trips);
+  });
+
+  testWidgets('offers only questions that have a recorded answer', (
+    tester,
+  ) async {
+    final trips = changedTrips((recording) {
+      for (final key in ['cost/first', 'calendar/first']) {
+        (recording['answers'] as Map).remove(key);
+        (recording['unanswered'] as Map)[key] = ['bad', 'bad', 'bad'];
+      }
+    });
+    await tester.pumpShowcase(trips);
+    await tester.tapText(planPrompt);
+    await tester.tapText(costPrompt);
+    expect(find.textContaining('was asked 3 times'), findsOneWidget);
+    expect(
+      [
+        for (final button in tester.widgetList<QuestionButton>(
+          find.byType(QuestionButton),
+        ))
+          button.question,
+      ],
+      [planPrompt],
+    );
     await tester.closeShowcase(trips);
   });
 
@@ -98,11 +144,13 @@ void main() {
     await tester.pumpShowcase(trips);
     await tester.tapText(planPrompt);
     await tester.tapText(costPrompt);
-    final label = find.text('Travellers');
-    await tester.ensureVisible(label);
+    // The first of the two sliders is for the travellers, on both sides of a
+    // row or below each other.
+    final travellers = find.byType(Slider).first;
+    await tester.ensureVisible(travellers);
     await tester.settle();
-    // The right end of the track, below its label.
-    await tester.tapAt(Offset(340, tester.getBottomLeft(label).dy + 16));
+    final track = tester.getRect(travellers);
+    await tester.tapAt(track.centerRight - const Offset(6, 0));
     await tester.settle();
     expect(find.textContaining('for 6 travellers'), findsOneWidget);
     expect(trips.chat.chatMessages, hasLength(4));
@@ -117,6 +165,63 @@ void main() {
     await tester.closeShowcase(trips);
   });
 
+  testWidgets('a slider on an older page works while the next answer arrives, '
+      'and the trip remembers it', (tester) async {
+    final trips = recordedTrips(speed: 5);
+    await tester.pumpShowcase(trips);
+    Future<void> finish() async {
+      for (var i = 0; i < 40 && trips.chat.isLoading; i++) {
+        await tester.settle();
+      }
+    }
+
+    for (final question in [planPrompt, costPrompt]) {
+      unawaited(trips.chat.sendText(question));
+      await finish();
+    }
+    unawaited(trips.chat.sendText(calendarPrompt));
+    await tester.pump(const Duration(milliseconds: 40));
+    expect(trips.chat.isLoading, isTrue);
+    final travellers = find.byType(Slider).first;
+    await tester.ensureVisible(travellers);
+    await tester.pump(const Duration(milliseconds: 10));
+    final track = tester.getRect(travellers);
+    await tester.tapAt(track.centerRight - const Offset(6, 0));
+    await tester.pump(const Duration(milliseconds: 10));
+    expect(trips.chat.isLoading, isTrue);
+    expect(find.textContaining('for 6 travellers'), findsOneWidget);
+
+    await finish();
+    expect(trips.chat.status, ChatStatus.awaitingApproval);
+    expect(find.textContaining('for 6 travellers'), findsOneWidget);
+    await tester.settle();
+    final trip = trips.saved.single;
+    trips.startNew();
+    await tester.settle();
+    trips.open(trip);
+    await tester.settle();
+    expect(find.textContaining('for 6 travellers'), findsOneWidget);
+    await tester.closeShowcase(trips);
+  });
+
+  testWidgets('a stopped calendar question can be asked again', (tester) async {
+    final trips = recordedTrips(speed: 5);
+    await tester.pumpShowcase(trips);
+    await tester.tapText(planPrompt);
+    unawaited(trips.chat.sendText(calendarPrompt));
+    final preparing = find.text('Preparing the events');
+    for (var i = 0; i < 30 && preparing.evaluate().isEmpty; i++) {
+      await tester.runAsync(() => Future<void>.delayed(Duration.zero));
+      await tester.pump(const Duration(milliseconds: 20));
+    }
+    expect(preparing, findsOneWidget);
+    unawaited(trips.chat.stop());
+    await tester.settle();
+    await tester.tapText('Ask again');
+    expect(find.text('Approve'), findsOneWidget);
+    await tester.closeShowcase(trips);
+  });
+
   testWidgets('a form on an older page waits for the calendar question', (
     tester,
   ) async {
@@ -127,7 +232,7 @@ void main() {
     await tester.tapText(updatePrompt);
     expect(trips.chat.chatMessages, hasLength(4));
     await tester.tapText('Approve');
-    expect(find.text('6 events added'), findsOneWidget);
+    expect(find.textContaining(RegExp(r'^\d+ events added')), findsOneWidget);
     await tester.closeShowcase(trips);
   });
 
@@ -236,6 +341,78 @@ void main() {
     await tester.closeShowcase(trips);
   });
 
+  testWidgets('a phone on its side keeps the question field above the '
+      'keyboard', (tester) async {
+    final trips = recordedTrips();
+    await tester.pumpShowcase(trips, size: const Size(800, 360));
+    await tester.tapText(planPrompt);
+    tester.view.viewInsets = const FakeViewPadding(bottom: 250);
+    await tester.settle();
+    expect(tester.takeException(), isNull);
+    final field = tester.getRect(find.byType(TextField));
+    expect(field.top, greaterThanOrEqualTo(0));
+    expect(field.bottom, lessThanOrEqualTo(110));
+
+    // Without the keyboard the app bar and the questions are back.
+    tester.view.viewInsets = FakeViewPadding.zero;
+    await tester.settle();
+    expect(find.byTooltip('New trip'), findsOneWidget);
+    expect(find.text(costPrompt), findsOneWidget);
+    await tester.closeShowcase(trips);
+  });
+
+  testWidgets('the whole demo fits at 200% text on a small phone', (
+    tester,
+  ) async {
+    tester.platformDispatcher.textScaleFactorTestValue = 2;
+    addTearDown(tester.platformDispatcher.clearAllTestValues);
+    final trips = recordedTrips();
+    await tester.pumpShowcase(trips, size: const Size(320, 568));
+    await tester.tapText(planPrompt);
+    await tester.tapText(costPrompt);
+    await tester.tapText(calendarPrompt);
+    await tester.tapText('Approve');
+    expect(tester.takeException(), isNull);
+    await tester.closeShowcase(trips);
+  });
+
+  testWidgets('says when an answer came and how many tries it took', (
+    tester,
+  ) async {
+    final trips = changedTrips((recording) {
+      ((recording['answers'] as Map)['plan'] as Map)
+        ..['recordedOn'] = '2026-12-24'
+        ..['refused'] = ['bad'];
+    });
+    await tester.pumpShowcase(trips);
+    await tester.tapText(planPrompt);
+    expect(find.textContaining('on Dec 24, 2026, second try'), findsOneWidget);
+    await tester.closeShowcase(trips);
+  });
+
+  testWidgets('counts more than twenty tries', (tester) async {
+    final trips = changedTrips((recording) {
+      final plan = (recording['answers'] as Map)['plan'] as Map;
+      plan['refused'] = List.filled(20, 'bad');
+    });
+    await tester.pumpShowcase(trips);
+    await tester.tapText(planPrompt);
+    expect(find.textContaining(', 21st try'), findsOneWidget);
+    await tester.closeShowcase(trips);
+  });
+
+  testWidgets('says how long trips are kept', (tester) async {
+    final kept = recordedTrips(storage: _KeepingStorage());
+    await tester.pumpShowcase(kept, size: const Size(1280, 800));
+    expect(find.textContaining('saved here, on this device'), findsOneWidget);
+    await tester.closeShowcase(kept);
+
+    final lost = recordedTrips();
+    await tester.pumpShowcase(lost, size: const Size(1280, 800));
+    expect(find.textContaining('until you close the app'), findsOneWidget);
+    await tester.closeShowcase(lost);
+  });
+
   testWidgets('Escape stops an answer, and it can be asked for again', (
     tester,
   ) async {
@@ -251,33 +428,25 @@ void main() {
     await tester.closeShowcase(trips);
   });
 
-  testWidgets('map tiles wait until the map has come to rest', (tester) async {
-    final trips = recordedTrips();
-    // The test's HTTP client refuses every request, so nothing is loaded.
-    const tiles = MapTiles(
-      light: 'https://tiles.test/{z}/{x}/{y}.png',
-      dark: 'https://tiles.test/{z}/{x}/{y}.png',
-      attribution: 'Test',
-    );
-    await tester.pumpWidget(
-      MaterialApp(
-        theme: lightTheme,
-        home: OpenUiScope(
-          services: const OpenUiServices(mapTiles: tiles),
-          child: Scaffold(body: Transcript(trips: trips)),
-        ),
-      ),
-    );
-    MapTiles? seen() => OpenUiScope.servicesOf(
-      tester.element(find.text('A relaxed weekend of views in Porto')),
-    ).mapTiles;
-
-    await tester.tapText(planPrompt);
-    expect(seen(), isNull);
-    await tester.pump(const Duration(milliseconds: 1200));
-    expect(seen(), tiles);
-    await tester.closeShowcase(trips);
-  });
+  testWidgets(
+    'Escape stops an answer after the window became wide with an open '
+    'drawer',
+    (tester) async {
+      final trips = recordedTrips(speed: 1);
+      await tester.pumpShowcase(trips, size: const Size(900, 800));
+      await tester.tap(find.byTooltip('Open navigation menu'));
+      await tester.settle();
+      tester.view.physicalSize = const Size(1300, 800);
+      await tester.settle();
+      await tester.tap(find.text(planPrompt));
+      await tester.settle();
+      expect(trips.chat.isLoading, isTrue);
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await tester.settle();
+      expect(find.text('You stopped this answer.'), findsOneWidget);
+      await tester.closeShowcase(trips);
+    },
+  );
 
   testWidgets('the panel shows the program of the answer', (tester) async {
     final trips = recordedTrips();
@@ -306,6 +475,24 @@ void main() {
     await tester.closeShowcase(trips);
   });
 
+  testWidgets('the offer to undo leaves the question field after a while', (
+    tester,
+  ) async {
+    final trips = recordedTrips();
+    await tester.pumpShowcase(trips);
+    await tester.tapText(planPrompt);
+    await tester.settle();
+    await tester.tap(find.byTooltip('Open navigation menu'));
+    await tester.settle();
+    await tester.tap(find.byTooltip(RegExp('^Delete ')));
+    await tester.settle();
+    expect(find.text('Undo'), findsOneWidget);
+    await tester.pump(const Duration(seconds: 5));
+    await tester.settle();
+    expect(find.text('Undo'), findsNothing);
+    await tester.closeShowcase(trips);
+  });
+
   testWidgets('a trip can be deleted and brought back', (tester) async {
     final trips = recordedTrips();
     await tester.pumpShowcase(trips, size: const Size(1440, 900));
@@ -319,4 +506,9 @@ void main() {
     expect(trips.saved, hasLength(1));
     await tester.closeShowcase(trips);
   });
+}
+
+class _KeepingStorage extends MemoryTripStorage {
+  @override
+  bool get keepsTrips => true;
 }

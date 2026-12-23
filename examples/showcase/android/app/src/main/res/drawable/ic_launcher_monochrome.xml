@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The icon's 64 units become the 72 dp that every launcher shows. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="96"
+    android:viewportHeight="96">
+    <group android:translateX="16" android:translateY="16">
+        <path android:fillColor="#FFFFFF" android:fillType="evenOdd" android:pathData="M21,15h22a8,8 0,0 1,8 8v14a8,8 0,0 1,-8 8H30l-8,7v-7h-1a8,8 0,0 1,-8 -8V23a8,8 0,0 1,8 -8zM21,38v-8h6v8zM37,38v-6h6v6zM29,38V22h6v16z"/>
+    </group>
+</vector>

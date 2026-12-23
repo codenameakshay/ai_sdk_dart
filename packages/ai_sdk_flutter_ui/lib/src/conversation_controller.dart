@@ -8,6 +8,7 @@ import 'package:ai_sdk_provider/ai_sdk_provider.dart';
 import 'package:ai_sdk_remote/ai_sdk_remote.dart';
 
 import 'chat_controller.dart';
+import 'tool_history.dart';
 
 /// A UI-owned seam for conversation-backed chat implementations.
 ///
@@ -19,6 +20,12 @@ abstract interface class ConversationBackend {
   Future<void> send(String text);
   Future<void> interrupt();
   Future<void> restore(Map<String, dynamic> encoded);
+
+  /// Answers the tool approval with [approvalId].
+  ///
+  /// The backends of this package do nothing when that approval is already
+  /// answered or no longer waits. For them, [ConversationChatController]
+  /// reports the second case as its error.
   Future<void> respondToApproval({
     required String approvalId,
     required bool approved,
@@ -61,6 +68,10 @@ abstract interface class ConversationRetryBackend {
 abstract interface class ConversationMessageEditBackend {
   /// Replaces the message with [message]'s id. Throws when no message has that
   /// id.
+  ///
+  /// A restore can start while this write is still running. The restored
+  /// conversation must win: a write that finishes after
+  /// [ConversationBackend.restore] was called must not change it.
   Future<void> updateMessage(ConversationMessage message);
 }
 
@@ -484,19 +495,57 @@ class ConversationChatController extends ChatController {
   }) {
     if (isDisposed) return;
     final generation = _operationGeneration;
+    final backend = conversationController.backend;
+    // A custom backend can take an answer and publish its snapshot later.
+    final answersAtOnce =
+        backend is LocalConversationBackend ||
+        backend is RemoteConversationBackend;
+    final before = backend.conversation;
+    final response = conversationController.respondToApproval(
+      approvalId: approvalId,
+      approved: approved,
+      reason: reason,
+    );
+    // Like a new message, an accepted answer replaces an earlier error.
+    final isAccepted =
+        answersAtOnce && !identical(before, backend.conversation);
+    if (isAccepted) _conversationError = null;
     unawaited(
-      conversationController
-          .respondToApproval(
-            approvalId: approvalId,
-            approved: approved,
-            reason: reason,
-          )
+      response
+          .then((_) {
+            if (generation != _operationGeneration || isDisposed) return;
+            if (isAccepted && _conversationError != null) {
+              _conversationError = null;
+              _refreshFromSnapshot();
+            }
+            // A second tap on an answered question is harmless. Any other
+            // answer that changed nothing has to show, or it would look given.
+            if (answersAtOnce &&
+                identical(before, backend.conversation) &&
+                !_isOpenOrAnswered(before, approvalId)) {
+              throw StateError(
+                'No approval with the id "$approvalId" waits for an answer.',
+              );
+            }
+          })
           .catchError((error) {
             if (generation != _operationGeneration || isDisposed) return;
             _conversationError = error;
             _conversationStatus = ChatStatus.error;
             notifyListenersSafely(immediate: true, status: true);
           }),
+    );
+  }
+
+  static bool _isOpenOrAnswered(Conversation conversation, String approvalId) {
+    final current = _currentAssistant(conversation);
+    return conversation.messages.any(
+      (message) => message.parts.whereType<ApprovalPart>().any(
+        (part) =>
+            (part.approvalId ?? part.id) == approvalId &&
+            (part.status != ApprovalStatus.pending ||
+                identical(message, current)),
+      ),
     );
   }
 
@@ -511,7 +560,8 @@ class ConversationChatController extends ChatController {
 
   @override
   Future<void> reload({ToolLoopAgent? agent}) async {
-    if (isDisposed) return;
+    // A second tap on a retry button must not disturb the running request.
+    if (isDisposed || isLoading) return;
     final generation = ++_operationGeneration;
     _sending = true;
     _awaitingBackendSnapshot = true;
@@ -536,7 +586,7 @@ class ConversationChatController extends ChatController {
 
   void _refreshFromSnapshot() {
     if (isDisposed) return;
-    final assistant = _lastAssistantForCurrentTurn();
+    final assistant = _currentAssistant(_snapshot);
     if (_conversationError != null) {
       _conversationStatus = ChatStatus.error;
     } else if (_sending && (_awaitingBackendSnapshot || assistant == null)) {
@@ -558,29 +608,8 @@ class ConversationChatController extends ChatController {
     notifyListenersSafely(immediate: true, status: true, content: true);
   }
 
-  ConversationMessage? _lastAssistant() {
-    for (final message in _snapshot.messages.reversed) {
-      if (message.role == ConversationRole.assistant) return message;
-    }
-    return null;
-  }
-
-  ConversationMessage? _lastAssistantForCurrentTurn() {
-    var lastUserIndex = -1;
-    for (var i = 0; i < _snapshot.messages.length; i++) {
-      if (_snapshot.messages[i].role == ConversationRole.user) {
-        lastUserIndex = i;
-      }
-    }
-    for (var i = _snapshot.messages.length - 1; i > lastUserIndex; i--) {
-      final message = _snapshot.messages[i];
-      if (message.role == ConversationRole.assistant) return message;
-    }
-    return null;
-  }
-
   List<LanguageModelV4ToolApprovalRequestPart> _pendingApprovals() {
-    final assistant = _lastAssistant();
+    final assistant = _currentAssistant(_snapshot);
     if (assistant == null) return const [];
     final calls = {
       for (final part in assistant.parts.whereType<ToolCallPart>())
@@ -618,6 +647,15 @@ class ConversationChatController extends ChatController {
       unawaited(conversationController.dispose());
     }
   }
+}
+
+/// The last assistant message after the last user message, if any.
+ConversationMessage? _currentAssistant(Conversation conversation) {
+  for (final message in conversation.messages.reversed) {
+    if (message.role == ConversationRole.user) return null;
+    if (message.role == ConversationRole.assistant) return message;
+  }
+  return null;
 }
 
 class _PendingMessageEdit {
@@ -703,14 +741,7 @@ class LocalConversationBackend
       );
     }
     final assistant = pair.$2;
-    final hasUnsafePart = assistant.parts.any(
-      (part) =>
-          part is ToolCallPart ||
-          part is ToolResultPart ||
-          part is ApprovalPart ||
-          part is UnknownPart,
-    );
-    if (hasUnsafePart) {
+    if (assistant.parts.any(_mayHaveActed)) {
       throw RetryUnsafeError(
         'This turn may have executed a tool or provider action and cannot be retried safely. Send a new request or recover the turn explicitly.',
       );
@@ -738,54 +769,7 @@ class LocalConversationBackend
     _pendingApprovalRequests.clear();
     _pendingApprovalResponses.clear();
     _publishLive(ConversationMessageStatus.streaming);
-    try {
-      final result = await _agent.stream(
-        messages: _toModelMessages(_conversation),
-        abortSignal: cancellation,
-      );
-      await for (final event in result.stream) {
-        if (_disposed || epoch != _epoch) return;
-        _applyLocalEvent(event, epoch);
-      }
-      if (_disposed || epoch != _epoch) return;
-      final steps = await result.steps;
-      _mergeStepToolCalls(steps);
-      final approvals = [
-        for (final step in steps) ...step.toolApprovalRequests,
-      ];
-      if (approvals.isNotEmpty) {
-        _pendingReplay = ToolApprovalReplay(
-          messages: [for (final step in steps) ..._replayMessagesForStep(step)],
-          requests: approvals,
-        );
-        _pendingApprovalRequests
-          ..clear()
-          ..addEntries(approvals.map((r) => MapEntry(r.approvalId, r)));
-        _liveParts.addAll([
-          for (final request in approvals)
-            ApprovalPart(
-              id: 'approval-${request.approvalId}',
-              approvalId: request.approvalId,
-              callId: request.toolCall.toolCallId,
-              toolName: request.toolCall.toolName,
-              argumentsFingerprint: request.argumentsFingerprint,
-              policyVersion: request.policyRevision,
-              status: ApprovalStatus.pending,
-            ),
-        ]);
-        _publishLive(ConversationMessageStatus.pendingApproval);
-        return;
-      }
-      _publishLive(ConversationMessageStatus.complete);
-      _liveMessageId = null;
-    } catch (_) {
-      if (!_disposed && epoch == _epoch) {
-        _publishLive(ConversationMessageStatus.failed);
-        _liveMessageId = null;
-      }
-    } finally {
-      if (identical(_cancellation, cancellation)) _cancellation = null;
-    }
+    await _runTurn(epoch, cancellation);
   }
 
   void _publish(Conversation value) {
@@ -825,10 +809,16 @@ class LocalConversationBackend
     _liveParts = [];
     _streamPartIds.clear();
     _liveMessageId = _freshId(_conversation, 'message');
+    await _runTurn(epoch, cancellation);
+  }
+
+  Future<void> _runTurn(int epoch, CancellationToken cancellation) async {
     try {
       final result = await _agent.stream(
         messages: _toModelMessages(_conversation),
         abortSignal: cancellation,
+        onToolExecutionStart: (event) => _toolStarted(event, epoch),
+        onToolExecutionEnd: (event) => _toolEnded(event, epoch),
       );
       await for (final event in result.stream) {
         if (_disposed || epoch != _epoch) return;
@@ -836,7 +826,7 @@ class LocalConversationBackend
       }
       if (_disposed || epoch != _epoch) return;
       final steps = await result.steps;
-      _mergeStepToolCalls(steps);
+      _mergeToolCalls(steps.expand((step) => step.toolCalls));
       final approvals = [
         for (final step in steps) ...step.toolApprovalRequests,
       ];
@@ -866,20 +856,17 @@ class LocalConversationBackend
       _publishLive(ConversationMessageStatus.complete);
       _liveMessageId = null;
     } catch (_) {
-      if (!_disposed && epoch == _epoch) {
-        _publishLive(ConversationMessageStatus.failed);
-        _liveMessageId = null;
-      }
+      if (!_disposed && epoch == _epoch) _failLive(cancellation);
     } finally {
       if (identical(_cancellation, cancellation)) _cancellation = null;
     }
   }
 
   /// The public stream event reports tool input separately from the provider
-  /// tool-call content. Reconcile the finished step so provider-only fields
-  /// survive in the persisted conversation and can be replayed later.
-  void _mergeStepToolCalls(Iterable<GenerateTextStep> steps) {
-    for (final call in steps.expand((step) => step.toolCalls)) {
+  /// tool-call content. Reconcile the calls so provider-only fields survive in
+  /// the persisted conversation and can be replayed later.
+  void _mergeToolCalls(Iterable<LanguageModelV4ToolCallPart> calls) {
+    for (final call in calls) {
       final index = _liveParts.indexWhere(
         (part) => part is ToolCallPart && part.callId == call.toolCallId,
       );
@@ -904,6 +891,65 @@ class LocalConversationBackend
     }
   }
 
+  /// Completes the calls of the running step before any of them has a result.
+  void _toolStarted(
+    GenerateTextExperimentalToolCallStartEvent event,
+    int epoch,
+  ) {
+    if (_disposed || epoch != _epoch) return;
+    final step = event.messages.last;
+    if (step.role != LanguageModelV4Role.assistant) return;
+    _mergeToolCalls(step.content.whereType<LanguageModelV4ToolCallPart>());
+  }
+
+  /// Stores a result at once. The rest of the step may stop or fail.
+  void _toolEnded(
+    GenerateTextExperimentalToolCallFinishEvent event,
+    int epoch,
+  ) {
+    if (_disposed || epoch != _epoch) return;
+    if (event.toolResult case final result?) {
+      _addToolResult(_toolResultPart(result, preliminary: false));
+      _publishLive(ConversationMessageStatus.streaming);
+    }
+  }
+
+  ToolResultPart _toolResultPart(
+    LanguageModelV4ToolResultPart result, {
+    required bool preliminary,
+  }) {
+    final output = result.output;
+    final denied = output is ToolResultOutputExecutionDenied ? output : null;
+    return ToolResultPart(
+      id: 'result-${result.toolCallId}-${_liveParts.length}',
+      callId: result.toolCallId,
+      output: _toolOutput(output),
+      isError: result.isError,
+      toolName: result.toolName,
+      outputKind: _toolOutputKind(output),
+      preliminary: preliminary,
+      isDynamic: result.isDynamic,
+      providerOptions: result.providerOptions ?? const {},
+      executionDeniedReason: denied?.reason,
+      executionDeniedApprovalId: denied?.approvalId,
+    );
+  }
+
+  /// Adds [result], or puts it in place of the call's preliminary one. A call
+  /// keeps its first final result: that is the one that the model has read.
+  void _addToolResult(ToolResultPart result) {
+    final previous = _liveParts.lastIndexWhere(
+      (part) =>
+          part is ToolResultPart && part.callId == result.callId ||
+          part is ToolCallPart && part.callId == result.callId,
+    );
+    if (previous < 0 || _liveParts[previous] is ToolCallPart) {
+      _liveParts.add(result);
+    } else if ((_liveParts[previous] as ToolResultPart).preliminary) {
+      _liveParts[previous] = result;
+    }
+  }
+
   void _mergeResponseToolResults(
     Iterable<LanguageModelV4Message> messages,
     int insertionIndex,
@@ -917,7 +963,14 @@ class LocalConversationBackend
       if (message.role != LanguageModelV4Role.tool) continue;
       for (final result
           in message.content.whereType<LanguageModelV4ToolResultPart>()) {
-        if (!existingCallIds.add(result.toolCallId)) continue;
+        if (!existingCallIds.add(result.toolCallId)) {
+          final index = _liveParts.lastIndexWhere(
+            (part) =>
+                part is ToolResultPart && part.callId == result.toolCallId,
+          );
+          if (index >= nextInsertionIndex) nextInsertionIndex = index + 1;
+          continue;
+        }
         final denied = result.output;
         final rejectedApproval = _liveParts
             .whereType<ApprovalPart>()
@@ -988,9 +1041,30 @@ class LocalConversationBackend
     }
   }
 
+  /// Ends the live turn as failed and stops its run. When an event cannot be
+  /// stored, such as a call with an id that an earlier turn has, the run would
+  /// go on to its tools and nothing would show that they ran.
+  void _failLive(CancellationToken cancellation) {
+    cancellation.cancel();
+    try {
+      _publishLive(ConversationMessageStatus.failed);
+    } on ConversationValidationException {
+      final stored = _conversation.messages.where(
+        (message) => message.id == _liveMessageId,
+      );
+      _liveParts = [...?stored.firstOrNull?.parts];
+      _publishLive(ConversationMessageStatus.failed);
+    }
+    _liveMessageId = null;
+  }
+
   void _publishLive(ConversationMessageStatus status) {
     final id = _liveMessageId;
     if (id == null || _disposed) return;
+    // An edit or a restore may have given the message data of its own.
+    final previous = _conversation.messages
+        .where((m) => m.id == id)
+        .firstOrNull;
     _publish(
       Conversation(
         id: _conversation.id,
@@ -1001,6 +1075,8 @@ class LocalConversationBackend
             role: ConversationRole.assistant,
             status: status,
             parts: List.of(_liveParts),
+            metadata: previous?.metadata ?? const {},
+            extra: previous?.extra ?? const {},
           ),
         ],
         metadata: _conversation.metadata,
@@ -1160,40 +1236,27 @@ class LocalConversationBackend
       :final toolResult,
       :final preliminary,
     )) {
-      final denied = toolResult.output;
-      _liveParts.add(
-        ToolResultPart(
-          id: 'result-${toolResult.toolCallId}-${_liveParts.length}',
-          callId: toolResult.toolCallId,
-          output: _toolOutput(toolResult.output),
-          isError: toolResult.isError,
-          toolName: toolResult.toolName,
-          outputKind: _toolOutputKind(toolResult.output),
-          preliminary: preliminary,
-          isDynamic: toolResult.isDynamic,
-          providerOptions: toolResult.providerOptions ?? const {},
-          executionDeniedReason: denied is ToolResultOutputExecutionDenied
-              ? denied.reason
-              : null,
-          executionDeniedApprovalId: denied is ToolResultOutputExecutionDenied
-              ? denied.approvalId
-              : null,
-        ),
-      );
+      _addToolResult(_toolResultPart(toolResult, preliminary: preliminary));
     } else if (event case StreamTextToolErrorEvent(
       :final toolCallId,
       :final toolName,
       :final error,
     )) {
-      final isText = error is String;
-      _liveParts.add(
+      // The result that comes with the error has the text for the model.
+      Object? output;
+      try {
+        output = _freezeJsonValue(error);
+      } on UnsupportedError {
+        output = error.toString();
+      }
+      _addToolResult(
         ToolResultPart(
           id: 'error-$toolCallId-${_liveParts.length}',
           callId: toolCallId,
           toolName: toolName,
-          output: _freezeJsonValue(error),
+          output: output,
           isError: true,
-          outputKind: isText ? 'error_text' : 'error_json',
+          outputKind: output is String ? 'error_text' : 'error_json',
         ),
       );
     } else if (event case StreamTextSourceEvent(:final source)) {
@@ -1316,6 +1379,8 @@ class LocalConversationBackend
         extra: _conversation.extra,
       ),
     );
+    // The live parts are published again when the turn goes on or stops.
+    if (message.id == _liveMessageId) _liveParts = List.of(message.parts);
   }
 
   @override
@@ -1332,6 +1397,8 @@ class LocalConversationBackend
   }
 
   void _restorePendingApproval(Conversation restored) {
+    _liveMessageId = null;
+    _liveParts = [];
     _pendingReplay = null;
     _restoredBindingInvalid = false;
     _pendingApprovalRequests.clear();
@@ -1341,11 +1408,7 @@ class LocalConversationBackend
         if (message.status == ConversationMessageStatus.pendingApproval)
           (message, message.parts.whereType<ApprovalPart>().toList()),
     ];
-    if (pending.isEmpty) {
-      _liveMessageId = null;
-      _liveParts = [];
-      return;
-    }
+    if (pending.isEmpty) return;
     final entry = pending.last;
     final message = entry.$1;
     final approvals = entry.$2;
@@ -1426,7 +1489,7 @@ class LocalConversationBackend
       policyRevision: request.policyRevision,
     );
     _pendingApprovalResponses[approvalId] = response;
-    _setApproval(approvalId, approved);
+    _setApproval(approvalId, approved, reason);
     if (_pendingApprovalResponses.length == _pendingApprovalRequests.length) {
       final replay = _pendingReplay;
       if (replay != null && _resumeInFlight == null) {
@@ -1464,10 +1527,15 @@ class LocalConversationBackend
         ),
       );
       final result = await _agent.resume(
-        replay: replay,
+        replay: ToolApprovalReplay(
+          messages: settledReplayMessages(replay),
+          requests: replay.requests,
+        ),
         messages: history,
         toolApprovalResponses: _pendingApprovalResponses.values.toList(),
         abortSignal: cancellation,
+        onToolExecutionStart: (event) => _toolStarted(event, epoch),
+        onToolExecutionEnd: (event) => _toolEnded(event, epoch),
         onStepStart: (event) {
           // The approved tools have run. Keep their results now, because a
           // turn that stops or fails has no response to read them from.
@@ -1485,7 +1553,7 @@ class LocalConversationBackend
       }
       final resumedSteps = await result.steps;
       if (_disposed || epoch != _epoch) return;
-      _mergeStepToolCalls(resumedSteps);
+      _mergeToolCalls(resumedSteps.expand((step) => step.toolCalls));
       final responseHistory = await result.response;
       if (_disposed || epoch != _epoch) return;
       _mergeResponseToolResults(
@@ -1584,10 +1652,7 @@ class LocalConversationBackend
       _resetApprovalPartsToPending(renewedRequests);
       _publishLive(ConversationMessageStatus.pendingApproval);
     } catch (_) {
-      if (!_disposed && epoch == _epoch) {
-        _publishLive(ConversationMessageStatus.failed);
-        _liveMessageId = null;
-      }
+      if (!_disposed && epoch == _epoch) _failLive(cancellation);
     } finally {
       if (identical(_resumeCancellation, cancellation)) {
         _resumeCancellation = null;
@@ -1665,7 +1730,7 @@ class LocalConversationBackend
     }
   }
 
-  void _setApproval(String approvalId, bool approved) {
+  void _setApproval(String approvalId, bool approved, String? reason) {
     final messages = [
       for (final message in _conversation.messages)
         (() {
@@ -1684,7 +1749,7 @@ class LocalConversationBackend
                   argumentsFingerprint: approval.argumentsFingerprint,
                   policyVersion: approval.policyVersion,
                   metadata: approval.metadata,
-                  extra: approval.extra,
+                  extra: {...approval.extra, 'reason': ?reason},
                 )
               else
                 part,
@@ -1733,7 +1798,10 @@ class LocalConversationBackend
 
 /// Adapter for a server-owned conversation stream.
 class RemoteConversationBackend
-    implements ConversationBackend, ConversationRetryBackend {
+    implements
+        ConversationBackend,
+        ConversationRetryBackend,
+        ConversationMessageEditBackend {
   RemoteConversationBackend({
     required this._transport,
     required Conversation initial,
@@ -1743,32 +1811,118 @@ class RemoteConversationBackend
   Conversation _conversation;
   final _changes = StreamController<Conversation>.broadcast();
   RemoteCancellationToken? _cancellation;
-  RemoteCancellationToken? _resumeCancellation;
+
+  /// Completes when the open request has ended, with or without an error.
+  Future<void>? _openRequest;
   bool _disposed = false;
   int _epoch = 0;
-  final _approvalBindings = <String, ApprovalPart>{};
-  final _approvalRoundIds = <String>{};
-  final _approvalResponses = <String>{};
-  Future<void>? _resumeInFlight;
+
+  /// The user's answers, by approval id, that no request has carried yet. The
+  /// open stream does not know them, so each of its snapshots gets them.
+  final _answers = <String, ApprovalPart>{};
+
+  /// Messages that were edited since the last request started, by id. Its stream
+  /// does not know them either.
+  final _edits = <String, ConversationMessage>{};
 
   @override
   Conversation get conversation => _conversation;
   @override
   Stream<Conversation> get changes => _changes.stream;
 
+  /// Whether [retryLastTurn] can ask the last question again.
+  ///
+  /// It can when that question has no answer, or one that failed or was stopped
+  /// and shows no tool call. The server may still have started a tool that this
+  /// client never saw, when the connection broke just before the call arrived.
+  /// So a tool that must not run twice needs an approval, or a check of its own.
   @override
-  ConversationRetryInfo get retryInfo => const ConversationRetryInfo(
-    ConversationRetryAvailability.unsupported,
-    reason:
-        'Remote retry requires an explicit server idempotency and assistant identity contract.',
-  );
+  ConversationRetryInfo get retryInfo {
+    final question = _conversation.messages.lastIndexWhere(
+      (message) => message.role == ConversationRole.user,
+    );
+    final answers = _conversation.messages.skip(question + 1);
+    final answer = answers.lastOrNull;
+    final hasEnded = switch (answer?.status) {
+      ConversationMessageStatus.failed ||
+      ConversationMessageStatus.interrupted => true,
+      ConversationMessageStatus.streaming || null => _cancellation == null,
+      _ => false,
+    };
+    if (question < 0 || !hasEnded) {
+      return answer?.status == ConversationMessageStatus.pendingApproval
+          ? _pendingApprovalRetryInfo
+          : _noFailedTurnRetryInfo;
+    }
+    return answers.expand((message) => message.parts).any(_mayHaveActed)
+        ? _unsafeRetryInfo
+        : const ConversationRetryInfo(ConversationRetryAvailability.available);
+  }
 
+  /// Removes the partial answer and sends the last question again.
+  ///
+  /// Throws a [RetryUnsafeError] when [retryInfo] does not allow it.
   @override
-  Future<void> retryLastTurn() => Future.error(
-    RetryUnsupportedError(
-      'Remote retry is unavailable until the transport establishes an explicit server idempotency and assistant identity contract.',
-    ),
-  );
+  Future<void> retryLastTurn() async {
+    if (_disposed) throw StateError('Conversation backend is disposed');
+    final info = retryInfo;
+    if (!info.isAvailable) throw RetryUnsafeError(info.reason!);
+    final interruption = interrupt();
+    final epoch = _epoch;
+    await interruption;
+    if (_disposed || epoch != _epoch) return;
+    final question = _conversation.messages.lastIndexWhere(
+      (message) => message.role == ConversationRole.user,
+    );
+    _conversation = Conversation(
+      id: _conversation.id,
+      messages: _conversation.messages.sublist(0, question + 1),
+      metadata: _conversation.metadata,
+      extra: _conversation.extra,
+    );
+    _changes.add(_conversation);
+    await _request();
+  }
+
+  /// Replaces a message in this copy of the conversation. The next request
+  /// sends it.
+  ///
+  /// The server signs the parts of an answer. A text part whose text changes
+  /// loses its provider data, because the server would refuse the old signature.
+  ///
+  /// Throws an [ArgumentError] when no message has the id, and a [StateError]
+  /// while that message streams.
+  @override
+  Future<void> updateMessage(ConversationMessage message) async {
+    if (_disposed) throw StateError('Conversation backend is disposed');
+    final current = _conversation.messages
+        .where((stored) => stored.id == message.id)
+        .firstOrNull;
+    if (current == null) {
+      throw ArgumentError.value(
+        message.id,
+        'message.id',
+        'No message has this id',
+      );
+    }
+    if (_cancellation != null &&
+        identical(current, _currentAssistant(_conversation))) {
+      throw StateError('Cannot edit a message while it streams');
+    }
+    // Only this message changes. An older edit of another message can be
+    // behind what the conversation holds now, such as an approval's answer.
+    final edited = _edits[message.id] = _withoutOldSignatures(message, current);
+    _conversation = Conversation(
+      id: _conversation.id,
+      messages: [
+        for (final stored in _conversation.messages)
+          identical(stored, current) ? edited : stored,
+      ],
+      metadata: _conversation.metadata,
+      extra: _conversation.extra,
+    );
+    _changes.add(_conversation);
+  }
 
   @override
   Future<void> send(String text) async {
@@ -1789,9 +1943,19 @@ class RemoteConversationBackend
       metadata: _conversation.metadata,
       extra: _conversation.extra,
     );
-    _clearApprovalRound();
+    _changes.add(_conversation);
+    await _request();
+  }
+
+  /// Posts the conversation and takes in the answer.
+  Future<void> _request() async {
+    final epoch = _epoch;
     final cancellation = RemoteCancellationToken();
     _cancellation = cancellation;
+    _answers.clear();
+    _edits.clear();
+    final ended = Completer<void>();
+    final request = _openRequest = ended.future;
     try {
       await for (final value in _transport.send(
         _conversation,
@@ -1808,6 +1972,8 @@ class RemoteConversationBackend
     } finally {
       if (identical(_cancellation, cancellation)) _cancellation = null;
       await cancellation.dispose();
+      if (identical(_openRequest, request)) _openRequest = null;
+      ended.complete();
     }
   }
 
@@ -1816,8 +1982,9 @@ class RemoteConversationBackend
     _epoch++;
     _cancellation?.cancel();
     _cancellation = null;
-    _resumeCancellation?.cancel();
-    _resumeCancellation = null;
+    // A stopped stream can ask for nothing more, and its connection can stay
+    // open for long. An answer must not wait for it.
+    _openRequest = null;
     if (_disposed) return;
     final lastUser = _conversation.messages.lastIndexWhere(
       (message) => message.role == ConversationRole.user,
@@ -1843,7 +2010,8 @@ class RemoteConversationBackend
     await interruption;
     if (_disposed || epoch != _epoch) return;
     _conversation = ConversationCodec.decode(encoded);
-    _restoreApprovalRound();
+    _answers.clear();
+    _edits.clear();
     _changes.add(_conversation);
   }
 
@@ -1854,14 +2022,11 @@ class RemoteConversationBackend
     String? reason,
   }) async {
     if (_disposed) throw StateError('Conversation backend is disposed');
-    final binding = _approvalBindings[approvalId];
-    if (binding == null ||
-        binding.status != ApprovalStatus.pending ||
-        !_approvalRoundIds.contains(approvalId) ||
-        _approvalResponses.contains(approvalId)) {
-      return;
-    }
-    final updated = ApprovalPart(
+    final binding = _openApprovals(
+      _conversation,
+    ).where((part) => _approvalId(part) == approvalId).firstOrNull;
+    if (binding == null) return;
+    _answers[approvalId] = ApprovalPart(
       id: binding.id,
       callId: binding.callId,
       status: approved ? ApprovalStatus.approved : ApprovalStatus.rejected,
@@ -1870,142 +2035,114 @@ class RemoteConversationBackend
       argumentsFingerprint: binding.argumentsFingerprint,
       policyVersion: binding.policyVersion,
       metadata: binding.metadata,
-      extra: {
-        ...binding.extra,
-        ...?(reason == null ? null : {'reason': reason}),
-      },
+      extra: {...binding.extra, 'reason': ?reason},
     );
-    _approvalBindings[approvalId] = updated;
-    _approvalResponses.add(approvalId);
-    _updateApprovalPart(updated);
-    if (_approvalResponses.length != _approvalRoundIds.length) return;
+    _conversation = _withAnswers(_conversation);
+    _changes.add(_conversation);
 
-    final inFlight = _resumeInFlight;
-    if (inFlight != null) {
-      await inFlight;
-      return;
-    }
-    final resume = _resumeConversation();
-    _resumeInFlight = resume;
-    try {
-      await resume;
-    } finally {
-      if (identical(_resumeInFlight, resume)) _resumeInFlight = null;
-    }
+    // The stream that asked can still be open, and can still ask for more.
+    final epoch = _epoch;
+    await _openRequest;
+    if (_disposed || epoch != _epoch) return;
+    if (_answers.isEmpty || _openApprovals(_conversation).isNotEmpty) return;
+    await _request();
   }
 
   void _accept(Conversation value) {
     if (_disposed) return;
-    _conversation = value;
-    _syncApprovalRoundFromConversation();
-    _changes.add(value);
-  }
-
-  void _restoreApprovalRound() {
-    _clearApprovalRound();
-    _syncApprovalRoundFromConversation();
-  }
-
-  void _clearApprovalRound() {
-    _approvalBindings.clear();
-    _approvalRoundIds.clear();
-    _approvalResponses.clear();
-  }
-
-  void _syncApprovalRoundFromConversation() {
-    final pending = <String, ApprovalPart>{};
-    for (final message in _conversation.messages) {
-      for (final part in message.parts.whereType<ApprovalPart>()) {
-        if (part.status == ApprovalStatus.pending) {
-          pending[_approvalId(part)] = part;
-        }
-      }
-    }
-    if (pending.isEmpty) {
-      _clearApprovalRound();
-      return;
-    }
-    if (pending.keys.toSet().containsAll(_approvalRoundIds) &&
-        _approvalRoundIds.containsAll(pending.keys)) {
-      _approvalBindings
-        ..clear()
-        ..addAll(pending);
-      return;
-    }
-    _approvalBindings
-      ..clear()
-      ..addAll(pending);
-    _approvalRoundIds
-      ..clear()
-      ..addAll(pending.keys);
-    _approvalResponses.clear();
-  }
-
-  void _updateApprovalPart(ApprovalPart replacement) {
-    final messages = [
-      for (final message in _conversation.messages)
-        (() {
-          final parts = [
-            for (final part in message.parts)
-              if (part is ApprovalPart &&
-                  _approvalId(part) == _approvalId(replacement))
-                replacement
-              else
-                part,
-          ];
-          final hasPending = parts.any(
-            (part) =>
-                part is ApprovalPart && part.status == ApprovalStatus.pending,
-          );
-          return ConversationMessage(
-            id: message.id,
-            role: message.role,
-            status: message.status == ConversationMessageStatus.pendingApproval
-                ? (hasPending
-                      ? ConversationMessageStatus.pendingApproval
-                      : ConversationMessageStatus.streaming)
-                : message.status,
-            metadata: message.metadata,
-            extra: message.extra,
-            parts: parts,
-          );
-        })(),
-    ];
-    _conversation = Conversation(
-      id: _conversation.id,
-      messages: messages,
-      metadata: _conversation.metadata,
-      extra: _conversation.extra,
-    );
+    final edited = _withEdits(value);
+    // An answer is for one call. It ends when the server has settled or taken
+    // back the approval, or has given its id to another call.
+    final open = {
+      for (final part in _openApprovals(edited)) _approvalId(part): part.callId,
+    };
+    _answers.removeWhere((id, answer) => open[id] != answer.callId);
+    _conversation = _withAnswers(edited);
     _changes.add(_conversation);
   }
 
-  Future<void> _resumeConversation() async {
-    final epoch = _epoch;
-    final cancellation = RemoteCancellationToken();
-    _resumeCancellation = cancellation;
-    try {
-      await for (final value in _transport.send(
-        _conversation,
-        cancellation: cancellation,
-      )) {
-        if (_disposed || epoch != _epoch) return;
-        _accept(value);
-      }
-    } catch (error) {
-      if (!_disposed && epoch == _epoch) {
-        _setLastAssistantStatusForLatestTurn(ConversationMessageStatus.failed);
-        rethrow;
-      }
-    } finally {
-      if (identical(_resumeCancellation, cancellation)) {
-        _resumeCancellation = null;
-      }
-      await cancellation.dispose();
-      if (!_disposed && epoch == _epoch) {
-        _syncApprovalRoundFromConversation();
-      }
-    }
+  /// The approvals that wait for the user. A new user message replaces an open
+  /// question of an earlier turn.
+  static Iterable<ApprovalPart> _openApprovals(Conversation conversation) =>
+      (_currentAssistant(conversation)?.parts ?? const [])
+          .whereType<ApprovalPart>()
+          .where((part) => part.status == ApprovalStatus.pending);
+
+  Conversation _withEdits(Conversation value) => _edits.isEmpty
+      ? value
+      : Conversation(
+          id: value.id,
+          messages: [
+            for (final message in value.messages) _edits[message.id] ?? message,
+          ],
+          metadata: value.metadata,
+          extra: value.extra,
+        );
+
+  static ConversationMessage _withoutOldSignatures(
+    ConversationMessage edited,
+    ConversationMessage stored,
+  ) {
+    final texts = {
+      for (final part in stored.parts.whereType<TextPart>()) part.id: part.text,
+    };
+    return ConversationMessage(
+      id: edited.id,
+      role: edited.role,
+      status: edited.status,
+      metadata: edited.metadata,
+      extra: edited.extra,
+      parts: [
+        for (final part in edited.parts)
+          if (part is TextPart && part.text != texts[part.id])
+            TextPart(
+              id: part.id,
+              text: part.text,
+              metadata: part.metadata,
+              extra: part.extra,
+            )
+          else
+            part,
+      ],
+    );
+  }
+
+  /// Puts [_answers] into the approvals of [value] that still wait.
+  Conversation _withAnswers(Conversation value) {
+    final open = _openApprovals(value).map(_approvalId).toSet();
+    if (!open.any(_answers.containsKey)) return value;
+    final current = _currentAssistant(value)!;
+    final stillOpen = !open.every(_answers.containsKey);
+    return Conversation(
+      id: value.id,
+      messages: [
+        for (final message in value.messages)
+          if (!identical(message, current))
+            message
+          else
+            ConversationMessage(
+              id: message.id,
+              role: message.role,
+              // With its last answer, the turn goes on, also after a stop or an
+              // error.
+              status: stillOpen
+                  ? message.status
+                  : ConversationMessageStatus.streaming,
+              metadata: message.metadata,
+              extra: message.extra,
+              parts: [
+                for (final part in message.parts)
+                  if (part is ApprovalPart &&
+                      part.status == ApprovalStatus.pending)
+                    _answers[_approvalId(part)] ?? part
+                  else
+                    part,
+              ],
+            ),
+      ],
+      metadata: value.metadata,
+      extra: value.extra,
+    );
   }
 
   void _setLastAssistantStatusForLatestTurn(ConversationMessageStatus status) {
@@ -2013,12 +2150,10 @@ class RemoteConversationBackend
       (message) => message.role == ConversationRole.user,
     );
     if (lastUser < 0) return;
-    final index = _conversation.messages.indexWhere(
-      (message) =>
-          message.role == ConversationRole.assistant &&
-          _conversation.messages.indexOf(message) > lastUser,
+    final index = _conversation.messages.lastIndexWhere(
+      (message) => message.role == ConversationRole.assistant,
     );
-    if (index < 0) return;
+    if (index < lastUser) return;
     final current = _conversation.messages[index];
     _setAssistantStatus(current.id, status);
   }
@@ -2368,10 +2503,37 @@ LanguageModelV4DataContent _decodeDataContent(Object? value) {
   };
 }
 
-List<ModelMessage> _toModelMessages(Conversation value) => [
-  for (final message in value.messages)
-    ..._modelMessagesForParts(message.parts, message.role),
-];
+/// The history for the model. A call without a result, such as one that was
+/// running at a stop, gets one that says so.
+List<ModelMessage> _toModelMessages(Conversation value) {
+  final messages = <ModelMessage>[];
+  final outcomes = Map<LanguageModelV4ToolCallPart, String>.identity();
+  for (final message in value.messages) {
+    final converted = _modelMessagesForParts(message.parts, message.role);
+    messages.addAll(converted);
+    final approvals = {
+      for (final part in message.parts.whereType<ApprovalPart>())
+        part.callId: part,
+    };
+    for (final call in converted.expand(localCalls)) {
+      final approval = approvals[call.toolCallId];
+      outcomes[call] = switch (approval?.status) {
+        ApprovalStatus.pending => unansweredCallText,
+        ApprovalStatus.rejected => deniedCallText(
+          switch (approval!.extra['reason']) {
+            final String reason => reason,
+            _ => null,
+          },
+        ),
+        ApprovalStatus.approved || null => interruptedCallText,
+      };
+    }
+  }
+  return answerOpenCalls(
+    messages,
+    (call) => failedCallResult(call, outcomes[call]!),
+  );
+}
 
 List<ModelMessage> _modelMessagesForParts(
   Iterable<ConversationPart> parts,
@@ -2625,35 +2787,35 @@ Object? _freezeJsonValue(Object? value) => switch (value) {
   return null;
 }
 
+bool _mayHaveActed(ConversationPart part) =>
+    part is ToolCallPart ||
+    part is ToolResultPart ||
+    part is ApprovalPart ||
+    part is UnknownPart;
+
+const _pendingApprovalRetryInfo = ConversationRetryInfo(
+  ConversationRetryAvailability.pendingApproval,
+  reason: 'Respond to the pending tool approval to continue.',
+);
+const _noFailedTurnRetryInfo = ConversationRetryInfo(
+  ConversationRetryAvailability.noFailedTurn,
+  reason: 'There is no failed assistant turn to retry.',
+);
+const _unsafeRetryInfo = ConversationRetryInfo(
+  ConversationRetryAvailability.unsafe,
+  reason:
+      'This turn may have executed a tool or provider action and cannot be retried safely.',
+);
+
 ConversationRetryInfo _retryInfoForConversation(Conversation value) {
   final pair = _retryPair(value);
   if (pair == null) {
     final pending = value.messages.any(
       (message) => message.status == ConversationMessageStatus.pendingApproval,
     );
-    return pending
-        ? const ConversationRetryInfo(
-            ConversationRetryAvailability.pendingApproval,
-            reason: 'Respond to the pending tool approval to continue.',
-          )
-        : const ConversationRetryInfo(
-            ConversationRetryAvailability.noFailedTurn,
-            reason: 'There is no failed assistant turn to retry.',
-          );
+    return pending ? _pendingApprovalRetryInfo : _noFailedTurnRetryInfo;
   }
-  if (pair.$2.parts.any(
-    (part) =>
-        part is ToolCallPart ||
-        part is ToolResultPart ||
-        part is ApprovalPart ||
-        part is UnknownPart,
-  )) {
-    return const ConversationRetryInfo(
-      ConversationRetryAvailability.unsafe,
-      reason:
-          'This turn may have executed a tool or provider action and cannot be retried safely.',
-    );
-  }
+  if (pair.$2.parts.any(_mayHaveActed)) return _unsafeRetryInfo;
   return const ConversationRetryInfo(ConversationRetryAvailability.available);
 }
 

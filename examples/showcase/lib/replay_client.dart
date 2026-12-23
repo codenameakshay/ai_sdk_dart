@@ -8,31 +8,47 @@ import 'package:open_intelligent_ui_core/open_intelligent_ui_core.dart'
 
 import 'demo.dart';
 
-/// Nobody has recorded an answer to the question.
+/// There is no recorded answer to the question.
 class NoRecordedAnswer implements Exception {
-  const NoRecordedAnswer();
+  const NoRecordedAnswer({this.failedAttempts = 0});
+
+  /// How often the model was asked without a good answer. 0 if nobody asked.
+  final int failedAttempts;
+
   @override
   String toString() => 'There is no recorded answer to this question.';
 }
 
 /// The answers of one model, as `server/tool/record.dart` stored them.
 class Recording {
-  Recording._(this.modelId, this.recordedOn, this._answers);
+  Recording._(this.modelId, this._answers, this._unanswered);
 
   factory Recording.fromJson(String source) {
     final json = jsonDecode(source) as Map<String, dynamic>;
     return Recording._(
       json['model'] as String,
-      DateTime.parse(json['recordedOn'] as String),
       (json['answers'] as Map).cast(),
+      (json['unanswered'] as Map).cast(),
     );
   }
 
   final String modelId;
-  final DateTime recordedOn;
-  final Map<String, List<dynamic>> _answers;
+  final Map<String, Map<dynamic, dynamic>> _answers;
+  final Map<String, List<dynamic>> _unanswered;
 
   Iterable<String> get keys => _answers.keys;
+
+  /// The events of the answer to [key], or null.
+  List<dynamic>? eventsOf(String? key) => _answers[key]?['events'] as List?;
+
+  /// The day on which the model gave the answer to [key].
+  String dateOf(String key) => _answers[key]!['recordedOn'] as String;
+
+  /// How often the model was asked until an answer passed the checks.
+  int attemptsOf(String key) => (_answers[key]!['refused'] as List).length + 1;
+
+  /// How often the model was asked for [key] without any good answer.
+  int failedAttemptsOf(String? key) => _unanswered[key]?.length ?? 0;
 
   static Future<Map<TripModel, Recording>> load(AssetBundle bundle) async => {
     for (final model in TripModel.values)
@@ -63,13 +79,22 @@ class ReplayClient extends http.BaseClient {
     final body = jsonDecode((request as http.Request).body) as Map;
     final messages = (body['messages'] as List).cast<Map<String, dynamic>>();
     final model = TripModel.values.byName(request.headers[modelHeader]!);
-    final frames = recordings[model]!._answers[recordingKey(messages)];
-    if (frames == null) throw const NoRecordedAnswer();
+    final key = recordingKey(messages);
+    final frames = recordings[model]!.eventsOf(key);
+    if (frames == null) {
+      throw NoRecordedAnswer(
+        failedAttempts: recordings[model]!.failedAttemptsOf(key),
+      );
+    }
+    final facts = {
+      'attempts': recordings[model]!.attemptsOf(key!),
+      'recordedOn': recordings[model]!.dateOf(key),
+    };
     final aborted = request is http.Abortable
         ? (request as http.Abortable).abortTrigger
         : null;
     return http.StreamedResponse(
-      _play(frames, _idsFor(frames, messages.last), aborted),
+      _play(frames, _idsFor(frames, messages.last), facts, aborted),
       200,
       headers: {
         'content-type': 'text/event-stream',
@@ -81,6 +106,7 @@ class ReplayClient extends http.BaseClient {
   Stream<List<int>> _play(
     List<dynamic> frames,
     Map<String, String> ids,
+    Map<String, Object> facts,
     Future<void>? aborted,
   ) async* {
     var stopped = false;
@@ -104,6 +130,9 @@ class ReplayClient extends http.BaseClient {
             key as String: ids[value] ?? value,
         };
         if (frame['type'] == 'text-start') textId = frame['id'] as String;
+        if (frame['messageMetadata'] case final Map metadata) {
+          frame['messageMetadata'] = {...metadata, ...facts};
+        }
       }
       yield utf8.encode('data: ${jsonEncode(frame)}\n\n');
     }
@@ -149,8 +178,13 @@ class ReplayClient extends http.BaseClient {
 String? recordingKey(List<Map<String, dynamic>> messages) {
   String? plan;
   String? key;
-  for (final message in messages) {
+  for (final (index, message) in messages.indexed) {
     if (message['role'] != 'user') continue;
+    // A question without an answer has changed no plan.
+    final isAnswered =
+        index == messages.length - 1 ||
+        messages[index + 1]['role'] == 'assistant';
+    if (!isAnswered) continue;
     final text = [
       for (final part in message['parts'] as List)
         if (part case {'type': 'text', 'text': final String text}) text,

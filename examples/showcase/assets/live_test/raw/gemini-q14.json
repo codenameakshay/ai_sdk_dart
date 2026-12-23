@@ -1,0 +1,14 @@
+{
+ "question": "q14",
+ "model": "gemini-3.5-flash-lite",
+ "askedAt": "2026-12-23T06:04:40.833935Z",
+ "text": "root = Col([head, calcCard, stepsCard, tipCard])\n$cups = 5\n$ratio = 15\n$gramsPerCup = 12\n$coffeeGrams = @Round($cups * $gramsPerCup)\n$waterGrams = @Round($coffeeGrams * $ratio)\n$waterMl = $waterGrams\n$waterOz = @Round($waterMl / 29.5735, 1)\nhead = Col([Title(\"French Press Calculator\", \"xl\"), Text(\"The golden ratio for a rich, full-bodied French press is typically **1:15** (coffee to water by weight).\")], 2)\ncalcCard = Card([Row([Title(\"Brew Settings\", \"md\"), Spacer(), Badge($cups + \" Cups\", \"info\")], 2), Slider($cups, 1, 12, 1, \"Number of Cups\", \" cups\"), Slider($ratio, 10, 20, 1, \"Brew Ratio (1:X)\", \":1\"), Divider(), Grid([Box([Caption(\"Coffee Needed\"), Title($coffeeGrams + \" g\", \"2xl\"), Caption(@Round($coffeeGrams / 7, 1) + \" tablespoons (approx.)\")], 2, 3, \"surface\", \"md\"), Box([Caption(\"Water Needed\"), Title($waterGrams + \" g\", \"2xl\"), Caption($waterMl + \" ml / \" + $waterOz + \" fl oz\")], 2, 3, \"surface\", \"md\")], 2, 120, 3)], \"soft\", 4, 4)\nstepsCard = Card([Title(\"Step-by-Step Brewing Guide\", \"md\"), List([ListItem(\"1. Boil water\", \"Bring fresh water to a boil, then let it rest for 1 minute so it cools to about 93°C (200°F).\", \"1\"), ListItem(\"2. Add coffee\", \"Add \" + $coffeeGrams + \" g of coarse-ground coffee (like sea salt) to the empty French press.\", \"2\"), ListItem(\"3. Bloom\", \"Pour just enough water to wet the grounds (\" + @Round($coffeeGrams * 2) + \" g). Wait 30 seconds to let gases release.\", \"3\"), ListItem(\"4. Fill and steep\", \"Pour the remaining water up to the \" + $waterGrams + \" g mark. Stir gently, put the lid on with the plunger pulled up, and steep for 4 minutes.\", \"4\"), ListItem(\"5. Press and pour\", \"Slowly push the plunger down. Pour immediately into your mug to stop the extraction.\", \"5\")], \"none\", true)], null, 4, 3)\ntipCard = Card([Row([Icon(\"lightbulb\", \"md\", \"warning\"), Text(\"Pro Tip: Never let brewed coffee sit on the grounds in the press, or it will become bitter and over-extracted.\", \"sm\")], 2)], \"outline\", 3, 2)",
+ "finish": "stop",
+ "error": null,
+ "warnings": 0,
+ "inputTokens": 10667,
+ "outputTokens": 653,
+ "firstTextMs": 847,
+ "totalMs": 3017,
+ "usd": 0.0048326
+}

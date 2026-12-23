@@ -1,6 +1,6 @@
 import 'dart:convert';
 
-import 'hmac_sha256.dart';
+import 'package:crypto/crypto.dart';
 
 /// Where the server keeps its own data inside a part's provider metadata.
 const envelopeKey = 'aiSdkServer';
@@ -29,7 +29,7 @@ class PartSigner {
 
   /// Returns the signature of [fields] under the label [kind].
   String sign(String kind, List<Object?> fields) =>
-      _encode(hmacSha256(_keys.first, _payload(kind, fields)));
+      _encode(_hmac(_keys.first, _payload(kind, fields)));
 
   /// Whether [signature] was made for exactly [kind] and [fields].
   bool verify(String kind, List<Object?> fields, Object? signature) {
@@ -38,7 +38,7 @@ class PartSigner {
     final actual = utf8.encode(signature);
     var valid = false;
     for (final key in _keys) {
-      final expected = utf8.encode(_encode(hmacSha256(key, payload)));
+      final expected = utf8.encode(_encode(_hmac(key, payload)));
       valid |= constantTimeEquals(expected, actual);
     }
     return valid;
@@ -97,8 +97,21 @@ class PartSigner {
     ]),
   );
 
+  static List<int> _hmac(List<int> key, List<int> message) =>
+      Hmac(sha256, key).convert(message).bytes;
+
   static String _encode(List<int> bytes) =>
       base64Url.encode(bytes).replaceAll('=', '');
+}
+
+/// Compares two byte lists in a time that depends only on their length.
+bool constantTimeEquals(List<int> a, List<int> b) {
+  if (a.length != b.length) return false;
+  var difference = 0;
+  for (var i = 0; i < a.length; i++) {
+    difference |= a[i] ^ b[i];
+  }
+  return difference == 0;
 }
 
 /// [metadata] in the shape the protocol allows, plus an envelope.

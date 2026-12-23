@@ -59,11 +59,24 @@ const _dark = ColorScheme(
   outlineVariant: Color(0xFF343E36),
 );
 
+/// Fonts for the few symbols of the stored answers that Figtree lacks. A browser
+/// would fetch them from another server, or show boxes. Elsewhere the system has
+/// them, and its emoji are the ones that people know.
+const _symbolFonts = [
+  'Noto Sans Symbols Subset',
+  'Noto Sans Math Subset',
+  'Noto Color Emoji Subset',
+];
+
 final lightTheme = _theme(_light);
 final darkTheme = _theme(_dark);
 
 ThemeData _theme(ColorScheme scheme) {
-  final base = ThemeData(colorScheme: scheme, fontFamily: 'Figtree');
+  final base = ThemeData(
+    colorScheme: scheme,
+    fontFamily: 'Figtree',
+    fontFamilyFallback: kIsWeb ? _symbolFonts : null,
+  );
   return base.copyWith(
     scaffoldBackgroundColor: scheme.surface,
     appBarTheme: AppBarTheme(
@@ -131,13 +144,19 @@ OpenUiTheme _answerTheme(ThemeData theme) {
 const _openStreetMap = MapTiles(
   light: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
   dark: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
-  attribution: '© OpenStreetMap contributors',
+  // Only the web build can open a link, see `open_link_web.dart`. The native
+  // apps write the address.
+  attribution: kIsWeb
+      ? '© OpenStreetMap contributors'
+      : '© OpenStreetMap, openstreetmap.org/copyright',
+  attributionUrl: kIsWeb ? 'https://www.openstreetmap.org/copyright' : null,
+  // A browser names itself. Safari would ask the tile server whether it accepts
+  // this header, and might then load nothing.
+  userAgent: kIsWeb ? null : 'Weekender/1.0 (showcase app of AI SDK Dart)',
 );
 
 /// The map tiles to load, or null for a plain map with the pins and the route.
 ///
-/// SDK gap: the map sends its own User-Agent, and the policy asks a native app
-/// to name itself. A browser names the site, so only the web build loads tiles.
 /// There is no dark version, and light tiles glare in a dark page.
 MapTiles? mapTilesFor(Brightness brightness) =>
-    kIsWeb && brightness == Brightness.light ? _openStreetMap : null;
+    brightness == Brightness.light ? _openStreetMap : null;

@@ -1,7 +1,27 @@
-## 3.2.0
+## 3.3.0
 
-- No code changes.
-- Docs: the examples use models that are still served.
+- **Fixed: the widgets showed an error in new Flutter apps.** `flutter create` in Flutter 3.50
+  makes an app that uses `material_ui`. There, text fields, selectable text and chips failed
+  with errors such as "No Material widget found". They work now. To use your app's colors and
+  language too, add one wrapper: see
+  [the guide](https://github.com/codenameakshay/ai_sdk_dart/blob/main/docs/material-ui.md).
+- **Fixed: `reload()` after an error or a stop could run a tool a second time.** The model did
+  not get the tool's result, so it asked for the tool again. `ChatController` now keeps the
+  calls and results of the finished steps and sends them with the next request. One case is
+  left: the model called several tools at once, and one of them had not finished.
+- Fixed: after a second approval in one turn, the model gets the results of all approved
+  tools.
+- Fixed: `LocalConversationBackend` keeps the result of an approved tool when the turn is
+  stopped or fails.
+- Fixed: after a tool approval, `ChatController.lastToolResults` and the tool card show the
+  result, the error or the refusal.
+- Fixed: `AiChatScaffold.conversation` shows tool results in its tool cards.
+- Fixed: `ToolCallCard` prints JSON results, errors and refusals. It printed text such as
+  "Instance of 'ToolResultOutputJson'".
+- Ships a skill for coding assistants, `ai-sdk-flutter-ui-chat`: where the model and the key
+  live, a chat with a server, and widget tests. Install it with
+  `dart run skills@ get --all --agent claude`, or name another assistant.
+- Docs: a clearer README, and examples with models that are still served.
 - pub.dev page: a clearer description, search topics, and links to this package's folder
   and the issue tracker.
 - Added screenshots.

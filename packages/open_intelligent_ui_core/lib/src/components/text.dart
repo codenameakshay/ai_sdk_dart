@@ -407,11 +407,15 @@ List<Object?> _listItems(Object? raw) => [
       if (v is List) ...v else v,
 ];
 
-bool _isListItem(Object? item) =>
-    item is OpenUiElement && item.typeName == 'ListItem';
+/// Components that read as the text of a list item. Any other component but
+/// ListItem, such as a Checkbox or a Card, stands without a bullet.
+const _bulleted = {'ListItem', 'Text', 'Caption', 'Link', 'Markdown', 'Math'};
+
+bool _hasBullet(Object? item) =>
+    item is! OpenUiElement || _bulleted.contains(item.typeName);
 
 String? _itemMarker(Object? item) {
-  if (item is! OpenUiElement) return null;
+  if (item is! OpenUiElement || item.typeName != 'ListItem') return null;
   final marker = item.props.string('marker');
   return marker == null || marker.isEmpty ? null : marker;
 }
@@ -452,6 +456,16 @@ Widget _ring(OpenUiTheme theme) => Container(
     border: Border.all(color: theme.ink, width: 2),
   ),
 );
+
+final _iconName = RegExp(r'^[a-z][a-z0-9]*(-[a-z0-9]+)*$');
+
+/// Whether [marker] is exactly the name of an icon that can be drawn here,
+/// such as "map-pin". "Sun" is a day and "x" a step, and both stay text.
+bool _isIconMarker(BuildContext context, String? marker) =>
+    marker != null &&
+    !_stepMarker.hasMatch(marker) &&
+    _iconName.hasMatch(marker) &&
+    Glyph.has(context, marker);
 
 Widget _customMarker(OpenUiTheme theme, String marker) {
   if (_stepMarker.hasMatch(marker)) {
@@ -499,13 +513,24 @@ Widget buildList(BuildContext context, OpenUiNode node) {
   final timeline = props.boolean('timeline') ?? false;
   final entries = [
     for (final (index, item) in _listItems(props['items']).indexed)
-      if (item is String || item is num || _isListItem(item)) (index, item),
+      if (item is String ||
+          item is num ||
+          item is OpenUiElement && !isMissingPhoto(node, item))
+        (index, item),
   ];
   final customs = [for (final (_, item) in entries) _itemMarker(item)];
-  final wide = customs.any((m) => m != null && m.length > 2);
-  final chips = customs.any((m) => m != null && _stepMarker.hasMatch(m));
-  final hasColumn = !none || customs.any((m) => m != null);
+  final icons = [for (final m in customs) _isIconMarker(context, m)];
+  final wide = customs.indexed.any(
+    (m) => m.$2 != null && m.$2!.length > 2 && !icons[m.$1],
+  );
+  final chips =
+      icons.contains(true) ||
+      customs.any((m) => m != null && _stepMarker.hasMatch(m));
   final bullet = !numbered && !none;
+  final dots = bullet && !timeline;
+  final hasColumn =
+      customs.any((m) => m != null) ||
+      !none && (!dots || entries.any((e) => _hasBullet(e.$2)));
   final compact = MediaQuery.sizeOf(context).width <= 640;
   final (columnWidth, gap) = wide
       ? (compact ? 64.0 : 76.0, compact ? 20.0 : (timeline ? 24.0 : 16.0))
@@ -518,8 +543,10 @@ Widget buildList(BuildContext context, OpenUiNode node) {
   for (final (k, (index, item)) in entries.indexed) {
     final last = k == entries.length - 1;
     final custom = customs[k];
-    final textMarker = custom != null && !_stepMarker.hasMatch(custom);
-    final rich = item is OpenUiElement && _isRich(item);
+    final icon = icons[k];
+    final textMarker = custom != null && !icon && !_stepMarker.hasMatch(custom);
+    final rich =
+        item is OpenUiElement && item.typeName == 'ListItem' && _isRich(item);
     final id = item is OpenUiElement
         ? node.childId(item, k, slot: 'items')
         : '';
@@ -535,9 +562,11 @@ Widget buildList(BuildContext context, OpenUiNode node) {
         : _richText(context, node, jsString(item), const TextStyle());
 
     Widget? mark;
-    if (custom != null) {
+    if (icon) {
+      mark = Glyph(custom, size: 16, color: theme.muted, strokeWidth: 2);
+    } else if (custom != null) {
       mark = _customMarker(theme, custom);
-    } else if (!none) {
+    } else if (!none && (!dots || _hasBullet(item))) {
       mark = ExcludeSemantics(
         child: numbered
             ? _numberCircle(theme, index + 1)
@@ -548,7 +577,7 @@ Widget buildList(BuildContext context, OpenUiNode node) {
     }
     final markerBox = mark == null
         ? null
-        : numbered && !textMarker
+        : numbered && !textMarker && !icon
         ? SizedBox.square(
             dimension: 24,
             child: custom == null

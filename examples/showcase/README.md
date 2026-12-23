@@ -1,7 +1,8 @@
 # Weekender, the showcase app
 
-Ask for a weekend trip. The answer is a page of working Flutter widgets: a map, a
-day plan, a cost chart with sliders, and a form that changes the plan.
+Ask for a weekend trip. The answer is a page of working Flutter widgets: a map with
+the stops of each day, sliders that change a cost estimate, and a form that changes
+the plan.
 
 It runs without a key and without a server. It then plays answers that Claude and
 Gemini gave earlier, at the speed they gave them, and says so on the screen.
@@ -40,23 +41,82 @@ The keys stay in the server. The app knows only the token.
 
 | Ask or do | What happens |
 | --- | --- |
-| "Plan a weekend in Porto" | A map, a table and a form appear while the model writes them |
-| Choose Saturday | The map and the table show one day. No model call |
+| "Plan a weekend in Porto" | A map, the stops and a form appear while the model writes them |
+| Switch to Sunday | The map and the stops change. No model call |
 | Choose a pace and a focus, then "Update my plan" | The form goes back to the model, and a new plan arrives |
-| "What will it cost?", then drag a slider | The total, the chart and the table follow. No model call |
+| "What will it cost?", then drag a slider | The total and its parts follow. No model call |
 | "Add it to my calendar" | The app lists the events and waits for Approve or Deny |
 | The `<>` button | Shows the program that the model wrote, as it arrives |
+| "More questions" on the first page, without a server | 50 other questions with the answers of both models, also the bad ones |
 
-The prices are estimates of the model. The calendar is a sample in the memory of
-the server.
+The prices are guesses of the model. The calendar is a sample in the memory of the
+server.
+
+## What the model decides, and what we decide
+
+The model chooses the widgets of a page, their order and their texts. The
+instructions in [`server/lib/prompt.dart`](server/lib/prompt.dart) name no layout.
+They do say what a page is for and what the app needs from it:
+
+- **The plan.** Three or four stops a day for a relaxed plan, five or six for a full
+  one. One day at a time, Saturday first. The map and the stops come from the same
+  list. The map is at most 260 pixels high, and its pins have no icons.
+- **The form.** Two choices, with these words: Relaxed or Full, Food or Views. Its
+  button sends "Update my plan". The app offers "What will it cost?" and "Add it to
+  my calendar" itself.
+- **The costs.** One total that follows two numbers: 1 to 6 travellers and 1 to 5
+  nights, from 2 and 2. The parts add up to it, and the largest one is easy to see.
+  The page has to call the prices estimates.
+- **The places.** The model picks from a list of 22 public places in Porto with their
+  positions from OpenStreetMap. Without the list, models invent positions.
+- **The calendar.** One call with one event for each stop, and afterwards a page that
+  helps to get ready.
+
+The rest of the instructions is what `chatPromptFor` in `ai_sdk_openui` returns. It
+teaches the language with an example about pasta.
+
+A script checks each recorded answer
+([`answer_checks.dart`](server/lib/answer_checks.dart)). It runs the program, moves
+the controls, presses the button, adds up the costs for all 30 combinations, and
+refuses text that repeats the instructions. If an answer fails, the recorder asks
+again. The line below each page says how many tries it took, and the recording keeps
+the reasons for each refusal. A question that never got a good answer would be left
+out, and the app would say so.
+
+| On 23 December 2026 | `claude-haiku-5-5` | `gemini-3.5-flash-lite` |
+| --- | --- | --- |
+| Recorded answers | 25 of 25 | 25 of 25 |
+| Good on the first try | 19 | 14 |
+| Refused answers in all | 26 | 20 |
+| Most tries for one answer | 16 | 5 |
+
+Claude needed the 16 tries for the page after "Approve" on the first plan. It kept
+adding buttons that the app has no answer for, such as "Plan another weekend in
+Porto". A page may repeat at most four words in a row from the instructions, apart
+from "Add it to my calendar" and "want to change the plan". Three of the refusals were
+for the second one, before the script allowed it.
+
+We also looked at every page, but we neither edited an answer nor picked one by hand.
+So the pages have flaws that a script can't see:
+
+- Gemini's page after "Deny" on the relaxed plan with food says that the stops are
+  listed there. They are not.
+- Claude's page after "Approve" on the first plan offers to change the pace "above".
+  The form is on the page before it.
+- On Gemini's first cost page, the label of the total touches the price.
+
+"More questions" is different: a separate test asked 50 questions once each, with the
+default instructions, and nothing was asked again or left out. The files in
+`assets/live_test/raw/` are its unchanged results. The test measured when the first
+and the last word came, so the app spreads the text evenly between the two.
 
 ## How it works
 
 ```
-Trips -> ConversationChatController -> TripBackend -> RemoteConversationTransport
-                                                            |
-                              with a server  -> HTTP -> ai_sdk_server -> Claude or Gemini
-                              without one    -> ReplayClient -> assets/recordings/
+Trips -> ConversationChatController -> RemoteConversationBackend -> RemoteConversationTransport
+                                                                      |
+                                        with a server  -> HTTP -> ai_sdk_server -> Claude or Gemini
+                                        without one    -> ReplayClient -> assets/recordings/
 ```
 
 - **Answers.** The model writes a small program in OpenUI Lang. `OpenUiChat` from
@@ -69,9 +129,10 @@ Trips -> ConversationChatController -> TripBackend -> RemoteConversationTranspor
   stops, and runs the tool only after the user has approved that exact call.
 - **Models.** With a server you can change the model in the middle of a trip. A
   recorded plan belongs to one model, so there a change starts a new trip.
-- **Saved trips.** `ConversationCodec` turns a trip into JSON.
-- **Gaps in the SDK.** `lib/trip_backend.dart` holds most of the workarounds.
-  Search for "SDK gap" to find them all.
+- **Saved trips.** `ConversationCodec` turns a trip into JSON. In a browser the trips
+  stay in its storage. The native apps keep them only until you close the app.
+- **Gaps in the SDK.** Search for "SDK gap" to find what this app does itself because
+  the packages don't.
 
 ## The server
 
@@ -88,9 +149,11 @@ your own machine may call it. It logs errors without prompts, answers or keys.
 
 ## The map
 
-On the web, light mode loads tiles from OpenStreetMap under its
-[tile policy](https://operations.osmfoundation.org/policies/tiles/). Dark mode and
-the native apps show the pins on a plain background. The tests load no tiles.
+In light mode, the map loads tiles from OpenStreetMap under its
+[tile policy](https://operations.osmfoundation.org/policies/tiles/). If you build your
+own app from this one, put its name into `userAgent` in `lib/theme.dart`. Dark mode
+shows the pins on a plain background, because OpenStreetMap has no dark tiles. The
+tests load no tiles.
 
 ## Record the answers again
 
@@ -100,14 +163,31 @@ ANTHROPIC_API_KEY=... dart run tool/record.dart claude
 GOOGLE_API_KEY=... dart run tool/record.dart gemini
 ```
 
-This asks each model 25 questions, checks the answers and prints the cost. On
-23 December 2026 it was about US$0.08 for Claude and US$0.16 for Gemini. Name
-answers to record only those again: `dart run tool/record.dart claude cost/first`.
+This asks each model 25 questions, up to three times each, and prints the reason for
+each refusal and the cost. A calendar question can come more often: each approval
+counts once, so a bad answer after it needs a new question. The file is written after
+every answer. If the recorder stops halfway, go on with `missing`. On 23 December 2026 a
+full run cost about US$0.06 for Claude and US$0.18 for Gemini, and the answers that were
+still missing cost a few cents more. To ask for less:
+
+| Command | What it records |
+| --- | --- |
+| `... record.dart claude cost/first` | Only the answers that you name, and those that build on them |
+| `... record.dart claude missing` | Only what has no good answer yet. The count of tries goes on |
+| `... record.dart claude --out=/tmp/try.json plan` | A trial in another file. It also prints the refused pages |
+
+Then look at the pages yourself. The script can't tell whether a page is useful or
+looks good.
 
 ## Tests
 
 `flutter test` runs the app's tests, and `dart test` in `server/` runs the
 server's. They need no key and no network.
 
-The font is [Figtree](https://github.com/erikdkennedy/figtree), under the
-[SIL Open Font License](assets/fonts/OFL.txt).
+## Fonts
+
+The font is [Figtree](https://github.com/erikdkennedy/figtree). A browser has no fonts
+for the few symbols and emoji of the stored answers that Figtree lacks, so small parts
+of [Noto](https://fonts.google.com/noto) come with the app. If a new recording needs
+another symbol, `test/fonts_test.dart` names it. All of them are under the SIL Open
+Font License: [Figtree](assets/fonts/OFL.txt), [Noto](assets/fonts/OFL-Noto.txt).

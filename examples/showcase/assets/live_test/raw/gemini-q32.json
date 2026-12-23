@@ -1,0 +1,14 @@
+{
+ "question": "q32",
+ "model": "gemini-3.5-flash-lite",
+ "askedAt": "2026-12-23T06:04:55.525818Z",
+ "text": "root = Col([head, intro, grid, summary])\n$tier = 0\nhead = Col([Title(\"What Happens When You Drink Too Little Water\", \"2xl\"), Text(\"Dehydration affects almost every system in the human body. As fluid levels drop, your brain, kidneys, and circulatory system must work overtime to maintain balance.\", \"lg\", \"muted\")], 2)\nintro = Card([Row([SearchImage(\"Glass of water\", 1.33), Col([Title(\"The Body's Fluid Balance\", \"md\"), Text(\"Water makes up about 60% of an adult's body weight. When intake falls below output, subtle shifts quickly cascade into major physiological stress.\", \"sm\")], 2)], 4, \"start\")], \"soft\")\ntiers = [{label: \"1-2% Loss\", title: \"Thirst & Early Fatigue\", desc: \"Blood volume decreases slightly, blood pressure drops marginally, and your brain triggers thirst while energy levels dip.\"}, {label: \"3-4% Loss\", title: \"Dry Mouth & Reduced Urine\", desc: \"Saliva production plummets, kidney blood flow drops, urine turns dark, and headaches or muscle cramps may begin.\"}, {label: \"5%+ Loss\", title: \"Dizziness & Confusion\", desc: \"Sweating stops to preserve core fluid, body temperature rises, heart rate spikes, and confusion or extreme fatigue sets in.\"}]\ngrid = Grid(@Each(tiers, \"t\", Pressable([Card([Row([Badge(t.label, $tier == @IndexOf(tiers, t) ? \"danger\" : \"neutral\"), Spacer()]), Title(t.title, \"md\"), Text(t.desc, \"sm\")], nil, 3)], @Set($tier, @IndexOf(tiers, t)), $tier == @IndexOf(tiers, t), 3)), 3, 220, 2)\nsummary = Card([Title(\"Daily Hydration Target\", \"sm\"), Text(\"Most adults need about **2 to 3 liters** of water daily from drinks and food, adjusted for activity level, temperature, and health.\")], \"outline\")",
+ "finish": "stop",
+ "error": null,
+ "warnings": 0,
+ "inputTokens": 10665,
+ "outputTokens": 452,
+ "firstTextMs": 862,
+ "totalMs": 2466,
+ "usd": 0.0043295
+}

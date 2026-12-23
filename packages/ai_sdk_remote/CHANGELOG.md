@@ -1,7 +1,10 @@
-## 3.2.0
+## 3.3.0
 
-- No code changes.
-- Documented the main public API.
+- Fixed: a frame field of the wrong type, such as a numeric `messageId`, is now a
+  `RemoteProtocolException`. It was a `TypeError`.
+- Fixed: `dispose()` during a running stream ends that stream without an error. A stream that
+  still waits for its response ends with a `RemoteCancelledException`.
+- Docs: a clearer README, and dartdoc for the main public API.
 - pub.dev page: a clearer description, search topics, and links to this package's folder
   and the issue tracker.
 

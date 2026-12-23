@@ -166,7 +166,7 @@ Tool<Map<String, dynamic>, Object?> _addToCalendar(
         'events': {
           'type': 'array',
           'minItems': 1,
-          'maxItems': 12,
+          'maxItems': 20,
           'items': {
             'type': 'object',
             'properties': {
@@ -185,7 +185,7 @@ Tool<Map<String, dynamic>, Object?> _addToCalendar(
     },
     fromJson: (json) => switch (json) {
       {'events': final List<Object?> events}
-          when events.isNotEmpty && events.length <= 12 =>
+          when events.isNotEmpty && events.length <= 20 =>
         {
           'events': [
             for (final event in events)

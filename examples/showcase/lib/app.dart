@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:open_intelligent_ui_core/open_intelligent_ui_core.dart';
 
 import 'home_page.dart';
+import 'open_link_io.dart' if (dart.library.js_interop) 'open_link_web.dart';
 import 'theme.dart';
 import 'trips.dart';
 
@@ -36,6 +37,7 @@ class _WeekenderAppState extends State<WeekenderApp> {
     themeMode: _themeMode,
     builder: (context, child) => OpenUiScope(
       services: OpenUiServices(
+        openUrl: openLink,
         mapTiles: widget.loadMapTiles
             ? mapTilesFor(Theme.of(context).brightness)
             : null,

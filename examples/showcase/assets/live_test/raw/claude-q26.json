@@ -1,0 +1,14 @@
+{
+ "question": "q26",
+ "model": "claude-haiku-5-5",
+ "askedAt": "2026-12-23T06:05:27.637078Z",
+ "text": "root = Col([title, intro, form, letterCard])\n$name = \"\"\n$landlord = \"\"\n$address = \"\"\n$since = \"\"\n$deadline = \"48 hours\"\ntitle = Title(\"Complaint about broken heating\", \"xl\")\nintro = Text(\"Fill in the details and the letter below updates. Copy it, add your signature, and send it by email or post so you have a written record.\")\nform = Form([Row([Input($landlord, \"Landlord's name\", \"text\", \"e.g. Ms Patel\"), Input($name, \"Your name\", \"text\", \"Your full name\")], 3), Input($address, \"Address of the flat\", \"text\", \"Street, city\"), Input($since, \"Heating broken since\", \"text\", \"e.g. 3 March\"), Label(\"Ask for a repair within\"), SegmentedControl($deadline, [\"48 hours\", \"7 days\"], true)])\nld = $landlord == \"\" ? \"[Landlord's name]\" : $landlord\nad = $address == \"\" ? \"[address of the flat]\" : $address\nsn = $since == \"\" ? \"[date]\" : $since\nnm = $name == \"\" ? \"[Your name]\" : $name\np1 = \"Dear \" + ld + \",\"\np2 = \"I am writing to report that the heating at \" + ad + \" has not worked since \" + sn + \". Without heating the flat is cold, and this puts my household's health at risk.\"\np3 = \"Please arrange a repair within \" + $deadline + \" and confirm the date to me in writing. If the repair will take longer, please tell me when it will be done and what temporary heating you can provide in the meantime.\"\np4 = \"Thank you,\\n\" + nm\nletterText = @Join([p1, p2, p3, p4], \"\\n\\n\")\ncopy = Button(\"Copy letter\", @CopyToClipboard(letterText), \"outline\", null, \"sm\", \"copy\")\nletterCard = Card([Title(\"Your letter\", \"md\"), Text(p1, \"sm\"), Text(p2, \"sm\"), Text(p3, \"sm\"), Text(p4, \"sm\"), copy])",
+ "finish": "stop",
+ "error": null,
+ "warnings": 0,
+ "inputTokens": 14212,
+ "outputTokens": 2675,
+ "firstTextMs": 9952,
+ "totalMs": 11801,
+ "usd": 0.0027586999999999998
+}

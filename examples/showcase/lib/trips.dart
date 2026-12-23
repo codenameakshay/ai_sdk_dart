@@ -13,13 +13,16 @@ import 'package:open_intelligent_ui_maps/open_intelligent_ui_maps.dart';
 
 import 'demo.dart';
 import 'replay_client.dart';
-import 'trip_backend.dart';
 import 'trip_store.dart';
 
 /// Where the app gets its answers when it is not playing recorded ones.
 typedef TripServer = ({Uri url, String token});
 
-final _builders = composeBuilders([mapBuilders]);
+/// Draws the widgets of a page, the map included.
+final pageBuilders = composeBuilders([mapBuilders]);
+
+/// What the widgets of a page may use where the app sets nothing.
+const pageServices = OpenUiServices(icons: lucideIconResolver);
 
 /// A saved trip: its chat, and what the list shows about it.
 class Trip {
@@ -127,6 +130,23 @@ class Trips extends ChangeNotifier {
   Timer? _saveTimer;
   String? _lastSaved;
   var _model = TripModel.claude;
+
+  /// Whether the recording answers [question] as the next one of the open trip.
+  bool hasRecordedAnswer(String question) {
+    Map<String, dynamic> message(String role, String text) => {
+      'role': role,
+      'parts': [
+        {'type': 'text', 'text': text},
+      ],
+    };
+    final key = recordingKey([
+      for (final old in _chat.conversationController.conversation.messages)
+        // A stopped answer can be empty, and then the client never sees it.
+        if (old.parts.isNotEmpty) message(old.role.name, answerText(old)),
+      message('user', question),
+    ]);
+    return recordings[_current.model]!.eventsOf(key) != null;
+  }
 
   /// Whether the open trip can get more answers.
   bool get canAsk => _current.isRecorded || server != null;
@@ -262,19 +282,17 @@ class Trips extends ChangeNotifier {
     _lastSaved = _encoded(trip.conversation);
     _chat = ConversationChatController(
       ConversationController(
-        TripBackend(
-          RemoteConversationBackend(
-            initial: trip.conversation,
-            transport: _transportFor(trip),
-          ),
+        RemoteConversationBackend(
+          initial: trip.conversation,
+          transport: _transportFor(trip),
         ),
       ),
     )..addListener(_onChatChange);
     _answers = OpenUiChat(
       controller: _chat,
       send: _sendFromPage,
-      builders: _builders,
-      fallbackServices: const OpenUiServices(icons: lucideIconResolver),
+      builders: pageBuilders,
+      fallbackServices: pageServices,
     );
   }
 
@@ -286,10 +304,24 @@ class Trips extends ChangeNotifier {
     }
   }
 
+  /// Asks the last question again.
+  Future<void> askAgain() async {
+    // A second tap must not ask twice.
+    if (_chat.isLoading) return;
+    final controller = _chat.conversationController;
+    if (controller.retryInfo.isAvailable) return _chat.reload();
+    // After a stopped calendar question a retry is not allowed, because its tool
+    // may have run. Here it runs only after a new approval.
+    final question = controller.conversation.messages.lastWhere(
+      (message) => message.role == ConversationRole.user,
+    );
+    await _chat.sendText(answerText(question));
+  }
+
   RemoteConversationTransport _transportFor(Trip trip) {
     final server = this.server;
-    // The model travels in a header, because the transport cannot add a field
-    // to the body.
+    // The model travels in a header: the server has a handler for each model,
+    // and picks it before it reads the body.
     Map<String, String> headers() => {
       modelHeader: trip.model.name,
       if (!trip.isRecorded && server != null)

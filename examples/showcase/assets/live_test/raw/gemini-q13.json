@@ -1,0 +1,14 @@
+{
+ "question": "q13",
+ "model": "gemini-3.5-flash-lite",
+ "askedAt": "2026-12-23T06:04:39.421620Z",
+ "text": "root = Col([header, summary, details, advice, form])\n\n$plan = 15\n$extraUsage = 0\n$streamingHours = 5\n\nselectedPlan = $plan\nmonthlyUsage = @Round(3 * 4.33 + $extraUsage + ($streamingHours * 0.15 * 4.33), 1)\nheadroom = $plan - monthlyUsage\n\nheader = Col([\n  Title(\"Mobile Data Plan Calculator\", \"xl\"),\n  Text(\"Based on your baseline of **3 GB per week**, let's see which plan fits your lifestyle without breaking the bank.\")\n], 2)\n\nsummary = Card([\n  Row([\n    Box([\n      Title(monthlyUsage + \" GB\", \"2xl\", \"primary\"),\n      Caption(\"Est. Monthly Usage\")\n    ], nil, 1),\n    Spacer(),\n    Box([\n      Title($plan + \" GB\", \"2xl\", headroom >= 0 ? \"success\" : \"danger\"),\n      Caption(\"Selected Plan\")\n    ], nil, 1),\n    Spacer(),\n    Box([\n      Title(headroom + \" GB\", \"2xl\", headroom >= 0 ? \"success\" : \"danger\"),\n      Caption(\"Monthly Buffer\")\n    ], nil, 1)\n  ], 4, \"center\")\n], \"soft\", 4)\n\nplansData = [\n  {gb: 10, price: 25, badge: \"Tight\", color: \"warning\"},\n  {gb: 15, price: 35, badge: \"Recommended\", color: \"success\"},\n  {gb: 20, price: 45, badge: \"Generous\", color: \"info\"}\n]\n\ndetails = Col([\n  Title(\"Compare Plans\", \"lg\"),\n  Grid(@Each(plansData, \"p\", Pressable([\n    Col([\n      Row([\n        Title(p.gb + \" GB\", \"lg\"),\n        Spacer(),\n        Badge(p.badge, p.color)\n      ], 2),\n      Text(\"$\" + p.price + \" / month\", \"sm\", \"muted\"),\n      Divider(),\n      Text(p.gb >= monthlyUsage ? \"✅ Fully covers your estimated usage.\" : \"⚠️ May risk data overages.\", \"xs\", p.gb >= monthlyUsage ? \"success\" : \"danger\")\n    ], 2)\n  ], @Set($plan, p.gb), $plan == p.gb, 3)), 3, 220, 3)\n], 3)\n\nadvice = Card([\n  Title(\"Customise Your Estimate\", \"md\"),\n  Col([\n    Slider($extraUsage, 0, 10, 1, \"Occasional extra downloads per month\", \" GB\"),\n    Slider($streamingHours, 0, 20, 1, \"Extra video streaming per week\", \" hrs\")\n  ], 4)\n], \"outline\", 4)\n\nform = Card([\n  Title(\"Need a custom recommendation?\", \"sm\"),\n  Form([\n    Button(\"Ask AI for travel or roaming add-ons\", @ToAssistant(\"I use \" + monthlyUsage + \" GB a month and am looking at the \" + $plan + \" GB plan. Any tips on roaming or throttling?\"))\n  ])\n], \"soft\", 3)",
+ "finish": "stop",
+ "error": null,
+ "warnings": 0,
+ "inputTokens": 10682,
+ "outputTokens": 743,
+ "firstTextMs": 834,
+ "totalMs": 2759,
+ "usd": 0.0050621
+}

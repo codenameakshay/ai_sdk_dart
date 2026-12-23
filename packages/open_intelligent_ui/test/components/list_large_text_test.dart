@@ -70,7 +70,7 @@ void main() {
       final time = tester.getRect(find.text('9:30'));
       final line = tester.getRect(
         find.byWidgetPredicate(
-          (widget) => widget is PositionedDirectional && widget.width == 1,
+          (widget) => widget is SizedBox && widget.width == 1,
         ),
       );
       expect(ring.center.dy, closeTo(title.center.dy, 2 + scale));
@@ -79,6 +79,25 @@ void main() {
       expect(line.top, greaterThan(ring.bottom));
       expect(ring.left, greaterThan(time.left));
       expect(title.left, greaterThan(ring.right));
+    });
+  }
+
+  for (final scale in [1.3, 2.0, 3.0]) {
+    testWidgets('the text of a list in half of a phone has room beside its '
+        'times at $scale times the text size', (tester) async {
+      Future<double> room(double scale) async {
+        await pumpList(
+          tester,
+          scale,
+          'Grid([Card([List([ListItem("Go home", null, "9:30"), '
+          'ListItem("Eat", null, "11:00")], "none", true)]), Text("x")], 2)',
+        );
+        return tester.getSize(find.text('Go home')).width;
+      }
+
+      final before = await room(1);
+      // A row that is too narrow for its parts is an exception as well.
+      expect(await room(scale), greaterThanOrEqualTo(before));
     });
   }
 }

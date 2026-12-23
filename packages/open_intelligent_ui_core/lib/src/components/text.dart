@@ -8,6 +8,7 @@ import '../theme.dart';
 import '../view.dart';
 import 'block_slot.dart';
 import 'controls.dart' show Press;
+import 'flex_row.dart';
 import 'glyph.dart';
 import 'markdown.dart';
 
@@ -548,6 +549,20 @@ Widget buildList(BuildContext context, OpenUiNode node) {
   final hasText =
       numbered || customs.indexed.any((m) => m.$2 != null && !icons[m.$1]);
   final columnWidth = hasText ? baseWidth * grow : baseWidth;
+  // In a narrow place, the text beside a grown column keeps 40% of the row.
+  double column(double row) =>
+      math.max(baseWidth, math.min(columnWidth, (row - gap) * 0.6));
+  // [child] at a place that follows from the width of the column.
+  Widget beside(double Function(double column) start, Widget child) => FlexRow(
+    align: FlexAlign.stretch,
+    children: [
+      FlexRowItem(
+        fixed: (row) => start(column(row)),
+        child: const SizedBox.shrink(),
+      ),
+      FlexRowItem(child: child),
+    ],
+  );
   final baseSize = DefaultTextStyle.of(context).style.fontSize ?? 14;
   final fontSize = math.max(baseSize, scaler.scale(baseSize));
 
@@ -628,14 +643,16 @@ Widget buildList(BuildContext context, OpenUiNode node) {
       padding: EdgeInsets.only(
         bottom: timeline ? (last ? 0.0 : 18.0) : (rich ? 4.0 : 0.0),
       ),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
+      child: FlexRow(
+        gap: gap,
+        align: FlexAlign.start,
         children: [
-          if (hasColumn) ...[
-            SizedBox(width: columnWidth, child: markerBox),
-            SizedBox(width: gap),
-          ],
-          Expanded(child: body),
+          if (hasColumn)
+            FlexRowItem(
+              fixed: column,
+              child: SizedBox(width: columnWidth, child: markerBox),
+            ),
+          FlexRowItem(grow: 1, zeroBasis: true, child: body),
         ],
       ),
     );
@@ -648,21 +665,30 @@ Widget buildList(BuildContext context, OpenUiNode node) {
           children: [
             if (connects)
               PositionedDirectional(
-                start: wide
-                    ? (compact ? 73 : 83) + columnWidth - baseWidth
-                    : columnWidth / 2 - 0.5,
+                start: 0,
+                end: 0,
                 top: 1.7 * fontSize,
                 bottom: 0.15 * fontSize,
-                width: 1,
-                child: ColoredBox(color: theme.borderStrong),
+                child: beside(
+                  (column) =>
+                      wide ? column + (compact ? 9 : 7) : column / 2 - 0.5,
+                  SizedBox(
+                    width: 1,
+                    child: ColoredBox(color: theme.borderStrong),
+                  ),
+                ),
               ),
             row,
             if (timeline && wide && textMarker)
               PositionedDirectional(
-                start: (compact ? 70 : 80) + columnWidth - baseWidth,
+                start: 0,
+                end: 0,
                 // In the middle of the first line, as a marker is.
                 top: 0.775 * fontSize - 0.225 * baseSize,
-                child: _ring(theme),
+                child: beside(
+                  (column) => column + (compact ? 6 : 4),
+                  _ring(theme),
+                ),
               ),
           ],
         ),

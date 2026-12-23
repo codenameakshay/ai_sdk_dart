@@ -27,7 +27,7 @@ print(result.text); // It is sunny and 18°C. A light jacket is enough.
 
 ## Start without a key
 
-This needs only Dart 3.11.1 or later. **No model answers here:** a mock plays one, with fixed answers. Everything else is real: the SDK checks the tool call, runs your function and sends the result back.
+This needs only Dart 3.11.1 or later. **No model answers here:** a mock plays one, with fixed answers. Everything else is real: the SDK decodes the tool call, runs your function and sends the result back.
 
 ```sh
 dart create -t console hello_ai
@@ -232,7 +232,7 @@ export CHAT_SECRET=$(openssl rand -base64 32)
 dart run
 ```
 
-**The app:** in the chat above, run `flutter pub add ai_sdk_conversation ai_sdk_remote`. Then delete `agent`, `bookTable` and `title`, and replace `chat` and the `body:` of the `Scaffold`:
+**The app:** in that app, run `flutter pub add ai_sdk_conversation ai_sdk_remote`, delete `agent`, `bookTable`, `title` and `appBar:`, and replace `chat` and `body:`:
 
 ```dart
 import 'package:ai_sdk_conversation/ai_sdk_conversation.dart';
@@ -287,7 +287,7 @@ print(result.object); // Tokyo
 
 ## Answers as widgets
 
-The model can answer with a small program in OpenUI Lang instead of prose. [`open_intelligent_ui`](https://pub.dev/packages/open_intelligent_ui) draws it as Flutter widgets while it arrives: cards, forms, charts, tables, maps. The picture at the top shows such a chat, with answers that we wrote by hand. In the chat above, run `flutter pub add open_intelligent_ui` and make three changes. `model` stands for a real model:
+The model can answer in OpenUI Lang instead of prose. [`open_intelligent_ui`](https://pub.dev/packages/open_intelligent_ui) draws it as Flutter widgets as it arrives: cards, forms, charts, tables, maps. The picture above is scripted. For a local test in [Build a Flutter chat](#build-a-flutter-chat), run `flutter pub add open_intelligent_ui` and change three places (`model` is a real model):
 
 ```dart
 import 'package:open_intelligent_ui/chat.dart';
@@ -306,7 +306,7 @@ final body = AiChatScaffold(
 );
 ```
 
-If the model runs on your server, build the instructions there with [`ai_sdk_openui`](https://pub.dev/packages/ai_sdk_openui). Images and map tiles load nothing from the network until you allow it. See the [guide](https://github.com/codenameakshay/ai_sdk_dart/blob/main/packages/open_intelligent_ui/README.md), including the web view that you can leave out, and the [gallery app](https://github.com/codenameakshay/ai_sdk_dart/tree/main/packages/open_intelligent_ui/example).
+In production, keep the model on your server and build the instructions with [`ai_sdk_openui`](https://pub.dev/packages/ai_sdk_openui). Images and map tiles load nothing from the network until you allow it. See the [guide](https://github.com/codenameakshay/ai_sdk_dart/blob/main/packages/open_intelligent_ui/README.md), including the web view you can leave out, and the [gallery app](https://github.com/codenameakshay/ai_sdk_dart/tree/main/packages/open_intelligent_ui/example).
 
 ## MCP
 
@@ -368,7 +368,7 @@ All packages are released together. Keep the ones you use on the same version.
 - **Upgrade:** [from 2.x to 3.x](https://github.com/codenameakshay/ai_sdk_dart/blob/main/docs/migration/v2-to-v3.md), [from 1.x to 2.0](https://github.com/codenameakshay/ai_sdk_dart/blob/main/docs/migration-2.0.md), and the [releases](https://github.com/codenameakshay/ai_sdk_dart/releases). Each package has its own changelog.
 - **If you know the Vercel AI SDK:** a [feature comparison with v6](https://github.com/codenameakshay/ai_sdk_dart/blob/main/docs/v6-parity-matrix.md) and a [contract comparison with v7](https://github.com/codenameakshay/ai_sdk_dart/blob/main/docs/v3-contract-matrix.md).
 - **Examples that need no key:** the [chat backend](https://github.com/codenameakshay/ai_sdk_dart/tree/main/examples/remote_backend) and the [widget gallery](https://github.com/codenameakshay/ai_sdk_dart/tree/main/packages/open_intelligent_ui/example), which draws 45 sample answers as widgets.
-- **Examples that need an OpenAI key:** the [command line tour](https://github.com/codenameakshay/ai_sdk_dart/tree/main/examples/basic) with 15 short demos, a [Flutter chat](https://github.com/codenameakshay/ai_sdk_dart/tree/main/examples/flutter_chat), and an [advanced app](https://github.com/codenameakshay/ai_sdk_dart/tree/main/examples/advanced_app) with images, speech, transcription and web search. Anyone who gets a build of the two Flutter apps can read your key out of it, so keep those builds to yourself.
+- **Examples that need an OpenAI key:** the [command line tour](https://github.com/codenameakshay/ai_sdk_dart/tree/main/examples/basic) with 15 short demos, a [Flutter chat](https://github.com/codenameakshay/ai_sdk_dart/tree/main/examples/flutter_chat), and an [advanced app](https://github.com/codenameakshay/ai_sdk_dart/tree/main/examples/advanced_app) with images, transcription and web search. Anyone who gets a build of the two Flutter apps can read your key out of it, so keep those builds to yourself.
 
 ## Contributing
 

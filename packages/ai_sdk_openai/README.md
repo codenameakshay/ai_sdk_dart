@@ -1,6 +1,6 @@
 # ai_sdk_openai
 
-Use OpenAI models with [AI SDK Dart](https://pub.dev/packages/ai_sdk_dart): text, streaming, tools, structured output, embeddings, images, transcription, files and batches.
+Use OpenAI models with [AI SDK Dart](https://pub.dev/packages/ai_sdk_dart): text, streaming, tools, structured output, embeddings, images, transcription, files, batches and hosted tools.
 
 A community package, not made by OpenAI. **It is not tested against the live API.**
 Its tests use fakes and recorded wire formats.

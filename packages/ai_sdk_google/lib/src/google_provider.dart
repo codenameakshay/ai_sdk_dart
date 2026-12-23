@@ -1410,7 +1410,14 @@ LanguageModelV4FinishReason _mapGoogleFinishReason(String? reason) {
   return switch (reason) {
     'STOP' => LanguageModelV4FinishReason.stop,
     'MAX_TOKENS' => LanguageModelV4FinishReason.length,
-    'SAFETY' || 'RECITATION' => LanguageModelV4FinishReason.contentFilter,
+    'SAFETY' ||
+    'RECITATION' ||
+    'BLOCKLIST' ||
+    'PROHIBITED_CONTENT' ||
+    'SPII' ||
+    'IMAGE_SAFETY' ||
+    'IMAGE_PROHIBITED_CONTENT' ||
+    'IMAGE_RECITATION' => LanguageModelV4FinishReason.contentFilter,
     'OTHER' => LanguageModelV4FinishReason.other,
     null => LanguageModelV4FinishReason.unknown,
     _ => LanguageModelV4FinishReason.other,

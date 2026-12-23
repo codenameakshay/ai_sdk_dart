@@ -146,47 +146,33 @@ class _CarriedLocalizations extends InheritedTheme {
 Widget _localized(BuildContext context, Widget child) {
   final app = context.findAncestorWidgetOfExactType<Localizations>();
   Object? loaded(Type type) => Localizations.of<Object>(context, type);
-  final seen = <Type>{WidgetsLocalizations};
-  final delegates = <LocalizationsDelegate<dynamic>>[];
-  for (final LocalizationsDelegate<dynamic> delegate
-      in app?.delegates ?? const []) {
-    final type = delegate.type;
-    if (seen.contains(type)) continue;
-    final value = loaded(type);
-    if (value != null) {
-      seen.add(type);
-      delegates.add(_Loaded<Object>(type, value));
-    }
-  }
-  delegates.add(
-    _Loaded<WidgetsLocalizations>(
-      WidgetsLocalizations,
-      Localizations.of<WidgetsLocalizations>(context, WidgetsLocalizations) ??
-          const DefaultWidgetsLocalizations(),
-    ),
-  );
-  if (seen.add(MaterialLocalizations)) {
-    delegates.add(
-      const _Loaded<Object>(
-        MaterialLocalizations,
-        DefaultMaterialLocalizations(),
-      ),
-    );
-  }
-  if (seen.add(CupertinoLocalizations)) {
-    delegates.add(
-      const _Loaded<Object>(
-        CupertinoLocalizations,
-        DefaultCupertinoLocalizations(),
-      ),
-    );
-  }
   return Localizations(
+    // As the app's, or it would add a semantics node.
     isApplicationLevel: app?.isApplicationLevel ?? false,
     locale:
         Localizations.maybeLocaleOf(context) ??
         WidgetsBinding.instance.platformDispatcher.locale,
-    delegates: delegates,
+    // The first of a type wins, so the last two only fill gaps.
+    delegates: [
+      for (final LocalizationsDelegate<dynamic> delegate
+          in app?.delegates ?? const [])
+        if (delegate.type != WidgetsLocalizations)
+          if (loaded(delegate.type) case final value?)
+            _Loaded<Object>(delegate.type, value),
+      _Loaded<WidgetsLocalizations>(
+        WidgetsLocalizations,
+        Localizations.of<WidgetsLocalizations>(context, WidgetsLocalizations) ??
+            const DefaultWidgetsLocalizations(),
+      ),
+      const _Loaded<Object>(
+        MaterialLocalizations,
+        DefaultMaterialLocalizations(),
+      ),
+      const _Loaded<Object>(
+        CupertinoLocalizations,
+        DefaultCupertinoLocalizations(),
+      ),
+    ],
     child: Directionality(
       textDirection: Directionality.maybeOf(context) ?? TextDirection.ltr,
       child: child,

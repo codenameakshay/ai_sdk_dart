@@ -2,6 +2,7 @@ import 'package:ai_sdk_openui/ai_sdk_openui.dart';
 import 'package:flutter/material.dart';
 
 import 'localizations.dart';
+import 'material_host.dart';
 import 'view.dart';
 
 /// react-lang `RendererPreviewState`: what an [OpenUiPreview] shows, and how
@@ -133,7 +134,7 @@ class _OpenUiPreviewState extends State<OpenUiPreview> {
     final builder = widget.builder;
     return _PreviewScope(
       state: preview,
-      child: Builder(
+      child: MaterialHost(
         builder: (context) => builder == null
             ? _DefaultPreview(preview: preview, content: content)
             : builder(context, preview, content),

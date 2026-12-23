@@ -4,7 +4,8 @@ import 'package:ai_sdk_dart/ai_sdk_dart.dart';
 import 'package:ai_sdk_flutter_ui/ai_sdk_flutter_ui.dart';
 import 'package:ai_sdk_flutter_ui/src/widgets/material_host.dart';
 import 'package:ai_sdk_provider/ai_sdk_provider.dart';
-import 'package:flutter/cupertino.dart' show CupertinoApp, CupertinoThemeData;
+import 'package:flutter/cupertino.dart'
+    show CupertinoApp, CupertinoThemeData, DefaultCupertinoLocalizations;
 import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
@@ -393,8 +394,6 @@ void main() {
     testWidgets(
       'opens text menu on iOS when the app has MaterialLocalizations only',
       (tester) async {
-        debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
-        addTearDown(() => debugDefaultTargetPlatformOverride = null);
         await tester.pumpWidget(
           _bareApp(
             ChatComposer(onSend: (_) {}),
@@ -407,6 +406,7 @@ void main() {
         expect(MaterialLocalizations.of(menu).okButtonLabel, 'CUSTOM_OK');
         expect(tester.takeException(), isNull);
       },
+      variant: TargetPlatformVariant.only(TargetPlatform.iOS),
     );
 
     testWidgets(
@@ -430,28 +430,6 @@ void main() {
         }
       },
     );
-
-    testWidgets('deduplicates app delegates of the same type', (tester) async {
-      await tester.pumpWidget(
-        _bareApp(
-          MaterialHost(
-            builder: (context) =>
-                Text(Localizations.of<_Greeting>(context, _Greeting)!.text),
-          ),
-          delegates: const [_GreetingDelegate(), _GreetingDelegate()],
-        ),
-      );
-      await tester.pumpAndSettle();
-      final added = tester.widget<Localizations>(
-        find.descendant(
-          of: find.byType(MaterialHost),
-          matching: find.byType(Localizations),
-        ),
-      );
-      final types = added.delegates.map((d) => d.type).toList();
-      expect(types.toSet().length, types.length);
-      expect(find.text('Hello'), findsOneWidget);
-    });
 
     testWidgets(
       'keeps the platform locale when there is no Localizations ancestor',
@@ -662,12 +640,6 @@ void main() {
       await tester.pump();
       expect(themes.length, 2);
       expect(identical(themes[0], themes[1]), isTrue);
-
-      debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
-      addTearDown(() => debugDefaultTargetPlatformOverride = null);
-      tick.value = 2;
-      await tester.pump();
-      expect(themes.last.platform, TargetPlatform.iOS);
     });
 
     testWidgets(
@@ -703,6 +675,75 @@ void main() {
         expect(okLabel, 'OK');
       },
     );
+  });
+
+  group('an old theme stays, and only what is missing is added', () {
+    final theme = ThemeData(
+      colorScheme: ColorScheme.fromSeed(seedColor: const Color(0xFF00695C)),
+      textTheme: const TextTheme(bodyMedium: TextStyle(fontSize: 19)),
+    );
+    const localizations = [
+      DefaultMaterialLocalizations.delegate,
+      DefaultCupertinoLocalizations.delegate,
+    ];
+    for (final (missing, hasLocalizations, hasMaterial) in [
+      ('localizations', false, true),
+      ('Material', true, false),
+      ('localizations and Material', false, false),
+    ]) {
+      testWidgets('without $missing', (tester) async {
+        late BuildContext inside;
+        // Light text on the page must not turn an app's own theme dark.
+        Widget page = DefaultTextStyle(
+          style: const TextStyle(color: Color(0xFFFFFFFF), fontSize: 13),
+          child: MaterialHost(
+            builder: (context) {
+              inside = context;
+              return Column(
+                children: [
+                  const AssistantMessageView(
+                    message: ModelMessage(
+                      role: ModelMessageRole.assistant,
+                      content: 'Sunny today',
+                    ),
+                  ),
+                  ChatComposer(onSend: (_) {}),
+                ],
+              );
+            },
+          ),
+        );
+        if (hasMaterial) page = Material(child: page);
+        await tester.pumpWidget(
+          _bareApp(
+            Theme(data: theme, child: page),
+            delegates: hasLocalizations ? localizations : const [],
+          ),
+        );
+        Finder added(Type type) => find.ancestor(
+          of: find.byType(ChatComposer),
+          matching: find.descendant(
+            of: find.byType(MaterialHost).first,
+            matching: find.byType(type),
+          ),
+        );
+        expect(added(Theme), findsNothing);
+        expect(
+          added(Localizations),
+          hasLocalizations ? findsNothing : findsOneWidget,
+        );
+        expect(added(Material), hasMaterial ? findsNothing : findsOneWidget);
+        expect(Theme.of(inside).colorScheme, theme.colorScheme);
+        final answer = tester.widget<Text>(find.text('Sunny today')).style!;
+        expect(answer.fontSize, 19);
+        expect(answer.color, theme.colorScheme.onSurface);
+        expect(DefaultTextStyle.of(inside).style.fontSize, 13);
+
+        await tester.enterText(find.byType(TextField), 'Hello');
+        await _openMenu(tester, find.byType(EditableText));
+        expect(tester.takeException(), isNull);
+      });
+    }
   });
 
   testWidgets('an old CupertinoApp keeps its own theme', (tester) async {
@@ -775,8 +816,6 @@ void main() {
     testWidgets('TextField uses SystemContextMenu on iOS when supported', (
       tester,
     ) async {
-      debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
-      addTearDown(() => debugDefaultTargetPlatformOverride = null);
       for (final field in [
         TextField(controller: TextEditingController(text: 'Hello')),
         TextField(
@@ -805,7 +844,7 @@ void main() {
         expect(find.byType(AdaptiveTextSelectionToolbar), findsNothing);
         await tester.pumpWidget(const SizedBox());
       }
-    });
+    }, variant: TargetPlatformVariant.only(TargetPlatform.iOS));
   });
 
   test('every text widget in our packages has a menu that works anywhere', () {

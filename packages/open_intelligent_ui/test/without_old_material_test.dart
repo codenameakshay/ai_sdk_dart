@@ -42,7 +42,8 @@ Future<void> _pumpAnswer(
 Future<void> _openMenu(WidgetTester tester, Finder text) async {
   if (defaultTargetPlatform == TargetPlatform.android ||
       defaultTargetPlatform == TargetPlatform.iOS) {
-    await tester.longPress(text);
+    // On the first letter: a press on empty space selects nothing.
+    await tester.longPressAt(tester.getTopLeft(text) + const Offset(6, 6));
   } else {
     final mouse = await tester.startGesture(
       tester.getCenter(text),
@@ -244,6 +245,26 @@ root = Card([DatePicker($due, "Due"), Text($due)])''');
     await _openMenu(tester, find.text('Plain markdown prose'));
     final menu = tester.element(find.byType(AdaptiveTextSelectionToolbar));
     expect(Theme.of(menu).brightness, Brightness.dark);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('the buttons of a preview are light in a dark app', (
+    tester,
+  ) async {
+    final session = OpenUiSession(intelligentUi);
+    addTearDown(session.dispose);
+    session.update('root = Card([Text("Hi")])', streaming: false);
+    await _pump(
+      tester,
+      OpenUiPreview(
+        view: OpenUiView(session: session, builders: intelligentUiBuilders),
+      ),
+      text: const Color(0xFFFFFFFF),
+    );
+    final button = tester.element(find.byType(TextButton).first);
+    expect(Theme.of(button).brightness, Brightness.dark);
+    await tester.tap(find.byType(TextButton).first);
+    await tester.pumpAndSettle();
     expect(tester.takeException(), isNull);
   });
 

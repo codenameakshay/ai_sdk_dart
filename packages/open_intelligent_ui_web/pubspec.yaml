@@ -30,3 +30,7 @@ dependencies:
     path: ../open_intelligent_ui_core
   web: ^1.1.1
   webview_flutter: ^4.13.0
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter

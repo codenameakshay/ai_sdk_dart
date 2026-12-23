@@ -134,6 +134,9 @@ model text ──► OpenUiSession.update(text, streaming)
 19. **A `ListItem` marker that is exactly an icon's name draws that icon.** The reference shows the name as text, and
     models write "map-pin" or "utensils" beside every row. Only a lower-case name of an icon that can be drawn
     counts, so "Sun", "09:00", "x" and an app's own text stay text.
+20. **A `List` draws every component as an item.** Its schema names text and `ListItem`, but the parser, lang-core's too,
+    reports nothing for a `Checkbox`, and the item vanished. Text-like components get the bullet; a checkbox or a
+    card stands without one.
 
 ## Chat integration
 

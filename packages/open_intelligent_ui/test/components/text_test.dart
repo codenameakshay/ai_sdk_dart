@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:open_intelligent_ui/open_intelligent_ui.dart';
 import 'package:open_intelligent_ui_core/open_intelligent_ui_core.dart' as core;
+import 'package:open_intelligent_ui_core/src/components/media.dart' show Photo;
 
 import '../support/pump.dart';
 
@@ -53,6 +54,54 @@ void main() {
   };
   for (final MapEntry(key: size, value: (fontSize, height, spacing))
       in titleSizes.entries) {
+    testWidgets('other components are items too', (tester) async {
+      for (final list in ['', ', "number"', ', "none"', ', "bullet", true']) {
+        final p = await pumpProgram(
+          tester,
+          'root = Col([Title("Pack"), List([Checkbox(\$pass, "Passport"), '
+          'Row([Text("Socks"), Badge("3")]), "Charger", @Each(["Hat"], "x", Text(x))]$list)])\n'
+          '\$pass = false',
+        );
+        for (final text in ['Passport', 'Socks', '3', 'Charger', 'Hat']) {
+          expect(find.text(text), findsWidgets, reason: '$text $list');
+        }
+        await tester.tap(find.text('Passport'));
+        await tester.pump();
+        expect(p.session.state[r'$pass'], true);
+        expect(tester.takeException(), isNull);
+      }
+    });
+
+    testWidgets('a checklist has no bullets, and text beside it does', (
+      tester,
+    ) async {
+      final dots = find.byWidgetPredicate(
+        (w) => w is Container && w.constraints?.maxWidth == 5,
+      );
+      await pumpProgram(
+        tester,
+        'root = List([Checkbox(\$a, "Passport"), Checkbox(\$b, "Tickets")])',
+      );
+      expect(dots, findsNothing);
+      final alone = tester.getTopLeft(find.text('Passport')).dx;
+      await pumpProgram(tester, 'root = Col([Checkbox(\$a, "Passport")])');
+      expect(tester.getTopLeft(find.text('Passport')).dx, alone);
+      await pumpProgram(
+        tester,
+        'root = List([Checkbox(\$a, "Passport"), "Charger", Text("Hat")])',
+      );
+      expect(dots, findsNWidgets(2));
+    });
+
+    testWidgets('a photo that nothing can find is no item', (tester) async {
+      await pumpProgram(
+        tester,
+        'root = List([SearchImage("A tower"), "Charger"], "number")',
+      );
+      expect(find.byType(Photo), findsNothing);
+      expect(find.text('Charger'), findsOneWidget);
+    });
+
     testWidgets('a marker that is an icon name draws the icon', (tester) async {
       for (final list in ['', ', "number"', ', "none"', ', "bullet", true']) {
         await pumpProgram(

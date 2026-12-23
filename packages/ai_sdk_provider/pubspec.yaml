@@ -1,6 +1,6 @@
 name: ai_sdk_provider
 description: "The model interfaces behind AI SDK Dart. Implement them to connect your own language, embedding, image, speech, transcription or reranking model."
-version: 3.3.0
+version: 3.3.1
 homepage: https://github.com/codenameakshay/ai_sdk_dart
 repository: https://github.com/codenameakshay/ai_sdk_dart/tree/main/packages/ai_sdk_provider
 issue_tracker: https://github.com/codenameakshay/ai_sdk_dart/issues

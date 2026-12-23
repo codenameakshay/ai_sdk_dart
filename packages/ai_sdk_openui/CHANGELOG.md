@@ -1,3 +1,25 @@
+## 3.3.1
+
+- **Security fix: a program could get around `ValidationPolicy.allowedActions`.** `validate`
+  and `openui validate` did not see every action that a program can hold, and `OpenUiSession`
+  did not check the list at all. This affects you only if you set `allowedActions`, in any
+  version since 3.1.0. What to do:
+  - Update, and give the same policy to the validator on your server and to the session or the
+    chat in your app.
+  - If your list has no `ToAssistant` and your app needs buttons without an action, add
+    `ToAssistant`. Such a button sends its label to the assistant.
+  - Look at answers that `validate` now refuses: a `type` field that the program computes is an
+    `action-not-allowed` error, because its value can be an action. A choice between literals is
+    fine. `doc/validation.md` in the package has the full rule.
+  - If you wrote your own validator from that document, update it, and test it with the new
+    `conformance/vectors.json`.
+- `OpenUiSession` checks `allowedActions` when a step runs, also for a step from a Query or from
+  saved state. A refused step sends nothing, the steps after it do not run, and `errors` names
+  the action.
+- Added `OpenUiAnswers.policy`, the policy for the sessions of all answers.
+
+---
+
 ## 3.3.0
 
 - **Fixed: a retry could send a payment again under a new idempotency key.** In a plan with its

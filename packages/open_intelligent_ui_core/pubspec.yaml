@@ -1,6 +1,6 @@
 name: open_intelligent_ui_core
 description: "The core of Open Intelligent UI for Flutter: draws AI answers as layouts, text, forms, charts and tables, with no map, web view or math package."
-version: 3.3.0
+version: 3.3.1
 homepage: https://github.com/codenameakshay/ai_sdk_dart
 repository: https://github.com/codenameakshay/ai_sdk_dart/tree/main/packages/open_intelligent_ui_core
 issue_tracker: https://github.com/codenameakshay/ai_sdk_dart/issues

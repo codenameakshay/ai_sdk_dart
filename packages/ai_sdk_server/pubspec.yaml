@@ -1,6 +1,6 @@
 name: ai_sdk_server
 description: "Turn a Dart AI SDK run into a chat backend for Flutter and JavaScript clients, with signed tool results, tool approval, limits and safe errors."
-version: 3.3.0
+version: 3.3.1
 homepage: https://github.com/codenameakshay/ai_sdk_dart
 repository: https://github.com/codenameakshay/ai_sdk_dart/tree/main/packages/ai_sdk_server
 issue_tracker: https://github.com/codenameakshay/ai_sdk_dart/issues
@@ -16,15 +16,15 @@ environment:
   sdk: ^3.11.1
 
 dependencies:
-  ai_sdk_dart: ^3.3.0
-  ai_sdk_provider: ^3.3.0
+  ai_sdk_dart: ^3.3.1
+  ai_sdk_provider: ^3.3.1
   crypto: ^3.0.3
 
 dev_dependencies:
-  ai_sdk_anthropic: ^3.3.0
-  ai_sdk_conversation: ^3.3.0
-  ai_sdk_google: ^3.3.0
-  ai_sdk_remote: ^3.3.0
+  ai_sdk_anthropic: ^3.3.1
+  ai_sdk_conversation: ^3.3.1
+  ai_sdk_google: ^3.3.1
+  ai_sdk_remote: ^3.3.1
   http: ^1.6.0
   lints: ^6.1.0
   test: ^1.25.0

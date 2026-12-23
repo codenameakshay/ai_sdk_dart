@@ -1,6 +1,6 @@
 name: ai_sdk_cohere
 description: "Community Cohere provider for AI SDK Dart: use Cohere models for text, streaming, tools, embeddings and reranking search results."
-version: 3.3.0
+version: 3.3.1
 homepage: https://github.com/codenameakshay/ai_sdk_dart
 repository: https://github.com/codenameakshay/ai_sdk_dart/tree/main/packages/ai_sdk_cohere
 issue_tracker: https://github.com/codenameakshay/ai_sdk_dart/issues
@@ -16,7 +16,7 @@ environment:
   sdk: ^3.11.1
 
 dependencies:
-  ai_sdk_provider: ^3.3.0
+  ai_sdk_provider: ^3.3.1
   dio: ^5.9.0
 
 dev_dependencies:

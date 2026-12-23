@@ -1,3 +1,10 @@
+## 3.3.1
+
+- Added `OpenUiChat.policy`, the policy for the answers of a chat. If your server validates with
+  `allowedActions`, give the chat the same policy: see the security fix in `ai_sdk_openui` 3.3.1.
+
+---
+
 ## 3.3.0
 
 - **Fixed: a user turn with form values, and the text menu of a plain answer, showed errors in

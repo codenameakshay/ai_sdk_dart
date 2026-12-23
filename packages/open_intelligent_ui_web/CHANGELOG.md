@@ -1,3 +1,10 @@
+## 3.3.1
+
+- No changes. Released with the other AI SDK Dart packages at 3.3.1; sibling
+  constraints now require `^3.3.1`.
+
+---
+
 ## 3.3.0
 
 - **Fixed: `HtmlView` cut off its page in compiled web apps.** Its automatic height did not

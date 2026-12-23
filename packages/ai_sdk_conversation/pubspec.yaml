@@ -1,6 +1,6 @@
 name: ai_sdk_conversation
 description: "Save and restore AI chat history: immutable conversation snapshots with a versioned JSON format, for Dart and Flutter."
-version: 3.3.0
+version: 3.3.1
 homepage: https://github.com/codenameakshay/ai_sdk_dart
 repository: https://github.com/codenameakshay/ai_sdk_dart/tree/main/packages/ai_sdk_conversation
 issue_tracker: https://github.com/codenameakshay/ai_sdk_dart/issues

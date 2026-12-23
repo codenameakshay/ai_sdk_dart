@@ -1,3 +1,9 @@
+## 3.3.1
+
+- No changes. Released with the other AI SDK Dart packages at 3.3.1.
+
+---
+
 ## 3.3.0
 
 - No code changes.

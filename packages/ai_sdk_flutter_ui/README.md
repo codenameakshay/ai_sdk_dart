@@ -18,9 +18,9 @@ pulling in `image_picker`/`file_selector`/`url_launcher`. Everything themes via
 
 ```yaml
 dependencies:
-  ai_sdk_dart: ^3.3.0
-  ai_sdk_flutter_ui: ^3.3.0
-  ai_sdk_openai: ^3.3.0   # or another provider
+  ai_sdk_dart: ^3.3.1
+  ai_sdk_flutter_ui: ^3.3.1
+  ai_sdk_openai: ^3.3.1   # or another provider
 ```
 
 New here? [Build a Flutter chat](https://pub.dev/packages/ai_sdk_dart#build-a-flutter-chat) is a

@@ -10,8 +10,8 @@ name each model, each check, and what no check covers.
 
 ```yaml
 dependencies:
-  ai_sdk_dart: ^3.3.0
-  ai_sdk_google: ^3.3.0
+  ai_sdk_dart: ^3.3.1
+  ai_sdk_google: ^3.3.1
 ```
 
 ## Usage

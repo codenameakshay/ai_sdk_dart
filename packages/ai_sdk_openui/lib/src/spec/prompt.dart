@@ -273,13 +273,18 @@ String describeBoundRecords(List<BoundRecord> records) => [
 
 bool _isStateKey(String key) => key.startsWith(r'$');
 
-String _stateSection(Map<String, Object?> state) => [
-  '## Current State',
-  '',
-  'These \$variables already hold values. Read them; do not declare them again:',
-  for (final MapEntry(:key, :value) in state.entries)
-    if (_isStateKey(key)) '- $key = ${Js.stringify(value)}',
-].join('\n');
+String _stateSection(Map<String, Object?> state) {
+  // All of them together: many values can each stay below the limit.
+  final argsOnce = Js.repeatsTooMuch(state);
+  return [
+    '## Current State',
+    '',
+    'These \$variables already hold values. Read them; do not declare them again:',
+    for (final MapEntry(:key, :value) in state.entries)
+      if (_isStateKey(key))
+        '- $key = ${Js.stringify(value, argsOnce: argsOnce)}',
+  ].join('\n');
+}
 
 String _syntaxRules(
   String root, {

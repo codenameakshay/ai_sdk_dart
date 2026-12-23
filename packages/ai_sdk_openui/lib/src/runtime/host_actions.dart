@@ -119,8 +119,20 @@ Object? _sorted(Object? v) => switch (v) {
 /// The 16-hex base key of a handled action run: FNV-1a (two 32-bit seeds)
 /// over the JSON of the scope, name and key-sorted params. It never depends
 /// on where the control sits, so a list that grows keeps each item's key.
+///
+/// Saved chats hold these keys, so their text is lang-core's JSON, which has
+/// the args of each call twice. Only params with [Js.repeatsTooMuch] get the
+/// text without it, marked as another one.
 String actionBaseKey(String scope, String name, Map<String, Object?> params) {
-  final bytes = utf8.encode(Js.stringify([scope, name, _sorted(params)]));
+  final short = Js.repeatsTooMuch(params);
+  final bytes = utf8.encode(
+    Js.stringify([
+      scope,
+      name,
+      _sorted(params),
+      if (short) 'args once',
+    ], argsOnce: short),
+  );
   String hex(int seed) => _fnv1a(bytes, seed).toRadixString(16).padLeft(8, '0');
   return '${hex(0x811c9dc5)}${hex(0x01000193)}';
 }

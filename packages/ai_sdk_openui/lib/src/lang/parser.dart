@@ -269,6 +269,8 @@ final class ParseResult {
   final List<MutationStatementInfo> mutationStatements;
 
   /// lang-core's `ParseResult` as JSON, as `JSON.stringify` writes it.
+  /// Its size doubles with each call inside a call, also with a
+  /// `ValidationPolicy`: don't call it for a program that you don't trust.
   Map<String, Object?> toJson() =>
       jsonDecode(
             Js.stringify({

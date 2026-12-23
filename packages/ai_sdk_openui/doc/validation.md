@@ -122,8 +122,8 @@ replaces statements by name and has no root of its own.
 as one program. Its program is the body of the last `]]>openui:content` section, or the text before the first marker
 when there is none, without a `]]>openui:scripts` section. A `]]>openui:context` section after it is saved state: JSON,
 whose first object gives the `$variables` their values. A marker counts wherever its line is, also inside a string of
-the program. In Dart, `parseResponseBundle` gives that program and `parseMessage` the context; they follow lang-core's
-`parseMessage` and react-lang.
+the program. The split is lang-core's `parseMessage`, which this package has under the same name, and the scripts
+section is read as react-lang reads it.
 
 So with `allowedActions`, a text that contains `]]>` gets two more checks, after the check of the whole text:
 

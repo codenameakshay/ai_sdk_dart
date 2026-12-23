@@ -1,3 +1,12 @@
+## 4.0.0
+
+- Added `body` to `RemoteConversationTransport`: it adds fields to the body of a request, such as a
+  chat id. Send an `id` only for chats that had it from their first message.
+- The major version is for the move of the Flutter packages to `material_ui`: there is no breaking
+  API change here, and this package still needs only Dart 3.11.1.
+
+---
+
 ## 3.3.1
 
 - No changes. Released with the other AI SDK Dart packages at 3.3.1; sibling

@@ -1,3 +1,61 @@
+## 4.0.0
+
+- **Breaking:** needs Flutter 3.44 and Dart 3.12 or later. It was Flutter 3.41.3 and Dart 3.11.1. On
+  an older Flutter, stay on 3.x.
+- **Breaking:** the components use the `material_ui` package instead of
+  `package:flutter/material.dart`. An app that uses `material_ui` has nothing to do. An app on the
+  old library keeps working, with Flutter's own texts in English and without typing in the date
+  picker, until you add the wrapper from
+  [Moving to 4.0.0 and `material_ui`](https://github.com/codenameakshay/ai_sdk_dart/blob/main/docs/material-ui.md).
+- **Breaking:** `OpenUiTheme.fromMaterial` and `OpenUiTheme.fromColorScheme` take the `ThemeData`
+  and `ColorScheme` of `material_ui`. What to do: import them from `material_ui`.
+- **Breaking:** `OpenUiTheme` is a `ThemeExtension` of `material_ui`. What to do: put it in the
+  `extensions` of that `ThemeData`, and no longer in those of the old one, or use an
+  `OpenUiThemeScope`, which works in both kinds of app.
+- **Fixed: a page with many rows, grids or tables inside each other could take very long to draw.**
+  This affects apps that show programs from a model or a user. You only need to update. After six
+  levels, a container now shows its children below each other.
+- **Fixed: a choice could be stored without a part of its value.** This closes the known gap of
+  3.3.1, on pages over a limit of `ai_sdk_openui`. A control now stores nothing while a limit left
+  out a part of one of its props. An `Input` or a `TextArea` then takes no text, a `Timer` does not
+  start, a `Pressable` does not send its text, and a link does not open. Your own controls get this
+  from `node.field`. A `$variable` that itself misses a part still takes a new value.
+- **Fixed: a short amount beside a long text broke inside the number.** On a phone, "€640" in a
+  `Row` stood as "€6" over "40". A row now gives no child less room than its longest word. Only when
+  the words themselves don't fit do the longest ones break.
+- **Fixed: `Select`, `SegmentedControl` and `RadioGroup` dropped choices with a number as their
+  value.** A tap stores a number, so a program can calculate with it.
+- **Fixed: a `List` dropped every component but text and `ListItem`**, such as a `Checkbox`.
+- **Fixed: a photo without a photo search was a large grey box.** Without `searchImages`, a
+  `SearchImage` takes no space, and neither does a container that holds nothing else.
+- **Fixed: an `Icon` that stands alone in a card, a box, a column or a grid cell was stretched to
+  the full width.**
+- **Fixed: content in a box that the model painted could not be read.** A dark box in the light
+  theme had a white label on a white button, and white text in white fields, cards and calendars. A
+  light box in the dark theme had the same with black.
+- **Fixed: times and numbers in a `List` were cut off with large text.** Their column, the circles
+  of numbers and the line of a timeline grow with the text.
+- **Fixed: a card in a `Carousel`, a `Grid` or a stretched `Row` overflowed when its content grew**,
+  while an answer streamed or after a tap.
+- **Fixed: pickers and menus failed in a page that has its own `material_ui` wrapper**, with "No
+  MaterialLocalizations found". They also open in the language of the page.
+- Fixed: a screen reader read the label of a `RadioGroup`, a `Checkbox` and a `Timer` twice.
+- Fixed: bold text inside italic text, and italic inside bold, showed asterisks.
+- Fixed: a very long Markdown text of `[` froze the page. The label of a link can no longer have a
+  `[`.
+- Added `OpenUiTheme.accent` and `onAccent`: the color of buttons, selected options, checks, the
+  thumb of a slider and the picked day. Without them nothing changes. On a box that the model
+  painted in a color too close to the accent, the readable ink takes its place.
+- Added `MapTiles.userAgent` and `MapTiles.attributionUrl`.
+- A `ListItem` marker that is exactly the name of an icon draws the icon.
+- A word as the unit of a `Slider` gets a space: "2 people". The value moves below the label when
+  large text needs the room.
+- A table with columns out of sight shows a thin bar.
+- The shade behind an open date picker is lighter with `material_ui` 1.12.0 or later.
+- New dependencies: `material_ui` and `cupertino_ui`.
+
+---
+
 ## 3.3.1
 
 - Fixed: a field of a form no longer stores a default that misses a part because of a limit of

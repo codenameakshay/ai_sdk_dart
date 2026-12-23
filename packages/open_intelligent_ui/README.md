@@ -122,7 +122,7 @@ them and keeps the old names working.
 
 | Package | What it holds | Heavy dependencies it brings |
 | --- | --- | --- |
-| `open_intelligent_ui_core` | `OpenUiView`, layout, text, controls, charts, tables, SVG, Markdown, code, 13 built-in icons, the lucide icon library (`package:open_intelligent_ui_core/lucide.dart`) | `ai_sdk_openui`, `intl`, `path_parsing` |
+| `open_intelligent_ui_core` | `OpenUiView`, layout, text, controls, charts, tables, SVG, Markdown, code, 13 built-in icons, the lucide icon library (`package:open_intelligent_ui_core/lucide.dart`) | `ai_sdk_openui`, `material_ui`, `cupertino_ui`, `intl`, `path_parsing` |
 | `open_intelligent_ui_maps` | `Map`, `MapMarker`, `OsrmStreetRoute` | `flutter_map`, `latlong2`, `http` |
 | `open_intelligent_ui_web` | `HtmlView`, `YouTube` | `webview_flutter`, `web` |
 | `open_intelligent_ui_math` | `Math` | `flutter_math_fork` (bundles KaTeX fonts) |

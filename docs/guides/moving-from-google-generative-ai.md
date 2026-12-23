@@ -12,7 +12,7 @@
 
 [Choosing a package](https://github.com/codenameakshay/ai_sdk_dart/blob/main/docs/guides/choosing-a-package.md) compares more of them. The rest of this page is for the third row.
 
-Google's pages were read on 23 December 2026. The "before" code is for `google_generative_ai` 0.4.7, and the "after" code is for AI SDK Dart 3.3.0.
+Google's pages were read on 23 December 2026. The "before" code is for `google_generative_ai` 0.4.7, and the "after" code is for AI SDK Dart 4.0.0.
 
 **On this page:** [the key](#first-the-key) · [the model](#the-model) · [text](#text) · [streaming](#streaming) · [chat](#chat-with-history) · [images](#images-and-files) · [functions](#function-calling) · [safety](#safety-settings) · [JSON](#json-output) · [tokens](#token-counts) · [embeddings](#embeddings) · [errors](#errors) · [no counterpart](#what-has-no-counterpart-here)
 

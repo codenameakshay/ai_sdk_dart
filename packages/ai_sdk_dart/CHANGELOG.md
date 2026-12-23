@@ -1,3 +1,16 @@
+## 4.0.0
+
+- Added `stopOnToolWithoutExecute` to `generateText`, `streamText` and `ToolLoopAgent`. With true, a
+  run stops when the model calls a tool without `execute`, so that your app can run it and send the
+  result back. The default is false, and nothing changes.
+- The events of `onToolExecutionEnd` have `toolResult`, the result that the model gets.
+- `streamText` sends the result of a tool as soon as the earlier calls of the step are done, and no
+  longer only after the whole step.
+- The major version is for the move of the Flutter packages to `material_ui`: there is no breaking
+  API change here, and this package still needs only Dart 3.11.1.
+
+---
+
 ## 3.3.1
 
 - No changes. Released with the other AI SDK Dart packages at 3.3.1; sibling

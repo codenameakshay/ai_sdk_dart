@@ -141,11 +141,11 @@ Messages that retain the same identity and occurrence keep their ids; new entrie
 `addToolApprovalResponse({approvalId, approved, reason})` (for tools with `needsApproval`).
 
 A tool that ran before a stop or an error is not forgotten: the next request, also from `reload()`,
-has the call and its result, so the model does not need to ask for it again. One case is not covered:
-the model called several tools at once, and another one was still running or waiting for an approval.
-Make a tool that must not run twice check that itself. The controller keeps
-them in memory. They are not in `messages`, so they are lost if you save and restore that list. Use
-a [conversation backend](#conversation-backends) to keep them.
+has the call and its result, so the model does not need to ask for it again. A tool that was still
+running gets a result that says it is not known whether it ran. The model can still ask for it again,
+so make a tool that must not run twice check that itself. The controller keeps these results in
+memory. They are not in `messages`, so they are lost if you save and restore that list. Use a
+[conversation backend](#conversation-backends) to keep them.
 
 If a stream fails mid-answer, the text that came through moves to `errorPartialContent`. It is not
 added to `messages`, so `reload()` retries the same user turn. The next request, `clearError()`,
@@ -319,9 +319,9 @@ either way. When the backend also implements `ConversationRetryBackend`
 (`LocalConversationBackend` and `RemoteConversationBackend` both do),
 `controller.retryInfo`/`retryLastTurn()` report whether the last turn is
 safely retryable — a turn that already executed a tool or provider action is
-reported `unsafe` rather than silently replayed. `RemoteConversationBackend`
-always reports `unsupported` today; only `LocalConversationBackend` can report
-a retryable turn. Override any of the
+reported `unsafe` rather than silently replayed. With `RemoteConversationBackend`,
+the server may have started a tool that the app never saw, so give a tool that
+must not run twice an approval, or a check of its own. Override any of the
 scaffold's built-in copy (button labels, status text, a11y labels) by wrapping
 it in `AiSdkUiStringsScope(strings: const AiSdkUiStrings(...))`.
 

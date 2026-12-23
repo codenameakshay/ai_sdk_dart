@@ -1,3 +1,33 @@
+## 4.0.0
+
+- **Breaking:** needs Flutter 3.44 and Dart 3.12 or later. It was Flutter 3.41.3 and Dart 3.11.1. On
+  an older Flutter, stay on 3.x.
+- **Breaking:** the widgets use the `material_ui` package instead of
+  `package:flutter/material.dart`. An app that uses `material_ui` has nothing to do, and can remove
+  `MaterialUiCompatibilityBridge` if it was only for these widgets. An app on the old library keeps
+  working, with Flutter's default colors and English texts, until you add the wrapper from
+  [Moving to 4.0.0 and `material_ui`](https://github.com/codenameakshay/ai_sdk_dart/blob/main/docs/material-ui.md).
+- **Changed:** the user's message appears in a remote chat at once, and no longer only with the
+  answer. What to do: if your app shows its own copy until then, remove it.
+- Fixed: a stop or an error no longer loses the finished tools of a step. The next request has every
+  call with its result, or says that it is not known whether it ran.
+- Fixed: a new message instead of an answer to an approval no longer sends a call without a result.
+- Fixed: a tool that throws no longer ends the turn of a `LocalConversationBackend`, and its error
+  is stored once.
+- Fixed: text that a stopped turn already sent to the model is not sent twice.
+- Fixed: `ConversationChatController.reload()` does nothing while a request runs.
+- **Fixed: the chat could overflow for one frame while the iOS keyboard closed**
+  ([flutter/flutter#193343](https://github.com/flutter/flutter/issues/193343)).
+- Fixed: the label of `TypingIndicator` wraps when large text needs the room.
+- Added: a chat with a `RemoteConversationBackend` can retry a question whose answer failed or was
+  stopped, unless the turn shows a tool call. `AiChatScaffold` then shows its Retry button. A tool
+  that must not run twice needs an approval, or its own check.
+- Added: `RemoteConversationBackend` saves edits made with `updateMessage`.
+- Added `ToolApprovalCard.inputBuilder`, which draws the input of the tool instead of its JSON.
+- New dependencies: `material_ui` and `cupertino_ui`.
+
+---
+
 ## 3.3.1
 
 - **Fixed: an approval that waits in the `initial` conversation can be answered.** After a

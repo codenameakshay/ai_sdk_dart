@@ -1,3 +1,11 @@
+## 4.0.0
+
+- `clientInfo` reports version 4.0.0. No other code changes. The major version is for the move of
+  the Flutter packages to `material_ui`: there is no breaking API change here, and this package
+  still needs only Dart 3.11.1.
+
+---
+
 ## 3.3.1
 
 - `clientInfo` reports version 3.3.1. No other changes.

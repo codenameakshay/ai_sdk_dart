@@ -1,3 +1,11 @@
+## 4.0.0
+
+- Added `ChatTurn.headers`, the headers of the request. Like `body`, they are untrusted input.
+- The major version is for the move of the Flutter packages to `material_ui`: there is no breaking
+  API change here, and this package still needs only Dart 3.11.1.
+
+---
+
 ## 3.3.1
 
 - No changes. Released with the other AI SDK Dart packages at 3.3.1; sibling

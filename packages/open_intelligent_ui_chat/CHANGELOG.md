@@ -1,3 +1,17 @@
+## 4.0.0
+
+- **Breaking:** needs Flutter 3.44 and Dart 3.12 or later. It was Flutter 3.41.3 and Dart 3.11.1. On
+  an older Flutter, stay on 3.x.
+- **Breaking:** the widgets use the `material_ui` package instead of
+  `package:flutter/material.dart`. An app that uses `material_ui` has nothing to do. An app on the
+  old library keeps working, and needs a small wrapper only for its own colors and language: see
+  [Moving to 4.0.0 and `material_ui`](https://github.com/codenameakshay/ai_sdk_dart/blob/main/docs/material-ui.md).
+- Added `OpenUiChat.toolCallBuilder`, which draws the tool calls of a message above its page, with
+  their results and the state of their approval.
+- New direct dependencies: `material_ui`, `ai_sdk_conversation` and `ai_sdk_provider`.
+
+---
+
 ## 3.3.1
 
 - Added `OpenUiChat.policy`, the policy for the answers of a chat. If your server validates with

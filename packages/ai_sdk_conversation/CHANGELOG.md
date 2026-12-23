@@ -1,3 +1,11 @@
+## 4.0.0
+
+- No code changes. Released with the other AI SDK Dart packages at 4.0.0. The major version is for
+  the move of the Flutter packages to `material_ui`: there is no breaking API change here, and this
+  package still needs only Dart 3.11.1.
+
+---
+
 ## 3.3.1
 
 - No changes. Released with the other AI SDK Dart packages at 3.3.1.

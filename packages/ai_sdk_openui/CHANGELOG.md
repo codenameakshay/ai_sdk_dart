@@ -1,3 +1,35 @@
+## 4.0.0
+
+- **Fixed: a computed `$variable` showed `[object Object]`.** Models write `$total = $rent + $food`.
+  The variable now has the calculated value, and follows what it reads until a control or `@Set`
+  changes it. State that an earlier version saved still loads.
+  - `OpenUiSession.state` leaves out such a variable while its default reads a Query, a Mutation, a
+    `BoundRecord` or the clock: it is calculated again.
+  - Defaults that read each other have a limit: together they may add 100,000 items to the data that
+    they start from. A default over the limit has no value, one error names the variable, and an
+    action that reads it sends nothing until something else sets the variable.
+- **Fixed: `@Max($n - 1, 1)` was 0.** `@Max`, `@Min`, `@Sum`, `@Avg`, `@Count`, `@First` and `@Last`
+  take their values as separate arguments too.
+- **Fixed: `+` of two lists was 0**, so `gear + clothes` showed an empty list. It joins them now.
+  `ValidationPolicy.allowedActions` also checks the actions in lists that are joined this way.
+- `OpenUiLibrary.parse` and `validate` warn about two mistakes that leave a value empty or 0 and
+  that nothing reported:
+  - `$total` is read and never declared, while `total` is a statement (`undeclared-state`);
+  - `**`, which is not an operator (`unknown-operator`). The message names `@Pow(base, exponent)`.
+
+  The page does not change, and `ValidationReport.ok` stays true. `ParseReport.isClean` is false for
+  such a program. If you ask the model again when an answer is not clean, it now also gets these.
+- Added `ParseMeta.warnings` in `lang_core.dart`.
+- Added `Props.incompleteProps`, the names of the props in which a limit left out a value, and
+  `canSet` for `OpenUiSession.field`: with false, the field stores nothing.
+- Fixed: when a program was over two limits, `errors` and `validate` could name only the first one.
+- The description of `@Plural` says that the result contains the number.
+- An undefined `nil` counts as `null`, and no longer as an unknown name.
+- The major version is for the move of the Flutter packages to `material_ui`: there is no breaking
+  API change here, and this package still needs only Dart 3.11.1.
+
+---
+
 ## 3.3.1
 
 - **Security fix: a program could get around `ValidationPolicy.allowedActions`.** `validate`

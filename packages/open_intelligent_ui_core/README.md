@@ -2,7 +2,8 @@
 
 Core of the Open Intelligent UI Flutter renderer. It holds `OpenUiView`, layout, text, controls, charts,
 tables, SVG, Markdown, code, the 13 built-in icons, and the builder and service APIs. It brings
-`ai_sdk_openui`, `intl` and `path_parsing`, and no map, web view, TeX or chat dependency.
+`ai_sdk_openui`, `material_ui`, `cupertino_ui`, `intl` and `path_parsing`, and no map, web view, TeX or
+chat dependency.
 
 Install:
 

@@ -281,13 +281,12 @@ class _CelebrationState extends State<Celebration>
     final overlay = Overlay.maybeOf(context);
     if (overlay == null) return;
     final theme = OpenUiTheme.of(context);
-    final colors = theme.chart;
     final radius = theme.styleOf('Celebration').radius ?? 2;
     _entry?.remove();
     _entry = OverlayEntry(
       builder: (_) => IgnorePointer(
         child: CustomPaint(
-          painter: _ConfettiPainter(_burst, colors, radius),
+          painter: _ConfettiPainter(_burst, theme.chartColor, radius),
           size: Size.infinite,
         ),
       ),
@@ -311,10 +310,10 @@ class _CelebrationState extends State<Celebration>
 }
 
 class _ConfettiPainter extends CustomPainter {
-  _ConfettiPainter(this.progress, this.colors, this.radius)
+  _ConfettiPainter(this.progress, this.colorAt, this.radius)
     : super(repaint: progress);
   final Animation<double> progress;
-  final List<Color> colors;
+  final Color Function(int index) colorAt;
   final double radius;
 
   @override
@@ -330,8 +329,7 @@ class _ConfettiPainter extends CustomPainter {
           size.width * ((i * 37) % 100) / 100 +
           (((i * 71) % 200) - 100) * eased;
       final y = -12 + (size.height * 1.05 + 12) * eased;
-      final paint = Paint()
-        ..color = colors[i % colors.length].withValues(alpha: 1 - 0.3 * t);
+      final paint = Paint()..color = colorAt(i).withValues(alpha: 1 - 0.3 * t);
       canvas
         ..save()
         ..translate(x, y)

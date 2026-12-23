@@ -614,6 +614,135 @@ void main() {
       );
     });
 
+    group('a percent-width Box', () {
+      final bar = _colored(OpenUiTheme.light.chart[0]);
+      final second = _colored(OpenUiTheme.light.chart[1]);
+      String box(String color, String width, [String rest = '']) =>
+          'Box([], null, null, null, "$color", null, null, "$width", 6$rest)';
+
+      for (final (name, program) in [
+        ('a column', 'root = Col([${box('chart1', '50%')}])'),
+        ('a Box', 'root = Box([${box('chart1', '50%')}])'),
+        (
+          'a fixed-height track',
+          'root = Box([${box('chart1', '50%')}], null, null, null, "surface", '
+              '"full", null, "100%", 6)',
+        ),
+      ]) {
+        testWidgets('sits at the start of $name', (tester) async {
+          await pumpProgram(tester, program);
+          expect(tester.getRect(bar).left, _left);
+          expect(tester.getRect(bar).width, (_right - _left) / 2);
+        });
+      }
+
+      testWidgets('sits at the right edge in RTL', (tester) async {
+        await pumpProgram(
+          tester,
+          'root = Col([${box('chart1', '50%')}])',
+          textDirection: TextDirection.rtl,
+        );
+        expect(tester.getRect(bar).right, _right);
+      });
+
+      testWidgets('takes its share of a Row once', (tester) async {
+        await pumpProgram(
+          tester,
+          'root = Row([${box('chart1', '50%')}, ${box('chart2', '25%')}])',
+        );
+        expect(tester.getRect(bar), const Rect.fromLTWH(_left, 16, 384, 6));
+        expect(tester.getRect(second), const Rect.fromLTWH(408, 16, 192, 6));
+      });
+
+      testWidgets('takes its share of a row Box once', (tester) async {
+        await pumpProgram(
+          tester,
+          'root = Box([${box('chart1', '50%')}, ${box('chart2', '25%')}], "row")',
+        );
+        expect(tester.getRect(bar), const Rect.fromLTWH(_left, 16, 384, 6));
+        expect(tester.getRect(second), const Rect.fromLTWH(408, 16, 192, 6));
+      });
+
+      testWidgets('takes its share of a wrapped line once', (tester) async {
+        await pumpProgram(
+          tester,
+          'root = Row([${box('chart1', '50%')}, ${box('chart2', '50%')}], '
+          'null, null, null, true)',
+        );
+        expect(tester.getRect(bar), const Rect.fromLTWH(_left, 16, 384, 6));
+        expect(tester.getRect(second), const Rect.fromLTWH(_left, 30, 384, 6));
+      });
+
+      testWidgets('shrinks in a Row that is too full', (tester) async {
+        await pumpProgram(
+          tester,
+          'root = Row([${box('chart1', '75%')}, ${box('chart2', '50%')}])',
+        );
+        expect(tester.getRect(bar).width, closeTo(456, 0.5));
+        expect(tester.getRect(second).width, closeTo(304, 0.5));
+        expect(tester.getRect(second).right, closeTo(_right, 0.5));
+      });
+
+      testWidgets('gives way to flex in a Row', (tester) async {
+        await pumpProgram(
+          tester,
+          'root = Row([${box('chart1', '50%', ', 1')}, ${box('chart2', '25%')}])',
+        );
+        expect(tester.getRect(bar).width, closeTo(568, 0.5));
+      });
+    });
+
+    for (final (name, parent) in [
+      ('Grid', (String kids) => 'root = Grid([$kids])'),
+      (
+        'stretched Row',
+        (String kids) => 'root = Row([$kids], null, "stretch")',
+      ),
+    ]) {
+      testWidgets('a px height holds at the top of a taller $name', (
+        tester,
+      ) async {
+        String box(String color, String width, int height) =>
+            'Box([], null, null, null, "$color", null, null, $width, $height)';
+        for (final width in ['null', '100', '"50%"']) {
+          await pumpProgram(
+            tester,
+            parent('${box('chart1', width, 6)}, ${box('chart2', '100', 60)}'),
+          );
+          final bar = tester.getRect(_colored(OpenUiTheme.light.chart[0]));
+          expect((bar.top, bar.height), (16, 6), reason: 'width $width');
+        }
+      });
+    }
+
+    testWidgets('a px-size Box in a Row can be measured by IntrinsicHeight', (
+      tester,
+    ) async {
+      final session = OpenUiSession(intelligentUi)
+        ..update(
+          'root = Row([Box([Text("x")], null, null, null, "surface", null, '
+          'null, 100, 40), Text("y")])',
+          streaming: false,
+        );
+      addTearDown(session.dispose);
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: Align(
+              child: IntrinsicHeight(
+                child: OpenUiView(
+                  session: session,
+                  builders: intelligentUiBuilders,
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      expect(tester.takeException(), isNull);
+      expect(tester.getSize(find.byType(IntrinsicHeight)).height, 40);
+    });
+
     testWidgets('a width that is not a length is ignored', (tester) async {
       await pumpProgram(
         tester,

@@ -647,6 +647,54 @@ void main() {
       ]);
       expect(chat.messages.last.text, 'Red it is.');
     });
+
+    test('a result that the app appends late answers its call', () async {
+      final chat = ChatController();
+      addTearDown(chat.dispose);
+      final model = MockLanguageModelV4(
+        responses: [
+          [_call('pick')],
+          [mockText('ok')],
+        ],
+      );
+      final agent = ToolLoopAgent(
+        model: model,
+        stopOnToolWithoutExecute: true,
+        tools: {
+          'pick': tool<Map<String, dynamic>, String>(
+            inputSchema: jsonSchema({'type': 'object'}),
+          ),
+        },
+      );
+      Future<void> send(String text) async {
+        await chat.sendMessage(agent: agent, text: text);
+        await pumpUntil(() => chat.status == ChatStatus.ready);
+      }
+
+      await send('go');
+      await send('next');
+      chat.append(
+        const ModelMessage.parts(
+          role: ModelMessageRole.tool,
+          parts: [
+            LanguageModelV4ToolResultPart(
+              toolCallId: 'pick',
+              toolName: 'pick',
+              output: ToolResultOutputText('red'),
+            ),
+          ],
+        ),
+      );
+      await send('last');
+      expect(_parts(model.streamCalls.last), [
+        'user: go',
+        'call pick',
+        'result pick: red',
+        'user: next',
+        'assistant: ok',
+        'user: last',
+      ]);
+    });
   });
 
   group('LocalConversationBackend:', () {

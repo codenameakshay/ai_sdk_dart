@@ -37,17 +37,24 @@ Iterable<LanguageModelV4ToolCallPart> localCalls(ModelMessage message) =>
 /// Gives each call in [messages] exactly one result, because providers refuse a
 /// history with an open call or with two results for one call.
 ///
-/// [answer] makes the result of an open call, or leaves it open with null. A step that is already complete
-/// stays as it is. In any other step, the results come in the order of the
-/// calls.
+/// A result that comes only after later messages moves to its call. For a call
+/// that has none, [answer] makes one, or leaves the call open with null.
+///
+/// A step that is already complete stays as it is. In any other step, the
+/// results come in the order of the calls.
 List<ModelMessage> answerOpenCalls(
   List<ModelMessage> messages,
   LanguageModelV4ToolResultPart? Function(LanguageModelV4ToolCallPart call)
   answer,
 ) {
   final answered = <ModelMessage>[];
+  messages = [...messages];
   for (var i = 0; i < messages.length;) {
     final message = messages[i++];
+    if (message.role == ModelMessageRole.tool &&
+        (message.parts?.isEmpty ?? false)) {
+      continue;
+    }
     answered.add(message);
     final calls = [...localCalls(message)];
     if (calls.isEmpty) continue;
@@ -68,7 +75,10 @@ List<ModelMessage> answerOpenCalls(
       continue;
     }
     final settled = <LanguageModelV4ContentPart>[
-      for (final call in calls) ?(byId.remove(call.toolCallId) ?? answer(call)),
+      for (final call in calls)
+        ?(byId.remove(call.toolCallId) ??
+            _takeLateResult(messages, i, call.toolCallId) ??
+            answer(call)),
       ...byId.values,
       ...parts.where((part) => part is! LanguageModelV4ToolResultPart),
     ];
@@ -78,6 +88,32 @@ List<ModelMessage> answerOpenCalls(
     );
   }
   return answered;
+}
+
+/// Removes the result of [callId] from the messages after [start] and returns
+/// it. Stops at a later call that has the same id.
+LanguageModelV4ToolResultPart? _takeLateResult(
+  List<ModelMessage> messages,
+  int start,
+  String callId,
+) {
+  for (var i = start; i < messages.length; i++) {
+    final message = messages[i];
+    if (localCalls(message).any((call) => call.toolCallId == callId)) break;
+    if (message.role != ModelMessageRole.tool) continue;
+    final parts = message.parts ?? const <LanguageModelV4ContentPart>[];
+    final result = parts
+        .whereType<LanguageModelV4ToolResultPart>()
+        .where((part) => part.toolCallId == callId && !part.preliminary)
+        .firstOrNull;
+    if (result == null) continue;
+    messages[i] = ModelMessage.parts(
+      role: ModelMessageRole.tool,
+      parts: [...parts.where((part) => !identical(part, result))],
+    );
+    return result;
+  }
+  return null;
 }
 
 /// The messages of [replay], with a result for each open call that does not wait

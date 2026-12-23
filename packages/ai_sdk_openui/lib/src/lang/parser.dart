@@ -327,9 +327,9 @@ final class _Ctx extends ValidationContext {
 }
 
 /// Whether [schema] marks itself, or any field or item inside it, bound-only.
-bool _hasBound(Object? schema) => switch (schema) {
-  Map() => schema[boundKeyword] == true || schema.values.any(_hasBound),
-  List() => schema.any(_hasBound),
+bool hasBoundOnly(Object? schema) => switch (schema) {
+  Map() => schema[boundKeyword] == true || schema.values.any(hasBoundOnly),
+  List() => schema.any(hasBoundOnly),
   _ => false,
 };
 
@@ -498,7 +498,7 @@ bool _violatesBound(
   if (_isBoundPath(arg, ctx)) {
     return _violatesBoundSchema(schema, arg as Ast, component, path, ctx);
   }
-  final bound = _hasBound(schema);
+  final bound = hasBoundOnly(schema);
   if (!bound && ctx.boundSchemas.isEmpty) return false;
   final s = schema is Map ? schema : const {};
   if (s[boundKeyword] != true) {

@@ -31,8 +31,22 @@ const Map<String, String> actionSteps = {
 
 /// An evaluated action: the steps a click runs, in order.
 final class ActionPlan implements JsFields {
-  const ActionPlan(this.steps);
+  const ActionPlan(
+    this.steps, {
+    this.source,
+    this.calls = const [],
+    this.inEach = false,
+  });
   final List<ActionStep> steps;
+
+  /// The call this plan was evaluated from, with loop variables filled in.
+  final Ast? source;
+
+  /// The call behind each of [steps]; null for a step read from data.
+  final List<Ast?> calls;
+
+  /// Whether an `@Each` around the plan's control repeats it.
+  final bool inEach;
   static const empty = ActionPlan([]);
 
   @override
@@ -173,6 +187,7 @@ final class EvaluationContext {
     this.reportError,
     this.locale,
     this.nodes,
+    this.inEach = false,
   });
 
   final Object? Function(String name) getState;
@@ -190,13 +205,18 @@ final class EvaluationContext {
   /// Caps the components this evaluation builds; null for no cap.
   final NodeBudget? nodes;
 
+  /// Whether this evaluates an `@Each` template.
+  final bool inEach;
+
   EvaluationContext copyWith({
+    Object? Function(String name)? getState,
     Object? Function(String name)? resolveRef,
     Map<String, Object?>? extraScope,
     void Function(String message)? reportError,
     NodeBudget? nodes,
+    bool? inEach,
   }) => EvaluationContext(
-    getState: getState,
+    getState: getState ?? this.getState,
     resolveRef: resolveRef ?? this.resolveRef,
     functions: functions,
     actions: actions,
@@ -204,6 +224,7 @@ final class EvaluationContext {
     reportError: reportError ?? this.reportError,
     locale: locale,
     nodes: nodes ?? this.nodes,
+    inEach: inEach ?? this.inEach,
   );
 }
 
@@ -330,7 +351,7 @@ Object? _evaluateCall(
     if (_missesRequired(args, action)) return ActionPlan.empty;
     final params = _checkValue(args, action, node.name, '', ctx, strict: true);
     if (identical(params, invalid)) return ActionPlan.empty;
-    return ActionPlan([CustomStep._(node.name, (params as Map).cast())]);
+    return _single(CustomStep._(node.name, (params as Map).cast()), node, ctx);
   }
   final mapped = node.mappedProps;
   if (mapped == null) return null;
@@ -460,10 +481,42 @@ Object? _callFunction(
 
 /// `Action([...])` flattens plans; a stray `{type: ...}` map from data becomes
 /// a built-in step when it has a known legacy shape, and is dropped otherwise.
-ActionPlan _flatten(List<Object?> values) => ActionPlan([
-  for (final v in values)
-    if (v is ActionPlan) ...v.steps else ...dataSteps(v),
-]);
+ActionPlan _flatten(
+  List<Object?> values,
+  CompNode source,
+  EvaluationContext ctx,
+) {
+  final steps = <ActionStep>[];
+  final calls = <Ast?>[];
+  for (final v in values) {
+    final own = v is ActionPlan ? v.steps : dataSteps(v);
+    steps.addAll(own);
+    calls.addAll(
+      v is ActionPlan && v.calls.length == own.length
+          ? v.calls
+          : List.filled(own.length, null),
+    );
+  }
+  return ActionPlan(steps, source: source, calls: calls, inEach: ctx.inEach);
+}
+
+ActionPlan _single(ActionStep step, CompNode call, EvaluationContext ctx) =>
+    ActionPlan([step], source: call, calls: [call], inEach: ctx.inEach);
+
+/// [step] with [params] in place of its own, or null when the action's schema
+/// does not accept them.
+CustomStep? withParams(
+  CustomStep step,
+  Map<String, Object?> params,
+  EvaluationContext ctx,
+) {
+  final schema = ctx.actions[step.name];
+  if (schema == null || _missesRequired(params, schema)) return null;
+  final checked = _checkValue(params, schema, step.name, '', ctx, strict: true);
+  return identical(checked, invalid)
+      ? null
+      : CustomStep._(step.name, (checked as Map).cast());
+}
 
 /// The steps a value read from data may run: a `{steps: [...]}` plan's, or
 /// one step object's, kept only as `open_url` (with a string URL) or
@@ -491,23 +544,25 @@ ActionPlan _evaluateActionCall(CompNode node, EvaluationContext ctx) {
   switch (node.name) {
     case 'Action':
       final list = args.isNotEmpty ? evaluate(args[0], ctx) : const [];
-      return _flatten(list is List ? list : const []);
+      return _flatten(list is List ? list : const [], node, ctx);
     case 'ToAssistant':
       final a = _evaluateArgs(node, ctx);
-      return ActionPlan([
+      return _single(
         ToAssistantStep(Js.string(a['message'] ?? ''), a['context']),
-      ]);
+        node,
+        ctx,
+      );
     case 'OpenUrl':
       final a = _evaluateArgs(node, ctx);
-      return ActionPlan([OpenUrlStep(Js.string(a['url'] ?? ''))]);
+      return _single(OpenUrlStep(Js.string(a['url'] ?? '')), node, ctx);
     case 'Run':
       final ref = args.isNotEmpty ? args[0] : null;
       return ref is RuntimeRefNode
-          ? ActionPlan([RunStep(ref.name, ref.refType)])
+          ? _single(RunStep(ref.name, ref.refType), node, ctx)
           : ActionPlan.empty;
     case 'Set':
       return args.length >= 2 && args[0] is StateRefNode
-          ? ActionPlan([SetStep((args[0] as StateRefNode).name, args[1])])
+          ? _single(SetStep((args[0] as StateRefNode).name, args[1]), node, ctx)
           : ActionPlan.empty;
     case 'Reset':
       final targets = [
@@ -516,7 +571,7 @@ ActionPlan _evaluateActionCall(CompNode node, EvaluationContext ctx) {
       ];
       return targets.isEmpty
           ? ActionPlan.empty
-          : ActionPlan([ResetStep(targets)]);
+          : _single(ResetStep(targets), node, ctx);
   }
   return ActionPlan.empty;
 }
@@ -587,6 +642,7 @@ List<Object?> _evaluateEach(
         final before = ctx.nodes?.spent;
         final childCtx = ctx.copyWith(
           resolveRef: (ref) => ref == varName ? item : ctx.resolveRef(ref),
+          inEach: true,
         );
         final result = evaluate(
           substituteRef(args[2], varName, item),

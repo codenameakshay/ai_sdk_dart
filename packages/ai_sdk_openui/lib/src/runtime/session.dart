@@ -11,6 +11,7 @@ import '../spec/library.dart';
 import 'errors.dart';
 import 'evaluator.dart';
 import 'host_actions.dart';
+import 'plan_retry.dart';
 import 'locale.dart';
 import 'queries.dart';
 import 'response_bundle.dart';
@@ -164,7 +165,19 @@ typedef _ActiveAction = ({String base, ActionSpec spec});
 typedef _PlanRun = ({ActionPhase phase, int cursor, String? message});
 typedef _ActivePlan = ({int cursor, ActionPlan plan});
 
+/// A saved plan that a control's plan goes on with. [plan] has the steps to
+/// run now; [corrected] says its stopped step no longer sends what it sent.
+typedef _StoppedPlan = ({
+  String key,
+  _PlanRun run,
+  ActionPlan plan,
+  bool corrected,
+});
+
 const _actionPlansStateKey = '__plans';
+
+/// Beside `__plans`, which older versions read: they skip this entry.
+const _planRetriesStateKey = '__retries';
 
 /// lang-core `unwrapFieldValue`: form fields store `{value, componentType}`.
 Object? _unwrapField(Object? v) =>
@@ -199,7 +212,6 @@ final class OpenUiSession {
          rootName: library.rootName,
          boundNames: {for (final r in records) r.variable},
        ) {
-    _restoreActions(initialState[actionStateKey]);
     _queries = QueryManager(_tools.isEmpty ? null : _callTool);
     _cancelStore = _store.listen(_onStoreChange);
     _cancelQueries = _queries.subscribe(_onChange);
@@ -230,6 +242,7 @@ final class OpenUiSession {
       },
       locale: this.locale,
     );
+    _restoreActions(initialState[actionStateKey]);
   }
 
   final OpenUiLibrary library;
@@ -289,6 +302,9 @@ final class OpenUiSession {
   /// restore can ask [resolveAction] about it.
   final Map<String, ({String name, Map<String, Object?> params})> _calls = {};
   final Map<String, _PlanRun> _plans = {};
+
+  /// How to resume each plan in [_plans] that has not finished, by its key.
+  final Map<String, PlanRetry> _retries = {};
   final Set<String> _locallyRunActions = {};
   final Set<String> _locallyRunPlans = {};
   final Set<String> _runningActionNodes = {};
@@ -488,6 +504,19 @@ final class OpenUiSession {
             ? null
             : value['message'] as String,
       );
+      final retries = saved[_planRetriesStateKey];
+      final retry = phase == ActionPhase.done || retries is! Map
+          ? null
+          : PlanRetry.fromJson(retries[key]);
+      if (retry == null) {
+        _retries.remove('$key');
+      } else {
+        // A model can write a message's saved state, so it must not stand in
+        // for a host's record.
+        retry.before.removeWhere((name, _) => _bound.containsKey(name));
+        if (_sendsBoundOnly(retry)) retry.params = null;
+        _retries['$key'] = retry;
+      }
     }
   }
 
@@ -536,6 +565,15 @@ final class OpenUiSession {
                     'phase': r.phase.name,
                     'cursor': r.cursor,
                     'message': ?r.message,
+                  },
+              },
+            if (_retries.isNotEmpty)
+              _planRetriesStateKey: {
+                for (final MapEntry(:key, :value) in _retries.entries)
+                  key: {
+                    for (final e in value.toJson().entries)
+                      if (e.key != 'params' || !_sendsBoundOnly(value))
+                        e.key: e.value,
                   },
               },
           },
@@ -755,10 +793,12 @@ final class OpenUiSession {
         _bound.containsKey(p.target) ? _bound[p.target] : _store.get(p.target),
         (value) {
           if (_bound.containsKey(p.target)) return;
-          _store.set(
-            p.target,
-            evaluate(p.expr, _context.copyWith(extraScope: {r'$value': value})),
+          final next = evaluate(
+            p.expr,
+            _context.copyWith(extraScope: {r'$value': value}),
           );
+          _changed(p.target);
+          _store.set(p.target, next);
         },
       );
     }
@@ -855,9 +895,252 @@ final class OpenUiSession {
   }
 
   void _writePlan(String key, _PlanRun plan) {
+    _setPlan(key, plan);
+    _notifyStateChange();
+  }
+
+  void _setPlan(String key, _PlanRun plan) {
     _locallyRunPlans.add(key);
     _plans[key] = plan;
-    _notifyStateChange();
+    if (plan.phase == ActionPhase.done) _retries.remove(key);
+  }
+
+  static String _nameOf(ActionStep step) => switch (step) {
+    CustomStep(:final name) => name,
+    _ => '${step.jsFields['type']}',
+  };
+
+  /// The Query or Mutation that [step] runs, whose text is part of its syntax.
+  Object? _runs(ActionStep step) {
+    if (step is! RunStep) return null;
+    return switch (step.refType) {
+      RuntimeRefType.mutation =>
+        _result?.mutationStatements
+            .where((s) => s.statementId == step.statementId)
+            .firstOrNull,
+      _ =>
+        _result?.queryStatements
+            .where((s) => s.statementId == step.statementId)
+            .firstOrNull,
+    }?.jsFields;
+  }
+
+  /// [plan]'s syntax: the same after a user's edit, another one after the
+  /// model's.
+  String _planId(ActionPlan plan) => actionBaseKey(actionScope, '__syntax', {
+    'plan': plan.source ?? plan.jsFields,
+    'runs': [for (final step in plan.steps) _runs(step)],
+  });
+
+  /// `<name>:<hash>` of step [i]'s syntax.
+  String _callOf(ActionPlan plan, int i) {
+    final step = plan.steps[i];
+    final call = i < plan.calls.length ? plan.calls[i] : null;
+    final hash = actionBaseKey('', '__call', {
+      'call': call ?? step.jsFields,
+      'runs': _runs(step),
+    });
+    return '${_nameOf(step)}:$hash';
+  }
+
+  /// The hash of each `$variable` step [i] reads, also through a Query or a
+  /// Mutation it refers to.
+  Map<String, String> _inputsOf(
+    ActionPlan plan,
+    int i,
+    Object? Function(String name) read,
+  ) {
+    final inputs = <String, String>{};
+    final seen = <String>{};
+    void visit(Ast? node) {
+      if (node == null) return;
+      walkAst(node, (n) {
+        if (n is StateRefNode) {
+          inputs[n.name] = actionBaseKey('', n.name, {'value': read(n.name)});
+        }
+        if (n is! RuntimeRefNode || !seen.add(n.name)) return;
+        for (final q in _result?.queryStatements ?? const []) {
+          if (q.statementId != n.name) continue;
+          visit(q.toolAst);
+          visit(q.argsAst);
+          visit(q.defaultsAst);
+        }
+        for (final m in _result?.mutationStatements ?? const []) {
+          if (m.statementId != n.name) continue;
+          visit(m.toolAst);
+          visit(m.argsAst);
+        }
+      });
+    }
+
+    visit(i < plan.calls.length ? plan.calls[i] : null);
+    return inputs;
+  }
+
+  /// Reads `$variables` as they were before a stopped plan's own steps wrote
+  /// them, so its retry computes what its first run did.
+  Object? Function(String) _readBefore(PlanRetry retry) =>
+      (name) => retry.before.containsKey(name)
+      ? _unwrapField(retry.before[name])
+      : _context.getState(name);
+
+  /// Someone other than [by]'s own plan changed `$variable` [name].
+  void _changed(String name, {PlanRetry? by}) {
+    for (final retry in _retries.values) {
+      if (!identical(retry, by)) retry.before.remove(name);
+    }
+  }
+
+  PlanRetry _newRetry(ActionPlan plan, String nodeId, {PlanRetry? from}) =>
+      PlanRetry(
+        id: _planId(plan),
+        node: nodeId.isEmpty || plan.inEach ? null : nodeId,
+        calls: [for (var i = 0; i < plan.steps.length; i++) _callOf(plan, i)],
+        bases: from == null
+            ? null
+            : [
+                for (var i = 0; i < plan.steps.length; i++)
+                  i < from.bases.length ? from.bases[i] : null,
+              ],
+        before: from?.before,
+      );
+
+  /// Notes that step [i] of [plan] starts, and with what.
+  void _startStep(PlanRetry retry, ActionPlan plan, int i) {
+    final step = plan.steps[i];
+    retry
+      ..at = i
+      ..params = _isHandled(step)
+          ? Js.normalize((step as CustomStep).params, json: true)!
+                as Map<String, Object?>
+          : null
+      ..inputs = _inputsOf(plan, i, _readBefore(retry));
+    retry.bases[i] = _isHandled(step) ? _stepBase(step as CustomStep) : null;
+  }
+
+  bool _sendsBoundOnly(PlanRetry retry) =>
+      hasBoundOnly(_context.actions[PlanRetry.nameOf(retry.calls[retry.at])]);
+
+  Object? _planIdsOf;
+  Set<String> _planIds = const {};
+
+  /// The [_planId]s of the actions the answer shows now.
+  Set<String> get _shownPlanIds {
+    final root = this.root;
+    if (identical(root, _planIdsOf)) return _planIds;
+    final ids = <String>{};
+    void visit(Object? value) {
+      switch (value) {
+        case ActionPlan(:final source) when source != null:
+          ids.add(_planId(value));
+        case ElementNode(:final props):
+          props.values.forEach(visit);
+        case List():
+          value.forEach(visit);
+        case Map():
+          value.values.forEach(visit);
+      }
+    }
+
+    visit(root?._node);
+    _planIdsOf = root;
+    return _planIds = ids;
+  }
+
+  /// The saved plan that [plan] of control [nodeId] goes on with: one with the
+  /// same syntax, one with the same steps and params, or one that this control
+  /// ran and the model has since edited.
+  _StoppedPlan? _stoppedPlan(ActionPlan plan, String nodeId) {
+    final exact = _planKey(plan);
+    if (_retries.isEmpty) return _resume(plan, exact, exact, nodeId);
+    final id = _planId(plan);
+    final keys = {
+      for (final MapEntry(:key, :value) in _retries.entries.toList().reversed)
+        if (value.id == id) key,
+      exact,
+      if (nodeId.isNotEmpty && !plan.inEach)
+        for (final MapEntry(:key, :value) in _retries.entries.toList().reversed)
+          if (value.node == nodeId && !_shownPlanIds.contains(value.id)) key,
+    };
+    for (final key in keys) {
+      if (_resume(plan, key, exact, nodeId) case final stopped?) return stopped;
+    }
+    return null;
+  }
+
+  /// [plan] going on with the saved plan [key], or null when that is not the
+  /// same plan: a finished step has changed, or its stopped step is another
+  /// action.
+  _StoppedPlan? _resume(
+    ActionPlan plan,
+    String key,
+    String exact,
+    String nodeId,
+  ) {
+    final run = _planState(plan, key);
+    if (run == null) return null;
+    if (run.phase == ActionPhase.done) {
+      return key == exact
+          ? (key: key, run: run, plan: plan, corrected: false)
+          : null;
+    }
+    final cursor = run.cursor;
+    if (cursor < 0 || cursor >= plan.steps.length) return null;
+    var retry = _retries[key];
+    if (retry == null) {
+      // Saved by a version without retries: the plan is unchanged so far.
+      retry = _newRetry(plan, nodeId);
+      for (var i = 0; i <= cursor; i++) {
+        _startStep(retry, plan, i);
+      }
+      _retries[key] = retry;
+    }
+    var next = plan;
+    if (retry.before.isNotEmpty && plan.source != null) {
+      final again = evaluate(
+        plan.source!,
+        _context.copyWith(getState: _readBefore(retry)),
+      );
+      if (again is ActionPlan) next = again;
+    }
+    if (cursor >= next.steps.length || cursor >= retry.calls.length) {
+      return null;
+    }
+    for (var i = 0; i < cursor; i++) {
+      if (_callOf(next, i) == retry.calls[i]) continue;
+      // Rewritten, but it would send what the finished step sent.
+      final step = next.steps[i];
+      final sent = _isHandled(step) ? _stepBase(step as CustomStep) : null;
+      if (sent == null || sent != retry.bases[i]) return null;
+    }
+    final step = next.steps[cursor];
+    final call = _callOf(next, cursor);
+    if (_nameOf(step) != PlanRetry.nameOf(retry.calls[cursor])) return null;
+    final sent = retry.at == cursor ? retry.params : null;
+    if (sent == null || step is! CustomStep) {
+      return (key: key, run: run, plan: next, corrected: false);
+    }
+    final same =
+        call == retry.calls[cursor] &&
+        Js.stringify(retry.inputs) ==
+            Js.stringify(_inputsOf(next, cursor, _readBefore(retry)));
+    final again = same ? withParams(step, sent, _context) : null;
+    if (again != null) {
+      next = ActionPlan(
+        [...next.steps]..[cursor] = again,
+        source: next.source,
+        calls: next.calls,
+        inEach: next.inEach,
+      );
+    }
+    return (
+      key: key,
+      run: run,
+      plan: next,
+      corrected:
+          again == null &&
+          _stepBase(step) != actionBaseKey(actionScope, step.name, sent),
+    );
   }
 
   void _notifyStateChange() {
@@ -885,13 +1168,18 @@ final class OpenUiSession {
   bool _isHandled(ActionStep step) =>
       step is CustomStep && _handled.containsKey(step.name);
 
-  /// The data of the handled steps before [index] that succeeded.
-  Map<String, Object?> _resultsBefore(List<ActionStep> steps, int index) => {
-    for (final step in steps.take(index))
+  /// The data of the handled steps before [index] that succeeded, under the
+  /// params each was sent with.
+  Map<String, Object?> _resultsBefore(
+    List<ActionStep> steps,
+    int index,
+    PlanRetry? retry,
+  ) => {
+    for (final (i, step) in steps.take(index).indexed)
       if (_isHandled(step))
-        if (_actions[_stepBase(step as CustomStep)] case final r?
-            when r.phase == ActionPhase.done && r.data != null)
-          step.name: r.data,
+        if (_actions[retry?.bases[i] ?? _stepBase(step as CustomStep)]
+            case final r? when r.phase == ActionPhase.done && r.data != null)
+          (step as CustomStep).name: r.data,
   };
 
   /// The saved state of [plan]; an unknown plan follows its cut-off step
@@ -902,14 +1190,18 @@ final class OpenUiSession {
     final step = saved.cursor < plan.steps.length
         ? plan.steps[saved.cursor]
         : null;
-    final run = step != null && _isHandled(step)
-        ? _actions[_stepBase(step as CustomStep)]
+    final retry = _retries[key];
+    final base = retry != null && retry.at == saved.cursor
+        ? retry.bases[retry.at]
+        : step != null && _isHandled(step)
+        ? _stepBase(step as CustomStep)
         : null;
+    final run = _actions[base];
     final next = saved.cursor + 1;
     return switch (run?.phase) {
       ActionPhase.unknown => saved,
       ActionPhase.done => (
-        phase: next == plan.steps.length
+        phase: next == (retry?.calls.length ?? plan.steps.length)
             ? ActionPhase.done
             : ActionPhase.failed,
         cursor: next,
@@ -1013,44 +1305,66 @@ final class OpenUiSession {
       return;
     }
     final guarded = plan.steps.any(_isHandled);
-    // A write the host is still checking never runs again meanwhile.
-    if (plan.steps.any(
+    final stopped = guarded ? _stoppedPlan(plan, nodeId) : null;
+    final resumes = stopped != null && stopped.run.phase != ActionPhase.done;
+    final current = resumes ? stopped.plan : plan;
+    final steps = current.steps;
+    // A write the host is still checking never runs again meanwhile, and
+    // blocks the rest of its plan.
+    if (stopped?.run.phase == ActionPhase.unknown) return;
+    if (steps.any(
       (s) =>
           _isHandled(s) &&
           _actions[_stepBase(s as CustomStep)]?.phase == ActionPhase.unknown,
     )) {
       return;
     }
-    final planKey = guarded ? _planKey(plan) : null;
-    final savedPlan = planKey == null ? null : _planState(plan, planKey);
-    if (savedPlan?.phase == ActionPhase.done &&
+    final planKey = guarded ? _planKey(current) : null;
+    if (stopped?.run.phase == ActionPhase.done &&
         _completedPlanIsDisabled(plan)) {
       return;
     }
-    final start = savedPlan?.phase == ActionPhase.done
-        ? 0
-        : savedPlan?.cursor ?? 0;
+    final start = resumes ? stopped.run.cursor : 0;
     // Another node may run the same plan (same key): it waits for this run.
     if (guarded &&
-        (_runningPlans.contains(planKey) || !_runningActionNodes.add(nodeId))) {
+        (_runningPlans.contains(planKey) ||
+            _runningPlans.contains(stopped?.key) ||
+            !_runningActionNodes.add(nodeId))) {
       return;
     }
-    if (guarded) _runningPlans.add(planKey!);
+    PlanRetry? retry;
+    if (guarded) {
+      _runningPlans.add(planKey!);
+      retry = _newRetry(
+        current,
+        nodeId,
+        from: resumes ? _retries[stopped.key] : null,
+      );
+      if (resumes && stopped.key != planKey) {
+        // A corrected plan replaces the one that stopped.
+        _plans.remove(stopped.key);
+        _retries.remove(stopped.key);
+        _locallyRunPlans.add(stopped.key);
+      }
+      _retries[planKey] = retry;
+      _startStep(retry, current, start);
+    }
     try {
       if (guarded) {
-        _activePlans[nodeId] = (cursor: start, plan: plan);
+        _activePlans[nodeId] = (cursor: start, plan: current);
         _writePlan(planKey!, (
           phase: ActionPhase.pending,
           cursor: start,
           message: null,
         ));
       }
-      for (var index = start; index < plan.steps.length; index++) {
+      for (var index = start; index < steps.length; index++) {
         if (_disposed) return;
-        final step = plan.steps[index];
-        results = _resultsBefore(plan.steps, index);
+        final step = steps[index];
+        results = _resultsBefore(steps, index, retry);
         if (guarded) {
-          _activePlans[nodeId] = (cursor: index, plan: plan);
+          _startStep(retry!, current, index);
+          _activePlans[nodeId] = (cursor: index, plan: current);
         }
         switch (step) {
           case RunStep(:final statementId, :final refType):
@@ -1107,7 +1421,7 @@ final class OpenUiSession {
               planKey: guarded ? planKey : null,
               cursor: index,
               nextCursor: index + 1,
-              done: index + 1 == plan.steps.length,
+              done: index + 1 == steps.length,
             )) {
               if (guarded &&
                   !_disposed &&
@@ -1122,13 +1436,16 @@ final class OpenUiSession {
             }
           case SetStep(:final target, :final valueAst):
             if (!_bound.containsKey(target)) {
-              _store.set(target, evaluate(valueAst, _context));
+              final value = evaluate(valueAst, _context);
+              _planWrites(target, retry);
+              _store.set(target, value);
             }
           case ResetStep(:final targets):
             final decls = _result?.stateDeclarations ?? const {};
             for (final t in targets) {
               if (_disposed) return;
               if (_bound.containsKey(t)) continue;
+              _planWrites(t, retry);
               _store.set(t, decls[t], pristine: true);
             }
         }
@@ -1139,7 +1456,7 @@ final class OpenUiSession {
         if (guarded && !isHandledCustom) {
           final next = index + 1;
           _writePlan(planKey!, (
-            phase: next == plan.steps.length
+            phase: next == steps.length
                 ? ActionPhase.done
                 : ActionPhase.pending,
             cursor: next,
@@ -1158,12 +1475,17 @@ final class OpenUiSession {
     }
   }
 
+  /// A plan's own `@Set` or `@Reset` is about to write [name].
+  void _planWrites(String name, PlanRetry? retry) {
+    _changed(name, by: retry);
+    retry?.before.putIfAbsent(name, () => _store.get(name));
+  }
+
   void _setRun(String base, _Run run, {String? planKey, _PlanRun? planRun}) {
     _locallyRunActions.add(base);
     _actions[base] = run;
     if (planKey != null && planRun != null) {
-      _locallyRunPlans.add(planKey);
-      _plans[planKey] = planRun;
+      _setPlan(planKey, planRun);
     }
     _notifyStateChange();
   }
@@ -1255,15 +1577,18 @@ final class OpenUiSession {
     ];
     if (handled.isEmpty) return null;
     final activePlan = _activePlans[nodeId];
-    final planState = activePlan == null
-        ? _planState(plan!, _planKey(plan))
-        : (
-            phase: ActionPhase.pending,
-            cursor: activePlan.cursor,
-            message: null,
-          );
-    final activeSteps = activePlan?.plan.steps ?? steps;
-    final cursor = planState?.cursor ?? 0;
+    final stopped = activePlan == null ? _stoppedPlan(plan!, nodeId) : null;
+    // A step the user has corrected is a new write, which has not failed.
+    final corrected =
+        (stopped?.corrected ?? false) &&
+        stopped!.run.phase == ActionPhase.failed;
+    final planState = activePlan != null
+        ? (phase: ActionPhase.pending, cursor: activePlan.cursor, message: null)
+        : corrected
+        ? null
+        : stopped?.run;
+    final activeSteps = activePlan?.plan.steps ?? stopped?.plan.steps ?? steps;
+    final cursor = planState?.cursor ?? stopped?.run.cursor ?? 0;
     final statusStep =
         _handledStepAtOrAfter(activeSteps, cursor) ??
         _handledStepAtOrAfter(activeSteps, 0)!;

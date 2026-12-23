@@ -117,8 +117,17 @@ ThemeData _fallbackTheme(Brightness brightness) => switch (brightness) {
 /// Whether a text field in a dialog that Flutter builds, such as the date
 /// picker's, can open its menu. That menu goes in the app's overlay, so the
 /// app itself needs the localizations: a [MaterialHost] can't add them there.
-bool dialogFieldsWork(BuildContext context) =>
-    context.findAncestorWidgetOfExactType<_CarriedLocalizations>() == null;
+bool dialogFieldsWork(BuildContext context) {
+  // Not whether a host above added them: the chat widgets have their own
+  // host, which this one can't see.
+  final overlay = Overlay.maybeOf(context, rootOverlay: true);
+  return overlay != null &&
+      Localizations.of<MaterialLocalizations>(
+            overlay.context,
+            MaterialLocalizations,
+          ) !=
+          null;
+}
 
 /// Puts the localizations into the routes that the widgets below open, such as
 /// menus and dialogs: Flutter wraps those in each [InheritedTheme] it finds.

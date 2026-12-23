@@ -365,4 +365,19 @@ void main() {
       isEmpty,
     );
   });
+
+  test(r'calls in calls in a $variable do not double the work', () {
+    for (final value in [
+      '${'@Abs(' * 60}1${')' * 60}',
+      '\$on ? ${'Out(' * 60}1${')' * 60} : 2',
+    ]) {
+      final program = 'root = Out(["first", \$v])\n\$v = $value\n\$on = 1';
+      final session = OpenUiSession(_library)
+        ..update(program.substring(0, program.length - 2), streaming: true)
+        ..update(program, streaming: false);
+      addTearDown(session.dispose);
+      expect((session.root!.props['value']! as List).first, 'first');
+      expect(session.errors, isEmpty);
+    }
+  });
 }

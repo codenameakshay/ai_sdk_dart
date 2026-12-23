@@ -92,7 +92,9 @@ final class Store {
   /// object default compares by value here; lang-core's identity check would
   /// see a change on every chunk.
   bool _sameValue(Object? a, Object? b) =>
-      Js.objectIs(a, b) || (a is! num && Js.stringify(a) == Js.stringify(b));
+      Js.objectIs(a, b) ||
+      (a is! num &&
+          Js.stringify(a, argsOnce: true) == Js.stringify(b, argsOnce: true));
 
   void Function() listen(void Function() listener) {
     _listeners.add(listener);

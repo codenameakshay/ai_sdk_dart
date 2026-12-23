@@ -333,26 +333,32 @@ class _Facts extends StatelessWidget {
         (time.inMilliseconds / 1000).toStringAsFixed(1);
     final failed = page.test.failedChecks(page.question, model);
     final has = answer.text.contains;
-    return Text(
-      [
-        '${answer.modelId}, the only try. First text after '
-            '${seconds(answer.firstText)} s, all of it after '
-            '${seconds(answer.total)} s.',
-        failed.isEmpty
-            ? 'The automatic checks found no mistake in the program. They '
-                  "can't tell whether the answer is right."
-            : 'It failed these automatic checks: '
-                  '${failed.join(', ').toLowerCase()}.',
-        if (has('SearchImage('))
-          'It also has photos, which this demo does not load.',
-        if (has(RegExp(r'\bMath\(')))
-          'It also has formulas, which this demo does not draw.',
-        if (has('@Today('))
-          'It counts from today, so it changes with the date.',
-      ].join(' '),
-      style: Theme.of(context).textTheme.bodySmall?.copyWith(
-        color: Theme.of(context).colorScheme.onSurfaceVariant,
-        height: 1.5,
+    // Ends what "Writing the page" began, for people who can't see it.
+    return Semantics(
+      container: true,
+      liveRegion: true,
+      label: 'The page is complete.',
+      child: Text(
+        [
+          '${answer.modelId}, the only try. First text after '
+              '${seconds(answer.firstText)} s, all of it after '
+              '${seconds(answer.total)} s.',
+          failed.isEmpty
+              ? 'The automatic checks found no mistake in the program. They '
+                    "can't tell whether the answer is right."
+              : 'It failed these automatic checks: '
+                    '${failed.join(', ').toLowerCase()}.',
+          if (has('SearchImage('))
+            'It also has photos, which this demo does not load.',
+          if (has(RegExp(r'\bMath\(')))
+            'It also has formulas, which this demo does not draw.',
+          if (has('@Today('))
+            'It counts from today, so it changes with the date.',
+        ].join(' '),
+        style: Theme.of(context).textTheme.bodySmall?.copyWith(
+          color: Theme.of(context).colorScheme.onSurfaceVariant,
+          height: 1.5,
+        ),
       ),
     );
   }

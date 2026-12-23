@@ -156,7 +156,7 @@ void main() {
     await tester.closeShowcase(trips);
   });
 
-  testWidgets('says what an answer has that the demo cannot show', (
+  testWidgets('says when a page is complete, and what it cannot show', (
     tester,
   ) async {
     Future<void> open(String program) async {
@@ -176,7 +176,13 @@ void main() {
       await tester.tapText('Show it now');
     }
 
+    final semantics = tester.ensureSemantics();
     await open('root = Col([Text("Plain")])');
+    expect(
+      tester.getSemantics(find.textContaining('the only try')).label,
+      startsWith('The page is complete.'),
+    );
+    semantics.dispose();
     expect(find.textContaining('formulas'), findsNothing);
     expect(find.textContaining('changes with the date'), findsNothing);
     await open(r'root = Col([Math("a^2")])');

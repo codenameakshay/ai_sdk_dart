@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:io';
+import 'dart:ui' show AppExitResponse;
 
 import 'package:ai_sdk_flutter_ui/ai_sdk_flutter_ui.dart' show ChatStatus;
 import 'package:flutter/services.dart';
@@ -449,6 +450,53 @@ void main() {
     await tester.closeShowcase(trips);
   });
 
+  testWidgets('closing the app during an answer keeps the question', (
+    tester,
+  ) async {
+    final storage = MemoryTripStorage();
+    final trips = recordedTrips(storage: storage, speed: 5);
+    await tester.pumpShowcase(trips);
+    unawaited(trips.chat.sendText(planPrompt));
+    for (var i = 0; i < 500 && trips.chat.status != ChatStatus.streaming; i++) {
+      await tester.runAsync(() => Future<void>.delayed(Duration.zero));
+      await tester.pump(const Duration(milliseconds: 5));
+    }
+    expect(trips.chat.status, ChatStatus.streaming);
+    expect(await tester.binding.handleRequestAppExit(), AppExitResponse.exit);
+    // Saving does not stop the answer: the app is also hidden without closing.
+    expect(trips.chat.status, ChatStatus.streaming);
+
+    final after = recordedTrips(storage: storage);
+    await after.loadSaved();
+    expect(after.chat.chatMessages, isNotEmpty);
+    expect(storage.texts.values.single, isNot(contains('"streaming"')));
+    unawaited(after.askAgain());
+    await tester.settle();
+    expect(after.chat.status, ChatStatus.ready);
+    expect(after.chat.chatMessages, hasLength(2));
+    after.dispose();
+    await tester.closeShowcase(trips);
+  });
+
+  testWidgets('closing the app waits for a change that is being saved', (
+    tester,
+  ) async {
+    final storage = _SlowThemeStorage();
+    final trips = recordedTrips(storage: storage);
+    await tester.pumpShowcase(trips);
+    unawaited(trips.useDarkMode(true));
+    AppExitResponse? answer;
+    unawaited(
+      tester.binding.handleRequestAppExit().then((value) => answer = value),
+    );
+    await tester.pump(const Duration(milliseconds: 10));
+    expect(answer, isNull);
+    await tester.pump(const Duration(milliseconds: 10));
+    expect(answer, AppExitResponse.exit);
+    expect(storage.theme, 'dark');
+    await tester.closeShowcase(trips);
+  });
+
   testWidgets('says that saving does not work', (tester) async {
     final trips = recordedTrips(storage: _FullStorage());
     await tester.pumpShowcase(trips);
@@ -558,4 +606,13 @@ class _FullStorage extends MemoryTripStorage {
   @override
   Future<void> write(String id, String text) async =>
       throw const FileSystemException('disk full');
+}
+
+/// Storage that takes a moment to write the theme.
+class _SlowThemeStorage extends MemoryTripStorage {
+  @override
+  Future<void> writeTheme(String theme) async {
+    await Future<void>.delayed(const Duration(milliseconds: 20));
+    await super.writeTheme(theme);
+  }
 }

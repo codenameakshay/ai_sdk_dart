@@ -170,7 +170,7 @@ class Trips extends ChangeNotifier {
     }
     for (final text in texts) {
       try {
-        final trip = Trip.fromJson(tripJson(text)!);
+        final trip = Trip.fromJson(jsonDecode(text) as Map<String, dynamic>);
         _saved.putIfAbsent(trip.id, () => trip);
       } catch (_) {
         // A damaged file must not take the other trips with it.
@@ -232,40 +232,66 @@ class Trips extends ChangeNotifier {
     return _store(_theme);
   }
 
-  /// Saves what waits for the timer, but no half answer.
-  Future<void> saveChanges() async {
-    if (!_chat.isLoading) await save();
-  }
-
-  /// Writes the open trip now if it has changed.
+  /// Saves the open trip if it has changed, and what is not saved yet.
+  ///
+  /// It ends when the storage has everything, or has refused it.
   Future<void> save() async {
     _saveTimer?.cancel();
-    final conversation = _chat.conversationController.backend.conversation;
+    final conversation = _withAnswerStopped(
+      _chat.conversationController.backend.conversation,
+    );
     final encoded = _encoded(conversation);
-    if (conversation.messages.isEmpty ||
-        encoded == _lastSaved && !_unsaved.contains(_current.id)) {
-      return;
+    if (conversation.messages.isNotEmpty && encoded != _lastSaved) {
+      _lastSaved = encoded;
+      final trip = _current
+        ..conversation = conversation
+        ..updatedAt = DateTime.now();
+      _saved[trip.id] = trip;
+      _unsaved.add(trip.id);
+      notifyListeners();
     }
-    _lastSaved = encoded;
-    final trip = _current
-      ..conversation = conversation
-      ..updatedAt = DateTime.now();
-    _saved[trip.id] = trip;
-    notifyListeners();
-    await _store(trip.id);
+    await _storeUnsaved();
   }
+
+  /// An answer that is still arriving counts as stopped in a saved trip: the app
+  /// may be closed before the rest is there, and then it can be asked for again.
+  static Conversation _withAnswerStopped(Conversation conversation) =>
+      Conversation(
+        id: conversation.id,
+        metadata: conversation.metadata,
+        extra: conversation.extra,
+        messages: [
+          for (final message in conversation.messages)
+            if (message.status != ConversationMessageStatus.streaming)
+              message
+            else
+              ConversationMessage(
+                id: message.id,
+                role: message.role,
+                status: ConversationMessageStatus.interrupted,
+                parts: message.parts,
+                metadata: message.metadata,
+                extra: message.extra,
+              ),
+        ],
+      );
 
   /// What the storage does not have yet: ids of trips, and [_theme].
   final _unsaved = <String>{};
   static const _theme = 'theme';
 
-  /// Brings the storage up to date with [id], and with what failed before.
+  Future<void> _store(String id) {
+    _unsaved.add(id);
+    return _storeUnsaved();
+  }
+
+  /// Brings the storage up to date, also with what failed before.
   ///
   /// It makes one change after the other and writes the latest state, so a slow
   /// write cannot bring back an older trip or a deleted one.
-  Future<void> _store(String id) {
-    _unsaved.add(id);
+  Future<void> _storeUnsaved() {
     return _lastChange = _lastChange.then((_) async {
+      if (_unsaved.isEmpty) return;
       Object? failure;
       for (final id in [..._unsaved]) {
         _unsaved.remove(id);

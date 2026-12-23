@@ -171,6 +171,14 @@ void main() {
     expect(trips.storageError, isNotNull);
   });
 
+  test('a save may fail after the trips are disposed', () async {
+    final trips = recordedTrips(storage: _FullStorage());
+    await trips.chat.sendText(planPrompt);
+    final saving = trips.save();
+    trips.dispose();
+    await saving;
+  });
+
   test('the warning stays until the trip that failed is saved', () async {
     final storage = _PickyStorage();
     final trips = recordedTrips(storage: storage);
@@ -197,6 +205,22 @@ void main() {
     expect(trips.storageError, isNull);
   });
 
+  test('closing the app tries again what could not be saved', () async {
+    final storage = _PickyStorage();
+    final trips = recordedTrips(storage: storage);
+    addTearDown(trips.dispose);
+    await trips.chat.sendText(planPrompt);
+    storage.refused = trips.current.id;
+    await trips.save();
+    trips.startNew();
+    expect(storage.texts, isEmpty);
+
+    storage.refused = null;
+    await trips.save();
+    expect(storage.texts, hasLength(1));
+    expect(trips.storageError, isNull);
+  });
+
   test('a trip without the folder of the app goes on, and says so', () async {
     final trips = recordedTrips(
       storage: FileTripStorage(() => throw UnsupportedError('no folder')),
@@ -215,6 +239,8 @@ void main() {
     final trips = recordedTrips(storage: _BlockedStorage());
     addTearDown(trips.dispose);
     await trips.loadSaved();
+    // Nothing to save yet, so nothing shows that the storage works.
+    await trips.save();
     expect(trips.storageError, isNotNull);
     await trips.chat.sendText(planPrompt);
     expect(trips.chat.status, ChatStatus.ready);
@@ -243,7 +269,7 @@ void main() {
     expect(trips.saved.single.conversation.messages, hasLength(4));
   });
 
-  test('half an answer is never saved', () async {
+  test('the timer does not save an answer that still arrives', () async {
     final storage = MemoryTripStorage();
     final trips = recordedTrips(storage: storage, speed: 3);
     addTearDown(trips.dispose);
@@ -422,6 +448,19 @@ void main() {
       await storage.writeTheme('dark');
       expect(await storage.readTheme(), 'dark');
       expect(await storage.readAll(), isEmpty);
+    });
+
+    test('follow the system when the theme is damaged', () async {
+      await storage.writeTheme('dark');
+      // Not UTF-8.
+      File('${folder.path}/theme.txt').writeAsBytesSync([0xff, 0xfe]);
+      final trips = recordedTrips(storage: storage);
+      addTearDown(trips.dispose);
+      await trips.loadSaved();
+      expect(trips.isDark, isNull);
+      expect(trips.storageError, isNull);
+      await trips.useDarkMode(false);
+      expect(await storage.readTheme(), 'light');
     });
 
     test('have the latest state after quick changes', () async {

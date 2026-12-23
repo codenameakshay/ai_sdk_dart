@@ -41,9 +41,9 @@ class _WeekenderAppState extends State<WeekenderApp> {
   void initState() {
     super.initState();
     _lifecycle = AppLifecycleListener(
-      onHide: widget.trips.saveChanges,
+      onHide: widget.trips.save,
       onExitRequested: () async {
-        await widget.trips.saveChanges();
+        await widget.trips.save();
         return AppExitResponse.exit;
       },
     );

@@ -1,5 +1,3 @@
-import 'dart:convert';
-
 import 'trip_storage_io.dart'
     if (dart.library.js_interop) 'trip_storage_web.dart';
 
@@ -32,13 +30,4 @@ class MemoryTripStorage implements TripStorage {
   Future<String?> readTheme() async => theme;
   @override
   Future<void> writeTheme(String theme) async => this.theme = theme;
-}
-
-/// The JSON object in [text], or null when it is damaged.
-Map<String, dynamic>? tripJson(String text) {
-  try {
-    return jsonDecode(text) as Map<String, dynamic>;
-  } catch (_) {
-    return null;
-  }
 }

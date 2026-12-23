@@ -47,7 +47,12 @@ class FileTripStorage implements TripStorage {
   @override
   Future<String?> readTheme() async {
     final file = await _file('theme.txt');
-    return file.existsSync() ? file.readAsString() : null;
+    try {
+      return file.existsSync() ? await file.readAsString() : null;
+    } on FileSystemException {
+      // A damaged file is no choice. The next one replaces it.
+      return null;
+    }
   }
 
   @override

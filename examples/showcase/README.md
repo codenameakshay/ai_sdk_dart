@@ -131,8 +131,8 @@ Trips -> ConversationChatController -> RemoteConversationBackend -> RemoteConver
   recorded plan belongs to one model, so there a change starts a new trip.
 - **Saved trips.** `ConversationCodec` turns a trip into JSON. The app saves it on the
   device: in the storage of the browser, or as a file in the app's own folder, which
-  `path_provider` finds. If saving fails, the app says so and tries again with the next
-  change.
+  `path_provider` finds. If saving fails, the app says so. It tries again with the next
+  change, and when you leave the app.
 - **Gaps in the SDK.** Search for "SDK gap" to find what this app does itself because
   the packages don't.
 

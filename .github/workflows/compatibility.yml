@@ -20,9 +20,9 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - name: minimum Flutter 3.41.3 / Dart 3.11.1
-            flutter: 3.41.3
-            dart: 3.11.1
+          - name: minimum Flutter 3.44.0 / Dart 3.12.0
+            flutter: 3.44.0
+            dart: 3.12.0
           - name: pinned Flutter 3.50.4 / Dart 3.14.4
             flutter: 3.50.4
             dart: 3.14.4
@@ -63,3 +63,37 @@ jobs:
 
       - name: Test workspace
         run: make test DART=dart FLUTTER=flutter
+
+  # The pure Dart packages support an older Dart than the Flutter packages, but
+  # a workspace needs the Dart of all its members. So this job first leaves out
+  # the members that need Flutter, and fails if one is not listed as expected.
+  dart-minimum:
+    name: minimum Dart 3.11.1, pure Dart packages
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Dart 3.11.1
+        uses: dart-lang/setup-dart@v1
+        with:
+          sdk: 3.11.1
+
+      - name: Leave out what needs Flutter
+        run: |
+          for pubspec in $(git ls-files packages examples | grep 'pubspec.yaml$' | xargs grep -l 'sdk: flutter'); do
+            grep -qx "  - $(dirname "$pubspec")" pubspec.yaml
+            sed -i "\\|^  - $(dirname "$pubspec")\$|d" pubspec.yaml
+          done
+          grep -q '^  material_ui:' pubspec.yaml
+          sed -i '/^  material_ui:/d' pubspec.yaml
+          # These two compile README and guide snippets that import Flutter.
+          rm packages/ai_sdk_dart/test/{docs,guide}_snippets_compile_test.dart
+          git diff --stat
+
+      - name: Install dependencies
+        run: dart pub get
+
+      - name: Analyze and test
+        run: make test-dart DART=dart

@@ -56,13 +56,15 @@ ModelMessage _assistant(List<LanguageModelV4ContentPart> parts) =>
 
 /// Opens the text menu as the platform does, and expects it to show.
 Future<void> _openMenu(WidgetTester tester, Finder text) async {
+  // On the first letter: next to the text, some versions of Flutter select
+  // nothing and open no menu.
+  final letter = tester.getTopLeft(text) + const Offset(6, 6);
   if (defaultTargetPlatform == TargetPlatform.android ||
       defaultTargetPlatform == TargetPlatform.iOS) {
-    // On the first letter: a press on empty space selects nothing.
-    await tester.longPressAt(tester.getTopLeft(text) + const Offset(6, 6));
+    await tester.longPressAt(letter);
   } else {
     final mouse = await tester.startGesture(
-      tester.getCenter(text),
+      letter,
       kind: PointerDeviceKind.mouse,
       buttons: kSecondaryButton,
     );

@@ -8,6 +8,7 @@ import 'package:open_intelligent_ui_core/open_intelligent_ui_core.dart';
 import 'demo.dart';
 import 'home_page.dart' show answerWidth;
 import 'live_test.dart';
+import 'named_icon.dart';
 import 'program_panel.dart';
 import 'trips.dart' show pageBuilders, pageServices;
 
@@ -234,7 +235,7 @@ class _TestAnswerPageState extends State<TestAnswerPage>
       actions: [
         IconButton(
           tooltip: 'What the model wrote',
-          icon: const Icon(Icons.code_rounded),
+          icon: namedIcon(Icons.code_rounded, 'What the model wrote'),
           onPressed: () => showProgramSheet(
             context,
             (_) => ValueListenableBuilder(

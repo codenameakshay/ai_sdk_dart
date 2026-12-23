@@ -4,13 +4,14 @@ import 'dart:convert';
 import 'package:ai_sdk_conversation/ai_sdk_conversation.dart';
 import 'package:ai_sdk_flutter_ui/ai_sdk_flutter_ui.dart';
 import 'package:ai_sdk_remote/ai_sdk_remote.dart';
-import 'package:flutter/foundation.dart';
+import 'package:flutter/widgets.dart';
 import 'package:http/http.dart' as http;
 import 'package:open_intelligent_ui_chat/open_intelligent_ui_chat.dart';
 import 'package:open_intelligent_ui_core/lucide.dart';
 import 'package:open_intelligent_ui_core/open_intelligent_ui_core.dart';
 import 'package:open_intelligent_ui_maps/open_intelligent_ui_maps.dart';
 
+import 'calendar_card.dart';
 import 'demo.dart';
 import 'replay_client.dart';
 import 'trip_store.dart';
@@ -359,8 +360,28 @@ class Trips extends ChangeNotifier {
       send: _sendFromPage,
       builders: pageBuilders,
       fallbackServices: pageServices,
+      toolCallBuilder: _calendarCard,
     );
   }
+
+  Widget _calendarCard(
+    BuildContext context,
+    ChatMessage message,
+    OpenUiToolCall call,
+  ) => CalendarCard(
+    call: call,
+    isRunning: _chat.conversationController.conversation.messages.any(
+      (other) =>
+          other.id == message.id &&
+          other.status == ConversationMessageStatus.streaming,
+    ),
+    onAnswer: canAsk
+        ? (approved) => _chat.addToolApprovalResponse(
+            approvalId: call.approvalId!,
+            approved: approved,
+          )
+        : null,
+  );
 
   /// Sends what a form or button on a page asks for. An older page is still there
   /// while a calendar question waits, or without the server of the trip.

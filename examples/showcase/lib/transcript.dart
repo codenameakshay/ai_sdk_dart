@@ -3,7 +3,6 @@ import 'package:ai_sdk_flutter_ui/ai_sdk_flutter_ui.dart';
 import 'package:ai_sdk_remote/ai_sdk_remote.dart' show RemoteProtocolException;
 import 'package:material_ui/material_ui.dart';
 
-import 'calendar_card.dart';
 import 'demo.dart';
 import 'home_page.dart' show answerWidth;
 import 'live_test_page.dart';
@@ -153,11 +152,9 @@ class _Turn extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         for (final message in messages) ...[
-          if (message.role == ConversationRole.assistant) ...[
+          if (message.role == ConversationRole.assistant)
             const SizedBox(height: 8),
-            ..._calendarCards(message),
-          ],
-          if (answerText(message).isNotEmpty)
+          if (message.parts.isNotEmpty)
             if (entries[message.id] case final entry?)
               KeyedSubtree(
                 key: ValueKey(message.id),
@@ -189,28 +186,6 @@ class _Turn extends StatelessWidget {
             ),
       ],
     );
-  }
-
-  /// SDK gap: `OpenUiChat` draws only the text of an answer, so its tool calls
-  /// are drawn here.
-  Iterable<Widget> _calendarCards(ConversationMessage message) sync* {
-    for (final call in message.parts.whereType<ToolCallPart>()) {
-      yield CalendarCard(
-        key: ValueKey(call.callId),
-        chat: trips.chat,
-        isRunning: message.status == ConversationMessageStatus.streaming,
-        canAnswer: trips.canAsk,
-        call: call,
-        approval: message.parts
-            .whereType<ApprovalPart>()
-            .where((part) => part.callId == call.callId)
-            .firstOrNull,
-        result: message.parts
-            .whereType<ToolResultPart>()
-            .where((part) => part.callId == call.callId)
-            .firstOrNull,
-      );
-    }
   }
 }
 

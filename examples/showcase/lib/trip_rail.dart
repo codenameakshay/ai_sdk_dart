@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import 'demo.dart';
+import 'named_icon.dart';
 import 'trips.dart';
 
 /// The saved trips, the model and the theme: a rail on a wide window, a drawer
@@ -229,7 +230,7 @@ class _TripTile extends StatelessWidget {
       onTap: onOpen,
       trailing: IconButton(
         tooltip: 'Delete ${trip.title}',
-        icon: const Icon(Icons.close_rounded, size: 18),
+        icon: namedIcon(Icons.close_rounded, 'Delete ${trip.title}', size: 18),
         onPressed: onDelete,
       ),
     );

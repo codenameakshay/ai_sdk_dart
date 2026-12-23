@@ -105,8 +105,8 @@ for the second one, before the script allowed it.
 We also looked at every page, but we neither edited an answer nor picked one by hand.
 So the pages have flaws that a script can't see:
 
-- Gemini's page after "Deny" on the relaxed plan with food says that the stops are
-  listed there. They are not.
+- Gemini has five pages for "Deny". Three of them say that the plan is on the page too,
+  and it is not.
 - Claude's page after "Approve" on the first plan offers to change the pace "above".
   The form is on the page before it.
 - On Gemini's first cost page, the label of the total touches the price.
@@ -138,9 +138,8 @@ Trips -> ConversationChatController -> RemoteConversationBackend -> RemoteConver
 - **Saved trips.** `ConversationCodec` turns a trip into JSON. The app saves it on the
   device: in the storage of the browser, or as a file in the app's own folder, which
   `path_provider` finds. If saving fails, the app says so. It tries again with the next
-  change, and when you leave the app.
-- **Gaps in the SDK.** Search for "SDK gap" to find what this app does itself because
-  the packages don't.
+  change, and when you leave the app. Android and iOS can include these files in the
+  user's own backup, as they do for any app.
 
 ## The server
 

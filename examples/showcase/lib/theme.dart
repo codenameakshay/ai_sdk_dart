@@ -2,6 +2,8 @@ import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:material_ui/material_ui.dart';
 import 'package:open_intelligent_ui_core/open_intelligent_ui_core.dart';
 
+import 'named_icon.dart';
+
 // The look of a trail map: green paper, dark green ink, one green accent.
 const _light = ColorScheme(
   brightness: Brightness.light,
@@ -84,6 +86,18 @@ ThemeData _theme(ColorScheme scheme) {
       surfaceTintColor: Colors.transparent,
       scrolledUnderElevation: 0,
     ),
+    actionIconTheme: hidesTooltips
+        ? ActionIconThemeData(
+            backButtonIconBuilder: (context) => namedIcon(
+              Icons.arrow_back_ios_new_rounded,
+              MaterialLocalizations.of(context).backButtonTooltip,
+            ),
+            drawerButtonIconBuilder: (context) => namedIcon(
+              Icons.menu,
+              MaterialLocalizations.of(context).openAppDrawerTooltip,
+            ),
+          )
+        : null,
     drawerTheme: DrawerThemeData(
       backgroundColor: scheme.surfaceContainerLow,
       shape: const RoundedRectangleBorder(),
@@ -103,6 +117,8 @@ OpenUiTheme _answerTheme(ThemeData theme) {
   final dark = scheme.brightness == Brightness.dark;
   final host = OpenUiTheme.fromMaterial(theme);
   return host.copyWith(
+    accent: scheme.primary,
+    onAccent: scheme.onPrimary,
     muted: scheme.onSurfaceVariant,
     chart: dark
         ? const [
@@ -125,10 +141,6 @@ OpenUiTheme _answerTheme(ThemeData theme) {
     radii: const OpenUiRadii(lg: 10, xl: 12, xxl: 12),
     spacing: const OpenUiSpacing(section: 20),
     components: {
-      'Button.solid': OpenUiComponentStyle(
-        background: scheme.primary,
-        foreground: scheme.onPrimary,
-      ),
       'Card.soft': OpenUiComponentStyle(background: scheme.surfaceContainerLow),
       // Compact, so that a plan and the form below it fit on a laptop.
       'Table': const OpenUiComponentStyle(
@@ -150,9 +162,7 @@ const _openStreetMap = MapTiles(
       ? '© OpenStreetMap contributors'
       : '© OpenStreetMap, openstreetmap.org/copyright',
   attributionUrl: kIsWeb ? 'https://www.openstreetmap.org/copyright' : null,
-  // A browser names itself. Safari would ask the tile server whether it accepts
-  // this header, and might then load nothing.
-  userAgent: kIsWeb ? null : 'Weekender/1.0 (showcase app of AI SDK Dart)',
+  userAgent: 'Weekender/1.0 (showcase app of AI SDK Dart)',
 );
 
 /// The map tiles to load, or null for a plain map with the pins and the route.

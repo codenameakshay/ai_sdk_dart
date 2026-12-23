@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'demo.dart';
+import 'named_icon.dart';
 import 'program_panel.dart';
 import 'transcript.dart';
 import 'trip_rail.dart';
@@ -136,13 +137,13 @@ class _HomePageState extends State<HomePage> {
                   IconButton(
                     tooltip: 'What the model wrote',
                     isSelected: wide ? _showProgram : null,
-                    icon: const Icon(Icons.code_rounded),
+                    icon: namedIcon(Icons.code_rounded, 'What the model wrote'),
                     onPressed: () => _toggleProgram(wide: wide),
                   ),
                   if (!wide)
                     IconButton(
                       tooltip: 'New trip',
-                      icon: const Icon(Icons.add_rounded),
+                      icon: namedIcon(Icons.add_rounded, 'New trip'),
                       onPressed: _trips.startNew,
                     ),
                   SizedBox(width: wide ? 16 : 4),

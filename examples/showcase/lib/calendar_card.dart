@@ -1,59 +1,58 @@
-import 'package:ai_sdk_conversation/ai_sdk_conversation.dart';
-import 'package:ai_sdk_flutter_ui/ai_sdk_flutter_ui.dart';
+import 'package:ai_sdk_conversation/ai_sdk_conversation.dart'
+    show ApprovalStatus;
+import 'package:ai_sdk_provider/ai_sdk_provider.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:open_intelligent_ui_chat/open_intelligent_ui_chat.dart';
 
 /// The `add_to_calendar` call of an answer: the question, then what came of it.
 ///
-/// The SDK's `ToolApprovalCard` shows the input of a call as JSON. A person who
-/// has to say yes or no should read the events instead.
+/// The SDK's `ToolApprovalCard` names the tool and asks one question. This card
+/// stays after the answer and tells what happened.
 class CalendarCard extends StatelessWidget {
   const CalendarCard({
     super.key,
     required this.call,
-    required this.chat,
     required this.isRunning,
-    this.canAnswer = true,
-    this.approval,
-    this.result,
+    required this.onAnswer,
   });
 
-  final ToolCallPart call;
-  final ApprovalPart? approval;
-  final ToolResultPart? result;
-  final ConversationChatController chat;
+  final OpenUiToolCall call;
 
   /// Whether the answer that the call belongs to still arrives.
   final bool isRunning;
 
-  /// Whether an approval can reach the server of the trip.
-  final bool canAnswer;
+  /// Receives whether the user approves. Null when that cannot reach the server
+  /// of the trip.
+  final ValueChanged<bool>? onAnswer;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
     final events = [
-      for (final event in (call.arguments['events'] as List?) ?? const [])
-        if (event case {
-          'day': final String day,
-          'time': final String time,
-          'title': final String title,
-        })
-          (day: day, time: time, title: title),
+      if (call.call.input case {'events': final List<Object?> list})
+        for (final event in list)
+          if (event case {
+            'day': final String day,
+            'time': final String time,
+            'title': final String title,
+          })
+            (day: day, time: time, title: title),
     ];
-    final (icon, title, note) = switch ((result, approval?.status)) {
+    final status = call.approvalStatus;
+    final (icon, title, note) = switch ((call.result?.output, status)) {
       (_, ApprovalStatus.rejected) => (
         Icons.event_busy_outlined,
         'Nothing was added',
         'You said no, so the sample calendar is unchanged.',
       ),
-      (ToolResultPart(isError: true), _) => (
-        Icons.error_outline_rounded,
-        'The events were not added',
-        '${result!.output}',
-      ),
+      (ToolResultOutputErrorJson(value: final error), _) ||
+      (
+        ToolResultOutputErrorText(text: final Object? error),
+        _,
+      ) => (Icons.error_outline_rounded, 'The events were not added', '$error'),
       // The number is the tool's own answer, not the model's sentence.
-      (ToolResultPart(output: {'added': final int added}), _) => (
+      (ToolResultOutputJson(value: {'added': final int added}), _) => (
         Icons.event_available_outlined,
         added == 1 ? '1 event added' : '$added events added',
         'This is a sample calendar. Your own is not touched.',
@@ -65,7 +64,7 @@ class CalendarCard extends StatelessWidget {
             : 'Add ${events.length} events to the sample calendar?',
         'Nothing happens until you approve.',
       ),
-      (_, final status) when !isRunning => (
+      _ when !isRunning => (
         Icons.error_outline_rounded,
         'The answer did not finish',
         status == null
@@ -79,8 +78,9 @@ class CalendarCard extends StatelessWidget {
       ),
       _ => (Icons.event_outlined, 'Preparing the events', null),
     };
-    final isQuestion = approval?.status == ApprovalStatus.pending;
-    final answered = approval != null && !isQuestion;
+    final isQuestion = status == ApprovalStatus.pending;
+    final answered = status != null && !isQuestion;
+    final onAnswer = this.onAnswer;
     return Semantics(
       container: true,
       explicitChildNodes: true,
@@ -152,13 +152,11 @@ class CalendarCard extends StatelessWidget {
                 runSpacing: 8,
                 children: [
                   TextButton(
-                    onPressed: canAnswer
-                        ? () => _answer(approved: false)
-                        : null,
+                    onPressed: onAnswer == null ? null : () => onAnswer(false),
                     child: const Text('Deny'),
                   ),
                   FilledButton(
-                    onPressed: canAnswer ? () => _answer(approved: true) : null,
+                    onPressed: onAnswer == null ? null : () => onAnswer(true),
                     child: const Text('Approve'),
                   ),
                 ],
@@ -169,11 +167,6 @@ class CalendarCard extends StatelessWidget {
       ),
     );
   }
-
-  void _answer({required bool approved}) => chat.addToolApprovalResponse(
-    approvalId: approval!.approvalId ?? approval!.id,
-    approved: approved,
-  );
 }
 
 class _EventRow extends StatelessWidget {

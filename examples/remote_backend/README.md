@@ -1,45 +1,50 @@
-# Remote conversation backend
+# Chat backend
 
-This directory documents the smallest trusted-backend shape for
-`ai_sdk_remote`. The backend owns provider credentials and tools. It accepts a
-conversation request and returns a Vercel AI SDK 7.0.111 UI-message stream with
-`Content-Type: text/event-stream` and
-`x-vercel-ai-ui-message-stream: v1`.
-
-A production backend should use the pinned JavaScript SDK's
-`createUIMessageStreamResponse`/`toUIMessageStream` helpers or reproduce the
-pinned SSE framing exactly. The Dart client does not retry, replay, or resume a
-stream after a disconnect, and it does not contain provider keys.
-
-The Dart fixture validates that the request is a JSON object with a non-empty
-`messages` array. Each message must have a string `role` and an array `parts`.
-Malformed requests receive a JSON `400` response with an `error` field. The
-fixture binds to loopback and accepts `PORT` or `--port=<port>`; use port `0`
-from a test to request an ephemeral port:
+A complete chat backend in Dart, built with
+[`ai_sdk_server`](../../packages/ai_sdk_server/README.md). It has two tools:
+`list_notes` runs at once, and `delete_note` asks the user first.
 
 ```sh
-PORT=8080 dart run bin/server.dart
-dart run bin/server.dart --port=8080
+cd examples/remote_backend
+dart run bin/server.dart
 ```
 
-It sends a scripted text response and does not call a model provider or execute
-tools. The wildcard CORS headers, including exposure of the
-`x-vercel-ai-ui-message-stream` response header, are suitable for local browser
-development only. A deployed backend must restrict the allowed origin and
-authenticate the request before forwarding it to a provider.
+It listens on `http://127.0.0.1:8080/chat`. These environment variables change it:
 
-The `js/` directory pins `ai` to `7.0.111` and uses
-`createUIMessageStreamResponse`. Run `npm install` and `node server.mjs` there
-for a local reference endpoint. It uses static events so no provider key is
-needed; when the request contains the scripted `delete` tool approval it emits
-the approval request first, then resumes with deterministic approved or denied
-tool output and final text. Replace the writer with an authorized
-`streamText`/agent flow in a real backend.
+| Variable | Effect |
+| --- | --- |
+| `ANTHROPIC_API_KEY` | Answers with `claude-haiku-5-5` |
+| `GOOGLE_API_KEY` | Answers with `gemini-3.5-flash-lite` |
+| `CHAT_TOKEN` | Asks for `Authorization: Bearer <token>` |
+| `CHAT_SECRET` | Keeps chats valid after a restart |
+| `PORT` | Another port. `--port=<port>` works too, and `0` picks a free one |
 
-The Dart smoke tests start the Dart fixture on an ephemeral loopback port and
-exercise it through `RemoteConversationTransport`. They qualify the transport
-and SSE framing, request validation, lifecycle, and local CORS preflight only;
-they do not qualify hosted authentication or a real provider connection.
+Without a provider key, a scripted model answers. Words in the question choose what
+it does: "notes", "delete", "think", "wait" or "fail".
+
+Only web pages from `localhost`, `127.0.0.1` and `[::1]` may call it, on any port.
+Any other page in your browser could otherwise use your provider key. A deployed
+server names its own site instead.
+
+## Tests
+
+`dart test` runs the server against `RemoteConversationTransport`. The `js/` folder
+tests it with the chat client of the `ai` package, in the pinned release 7.0.111 and
+in 7.1.18:
+
+```sh
+cd examples/remote_backend/js
+npm ci
+npm test
+```
+
+`DART="fvm dart" npm test` picks another Dart.
+
+## The JavaScript reference server
+
+`js/server.mjs` is a scripted backend made with `ai` 7.0.111. It is the reference for
+`ai_sdk_remote`: when a message contains "approval", it asks to run its `delete` tool,
+and then continues with the answer. It calls no provider.
 
 ## Running with the flutter_chat Remote tab
 

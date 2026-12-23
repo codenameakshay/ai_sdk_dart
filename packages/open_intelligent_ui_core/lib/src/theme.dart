@@ -214,7 +214,8 @@ final class OpenUiTheme extends ThemeExtension<OpenUiTheme> {
   final Map<String, Color> badge;
   final Map<String, Color> badgeSoft;
 
-  /// `chart1` to `chart6`.
+  /// `chart1` to `chart6`. A shorter list repeats; an empty one gives the
+  /// default colors. See [chartColor].
   final List<Color> chart;
   final Color mapWater;
   final Color glass;
@@ -467,7 +468,9 @@ final class OpenUiTheme extends ThemeExtension<OpenUiTheme> {
   Color? _token(String value) {
     if (status[value] case final c?) return c;
     final chartIndex = RegExp(r'^chart([1-6])$').firstMatch(value);
-    if (chartIndex != null) return chart[int.parse(chartIndex.group(1)!) - 1];
+    if (chartIndex != null) {
+      return chartColor(int.parse(chartIndex.group(1)!) - 1);
+    }
     return switch (value) {
       'ink' => ink,
       'muted' => muted,
@@ -527,6 +530,15 @@ final class OpenUiTheme extends ThemeExtension<OpenUiTheme> {
   /// These tokens with [ink] replaced, for content on a raw-color background.
   OpenUiTheme withInk(Color ink) =>
       copyWith(ink: ink, muted: _alpha(ink, 0.72), faint: _alpha(ink, 0.55));
+
+  /// The color of chart series [index], from 0: the first six of [chart] in
+  /// turn, or fewer when it has fewer.
+  Color chartColor(int index) {
+    final colors = chart.isNotEmpty
+        ? chart
+        : (brightness == Brightness.dark ? dark : light).chart;
+    return colors[index % math.min(6, colors.length)];
+  }
 
   /// Spacing counted in 4px steps.
   static double? space(Object? value) {

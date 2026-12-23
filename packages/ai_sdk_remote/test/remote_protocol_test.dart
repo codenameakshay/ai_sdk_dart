@@ -1625,6 +1625,83 @@ void main() {
     expect(body['messages'], isEmpty);
   });
 
+  const start = '{"type":"start"}';
+  const call =
+      '{"type":"tool-input-available","toolCallId":"call-1",'
+      '"toolName":"search","input":{}}';
+  for (final (field, frames) in [
+    ('messageId', ['{"type":"start","messageId":7}']),
+    (
+      'toolName',
+      [
+        start,
+        call,
+        '{"type":"tool-output-available","toolCallId":"call-1",'
+            '"toolName":7,"output":1}',
+      ],
+    ),
+    (
+      'outputKind',
+      [
+        start,
+        call,
+        '{"type":"tool-output-available","toolCallId":"call-1",'
+            '"outputKind":7,"output":1}',
+      ],
+    ),
+    for (final field in ['toolName', 'reason', 'approvalId'])
+      (
+        field,
+        [
+          start,
+          call,
+          '{"type":"tool-output-denied","toolCallId":"call-1","$field":7}',
+        ],
+      ),
+    (
+      'title',
+      [
+        start,
+        '{"type":"source-url","sourceId":"s","url":"https://a.test",'
+            '"title":7}',
+      ],
+    ),
+    (
+      'filename',
+      [
+        start,
+        '{"type":"source-document","sourceId":"s","mediaType":"text/plain",'
+            '"title":"t","filename":7}',
+      ],
+    ),
+    for (final type in ['file', 'reasoning-file']) ...[
+      ('url', [start, '{"type":"$type","mediaType":"image/png","url":7}']),
+      (
+        'filename',
+        [
+          start,
+          '{"type":"$type","mediaType":"image/png","url":"https://a.test/b",'
+              '"filename":7}',
+        ],
+      ),
+    ],
+  ]) {
+    test('a numeric $field in ${frames.last} is a protocol error', () async {
+      await _expectSendError(
+        [
+          for (final frame in frames) 'data: $frame\n\n',
+          'data: {"type":"finish"}\n\n',
+          'data: [DONE]\n\n',
+        ].join(),
+        isA<RemoteProtocolException>().having(
+          (error) => error.message,
+          'message',
+          contains(field),
+        ),
+      );
+    });
+  }
+
   test('exposes cancellation and protocol exception descriptions', () async {
     final token = RemoteCancellationToken();
     expect(token.isCancelled, isFalse);

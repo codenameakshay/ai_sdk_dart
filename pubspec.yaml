@@ -24,6 +24,7 @@ workspace:
   - packages/ai_sdk_json_schema
   - packages/ai_sdk_conversation
   - packages/ai_sdk_remote
+  - packages/ai_sdk_server
   - packages/ai_sdk_realtime
   - packages/ai_sdk_telemetry
   - packages/ai_sdk_openai_compatible

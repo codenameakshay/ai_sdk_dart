@@ -6,6 +6,9 @@ import 'html_document.dart';
 import 'html_host.dart' as host;
 
 /// `HtmlView(html, height?, title?)`: a sandboxed page for games and canvas.
+///
+/// The page may load images from any https host; `OpenUiServices.imageLoader`
+/// does not see them.
 Widget buildHtmlView(BuildContext context, OpenUiNode node) {
   final raw = node.props.number('height');
   return HtmlPage(
@@ -61,9 +64,7 @@ class _HtmlPageState extends State<HtmlPage> {
         document: htmlViewDocument(
           widget.html,
           dark: theme.brightness == Brightness.dark,
-          report: identical(0, 0.0)
-              ? HeightReport.parent
-              : HeightReport.channel,
+          report: host.heightReport,
         ),
         onHeight: widget.fixedHeight != null
             ? (_) {}

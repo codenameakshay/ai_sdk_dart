@@ -73,7 +73,13 @@ String? youTubeId(String value) {
   return m?.group(1) ?? m?.group(2);
 }
 
-/// Hosts a YouTube embed may navigate within.
+/// Hosts the YouTube player's own page may navigate to.
+bool isYouTubePageHost(String host) => const [
+  'youtube-nocookie.com',
+  'youtube.com',
+].any((d) => host == d || host.endsWith('.$d'));
+
+/// Hosts the frames inside a YouTube embed may load.
 bool isYouTubeHost(String host) => const [
   'youtube-nocookie.com',
   'youtube.com',

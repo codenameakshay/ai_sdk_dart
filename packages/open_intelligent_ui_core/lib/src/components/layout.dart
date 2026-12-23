@@ -31,7 +31,7 @@ Widget buildRow(BuildContext context, OpenUiNode node) {
   final justify = node.props.string('justify');
   final items = _slot(
     _items(node, node.props['children']),
-    parent: SlotParent.other,
+    parent: SlotParent.row,
     flow: false,
   );
   return _cardHead(
@@ -58,7 +58,7 @@ Widget buildBox(BuildContext context, OpenUiNode node) {
   final Widget content;
   if (row) {
     content = _row(
-      _slot(items, parent: SlotParent.other, flow: false),
+      _slot(items, parent: SlotParent.row, flow: false),
       theme: node.theme,
       gap: gap ?? 8,
       align: align,
@@ -89,14 +89,13 @@ Widget buildBox(BuildContext context, OpenUiNode node) {
     child: row ? _cardHead(context, node, content) : content,
   );
   final fixedHeight = OpenUiTheme.length(node.props['height']).px != null;
+  // Not a LayoutBuilder: that cannot be measured, so a Row holding this Box
+  // would break a host's IntrinsicHeight.
   final contained = fixedHeight
-      ? LayoutBuilder(
-          builder: (context, constraints) => OverflowBox(
-            alignment: Alignment.topCenter,
-            minHeight: constraints.maxHeight,
-            maxHeight: double.infinity,
-            child: padded,
-          ),
+      ? OverflowBox(
+          alignment: Alignment.topCenter,
+          maxHeight: double.infinity,
+          child: padded,
         )
       : padded;
   final clipped = clip
@@ -150,21 +149,28 @@ Widget _sized(
   );
   var out = box;
   if (w.px != null || height.px != null) {
-    out = SizedBox(width: w.px, height: height.px, child: out);
-    // A stretched column would widen it; CSS keeps an explicit width.
-    if (w.px != null) {
-      out = Align(
-        alignment: AlignmentDirectional.centerStart,
-        widthFactor: 1,
-        child: out,
-      );
-    }
+    // A stretched slot would widen or heighten it; CSS keeps an explicit size
+    // and puts it at the slot's top start corner.
+    out = ConstraintsTransformBox(
+      alignment: AlignmentDirectional.topStart,
+      constraintsTransform: (c) => c.copyWith(
+        minWidth: w.px == null ? null : 0,
+        minHeight: height.px == null ? null : 0,
+      ),
+      child: SizedBox(width: w.px, height: height.px, child: out),
+    );
   }
   if (w.fraction != null || height.fraction != null) {
     final inner = out;
+    // A row resolves the percentage itself and then sets the width.
+    final inRow = BlockSlot.of(context, node.element)?.parent == SlotParent.row;
     out = LayoutBuilder(
       builder: (context, constraints) => FractionallySizedBox(
-        widthFactor: constraints.hasBoundedWidth ? w.fraction : null,
+        alignment: AlignmentDirectional.topStart,
+        widthFactor:
+            constraints.hasBoundedWidth && !(inRow && constraints.hasTightWidth)
+            ? w.fraction
+            : null,
         heightFactor: constraints.hasBoundedHeight ? height.fraction : null,
         child: inner,
       ),

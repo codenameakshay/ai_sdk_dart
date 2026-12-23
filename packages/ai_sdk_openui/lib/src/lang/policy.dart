@@ -183,7 +183,7 @@ ValidationReport validateProgram(
     policy,
     schema,
     issues,
-    policy.allowedActions != null && _canNameStep(program, result, schema),
+    readsProps: policy.allowedActions != null && _readsProps(result, schema),
   );
   final root = result.root;
   final entry = root?.statementId ?? 'root';
@@ -223,37 +223,34 @@ ValidationReport validateProgram(
 final _steps = {for (final s in builtinStepSpecs) s.name};
 
 /// The `type` of an action that is written as data, and the step it runs. A
-/// control runs no other type from data.
+/// control runs no other step from data: an object with another type goes to
+/// the host as an event of that type.
 const _stepTypes = {
   'open_url': 'OpenUrl',
   'continue_conversation': 'ToAssistant',
 };
 
-/// Whether a string that [program] computes can be one of [_stepTypes].
-///
-/// Each of them has an underscore, and no operator and no function of the
-/// language makes one: it has to be in the program, as a character or an
-/// escape. The only other source is the `type` of a step, for which the program
-/// has to read the `steps` of an action.
-bool _canNameStep(String program, ParseResult result, CompiledSchema schema) {
-  if (program.contains('_') || program.contains(r'\u')) return true;
-  var hasAction = false;
-  var readsKey = program.contains('steps');
+/// Whether [result] can read the props of an element, which have the `type`
+/// that a component got. It reads them with the member `props`, with a string
+/// that has that word, or with a computed key: an index that is not a literal,
+/// or an argument that is not a literal for a param that takes the name of a
+/// field.
+bool _readsProps(ParseResult result, CompiledSchema schema) {
+  var reads = false;
   void visit(Ast node) {
     switch (node) {
-      case CompNode(:final name, :final args):
-        final call = schema.calls[name];
-        hasAction |=
-            name == 'OpenUrl' ||
-            name == 'ToAssistant' ||
-            (call != null && call.kind == CallKind.action && !call.builtin);
-        for (final (i, param)
-            in (call?.params ?? const <ParamDef>[]).take(args.length).indexed) {
-          readsKey |=
-              _keyParam.hasMatch(param.name) && !literalValue(args[i]).found;
-        }
+      case StrNode(:final value):
+        reads |= value.contains('props');
+      case MemberNode(:final field):
+        reads |= field == 'props';
       case IndexNode(:final index):
-        readsKey |= !literalValue(index).found;
+        reads |= !literalValue(index).found;
+      case CompNode(:final name, :final args):
+        final params = schema.calls[name]?.params ?? const <ParamDef>[];
+        for (final (i, param) in params.take(args.length).indexed) {
+          reads |=
+              _fieldParam.hasMatch(param.name) && !literalValue(args[i]).found;
+        }
       default:
     }
   }
@@ -275,23 +272,26 @@ bool _canNameStep(String program, ParseResult result, CompiledSchema schema) {
   walk(result.rootExpression);
   walk(result.stateDeclarations);
   for (final query in result.queryStatements) {
-    walk(query.defaultsAst);
+    walk([query.toolAst, query.argsAst, query.defaultsAst, query.refreshAst]);
   }
-  return hasAction && readsKey;
+  for (final mutation in result.mutationStatements) {
+    walk([mutation.toolAst, mutation.argsAst]);
+  }
+  return reads;
 }
 
 /// The params that take the name of a field: `field`, `rowKey`, `setField`.
-final _keyParam = RegExp('(field|key)\$', caseSensitive: false);
+final _fieldParam = RegExp('(field|key)\$', caseSensitive: false);
 
 final class _Walk {
-  _Walk(this.policy, this.schema, this.issues, this._canNameAStep);
+  _Walk(this.policy, this.schema, this.issues, {this.readsProps = true});
 
   final ValidationPolicy policy;
   final CompiledSchema schema;
   final List<ValidationIssue> issues;
 
-  /// Whether a computed string of the program can be the name of a step.
-  final bool _canNameAStep;
+  /// Whether the program can read the props of an element.
+  final bool readsProps;
 
   /// False in what a Query or Mutation sends: the host's tool gets it, and what
   /// comes back is data that only the session sees.
@@ -305,7 +305,9 @@ final class _Walk {
     final base = el.statementId != null ? '' : path; // paths are per statement
     _component(el.typeName, sid, base, level);
     for (final MapEntry(:key, :value) in el.props.entries) {
-      if (key == 'type') _type(value, sid, '$base/$key', el.typeName);
+      if (key == 'type') {
+        _type(value, sid, '$base/$key', el.typeName, prop: true);
+      }
       this.value(value, sid, '$base/$key', level, el.typeName);
     }
   }
@@ -436,9 +438,17 @@ final class _Walk {
   }
 
   /// Reports a `type` field that names a step outside
-  /// [ValidationPolicy.allowedActions], or that can: any object can end up
-  /// where a control takes its action, so it does not matter where this one is.
-  void _type(Object? type, String sid, String path, String? component) {
+  /// [ValidationPolicy.allowedActions], or that is computed: any object can end
+  /// up where a control takes its action, so it does not matter where this one
+  /// is, and a program has too many ways to build a name. The [prop] of a
+  /// component is in no object until the program reads the props of an element.
+  void _type(
+    Object? type,
+    String sid,
+    String path,
+    String? component, {
+    bool prop = false,
+  }) {
     final allowed = policy.allowedActions;
     if (allowed == null || !_checksObjects) return;
     final refused = {
@@ -446,25 +456,8 @@ final class _Walk {
         if (!allowed.contains(value)) key: value,
     };
     if (refused.isEmpty) return;
-    final literal = type is Ast
-        ? literalValue(type)
-        : (found: true, value: type);
-    final String message;
-    switch (literal.value) {
-      case final String word when literal.found:
-        if (refused[word] case final action?) {
-          message = 'Action @$action is not allowed';
-        } else {
-          return;
-        }
-      case num() || bool() || null when literal.found:
-        return;
-      default:
-        if (!_canNameAStep) return;
-        message =
-            'A computed "type" can be an action that is not allowed: '
-            '${refused.values.map((name) => '@$name').join(', ')}';
-    }
+    final message = _refusal(type, refused, computed: !prop || readsProps);
+    if (message == null) return;
     issues.add(
       ValidationIssue(
         code: 'action-not-allowed',
@@ -476,22 +469,51 @@ final class _Walk {
     );
   }
 
+  /// Why [type] is not a fine `type` field, or null when it is one: a string
+  /// that is no step of [refused], a number, a boolean, null, or a ternary
+  /// whose two results are fine. Anything else is refused when [computed].
+  String? _refusal(
+    Object? type,
+    Map<String, String> refused, {
+    required bool computed,
+  }) {
+    if (type is TernaryNode) {
+      return _refusal(type.then, refused, computed: computed) ??
+          _refusal(type.otherwise, refused, computed: computed);
+    }
+    final literal = type is Ast
+        ? literalValue(type)
+        : (found: true, value: type);
+    switch (literal.value) {
+      case final String word when literal.found:
+        final action = refused[word];
+        return action == null ? null : 'Action @$action is not allowed';
+      case num() || bool() || null when literal.found:
+        return null;
+      default:
+        return computed
+            ? 'A computed "type" can be an action that is not allowed: '
+                  '${refused.values.map((name) => '@$name').join(', ')}'
+            : null;
+    }
+  }
+
   /// The `type` fields that a call sets: the argument of a param with that
   /// name, which can be read back from the props of an element or the params of
-  /// an action, and the value of `@Update(list, field, value, "type", ...)`.
+  /// an action, and the value of `@Update(list, field, value, "type", ...)`,
+  /// also when the name of that field is computed.
   void _typeArgs(CompNode call, String sid, String path, String? component) {
     final args = call.args;
+    final props = call.isAtCall ? null : schema.components[call.name];
     final params =
-        (call.isAtCall ? null : schema.components[call.name]) ??
-        schema.calls[call.name]?.params ??
-        const <ParamDef>[];
+        props ?? schema.calls[call.name]?.params ?? const <ParamDef>[];
     for (final (i, param) in params.take(args.length).indexed) {
-      if (param.name == 'type') _type(args[i], sid, path, component);
+      if (param.name == 'type') {
+        _type(args[i], sid, path, component, prop: props != null);
+      }
       if (param.name == 'setField' && i + 1 < args.length) {
         final field = literalValue(args[i]);
-        if (!field.found) {
-          _type(args[i], sid, path, component);
-        } else if (field.value == 'type') {
+        if (!field.found || field.value == 'type') {
           _type(args[i + 1], sid, path, component);
         }
       }

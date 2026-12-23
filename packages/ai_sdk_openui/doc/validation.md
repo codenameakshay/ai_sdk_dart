@@ -61,17 +61,18 @@ With `allowedActions`, two things in a program are an `action-not-allowed` error
 
 **A call** of a built-in step or a library action that is not in the list, wherever it stands: `@OpenUrl(...)`, `@Pay(...)`.
 
-**A `type` field** that names a step, or can. A control also runs an action that is written as data, such as
-`{type: "open_url", url: "..."}`. Data can reach a control in many ways, so it does not matter where the object stands
-or what the program does with it. There are two such types: `open_url` is `OpenUrl`, and `continue_conversation` is
-`ToAssistant`. When both are in the list, the rule does not apply.
+**A `type` field** that names a step, or that the program computes. A control also runs an action that is written as
+data, such as `{type: "open_url", url: "..."}`. Data can reach a control in many ways, so it does not matter where the
+object stands or what the program does with it. There are two such types: `open_url` is `OpenUrl`, and
+`continue_conversation` is `ToAssistant`. When both are in the list, the rule does not apply.
 
 A `type` field is:
 
-- the entry `type` of an object. When an object has the key twice, the last one counts;
+- the entry `type` of an object. The key is its text after the escapes of a string, and `$type` is the key `type`. When
+  an object has the key twice, the last one counts;
 - the argument for a param named `type` of a component, a function or an action;
 - the argument after the `setField` param of a function, as in `@Update(list, "id", 1, "type", value)`, when `setField` is
-  the text `"type"`. When `setField` is not a literal, the field itself counts as computed.
+  the text `"type"` or is not a literal.
 
 What a Query or Mutation sends to its tool (`tool`, `args`, `refresh`) is not checked. The defaults of a Query are.
 
@@ -80,23 +81,46 @@ The value of the field decides:
 1. A string: an error when it is the type of a step that is not in the list. Any other string is fine, so data such as
    `{type: "hotel"}` is not affected.
 2. A number, true, false or null: fine.
-3. Anything else is computed, a list or an object included. It is an error unless the program cannot make the name of a
-   step. Both names have an underscore, and no operator and no function of the language makes one. So the program cannot
-   when neither of these is true:
-   - its text has a `_` or a `\u` escape, anywhere;
-   - it calls `ToAssistant`, `OpenUrl` or a library action, and it can read the fields of that action: its text has the
-     word `steps`, or it has a computed key. A computed key is an index that is not a literal (`rows[$i]`), or an argument
-     that is not a literal for a param whose name ends in `field` or `key`, in any case.
+3. A ternary `a ? b : c`: fine when `b` and `c` are both fine by these rules. `a` does not count.
+4. Anything else is computed, a list or an object included, and is an error. A program has many ways to build the name
+   of a step, also from text that is not in it: the result of a Query, a bound record, what a user types. So
+   `{type: $filter}` and `{type: row.kind}` are errors, and `{type: $on ? "hotel" : "food"}` is fine.
 
-So `{type: $filter}` is fine in most programs, and an error in one that has an underscore somewhere.
+Rule 4 has one exception: the `type` param of a component, as in `Chart($kind, rows)`. This argument is in no object
+until the program reads the props of an element. So it is an error only in a program that can read them, which is one
+where any of these is true:
+
+- it has the member `.props`;
+- a string in it has the text `props`, after its escapes;
+- it has a computed key. A computed key is an index that is not a literal (`rows[$i]`), or an argument that is not a
+  literal for a param of a function or an action whose name ends in `field` or `key`, in any case.
+
+For this, the program is the root with all that it refers to, the defaults of the `$variables`, and all arguments of
+every Query and Mutation.
 
 **What a validator cannot see.** It reads only the program. It does not see an action that arrives later: from a Query or
-a Mutation, a bound record, saved state, or a function of the library. It also does not report a control without an
-action, or with an object without a `type`: both send the label of the control to the assistant. The Dart
-`OpenUiSession` checks every step again when it runs, with the same list, and refuses what is not in it. Give it the same
-policy. Another client needs a check of its own at that place.
+a Mutation, a bound record, saved state, or a function of the library. It also does not report:
 
-The list is about actions. A component that opens a link itself, such as `Link` or `Markdown`, does not need `OpenUrl`.
+- a control without an action, or with an object without a `type` (or with a null, false, 0 or empty one). Both send the
+  label of the control to the assistant, and such an object sends its `context` field with it;
+- an object with another `type`, such as `{type: "hotel"}`, as the action of a control. The host gets an event of that
+  type, which it ignores unless it handles such a type itself.
+
+The Dart `OpenUiSession` checks every step again when it runs, with the same list, and refuses what is not in it. Give it
+the same policy. Another client needs a check of its own at that place.
+
+**What to validate.** The whole text, when it is complete, before any part of it reaches a client. While a text streams,
+each prefix is another program, and a session runs the controls of a prefix. So a later statement can replace one that a
+user has clicked already. For an edit, validate the merged program (`mergeStatements`) and not the patch: a patch
+replaces statements by name and has no root of its own.
+
+The list is about actions. These are not actions, and the list does not stop them:
+
+- a component that acts by itself: `Link` and `Markdown` open their links, `Code` has a button that copies its text, and
+  `YouTube` opens the page of its video where it cannot play in place;
+- a Query, which calls its tool when the program loads, without a click. A program can call every tool that the session
+  has, with the arguments it likes;
+- a `$binding`, which writes its `$variable` when the user changes the control. This needs no `Set`.
 
 ## 3. Bound-only values
 
@@ -209,7 +233,7 @@ version. A minor version can add codes; treat an unknown code with `"severity": 
 | `too-many-nodes` | error | over `maxNodes` |
 | `too-deep` | error | over `maxDepth`; reported once |
 | `string-too-long` | error | over `maxStringLength` |
-| `action-not-allowed` | error | a step or action outside `allowedActions`, or a `type` field that can name one (section 2) |
+| `action-not-allowed` | error | a step or action outside `allowedActions`, or a `type` field that names one or is computed (section 2) |
 
 ## 6. Conformance vectors
 

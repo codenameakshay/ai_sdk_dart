@@ -124,11 +124,14 @@ class ToolCallCard extends StatelessWidget {
     );
   }
 
-  static String _stringifyOutput(LanguageModelV4ToolResultOutput output) {
-    if (output is ToolResultOutputText) return output.text;
-    if (output is ToolResultOutputContent) {
-      return output.parts.map((p) => p.runtimeType).join(', ');
-    }
-    return output.toString();
-  }
+  static String _stringifyOutput(LanguageModelV4ToolResultOutput output) =>
+      switch (output) {
+        ToolResultOutputText(:final text) ||
+        ToolResultOutputErrorText(:final text) => text,
+        ToolResultOutputJson(:final value) ||
+        ToolResultOutputErrorJson(:final value) => prettyJson(value),
+        ToolResultOutputExecutionDenied(:final reason) => reason,
+        ToolResultOutputContent(:final parts) =>
+          parts.map((p) => p.runtimeType).join(', '),
+      };
 }

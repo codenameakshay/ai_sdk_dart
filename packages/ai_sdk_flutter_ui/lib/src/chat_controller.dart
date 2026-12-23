@@ -598,6 +598,7 @@ class ChatController extends StreamingControllerBase {
     List<LanguageModelV4SourcePart> sources = const [];
     List<LanguageModelV4ToolCallPart> toolCalls = const [];
     List<LanguageModelV4ToolResultPart> toolResults = const [];
+    List<LanguageModelV4Message> responseMessages = const [];
     String reasoningText = '';
     LanguageModelV4FinishReason? finishReason;
     try {
@@ -611,10 +612,10 @@ class ChatController extends StreamingControllerBase {
         // `toolResults` covers only the new steps. The results of the calls
         // that the user approved or denied are only in the messages, which
         // hold what this run added and never the history.
-        final response = await streamResult.response;
+        responseMessages = (await streamResult.response).messages;
         toolResults = _mergeById(
           [
-            for (final message in response.messages)
+            for (final message in responseMessages)
               ...message.content.whereType<LanguageModelV4ToolResultPart>(),
           ],
           toolResults,
@@ -661,6 +662,10 @@ class ChatController extends StreamingControllerBase {
       _pendingApprovalReplay = ToolApprovalReplay(
         messages: [
           ...?approvalReplay?.messages,
+          for (final message in responseMessages.takeWhile(
+            (message) => message.role == LanguageModelV4Role.tool,
+          ))
+            ModelMessage.fromProvider(message),
           for (final step in steps) ..._replayMessagesForStep(step),
         ],
         requests: approvals,

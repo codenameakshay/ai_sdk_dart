@@ -129,12 +129,20 @@ void main() {
         [_call('ask', 'b')],
         [mockText('done')],
       ]);
+      final model = agent.model as MockLanguageModelV4;
       await chat.sendMessage(agent: agent, text: 'go');
       await _answer(chat, {'a': true});
       expect(chat.status, ChatStatus.awaitingApproval);
       expect(_results(chat), ['a: ran a']);
       await _answer(chat, {'b': true});
       expect(_results(chat), ['a: ran a', 'b: ran b']);
+      expect(
+        model.streamCalls.last.prompt.messages
+            .expand((message) => message.content)
+            .whereType<LanguageModelV4ToolResultPart>()
+            .map((result) => result.toolCallId),
+        ['a', 'b'],
+      );
     });
 
     test('has nothing from the history or from an earlier turn', () async {
@@ -227,5 +235,172 @@ void main() {
         }
       });
     }
+  }
+
+  group('ChatMessageList tool result pairing', () {
+    testWidgets('pairs duplicate toolCallIds only with their own turn', (
+      tester,
+    ) async {
+      final chat = ChatController(
+        initialMessages: [
+          const ModelMessage(role: ModelMessageRole.user, content: 'turn 1'),
+          ModelMessage.parts(
+            role: ModelMessageRole.assistant,
+            parts: [_call('ask', 'c1'), _call('ask', 'c2')],
+          ),
+          const ModelMessage.parts(
+            role: ModelMessageRole.tool,
+            parts: [
+              LanguageModelV4ToolResultPart(
+                toolCallId: 'c1',
+                toolName: 'ask',
+                output: ToolResultOutputText('first c1'),
+              ),
+            ],
+          ),
+          const ModelMessage(role: ModelMessageRole.user, content: 'turn 2'),
+          ModelMessage.parts(
+            role: ModelMessageRole.assistant,
+            parts: [_call('ask', 'c1'), _call('ask', 'c2')],
+          ),
+          const ModelMessage.parts(
+            role: ModelMessageRole.tool,
+            parts: [
+              LanguageModelV4ToolResultPart(
+                toolCallId: 'c2',
+                toolName: 'ask',
+                output: ToolResultOutputText('second c2'),
+              ),
+            ],
+          ),
+          const ModelMessage(role: ModelMessageRole.user, content: 'turn 3'),
+          ModelMessage.parts(
+            role: ModelMessageRole.assistant,
+            parts: [_call('ask', 'c1')],
+          ),
+          const ModelMessage.parts(
+            role: ModelMessageRole.tool,
+            parts: [
+              LanguageModelV4ToolResultPart(
+                toolCallId: 'c1',
+                toolName: 'ask',
+                output: ToolResultOutputText('third c1'),
+              ),
+            ],
+          ),
+        ],
+      );
+      addTearDown(chat.dispose);
+
+      tester.view.physicalSize = const Size(800, 2000);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(body: ChatMessageList(controller: chat)),
+        ),
+      );
+
+      final cards = tester
+          .widgetList<ToolCallCard>(find.byType(ToolCallCard))
+          .toList();
+      expect(cards, hasLength(5));
+      String? outputText(ToolCallCard card) => switch (card.result?.output) {
+        ToolResultOutputText(:final text) => text,
+        _ => null,
+      };
+      expect(cards.map(outputText).toList(), [
+        'first c1',
+        null,
+        null,
+        'second c2',
+        'third c1',
+      ]);
+    });
+
+    testWidgets(
+      'prefers the latest inline result when preliminary precedes final',
+      (tester) async {
+        final chat = ChatController(
+          initialMessages: [
+            ModelMessage.parts(
+              role: ModelMessageRole.assistant,
+              parts: [
+                _call('ask', 'c1'),
+                const LanguageModelV4ToolResultPart(
+                  toolCallId: 'c1',
+                  toolName: 'ask',
+                  preliminary: true,
+                  output: ToolResultOutputText('working'),
+                ),
+                const LanguageModelV4ToolResultPart(
+                  toolCallId: 'c1',
+                  toolName: 'ask',
+                  output: ToolResultOutputText('done'),
+                ),
+              ],
+            ),
+          ],
+        );
+        addTearDown(chat.dispose);
+
+        await tester.pumpWidget(
+          MaterialApp(
+            home: Scaffold(body: ChatMessageList(controller: chat)),
+          ),
+        );
+
+        expect(find.text('done'), findsOneWidget);
+        expect(find.text('working'), findsNothing);
+      },
+    );
+
+    testWidgets('reads controller.messages once per build, not per tool row', (
+      tester,
+    ) async {
+      final chat = _CountingMessagesController(
+        initialMessages: [
+          for (var i = 0; i < 4; i++)
+            ModelMessage.parts(
+              role: ModelMessageRole.assistant,
+              parts: [
+                _call('ask', 'c$i'),
+                LanguageModelV4ToolResultPart(
+                  toolCallId: 'c$i',
+                  toolName: 'ask',
+                  output: ToolResultOutputText('res $i'),
+                ),
+              ],
+            ),
+        ],
+      );
+      addTearDown(chat.dispose);
+
+      tester.view.physicalSize = const Size(800, 2000);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(body: ChatMessageList(controller: chat)),
+        ),
+      );
+
+      expect(find.byType(ToolCallCard), findsNWidgets(4));
+      expect(chat.messageReads, 1);
+    });
+  });
+}
+
+class _CountingMessagesController extends ChatController {
+  _CountingMessagesController({super.initialMessages});
+
+  int messageReads = 0;
+
+  @override
+  List<ModelMessage> get messages {
+    messageReads++;
+    return super.messages;
   }
 }

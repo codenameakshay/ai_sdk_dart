@@ -241,7 +241,7 @@ class _ChatMessageListState extends State<ChatMessageList> {
               final message = messages[index];
               final isNew = !_seen.contains(message);
               final row = entries == null
-                  ? _buildRow(context, message)
+                  ? _buildRow(context, messages, index)
                   : widget.chatMessageBuilder!(
                       context,
                       entries[index],
@@ -312,7 +312,12 @@ class _ChatMessageListState extends State<ChatMessageList> {
     );
   }
 
-  Widget _buildRow(BuildContext context, ModelMessage message) {
+  Widget _buildRow(
+    BuildContext context,
+    List<ModelMessage> messages,
+    int index,
+  ) {
+    final message = messages[index];
     final builder = widget.messageBuilder;
     final strings = AiSdkUiStringsScope.of(context);
     if (builder != null) return builder(context, message, false);
@@ -325,13 +330,7 @@ class _ChatMessageListState extends State<ChatMessageList> {
       context,
       AssistantMessageView(
         message: message,
-        toolResults: [
-          // A result can be in a later message than its call.
-          if (message.parts?.any((p) => p is LanguageModelV4ToolCallPart) ??
-              false)
-            for (final other in widget.controller.messages)
-              ...?other.parts?.whereType<LanguageModelV4ToolResultPart>(),
-        ],
+        toolResults: _toolResultsFor(messages, index),
       ),
     );
     if (plainText != null && plainText.isNotEmpty) {
@@ -345,6 +344,33 @@ class _ChatMessageListState extends State<ChatMessageList> {
       );
     }
     return assistantTurn;
+  }
+
+  /// Tool results for `messages[index]`: inline results on the message itself
+  /// plus immediately following [ModelMessageRole.tool] messages.
+  List<LanguageModelV4ToolResultPart> _toolResultsFor(
+    List<ModelMessage> messages,
+    int index,
+  ) {
+    final parts = messages[index].parts;
+    if (parts == null || !parts.any((p) => p is LanguageModelV4ToolCallPart)) {
+      return const [];
+    }
+    final byId = <String, LanguageModelV4ToolResultPart>{};
+    for (
+      var i = index;
+      i < messages.length &&
+          (i == index || messages[i].role == ModelMessageRole.tool);
+      i++
+    ) {
+      if (messages[i].parts case final rowParts?) {
+        for (final part
+            in rowParts.whereType<LanguageModelV4ToolResultPart>()) {
+          byId[part.toolCallId] = part;
+        }
+      }
+    }
+    return byId.values.toList(growable: false);
   }
 
   /// Flush assistant layout: a small leading marker + the content column.

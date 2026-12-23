@@ -1,0 +1,61 @@
+name: Demo site
+
+# Builds the page in site/ and the showcase app, and publishes both on GitHub
+# Pages. It runs only when somebody starts it. The repository's setting
+# Pages > Source must be "GitHub Actions".
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# Two runs must not publish at the same time.
+concurrency:
+  group: demo-site
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      # .fvmrc is the only place the Flutter version is pinned.
+      - name: Set up Flutter (includes Dart)
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version-file: .fvmrc
+          cache: true
+
+      - name: Install dependencies
+        run: flutter pub get
+
+      - name: Test the page's code samples
+        run: |
+          dart test tool/site_test.dart
+          flutter test site/test/
+
+      - name: Build and check the site
+        run: make site DART=dart FLUTTER=flutter
+
+      - name: Upload the site
+        uses: actions/upload-pages-artifact@v5
+        with:
+          path: build/site
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Publish on GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v5

@@ -1,0 +1,105 @@
+/* The colours are those of examples/showcase/lib/theme.dart. */
+@font-face {
+  font-family: Figtree;
+  src: url("assets/assets/fonts/Figtree.ttf") format("truetype");
+  font-weight: 300 900;
+}
+
+:root {
+  color-scheme: light dark;
+  --paper: #f8faf6;
+  --ink: #17201a;
+  --muted: #4b574e;
+  --line: #d2dace;
+  --accent: #1b6145;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --paper: #111612;
+    --ink: #e6ebe4;
+    --muted: #aeb9b0;
+    --line: #343e36;
+    --accent: #8fd3ae;
+  }
+}
+
+body {
+  margin: 0;
+  background: var(--paper);
+}
+
+/* Over the app until its first frame is there. */
+#loading {
+  position: fixed;
+  inset: 0;
+  z-index: 1;
+  overflow: auto;
+  box-sizing: border-box;
+  display: grid;
+  align-content: center;
+  justify-content: center;
+  grid-template-columns: minmax(0, 26rem);
+  gap: 1rem;
+  padding: 1.5rem;
+  background: var(--paper);
+  color: var(--ink);
+  font: 1.0625rem/1.55 Figtree, system-ui, sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+
+#loading h1,
+#loading p {
+  margin: 0;
+}
+
+#loading h1 {
+  font-size: 2rem;
+  letter-spacing: -0.02em;
+  line-height: 1.15;
+}
+
+#loading .status {
+  color: var(--muted);
+}
+
+#loading a {
+  display: inline-block;
+  padding: 0.6rem 0;
+  color: var(--accent);
+  text-underline-offset: 0.2em;
+}
+
+#loading a:focus-visible {
+  outline: 3px solid var(--accent);
+  outline-offset: 3px;
+}
+
+.bar {
+  height: 3px;
+  margin-top: 0.5rem;
+  overflow: hidden;
+  border-radius: 2px;
+  background: var(--line);
+}
+
+.bar::before {
+  content: "";
+  display: block;
+  width: 30%;
+  height: 100%;
+  border-radius: 2px;
+  background: var(--accent);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .bar::before {
+    animation: along 1.8s ease-in-out infinite alternate;
+  }
+}
+
+@keyframes along {
+  to {
+    transform: translateX(233%);
+  }
+}

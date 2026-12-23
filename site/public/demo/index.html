@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <base href="/ai_sdk_dart/demo/">
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <!-- The browser refuses every other domain. Flutter needs WebAssembly and inline styles. -->
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data: blob: https://tile.openstreetmap.org; connect-src 'self' https://tile.openstreetmap.org; base-uri 'self'; form-action 'none'">
+  <title>Weekender, a demo of AI SDK Dart</title>
+  <meta name="description" content="Ask for a weekend in Porto, and get a map, a day plan, a cost estimate and a form as working Flutter widgets. The answers are recorded, so you need no key.">
+  <link rel="canonical" href="https://codenameakshay.github.io/ai_sdk_dart/demo/">
+  <link rel="icon" href="../icon.svg" type="image/svg+xml">
+  <link rel="icon" href="../icon-192.png" type="image/png" sizes="192x192">
+  <link rel="apple-touch-icon" href="../icon-192.png">
+  <meta name="color-scheme" content="light dark">
+  <meta name="theme-color" content="#F8FAF6" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#111612" media="(prefers-color-scheme: dark)">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="AI SDK Dart">
+  <meta property="og:url" content="https://codenameakshay.github.io/ai_sdk_dart/demo/">
+  <meta property="og:title" content="Ask for a weekend, get a page of working Flutter widgets">
+  <meta property="og:description" content="A demo of AI SDK Dart. The answers are recorded, so you need no key.">
+  <meta property="og:image" content="https://codenameakshay.github.io/ai_sdk_dart/pictures/share.png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="The demo app: a weekend in Porto, as a map with five numbered stops and a list of times and places.">
+  <meta name="twitter:card" content="summary_large_image">
+  <link rel="preload" href="flutter_bootstrap.js" as="script">
+  <link rel="preload" href="assets/assets/fonts/Figtree.ttf" as="font" type="font/ttf" crossorigin>
+  <link rel="stylesheet" href="loading.css">
+  <script src="loading.js" defer></script>
+</head>
+<body>
+  <main id="loading">
+    <h1>Weekender</h1>
+    <p>The answers in this demo are recorded. Claude and Gemini gave them earlier, so you need no key.</p>
+    <div class="bar" id="bar"></div>
+    <p class="status" id="status" role="status">Loading the demo, 3 to 5 MB</p>
+    <noscript>
+      <style>#bar, #status { display: none; }</style>
+      <p>The demo is a Flutter app, and it needs JavaScript. Turn it on, or look at the picture on the first page.</p>
+    </noscript>
+    <p><a href="../">About AI SDK Dart</a></p>
+  </main>
+</body>
+</html>

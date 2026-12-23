@@ -45,6 +45,25 @@ AiChatScaffold(
 `OpenUiChat` advertises only the components its builders draw. Pass the builders of the plugins you
 add, as above.
 
+## Tool calls beside a page
+
+A page shows without the tool calls of its message. `toolCallBuilder` draws them above the page, also
+for a message that has no text yet because it waits for the user's approval:
+
+```dart
+final chat = OpenUiChat(
+  controller: controller,
+  agent: ToolLoopAgent(model: model),
+  toolCallBuilder: (context, message, call) =>
+      ToolCallCard(call: call.call, result: call.result),
+);
+```
+
+`call.approvalStatus` is pending, approved or rejected, and null for a call that needed no approval.
+Answer with `controller.addToolApprovalResponse(approvalId: call.approvalId!, approved: true)`. A
+`ConversationChatController` knows the calls of every message, and a plain `ChatController` only those
+of its last answer.
+
 ## Custom transport
 
 `send` carries `@ToAssistant` turns over any transport instead of an agent. The chat does not add

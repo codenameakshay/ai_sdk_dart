@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:ai_sdk_dart/ai_sdk_dart.dart';
 import 'package:ai_sdk_flutter_ui/ai_sdk_flutter_ui.dart';
+import 'package:ai_sdk_provider/ai_sdk_provider.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'package:open_intelligent_ui_core/open_intelligent_ui_core.dart';
@@ -9,6 +10,7 @@ import 'package:open_intelligent_ui_core/open_intelligent_ui_core.dart';
 import 'package:open_intelligent_ui_core/src/material_host.dart';
 
 import 'answer_view.dart';
+import 'tool_call.dart';
 
 /// Renders Open Intelligent UI answers in an `ai_sdk_flutter_ui` chat.
 ///
@@ -31,6 +33,7 @@ base class OpenUiChat {
     this.fallbackServices = const OpenUiServices(),
     this.locale,
     this.records,
+    this.toolCallBuilder,
   }) : library = intelligentUiFor(
          builders ?? openUiCoreBuilders,
          library: library,
@@ -75,6 +78,16 @@ base class OpenUiChat {
   /// The records each answer's session binds, by message id.
   final List<BoundRecord> Function(String id)? records;
 
+  /// Draws the tool calls of an answer above its page, also for an answer that
+  /// has no text yet, such as one that waits for approval. Without it, a page
+  /// shows without its calls.
+  ///
+  /// Answer an approval with [ChatController.addToolApprovalResponse]. An
+  /// `AiChatScaffold` also shows a waiting approval below the list; hide that
+  /// one with its `approvalBuilder`. Which controllers know which calls is
+  /// described at [OpenUiToolCall].
+  final OpenUiToolCallBuilder? toolCallBuilder;
+
   late final OpenUiAnswers _answers;
   final Map<String, ChatMessage> _committedEntries = {};
   String? _writing;
@@ -89,21 +102,60 @@ base class OpenUiChat {
   ) {
     final content = message.message.content;
     final text = _answerText(message.message);
+    if (toolCallBuilder case final builder?
+        when message.message.role == ModelMessageRole.assistant) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          for (final call in toolCallsOf(controller, message))
+            if (builder(context, message, call) case final child?)
+              KeyedSubtree(
+                key: ValueKey(('tool', call.call.toolCallId)),
+                child: child,
+              ),
+          if (text == null)
+            _withoutTools(message)
+          else
+            _buildAnswer(message.id, text, isStreaming),
+        ],
+      );
+    }
     return switch (message.message.role) {
       ModelMessageRole.user when content != null => OpenUiUserMessage(
         text: content,
       ),
-      ModelMessageRole.assistant when text != null => _Answer(
-        key: ValueKey(message.id),
-        chat: this,
-        id: message.id,
-        raw: text,
-        streaming: isStreaming,
+      ModelMessageRole.assistant when text != null => _buildAnswer(
+        message.id,
+        text,
+        isStreaming,
       ),
       ModelMessageRole.user => ChatMessageBubble(message: message.message),
       _ => AssistantMessageView(message: message.message),
     };
   }
+
+  Widget _buildAnswer(String id, String text, bool isStreaming) => _Answer(
+    key: ValueKey(id),
+    chat: this,
+    id: id,
+    raw: text,
+    streaming: isStreaming,
+  );
+
+  /// What else [message] has, such as its reasoning.
+  static Widget _withoutTools(ChatMessage message) => AssistantMessageView(
+    message: ModelMessage.parts(
+      role: ModelMessageRole.assistant,
+      parts: [
+        for (final part
+            in message.message.parts ?? const <LanguageModelV4ContentPart>[])
+          if (part is! LanguageModelV4ToolCallPart &&
+              part is! LanguageModelV4ToolApprovalRequestPart)
+            part,
+      ],
+    ),
+  );
 
   /// The session for the answer with [id], if it has been built.
   OpenUiSession? sessionOf(String id) => _answers.sessionOf(id);

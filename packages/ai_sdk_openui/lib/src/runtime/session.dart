@@ -1,5 +1,5 @@
 import 'dart:async';
-import 'dart:math' show max;
+import 'dart:math' show max, min;
 
 import '../iui/functions/shared.dart' show Impure, OpenUiTimeZone;
 import '../lang/ast.dart';
@@ -1073,7 +1073,8 @@ final class OpenUiSession {
             p.expr,
             _context.copyWith(extraScope: {r'$value': value}, budget: budget),
           );
-          if (budget.problem case final problem?) {
+          if (budget.problem ?? _tooLargeFor(p.target, next)
+              case final problem?) {
             _refuseOnce('${p.target}: $problem');
             return;
           }
@@ -1343,16 +1344,20 @@ final class OpenUiSession {
   /// and text at four characters each.
   static const _maxAdded = 500000;
 
+  /// Where a value stops that grows with each save and restore, or with a tool
+  /// that gives back what it got. 100,000 rows with 10 fields need two thirds.
+  static const _maxState = 6000000;
+
   late final int _savedSize = sizeOf(_initialState);
   int _restoredSize = 0;
 
   /// Why `$variable` [name] can't get [value]: a step that repeats a variable
   /// doubles it with each tap. Null when it can. A value that is no larger than
-  /// the one it replaces is always fine, and so is one up to twice as large as
-  /// the result of a Query or a Mutation, or a record of the host.
+  /// the one it replaces is always fine, and so is one up to four times as large
+  /// as the result of a Query or a Mutation, or a record of the host.
   String? _tooLargeFor(String name, Object? value) {
     final (:own, :others) = _store.sizes(name);
-    final saved = max(_savedSize, _restoredSize);
+    final saved = min(max(_savedSize, _restoredSize), _maxState);
     var most = max(max(own, 1000), saved + _maxAdded - others);
     if (sizeOf(value, most: most) <= most) return null;
     for (final given in [
@@ -1363,7 +1368,8 @@ final class OpenUiSession {
           in _result?.mutationStatements ?? const <MutationStatementInfo>[])
         _queries.getMutationResult(m.statementId),
     ]) {
-      most = max(most, 2 * sizeOf(given));
+      final size = sizeOf(given);
+      most = max(most, max(size, min(4 * size, _maxState)));
     }
     return sizeOf(value, most: most) > most ? 'the value is too large' : null;
   }

@@ -37,6 +37,21 @@ Future<OpenUiSession> _open(
 List<OpenUiElement> _children(OpenUiSession session) =>
     session.root!.props.elements('children');
 
+final class _Field implements ComponentSpec {
+  const _Field();
+  @override
+  String get typeName => 'Field';
+  @override
+  String get description => '';
+  @override
+  Map<String, Schema> get props => {'input': S.any().reactive()};
+}
+
+final _boundLibrary = OpenUiLibrary(
+  root: const _Field(),
+  components: const [_Field()],
+);
+
 final _long = 'x' * 4000;
 
 /// A statement for each of [names] that joins the next one twice.
@@ -371,7 +386,9 @@ void main() {
       final session = await _open(
         r'root = Button("Go", Action([@Run(m), @Set($saved, m.data), '
         r'@Set($all, {rows: q, at: 1}), @Set($marked, @Each(q, "r", '
-        r'{n: r.n, name: r.name, price: r.price, picked: false}))]))'
+        r'{n: r.n, name: r.name, price: r.price, picked: false, label: r.name '
+        r'+ " x" + r.n, total: r.price * r.n, tax: r.price * 0.2, note: "", '
+        r'unit: "EUR"}))]))'
         '\n'
         'q = Query("rows", {}, [])\n'
         'm = Mutation("rows", {})\n'
@@ -394,6 +411,51 @@ void main() {
       expect(session.state[r'$saved'], hasLength(60000));
       expect((session.state[r'$all']! as Map)['rows'], hasLength(60000));
       expect(session.state[r'$marked'], hasLength(60000));
+    });
+
+    test('ends when a tool gives back what it got', () async {
+      final session =
+          OpenUiSession(
+            intelligentUi,
+            tools: [
+              OpenUiTool(
+                name: 'save',
+                call: (args) async => {'saved': args['a']},
+              ),
+            ],
+          )..update(
+            r'root = Button("Go", Action([@Run(m), @Set($a, [m.data.saved, '
+            r'm.data.saved])]))'
+            '\n'
+            r'm = Mutation("save", {a: $a})'
+            '\n'
+            r'$a = "0123456789012345678901234567890123456789"',
+            streaming: false,
+          );
+      addTearDown(session.dispose);
+      await _fast(() async {
+        for (var tap = 0; tap < 30 && session.issues.isEmpty; tap++) {
+          await session.run(
+            session.root!.props.action('action'),
+            label: 'Go',
+            emit: (_) {},
+          );
+        }
+      });
+      expect(session.issues, [r'@Set($a): the value is too large']);
+    }, testOn: 'vm');
+
+    test('is stopped in the binding of a control too', () async {
+      final session = OpenUiSession(_boundLibrary)
+        ..update('root = Field(\$a = [\$a, \$a])\n\$a = "x"', streaming: false);
+      addTearDown(session.dispose);
+      await _fast(() async {
+        for (var i = 0; i < 40; i++) {
+          session.field('input', session.root!.props['input']).set('typed');
+        }
+      });
+      expect(session.issues, [r'$a: the value is too large']);
+      expect(jsonEncode(session.state).length, lessThan(20000000));
     });
 
     test('may filter a very large saved list', () async {

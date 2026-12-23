@@ -609,6 +609,8 @@ class ConversationChatController extends ChatController {
   }
 
   List<LanguageModelV4ToolApprovalRequestPart> _pendingApprovals() {
+    // The question that a new message replaces can no longer be answered.
+    if (_sending && _awaitingBackendSnapshot) return const [];
     final assistant = _currentAssistant(_snapshot);
     if (assistant == null) return const [];
     final calls = {
@@ -1039,6 +1041,9 @@ class LocalConversationBackend
     _cancellation = null;
     _resumeCancellation?.cancel();
     _resumeCancellation = null;
+    // A tool of the stopped run can go on for long. The next answer must not
+    // wait for it.
+    _resumeInFlight = null;
     if (_liveMessageId != null && !_disposed) {
       _publishLive(ConversationMessageStatus.interrupted);
     }
@@ -1733,6 +1738,8 @@ class LocalConversationBackend
     final messages = [
       for (final message in _conversation.messages)
         (() {
+          // An older turn keeps its status and its unanswered question.
+          if (message.id != _liveMessageId) return message;
           final parts = [
             for (final part in message.parts)
               if (part case final ApprovalPart approval

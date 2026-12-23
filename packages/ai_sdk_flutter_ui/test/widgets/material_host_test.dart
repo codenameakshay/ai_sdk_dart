@@ -584,6 +584,125 @@ void main() {
       final arrow = tester.element(find.byIcon(Icons.arrow_upward_rounded));
       expect(IconTheme.of(arrow).color, Theme.of(arrow).colorScheme.onPrimary);
     });
+
+    testWidgets(
+      'text menus follow dark brightness when the overlay has the error text style',
+      (tester) async {
+        Widget darkPage(Widget child) => WidgetsApp(
+          color: const Color(0xFF00695C),
+          textStyle: const TextStyle(
+            color: Color(0xD0FF0000),
+            decorationColor: Color(0xFFFFFF00),
+          ),
+          localizationsDelegates: const [DefaultWidgetsLocalizations.delegate],
+          onGenerateRoute: (_) => PageRouteBuilder<void>(
+            pageBuilder: (_, _, _) => DefaultTextStyle(
+              style: white,
+              child: Center(child: child),
+            ),
+          ),
+        );
+        final cases = <(Widget, Future<void> Function(WidgetTester))>[
+          (
+            ChatComposer(onSend: (_) {}),
+            (t) async {
+              await t.enterText(find.byType(TextField), 'Hello');
+              await _openMenu(t, find.byType(EditableText));
+            },
+          ),
+          (
+            const StreamingTextView(text: 'Hello', selectable: true),
+            (t) => _openMenu(t, find.byType(EditableText)),
+          ),
+          (
+            const ChatMessageBubble(
+              message: ModelMessage(
+                role: ModelMessageRole.user,
+                content: 'Hello',
+              ),
+            ),
+            (t) => _openMenu(t, find.text('Hello')),
+          ),
+        ];
+        for (final (widget, open) in cases) {
+          await tester.pumpWidget(darkPage(widget));
+          await open(tester);
+          final menu = tester.element(
+            find.byType(AdaptiveTextSelectionToolbar),
+          );
+          expect(Theme.of(menu).brightness, Brightness.dark);
+          await tester.pumpWidget(const SizedBox());
+        }
+      },
+    );
+
+    testWidgets('reuses the fallback ThemeData across rebuilds', (
+      tester,
+    ) async {
+      final tick = ValueNotifier(0);
+      addTearDown(tick.dispose);
+      final themes = <ThemeData>[];
+      await tester.pumpWidget(
+        _bareApp(
+          DefaultTextStyle(
+            style: white,
+            child: ValueListenableBuilder<int>(
+              valueListenable: tick,
+              builder: (_, value, _) => MaterialHost(
+                builder: (context) {
+                  themes.add(Theme.of(context));
+                  return Text('$value');
+                },
+              ),
+            ),
+          ),
+        ),
+      );
+      tick.value = 1;
+      await tester.pump();
+      expect(themes.length, 2);
+      expect(identical(themes[0], themes[1]), isTrue);
+
+      debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
+      addTearDown(() => debugDefaultTargetPlatformOverride = null);
+      tick.value = 2;
+      await tester.pump();
+      expect(themes.last.platform, TargetPlatform.iOS);
+    });
+
+    testWidgets(
+      'dialogs opened from inside MaterialHost keep dark brightness and localizations',
+      (tester) async {
+        late BuildContext inside;
+        await tester.pumpWidget(
+          _bareApp(
+            DefaultTextStyle(
+              style: white,
+              child: MaterialHost(
+                builder: (context) {
+                  inside = context;
+                  return const SizedBox();
+                },
+              ),
+            ),
+          ),
+        );
+        late Brightness dialogBrightness;
+        late String okLabel;
+        showDialog<void>(
+          context: inside,
+          builder: (context) {
+            dialogBrightness = Theme.of(context).brightness;
+            okLabel = MaterialLocalizations.of(context).okButtonLabel;
+            return const AlertDialog(content: Text('Hello dialog'));
+          },
+        );
+        await tester.pumpAndSettle();
+        expect(find.text('Hello dialog'), findsOneWidget);
+        expect(dialogBrightness, Brightness.dark);
+        expect(okLabel, 'OK');
+      },
+    );
   });
 
   testWidgets('an old CupertinoApp keeps its own theme', (tester) async {

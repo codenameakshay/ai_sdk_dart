@@ -3,7 +3,8 @@ import 'package:flutter/cupertino.dart'
         CupertinoLocalizations,
         DefaultCupertinoLocalizations,
         InheritedCupertinoTheme;
-import 'package:flutter/foundation.dart' show SynchronousFuture;
+import 'package:flutter/foundation.dart'
+    show SynchronousFuture, defaultTargetPlatform;
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart'
     show ContainerRenderObjectMixin, StackParentData;
@@ -24,6 +25,7 @@ class MaterialHost extends StatelessWidget {
     super.key,
     this.material = true,
     this.cupertino = false,
+    this.brightness,
     required this.builder,
   });
 
@@ -34,6 +36,10 @@ class MaterialHost extends StatelessWidget {
   /// Whether a missing [CupertinoLocalizations] also adds localizations, for
   /// widgets that read them on Apple platforms.
   final bool cupertino;
+
+  /// Brightness for the fallback theme when rendering in the root overlay,
+  /// where the page's text style doesn't reach.
+  final Brightness? brightness;
 
   /// Must use the context it gets: this widget's own has nothing added.
   final WidgetBuilder builder;
@@ -77,7 +83,7 @@ class MaterialHost extends StatelessWidget {
       // With its own icon style, not the app's: an IconButton would take the
       // color of that one for its icon, whatever its background.
       child = Theme(
-        data: ThemeData(brightness: _brightness(context)),
+        data: _fallbackTheme(brightness ?? _brightness(context)),
         child: child,
       );
     }
@@ -93,6 +99,20 @@ class MaterialHost extends StatelessWidget {
         : Brightness.light;
   }
 }
+
+ThemeData? _lightTheme;
+ThemeData? _darkTheme;
+
+ThemeData _fallbackTheme(Brightness brightness) => switch (brightness) {
+  Brightness.dark =>
+    _darkTheme?.platform == defaultTargetPlatform
+        ? _darkTheme!
+        : (_darkTheme = ThemeData(brightness: Brightness.dark)),
+  Brightness.light =>
+    _lightTheme?.platform == defaultTargetPlatform
+        ? _lightTheme!
+        : (_lightTheme = ThemeData(brightness: Brightness.light)),
+};
 
 /// Puts the localizations into the routes that the widgets below open, such as
 /// menus and dialogs: Flutter wraps those in each [InheritedTheme] it finds.
@@ -193,12 +213,21 @@ final _areaMenu = const SelectionArea(
   child: SizedBox.shrink(),
 ).contextMenuBuilder!;
 
+Brightness? _hostedBrightness(State state) => state.mounted
+    ? state.context
+          .getInheritedWidgetOfExactType<InheritedCupertinoTheme>()
+          ?.theme
+          .data
+          .brightness
+    : null;
+
 /// The default menu of a [TextField]. Like the two below, it opens in the
 /// app's overlay, where a [MaterialHost] around the field doesn't reach.
 Widget hostedFieldMenu(BuildContext context, EditableTextState state) =>
     MaterialHost(
       material: false,
       cupertino: true,
+      brightness: _hostedBrightness(state),
       builder: (context) => _fieldMenu(context, state),
     );
 
@@ -207,6 +236,7 @@ Widget hostedTextMenu(BuildContext context, EditableTextState state) =>
     MaterialHost(
       material: false,
       cupertino: true,
+      brightness: _hostedBrightness(state),
       builder: (context) => _textMenu(context, state),
     );
 
@@ -215,5 +245,6 @@ Widget hostedAreaMenu(BuildContext context, SelectableRegionState state) =>
     MaterialHost(
       material: false,
       cupertino: true,
+      brightness: _hostedBrightness(state),
       builder: (context) => _areaMenu(context, state),
     );

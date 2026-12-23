@@ -217,6 +217,36 @@ root = Card([DatePicker($due, "Due"), Text($due)])''');
     expect(OpenUiTheme.of(view).brightness, Brightness.dark);
   });
 
+  testWidgets('a markdown answer opens a dark menu in a dark app', (
+    tester,
+  ) async {
+    final answers = OpenUiAnswers(library: intelligentUi);
+    addTearDown(answers.dispose);
+    answers.update('m1', 'Plain markdown prose', streaming: false);
+    await tester.pumpWidget(
+      WidgetsApp(
+        color: const Color(0xFF00695C),
+        textStyle: const TextStyle(
+          color: Color(0xD0FF0000),
+          decorationColor: Color(0xFFFFFF00),
+        ),
+        onGenerateRoute: (_) => PageRouteBuilder<void>(
+          pageBuilder: (_, _, _) => DefaultTextStyle(
+            style: const TextStyle(color: Color(0xFFFFFFFF)),
+            child: SingleChildScrollView(
+              child: OpenUiAnswerView(answers: answers, id: 'm1'),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+    await _openMenu(tester, find.text('Plain markdown prose'));
+    final menu = tester.element(find.byType(AdaptiveTextSelectionToolbar));
+    expect(Theme.of(menu).brightness, Brightness.dark);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('a user turn unfolds its form values', (tester) async {
     await _pump(
       tester,

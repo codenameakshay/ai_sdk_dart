@@ -59,7 +59,8 @@ A server in another language can run the same checks: `doc/validation.md` descri
 
 - `spec.json` from the reference is reproduced byte for byte, and both system prompts match the
   reference's generated files except for eight lines where those files predate the reference's
-  own source (`test/prompt_drift.dart` lists them).
+  own source, and one description that says more because models misread it
+  (`test/prompt_drift.dart` lists them).
 - The reference's 45 gallery programs parse with no errors, stream to the same tree, and
   evaluate with no issues (`test/conformance_test.dart`). Its four function test files are
   ported case for case, and the JavaScript-sensitive functions (number and currency

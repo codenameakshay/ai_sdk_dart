@@ -321,7 +321,8 @@ final class OpenUiSession {
   /// [ValidationPolicy.allowedActions] is checked when a step runs, wherever it
   /// comes from: the program, a Query, saved state, or a control without an
   /// action, which is a `ToAssistant`. A refused step sends nothing, the steps
-  /// after it do not run, and [errors] has an `action-not-allowed` error.
+  /// after it do not run, and [errors] has a `runtime-error` with the message
+  /// "Action @OpenUrl is not allowed".
   ///
   /// Its other limits apply only to `validate`.
   final ValidationPolicy policy;
@@ -753,7 +754,7 @@ final class OpenUiSession {
       for (final action in _refused)
         OpenUiError(
           source: OpenUiErrorSource.runtime,
-          code: OpenUiErrorCode.actionNotAllowed,
+          code: OpenUiErrorCode.runtimeError,
           message: _refusal(action),
         ),
       ..._renderErrors,

@@ -97,7 +97,7 @@ final class _Host {
 
   List<String> get errors => [
     for (final error in session.errors)
-      if (error.code == OpenUiErrorCode.actionNotAllowed) error.message,
+      if (error.message.endsWith(' is not allowed')) error.message,
   ];
 }
 
@@ -142,8 +142,8 @@ void main() {
         await host.click();
         expect(host.did, isEmpty);
         expect(host.errors, ['Action @$step is not allowed']);
-        expect(host.reported.last.map((error) => error.code), [
-          OpenUiErrorCode.actionNotAllowed,
+        expect(host.reported.last.map((error) => (error.code, error.source)), [
+          (OpenUiErrorCode.runtimeError, OpenUiErrorSource.runtime),
         ]);
         // A second click is refused as well, and is not reported again.
         final reports = host.reported.length;

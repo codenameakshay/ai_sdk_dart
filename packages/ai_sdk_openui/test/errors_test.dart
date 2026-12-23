@@ -49,7 +49,6 @@ void main() {
       'mcp-error',
       'unknown-bound-path',
       'too-many-nodes',
-      'action-not-allowed',
     ]);
   });
 

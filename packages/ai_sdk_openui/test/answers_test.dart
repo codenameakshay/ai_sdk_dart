@@ -402,6 +402,6 @@ void main() {
       emit: events.add,
     );
     expect(events, isEmpty);
-    expect(session.errors.single.code, OpenUiErrorCode.actionNotAllowed);
+    expect(session.errors.single.message, 'Action @ToAssistant is not allowed');
   });
 }

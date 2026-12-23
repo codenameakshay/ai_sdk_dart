@@ -107,7 +107,8 @@ a Mutation, a bound record, saved state, or a function of the library. It also d
   type, which it ignores unless it handles such a type itself.
 
 The Dart `OpenUiSession` checks every step again when it runs, with the same list, and refuses what is not in it. Give it
-the same policy. Another client needs a check of its own at that place.
+the same policy. A refused step is a `runtime-error` in the errors of the session, with the message
+`Action @OpenUrl is not allowed`. Another client needs a check of its own at that place.
 
 **What to validate.** The whole text, when it is complete, before any part of it reaches a client. While a text streams,
 each prefix is another program, and a session runs the controls of a prefix. So a later statement can replace one that a

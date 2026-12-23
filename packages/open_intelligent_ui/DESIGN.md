@@ -163,11 +163,12 @@ model text ──► OpenUiSession.update(text, streaming)
     outer text can then not start or end with a space, and it can have at most nine inner ones.
 26. **The label of a Markdown link has no `[`.** In `[see [the docs](https://example.com)` the link is "the docs", and in
     the reference it is "see [the docs". A long text of `[` also froze the page with the reference's pattern.
-27. **A row breaks no word that has room.** The children of the reference's rows have `min-width: 0`. In a browser "€640"
-    then sticks out of its place; Flutter breaks it into "€6" and "40". Here no child gets narrower than its longest
-    word, as with CSS `min-width: auto`, and the others give up the room. When not even the words fit, the longest ones
-    break first, so nothing leaves the row. In a row that wraps, a flex `Box` starts a new line before it breaks a word. A
-    child that Flutter cannot measure, such as a `Box` with a percent width, can still break one.
+27. **A row breaks no word that has room.** The children of the reference's rows have `min-width: 0`. In a browser
+    "€640" then sticks out of its place; Flutter breaks it into "€6" and "40". Here no child gets narrower than its
+    longest word, as with CSS `min-width: auto`, and the others give up the room. When not even the words fit, the
+    longest ones break first, so nothing leaves the row, and a map or a chart beside them gets as much room as they do.
+    In a row that wraps, a flex `Box` starts a new line before it breaks a word. A child that Flutter cannot measure,
+    such as a `Box` with a percent width, can still break one.
 
 ## Chat integration
 

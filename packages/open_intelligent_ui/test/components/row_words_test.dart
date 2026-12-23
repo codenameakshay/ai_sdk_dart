@@ -53,6 +53,24 @@ String _rent([String amount = 'Text("€640", "md", null, "semibold")']) =>
     'Row([Icon("home", "sm"), Col([Text("Rent", "md", null, "semibold"), '
     'Text("$_long", "sm", "muted")], 1), Spacer(), $amount], 3, "center")';
 
+/// Counts how often its height is asked for.
+class _Counted extends SingleChildRenderObjectWidget {
+  const _Counted({super.child});
+
+  @override
+  RenderObject createRenderObject(BuildContext context) => _RenderCounted();
+}
+
+class _RenderCounted extends RenderProxyBox {
+  static int asked = 0;
+
+  @override
+  double computeMaxIntrinsicHeight(double width) {
+    asked++;
+    return super.computeMaxIntrinsicHeight(width);
+  }
+}
+
 void main() {
   group('an amount beside a long text stays on one line', () {
     for (final (place, program) in [
@@ -153,6 +171,97 @@ void main() {
     );
     expect(_lines(tester, 'Responsibilities'), 1);
     expect(find.byType(SingleChildScrollView), findsWidgets);
+  });
+
+  testWidgets('a spacer takes no room that a word in a flex Box needs', (
+    tester,
+  ) async {
+    await _pump(
+      tester,
+      'Row([Box([Text("Responsibility")], null, null, null, null, null, null, '
+      'null, null, 1), Spacer(), Button("Go")])',
+    );
+    expect(_lines(tester, 'Responsibility'), 1);
+  });
+
+  // Their longest word counts as 0, so they were squeezed to nothing.
+  for (final (name, program) in [
+    ('a Map', 'Map([])'),
+    ('a Grid with a minimum width', 'Grid([Text("a"), Text("b")], 2, 100)'),
+    ('a Table', 'Table(["A", "B"], [["a", "b"]])'),
+    ('choices', 'SegmentedControl("Monday", ["Monday", "Tuesday", "Sunday"])'),
+    ('a field', 'Input("", "Name")'),
+  ]) {
+    testWidgets('$name keeps half of a row beside a word that breaks', (
+      tester,
+    ) async {
+      final word = 'https://example.com/${'a' * 60}';
+      await _pump(tester, 'Row([$program, Text("$word")], 2)');
+      final row = tester.renderObject<RenderFlexRow>(
+        find.byType(FlexRow).first,
+      );
+      final widths = <double>[];
+      row.visitChildren((c) => widths.add((c as RenderBox).size.width));
+      expect(widths, hasLength(2));
+      expect(widths.first, closeTo(widths.last, 0.1));
+    });
+  }
+
+  testWidgets('a long word in a field takes no room from what is beside it', (
+    tester,
+  ) async {
+    await _pump(tester, 'Row([Input("", "Name"), Input("", "City")], 2)');
+    final before = tester.getSize(find.byType(TextField).last);
+    await tester.enterText(find.byType(TextField).first, 'w' * 15);
+    await tester.pump();
+    expect(tester.getSize(find.byType(TextField).last), before);
+  });
+
+  testWidgets('a rounding error does not cut the longest word', (tester) async {
+    await tester.pumpWidget(
+      const Directionality(
+        textDirection: TextDirection.ltr,
+        child: Align(
+          child: SizedBox(
+            width: 133.7,
+            child: FlexRow(
+              gap: 8,
+              children: [
+                FlexRowItem(spacer: true, child: SizedBox.shrink()),
+                FlexRowItem(
+                  grow: 0.2,
+                  zeroBasis: true,
+                  child: SizedBox(key: Key('word'), width: 51.6, height: 9),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+    final word = tester.renderObject<RenderBox>(find.byKey(const Key('word')));
+    expect(word.size.width, greaterThanOrEqualTo(51.6));
+  });
+
+  testWidgets('rows in rows are not measured again and again', (tester) async {
+    Widget rows = const _Counted(child: SizedBox(width: 9, height: 9));
+    for (var i = 0; i < 12; i++) {
+      rows = FlexRow(
+        children: [
+          FlexRowItem(
+            grow: 1,
+            zeroBasis: true,
+            child: Column(children: [rows]),
+          ),
+          const FlexRowItem(child: SizedBox(width: 9, height: 9)),
+        ],
+      );
+    }
+    _RenderCounted.asked = 0;
+    await tester.pumpWidget(
+      Directionality(textDirection: TextDirection.ltr, child: rows),
+    );
+    expect(_RenderCounted.asked, inInclusiveRange(1, 500));
   });
 
   testWidgets('a child that cannot be measured does not throw in a full row', (

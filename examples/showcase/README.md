@@ -122,7 +122,7 @@ packages, and we fixed them before the second. The app has the second run:
 | First run, before them | 50 of 50 | 29 of 50 |
 
 Both runs had the same questions, so don't add the numbers up. A difference of a few
-answers is chance: the models write a new answer each time.
+answers can be chance: the models write a new answer each time.
 
 Within a run, nothing was asked again or left out. The files in `assets/live_test/raw/`
 are the unchanged results. The checks look for mistakes in the program, so a page can pass

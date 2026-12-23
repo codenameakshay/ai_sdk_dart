@@ -142,9 +142,11 @@ void relayoutRowsAround(BuildContext context) =>
 /// it as 0, and the flag makes debug builds do the same instead of throwing.
 double minContentWidth(RenderBox child) {
   var checking = false;
+  final measured = _measured;
   assert(() {
     checking = RenderObject.debugCheckingIntrinsics;
     RenderObject.debugCheckingIntrinsics = true;
+    _measured ??= {};
     return true;
   }());
   try {
@@ -152,10 +154,16 @@ double minContentWidth(RenderBox child) {
   } finally {
     assert(() {
       RenderObject.debugCheckingIntrinsics = checking;
+      _measured = measured;
       return true;
     }());
   }
 }
+
+/// The heights and sizes of rows that the running [minContentWidth] has found.
+/// Flutter remembers none while the flag is set, and each row in a row would
+/// double the work. Null in release builds, where Flutter remembers them.
+Map<Object, Object>? _measured;
 
 /// Around a horizontal scroll view: it fits into any width, so its min-content
 /// width is 0, as CSS has it for `overflow-x: auto`. Flutter gives the width
@@ -285,8 +293,10 @@ class RenderFlexRow extends RenderBox
     if (!available.isFinite) return natural;
     final room = available - _gap * math.max(0, children.length - 1);
     final widths = [...natural];
-    // One flexible child alone gets what the others leave, whatever it needs.
-    final keepsWords = children.where(_isFlexible).length > 1;
+    // One flexible child alone gets what the others leave, whatever it needs. A
+    // spacer beside it would take a share of that.
+    final keepsWords =
+        children.where((c) => _isFlexible(c) || _data(c).spacer).length > 1;
     final atMinimum = <int>{};
     while (true) {
       var free = room;
@@ -321,25 +331,53 @@ class RenderFlexRow extends RenderBox
       }
       if (!changed) break;
     }
-    if (atMinimum.isNotEmpty) _capLongest(children, widths, room);
+    if (atMinimum.isNotEmpty) _capLongest(children, widths, natural, room);
     return widths;
   }
 
   /// Makes the widest flexible children narrower, all to one width, until
   /// [widths] fit into [room]: the longest words break before a short one.
-  void _capLongest(List<RenderBox> children, List<double> widths, double room) {
+  ///
+  /// These words break in any case, so their children also give room to a child
+  /// that has no long word, such as a map, until it has its [natural] width or
+  /// is as wide as they are.
+  void _capLongest(
+    List<RenderBox> children,
+    List<double> widths,
+    List<double> natural,
+    double room,
+  ) {
+    // Less is only a rounding error, and would cut the last letter of a word.
+    if (widths.fold(0.0, (a, b) => a + b) <= room + 1e-6) return;
     var left = room;
     final flexible = <int>[];
     for (final (i, c) in children.indexed) {
       _isFlexible(c) ? flexible.add(i) : left -= widths[i];
     }
+    left = math.max(0, left);
     flexible.sort((a, b) => widths[a].compareTo(widths[b]));
+    var whole = 0;
+    var wholeWidth = 0.0;
+    while (whole < flexible.length &&
+        widths[flexible[whole]] <=
+            (left - wholeWidth) / (flexible.length - whole)) {
+      wholeWidth += widths[flexible[whole++]];
+    }
+    // The children before [whole] keep their words, the others get [cap].
+    double width(int k, double cap) => k < whole
+        ? math.max(widths[flexible[k]], math.min(natural[flexible[k]], cap))
+        : cap;
+    var low = 0.0, high = left;
+    for (var step = 0; step < 50; step++) {
+      final cap = (low + high) / 2;
+      var sum = 0.0;
+      for (var k = 0; k < flexible.length; k++) {
+        sum += width(k, cap);
+      }
+      sum > left ? high = cap : low = cap;
+    }
     for (final (k, i) in flexible.indexed) {
-      widths[i] = math.min(
-        widths[i],
-        math.max(0, left / (flexible.length - k)),
-      );
-      left -= widths[i];
+      widths[i] = width(k, low);
     }
   }
 
@@ -539,13 +577,19 @@ class RenderFlexRow extends RenderBox
     return widest;
   }
 
+  T _once<T extends Object>(Object question, T Function() measure) {
+    final measured = _measured;
+    if (measured == null) return measure();
+    return (measured[(this, question)] ??= measure()) as T;
+  }
+
   @override
   double computeMinIntrinsicHeight(double width) =>
-      _intrinsicHeight(width, min: true);
+      _once(('min', width), () => _intrinsicHeight(width, min: true));
 
   @override
   double computeMaxIntrinsicHeight(double width) =>
-      _intrinsicHeight(width, min: false);
+      _once(('max', width), () => _intrinsicHeight(width, min: false));
 
   double _intrinsicHeight(double width, {required bool min}) {
     final children = _children;
@@ -582,7 +626,10 @@ class RenderFlexRow extends RenderBox
   }
 
   @override
-  Size computeDryLayout(BoxConstraints constraints) {
+  Size computeDryLayout(BoxConstraints constraints) =>
+      _once(constraints, () => _dryLayout(constraints));
+
+  Size _dryLayout(BoxConstraints constraints) {
     final children = _children;
     final available = constraints.maxWidth;
     final natural = _natural(children, available, dry: true);

@@ -805,28 +805,31 @@ class _TextBoxState extends State<_TextBox> {
       ),
       child: Material(
         type: MaterialType.transparency,
-        child: TextField(
-          contextMenuBuilder: hostedFieldMenu,
-          controller: _controller,
-          focusNode: _focus,
-          readOnly: widget.readOnly,
-          style: style,
-          cursorColor: theme.ink,
-          minLines: rows,
-          maxLines: rows ?? 1,
-          keyboardType: widget.numeric
-              ? const TextInputType.numberWithOptions(
-                  decimal: true,
-                  signed: true,
-                )
-              : (rows == null ? TextInputType.text : TextInputType.multiline),
-          decoration: InputDecoration(
-            isCollapsed: true,
-            border: InputBorder.none,
-            hintText: widget.hint,
-            hintStyle: style.copyWith(color: theme.faint),
+        // What is typed scrolls, so it takes no room from what is beside it.
+        child: ScrollsSideways(
+          child: TextField(
+            contextMenuBuilder: hostedFieldMenu,
+            controller: _controller,
+            focusNode: _focus,
+            readOnly: widget.readOnly,
+            style: style,
+            cursorColor: theme.ink,
+            minLines: rows,
+            maxLines: rows ?? 1,
+            keyboardType: widget.numeric
+                ? const TextInputType.numberWithOptions(
+                    decimal: true,
+                    signed: true,
+                  )
+                : (rows == null ? TextInputType.text : TextInputType.multiline),
+            decoration: InputDecoration(
+              isCollapsed: true,
+              border: InputBorder.none,
+              hintText: widget.hint,
+              hintStyle: style.copyWith(color: theme.faint),
+            ),
+            onChanged: widget.onChanged,
           ),
-          onChanged: widget.onChanged,
         ),
       ),
     );

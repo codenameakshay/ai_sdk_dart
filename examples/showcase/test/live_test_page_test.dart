@@ -218,6 +218,11 @@ void main() {
           find.descendant(of: find.byType(AppBar), matching: find.text(title)),
         )
         .headingLevel;
+    // There were two runs, so not "once each".
+    expect(
+      find.text('50 other questions to both models. Nothing was picked.'),
+      findsOneWidget,
+    );
     await tester.tapText('More questions');
     expect(level('More questions'), 1);
     expect(

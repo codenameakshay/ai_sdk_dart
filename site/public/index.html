@@ -1,0 +1,197 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self'; style-src 'self'; font-src 'self'; base-uri 'none'; form-action 'none'">
+  <title>AI SDK Dart: AI answers as working Flutter widgets</title>
+  <meta name="description" content="Call Claude, Gemini, OpenAI and other models from Dart and Flutter through one API, and show their answers as maps, tables and forms that work.">
+  <link rel="canonical" href="https://codenameakshay.github.io/ai_sdk_dart/">
+  <link rel="icon" href="icon.svg" type="image/svg+xml">
+  <link rel="icon" href="icon-192.png" type="image/png" sizes="192x192">
+  <link rel="apple-touch-icon" href="icon-192.png">
+  <meta name="color-scheme" content="light dark">
+  <meta name="theme-color" content="#F8FAF6" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#111612" media="(prefers-color-scheme: dark)">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="AI SDK Dart">
+  <meta property="og:url" content="https://codenameakshay.github.io/ai_sdk_dart/">
+  <meta property="og:title" content="AI answers as working Flutter widgets">
+  <meta property="og:description" content="One API for Claude, Gemini, OpenAI and other models in Dart and Flutter. Try the demo: no key needed.">
+  <meta property="og:image" content="https://codenameakshay.github.io/ai_sdk_dart/pictures/share.png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="The demo app: a weekend in Porto, as a map with five numbered stops and a list of times and places.">
+  <meta name="twitter:card" content="summary_large_image">
+  <link rel="preload" href="demo/assets/assets/fonts/Figtree.ttf" as="font" type="font/ttf" crossorigin>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <a class="skip" href="#main">Skip to the content</a>
+  <header class="bar">
+    <a class="name" href="./" aria-current="page">AI SDK Dart</a>
+    <nav aria-label="Project">
+      <a href="https://github.com/codenameakshay/ai_sdk_dart#readme">README</a>
+      <a href="https://pub.dev/packages/ai_sdk_dart">pub.dev</a>
+      <a href="https://github.com/codenameakshay/ai_sdk_dart">GitHub</a>
+    </nav>
+  </header>
+
+  <main id="main">
+    <section class="hero">
+      <div class="pitch">
+        <h1>AI answers as working Flutter widgets</h1>
+        <p class="lead">Call Claude, Gemini, OpenAI and other models from Dart and Flutter through one API. Show an answer as text, or as a map, a table or a form that works in your app.</p>
+        <p class="try">
+          <a class="button" href="demo/">Try the demo</a>
+          <span>Recorded answers. No key, no sign-up.</span>
+        </p>
+        <pre class="install command"><code>flutter pub add ai_sdk_dart open_intelligent_ui</code></pre>
+        <p class="note">The widgets need Flutter 3.44 or later. Everything else runs on Dart 3.11.1 or later, without Flutter.</p>
+      </div>
+      <figure>
+        <a href="demo/" aria-label="Open the demo" aria-describedby="picture">
+          <picture>
+            <source media="(max-width: 560px) and (prefers-color-scheme: dark)" srcset="pictures/demo-phone-dark.webp" width="780" height="1520">
+            <source media="(max-width: 560px)" srcset="pictures/demo-phone.webp" width="780" height="1520">
+            <source media="(prefers-color-scheme: dark)" srcset="pictures/demo-dark.webp" width="1760" height="1640">
+            <img id="picture" src="pictures/demo.webp" width="1760" height="1640" alt="The demo app. Someone asked “Plan a weekend in Porto”. The answer is a page with a switch for Saturday or Sunday, a map with five numbered stops, and a list of times and places." fetchpriority="high">
+          </picture>
+        </a>
+        <figcaption>The demo app, with a recorded answer from Claude. Map images © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a>.</figcaption>
+      </figure>
+    </section>
+
+    <section aria-labelledby="work">
+      <h2 id="work">The widgets work</h2>
+      <div class="pair">
+        <figure>
+          <picture>
+            <source media="(prefers-color-scheme: dark)" srcset="pictures/sliders-dark.webp" width="1200" height="1240">
+            <img src="pictures/sliders.webp" width="1200" height="1240" loading="lazy" alt="Two sliders, for travellers and nights, above an estimated total of €431 and a table of what lodging, food, transport and activities cost.">
+          </picture>
+          <figcaption><strong>Drag a slider,</strong> and the total and its parts follow. No model is asked again.</figcaption>
+        </figure>
+        <figure>
+          <picture>
+            <source media="(prefers-color-scheme: dark)" srcset="pictures/approval-dark.webp" width="1200" height="1240">
+            <img src="pictures/approval.webp" width="1200" height="1240" loading="lazy" alt="A card asks “Add 9 events to the sample calendar?” and lists them by day. It says “Nothing happens until you approve”, above the buttons Deny and Approve.">
+          </picture>
+          <figcaption><strong>Approve or deny.</strong> The model wants to use a tool, and the app waits for your answer.</figcaption>
+        </figure>
+      </div>
+    </section>
+
+    <section aria-labelledby="code">
+      <h2 id="code">The code</h2>
+      <div class="samples">
+        <div>
+          <h3>Draw an answer</h3>
+          <p>The model writes a short program, and the app draws it while it arrives. Here the program is fixed, so this <code>lib/main.dart</code> runs without a key. Drag the slider, and the bars follow.</p>
+<pre tabindex="0" role="group" aria-label="Code that draws an answer" data-sample="draw_answer"><code>import 'package:material_ui/material_ui.dart';
+import 'package:open_intelligent_ui/open_intelligent_ui.dart';
+
+const answer = r'''
+root = Col([Title("Where to stay"), nights, chart])
+$nights = 2
+nights = Slider($nights, 1, 7, 1, "Nights")
+chart = Chart("bar", rows, "place", ["cost"], "currency", "EUR")
+rows = [
+  {place: "Hostel", cost: 30 * $nights},
+  {place: "Hotel", cost: 95 * $nights}
+]
+''';
+
+final session = OpenUiSession(intelligentUi)..update(answer, streaming: false);
+
+void main() =&gt; runApp(
+  MaterialApp(
+    home: Scaffold(
+      body: OpenUiView(session: session, builders: intelligentUiBuilders),
+    ),
+  ),
+);
+</code></pre>
+          <p class="note">This is for a new app from <code>flutter create</code>. Before Flutter 3.50, also run <code>flutter pub add material_ui</code>. The README shows how to <a href="https://github.com/codenameakshay/ai_sdk_dart#answers-as-widgets">connect a model to it</a>.</p>
+        </div>
+        <div>
+          <h3>Ask a model</h3>
+          <p>This works in any Dart program. Save it as <code>bin/main.dart</code>. For another provider, change the package, the model and the name of the key.</p>
+<pre tabindex="0" role="group" aria-label="Code that asks a model" data-sample="ask_model"><code>import 'package:ai_sdk_anthropic/ai_sdk_anthropic.dart';
+import 'package:ai_sdk_dart/ai_sdk_dart.dart';
+
+Future&lt;void&gt; main() async {
+  final result = await generateText(
+    model: anthropic('claude-haiku-5-5'),
+    prompt: 'Explain Dart isolates in one sentence.',
+  );
+  print(result.text);
+}
+</code></pre>
+<pre class="command" tabindex="0" role="group" aria-label="Commands that run it"><code><span>dart pub add ai_sdk_dart ai_sdk_anthropic
+</span><span>dart run <b>--define=ANTHROPIC_API_KEY=your-key</b> bin/main.dart</span></code></pre>
+          <p class="note">Anyone can read a key out of an app. For an app that you ship, keep it <a href="https://github.com/codenameakshay/ai_sdk_dart#ship-it-without-a-key-in-the-app">on a server</a>.</p>
+        </div>
+      </div>
+    </section>
+
+    <section aria-labelledby="box">
+      <h2 id="box">What is in the box</h2>
+      <dl class="box">
+        <div><dt>Eight providers</dt><dd>Claude, Gemini, OpenAI, Azure, Mistral, Groq, Cohere and Ollama. Each is a package of its own.</dd></div>
+        <div><dt>Tools and approval</dt><dd>The model calls your Dart functions. You decide which calls wait for the user’s yes.</dd></div>
+        <div><dt>Structured output</dt><dd>Get an answer as your own Dart class instead of text.</dd></div>
+        <div><dt>Answers as widgets</dt><dd>Maps, charts, tables, forms and more, in your theme.</dd></div>
+        <div><dt>Chat widgets</dt><dd>A chat for Flutter with streaming, tool calls and approvals.</dd></div>
+        <div><dt>A chat server in Dart</dt><dd>It keeps your keys and your tools out of the app.</dd></div>
+        <div><dt>MCP</dt><dd>Use the tools of a Model Context Protocol server with any model that can call tools.</dd></div>
+        <div><dt>Tests without a key</dt><dd>A mock model comes with the SDK.</dd></div>
+      </dl>
+    </section>
+
+    <section aria-labelledby="questions">
+      <h2 id="questions">Questions</h2>
+      <div class="questions">
+        <div>
+          <h3>Is this from Vercel?</h3>
+          <p>No. It is an independent community project, inspired by the <a href="https://ai-sdk.dev">Vercel AI SDK</a>.</p>
+        </div>
+        <div>
+          <h3>Do I need a key for the demo?</h3>
+          <p>No. Claude and Gemini gave the answers on 23 December 2026, and the demo plays them back. The widgets are real: the app draws them on your device, and they react to you.</p>
+        </div>
+        <div>
+          <h3>Did the model design these pages?</h3>
+          <p>Yes, within limits. The model chose the widgets and their order, wrote the texts and guessed the prices. Our <a href="https://github.com/codenameakshay/ai_sdk_dart/blob/main/examples/showcase/server/lib/prompt.dart">instructions</a> say what each page is for. They ask for a map, a way to switch the day, a form, and a total that follows the number of travellers and nights. They also fix the words of the form and the list of places.</p>
+          <p id="recorded">A script checked each answer, and asked again when one failed. In the end, each model had an answer that passed for 25 of 25 questions. Claude needed one try for 19 of them, and Gemini for 14. One answer took 16 tries. The <a href="https://github.com/codenameakshay/ai_sdk_dart/tree/main/examples/showcase#what-the-model-decides-and-what-we-decide">README of the demo</a> says what was refused, and which flaws are left.</p>
+        </div>
+        <div>
+          <h3>How often does an answer work?</h3>
+          <p id="live-test">We asked each model 50 other questions once, with the default instructions of the package, and picked nothing. <code>claude-haiku-5-5</code> passed every automatic check in 50 of 50 answers, and <code>gemini-3.5-flash-lite</code> in 31 of 50. The checks look for mistakes in the program, also those that a reader would not notice. They can’t tell whether an answer is right. Under “More questions”, the demo shows all the answers, also the bad ones, but not their photos.</p>
+        </div>
+        <div>
+          <h3>Which providers are tested live?</h3>
+          <p>Claude and Gemini, last on 22 December 2026. The <a href="https://github.com/codenameakshay/ai_sdk_dart/blob/main/docs/provider-canaries.md">results</a> name each model and each check. OpenAI, Azure, Mistral, Groq, Cohere and Ollama are tested with fakes and recorded formats, not live.</p>
+        </div>
+        <div>
+          <h3>Is it the right package for me?</h3>
+          <p>Maybe not. <a href="https://github.com/codenameakshay/ai_sdk_dart/blob/main/docs/guides/choosing-a-package.md">Choosing a Dart package for AI</a> compares eight packages, and says where this one is weak.</p>
+        </div>
+        <div>
+          <h3>What does this site know about me?</h3>
+          <p>It has no analytics and sets no cookies. The demo saves your trips in your browser only, and in light mode it loads map images from OpenStreetMap. GitHub hosts the site, under <a href="https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement">its privacy statement</a>.</p>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer>
+    <ul>
+      <li><a href="https://github.com/codenameakshay/ai_sdk_dart/tree/main/examples/showcase">Source of the demo</a></li>
+      <li><a href="https://github.com/codenameakshay/ai_sdk_dart/blob/main/docs/guides/moving-from-google-generative-ai.md">Moving from google_generative_ai</a></li>
+      <li><a href="https://github.com/codenameakshay/ai_sdk_dart/discussions">Ask a question</a></li>
+      <li><a href="https://github.com/codenameakshay/ai_sdk_dart/blob/main/LICENSE">MIT license</a></li>
+    </ul>
+  </footer>
+</body>
+</html>

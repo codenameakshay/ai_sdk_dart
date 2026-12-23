@@ -220,6 +220,10 @@ final class Props {
   /// The elements in a slot, with nested lists (from `@Each`) flattened.
   List<OpenUiElement> elements(String name) => [..._flatElements(this[name])];
 
+  /// Whether no value in the props is missing because of a limit. A host must
+  /// not send or store a value of an element that is not complete.
+  bool get isComplete => missingProps(_node).isEmpty;
+
   /// Why a text of the element is missing, if one is. It can be the label, and
   /// a control must not send a part of it.
   String? get _missingText => missingProps(_node).entries
@@ -992,7 +996,15 @@ final class OpenUiSession {
 
   void _onQueryChange() {
     _queryRevision++;
+    _sendReaders();
     _onChange();
+  }
+
+  /// Sends the Queries that waited for one whose defaults miss a value.
+  void _sendReaders() {
+    final waiting = _incompleteDefaults.length;
+    _incompleteDefaults.removeWhere((id, _) => _queries.hasData(id));
+    if (_incompleteDefaults.length != waiting) _syncQueries();
   }
 
   void _onChange() {
@@ -1030,7 +1042,10 @@ final class OpenUiSession {
   /// Why the statement or `$variable` [name] has no value, when a limit is the
   /// reason.
   String? _problemOfName(String name) =>
-      _unsent[name] ?? _leftOutReason(name) ?? _calculated.problemOf(name);
+      _unsent[name] ??
+      (_queries.hasData(name) ? null : _incompleteDefaults[name]) ??
+      _leftOutReason(name) ??
+      _calculated.problemOf(name);
 
   String? _leftOutReason(String name) {
     final result = _result;
@@ -1045,6 +1060,10 @@ final class OpenUiSession {
       _queryProblem == problem ||
       _calculated.tooLarge?.$2 == problem ||
       (_result?.meta.leftOut.any((issue) => issue.message == problem) ?? false);
+
+  /// The Queries whose defaults miss a value, and why. What reads one is not
+  /// complete until it has data.
+  final Map<String, String> _incompleteDefaults = {};
 
   /// The Queries that are not sent, and why. What reads one is not complete.
   Map<String, String> _unsent = {};
@@ -1085,14 +1104,17 @@ final class OpenUiSession {
       };
       final args = eval(q.argsAst), refreshInterval = eval(q.refreshAst);
       final send = missing == null;
-      if (missing case final missing?) {
-        _unsent[q.statementId] = missing;
+      if (missing case final missing?) _unsent[q.statementId] = missing;
+      missing = null;
+      final defaults = eval(q.defaultsAst);
+      if (missing case final missing? when !_queries.hasData(q.statementId)) {
+        _incompleteDefaults[q.statementId] = missing;
       }
       return QueryNode(
         statementId: q.statementId,
         toolName: toolName,
         args: args,
-        defaults: eval(q.defaultsAst),
+        defaults: defaults,
         refreshInterval: refreshInterval,
         send: send,
         deps: deps.isEmpty ? null : deps,
@@ -1102,8 +1124,10 @@ final class OpenUiSession {
 
     final statements = result?.queryStatements ?? const <QueryStatementInfo>[];
     final nodes = <String, QueryNode>{};
-    int unsent;
+    int unsent, incomplete;
+    _incompleteDefaults.clear();
     do {
+      incomplete = _incompleteDefaults.length;
       // One that reads a Query above or below that is not sent isn't either.
       unsent = _unsent.length;
       for (final q in statements) {
@@ -1112,8 +1136,12 @@ final class OpenUiSession {
         }
       }
       // The defaults that read one are not complete either.
-      if (_unsent.length != unsent) _queryRevision++;
-    } while (_unsent.length != unsent);
+      if (_unsent.length != unsent ||
+          _incompleteDefaults.length != incomplete) {
+        _queryRevision++;
+      }
+    } while (_unsent.length != unsent ||
+        _incompleteDefaults.length != incomplete);
     _queries.evaluateQueries([
       for (final q in statements) nodes[q.statementId]!,
     ]);
@@ -1295,7 +1323,17 @@ final class OpenUiSession {
       final raw = _store.get(formName);
       if (raw is Map) return {formName: Js.normalize(raw, json: true)};
     }
-    return _snapshotWithout(_isRecordRef);
+    final snapshot = _snapshotWithout(_isRecordRef);
+    final incomplete = {
+      for (final name in snapshot.keys)
+        if (_problemOfName(name) != null) name,
+    };
+    return incomplete.isEmpty
+        ? snapshot
+        : Map.unmodifiable({
+            for (final MapEntry(:key, :value) in snapshot.entries)
+              if (!incomplete.contains(key)) key: value,
+          });
   }
 
   String _planKey(ActionPlan plan) {

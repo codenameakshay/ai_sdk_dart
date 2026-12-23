@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:ai_sdk_openui/ai_sdk_openui.dart';
 import 'package:test/test.dart';
 
@@ -135,6 +137,16 @@ final _limits = <String, _Limit>{
     (id) => '@Count(\$${id}0)',
     reason: (id) => 'The default of \$$id',
   ),
+  'a Query that still loads, with such a default': _Limit(
+    (id) =>
+        '$id = Query("wait", {n: 1}, {n: @Count(${id}0)})\n'
+        '${_doubling(id, 30)}',
+    small: (id) =>
+        '$id = Query("wait", {n: 1}, {n: @Count(${id}0)})\n'
+        '${_doubling(id, 3)}',
+    (id) => '$id.n',
+    reason: (id) => 'Statement "${id}0" is left out',
+  ),
   'a Query that is not sent': _Limit(
     (id) => '$id = Query("find", {n: ${_rounds(r'$big')}}, {n: 7})',
     small: (id) => '$id = Query("find", {n: 1}, {n: 7})',
@@ -206,6 +218,21 @@ final _senders =
         more: '',
         sends: 1,
       ),
+      'a condition that picks a control': (
+        control: (v) => '($v) == "no" ? Out(1, @Pay(1)) : Out(2, @Pay(2))',
+        more: '',
+        sends: 1,
+      ),
+      'a condition that hides a control': (
+        control: (v) => '(($v) != "no") && Out(1, @Pay(1))',
+        more: '',
+        sends: 1,
+      ),
+      'an index that picks a control': (
+        control: (v) => '[Out(1, @Pay(1)), Out(2)][($v) == "no" ? 1 : 0]',
+        more: '',
+        sends: 1,
+      ),
       'a plan after a complete step': (
         control: (v) => 'Out(1, Action([@Ship(1), @Pay($v)]))',
         more: '',
@@ -218,6 +245,53 @@ final _senders =
       ),
       'a step that sets a variable': (
         control: (v) => 'Out(1, Action([@Set(\$n, $v), @Ship(1)]))',
+        more: '',
+        sends: 1,
+      ),
+      'a loop': (
+        control: (v) => '@Each([$v], "i", Out(1, @Pay(i)))',
+        more: '',
+        sends: 1,
+      ),
+      'a calculated param in a loop': (
+        control: (v) =>
+            '@Each([{id: 1, n: $v}], "r", Out(1, @Pay("sum " + r.n)))',
+        more: '',
+        sends: 1,
+      ),
+      'a label in a loop': (
+        control: (v) => '@Each([{id: 1, n: $v}], "r", Out("Buy " + r.n))',
+        more: '',
+        sends: 1,
+      ),
+      'a message in a loop': (
+        control: (v) =>
+            '@Each([{n: {m: $v}}], "r", Out(1, @ToAssistant("Pay " + r.n.m)))',
+        more: '',
+        sends: 1,
+      ),
+      'a step that sets a variable in a loop': (
+        control: (v) =>
+            '@Each([{n: $v}], "r", Out(1, Action([@Set(\$n, r.n), @Run(keep)])))',
+        more: 'keep = Mutation("save", {amount: \$n})',
+        sends: 1,
+      ),
+      'a loop inside a loop': (
+        control: (v) =>
+            '@Each([{l: [1, $v]}], "r", @Each(r.l, "i", Out(1, @Pay(i))))',
+        more: '',
+        sends: 1,
+      ),
+      'a loop over what a function gives': (
+        control: (v) =>
+            '@Each(@Filter([{k: 1, n: $v}], "k", "==", 1), "r", '
+            'Out(1, @Pay(r.n)))',
+        more: '',
+        sends: 1,
+      ),
+      'a condition in a loop': (
+        control: (v) =>
+            '@Each([$v], "i", Out(1, i == "no" ? @Pay(1) : @Pay(2)))',
         more: '',
         sends: 1,
       ),
@@ -272,10 +346,17 @@ Future<({List<Object?> sent, List<String> issues})> _tapLast(
         },
       ),
       OpenUiTool(name: 'find', call: (_) async => {'n': 7}),
+      OpenUiTool(name: 'wait', call: (_) => Completer<Object?>().future),
     ],
   )..update(program, streaming: false);
   await pumpEventQueue();
   final control = session.root!.props.elements('value').last;
+  // The one that has what the page shows before everything else.
+  if (control.props['value'] == 'first') {
+    final issues = session.issues;
+    session.dispose();
+    return (sent: sent, issues: issues);
+  }
   final item = control.props.list('items').firstOrNull as Map?;
   await session.run(
     item == null
@@ -292,7 +373,7 @@ Future<({List<Object?> sent, List<String> issues})> _tapLast(
 
 void main() {
   for (final MapEntry(key: name, value: limit) in _limits.entries) {
-    group(name, () {
+    group(name, testOn: name.startsWith('the budget') ? 'vm' : null, () {
       for (final MapEntry(key: sender, value: (:control, :more, :sends))
           in _senders.entries) {
         if (limit.except.contains(sender)) continue;
@@ -302,7 +383,7 @@ void main() {
         ) {
           final value = limit.value(ids.last);
           return [
-            'root = Out([Out(${limit.before}), '
+            'root = Out([Out(${limit.before}), Out("first"), '
                 '${[for (final id in ids.take(ids.length - 1)) 'Out(${limit.value(id)}), '].join()}'
                 '${control(value)}])',
             more.replaceFirst('VALUE', value),
@@ -320,16 +401,36 @@ void main() {
             final (:sent, :issues) = await _tapLast(
               program(ids, limit.statements),
             );
-            expect(sent, isEmpty, reason: 'as number ${ids.length}');
+            // Compared as text: two maps are never equal.
+            expect('$sent', '[]', reason: 'as number ${ids.length}');
+            // Without a control there is no tap, and the page has one error for
+            // each limit.
+            final id = sender.contains(' a control') ? ids.first : ids.last;
             expect(
               issues,
-              contains(contains(limit.reason(ids.last))),
+              contains(contains(limit.reason(id))),
               reason: 'as number ${ids.length}',
             );
             // A model reads them.
             expect(issues.length, lessThan(ids.length + 5));
           }
         });
+
+        // On a page over its own limit, a loop is empty.
+        if (sender == 'a loop' && !name.startsWith('the budget')) {
+          test('and the other rows of a loop still send', () async {
+            final value = limit.value('a');
+            final (:sent, issues: _) = await _tapLast(
+              [
+                'root = Out([Out(${limit.before}), Out("first"), '
+                    '@Each([{n: $value}, {n: 2}], "r", '
+                    'Out(r.n, @Pay(r.n)))])',
+                limit.statements('a'),
+              ].join('\n'),
+            );
+            expect('$sent', '[(Pay, {amount: 2})]');
+          });
+        }
 
         test('but a complete one goes out in $sender', () async {
           final (:sent, issues: _) = await _tapLast(

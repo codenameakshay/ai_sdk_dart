@@ -115,6 +115,22 @@ void main() {
       expect(_children(session).last.props['text'], 'x' * 512000);
       expect(session.issues, isEmpty);
     });
+
+    test('and a list of records with long texts is still short', () async {
+      final session = await _open(
+        r'root = Text("Rows: " + $rows)',
+        state: {
+          r'$rows': [
+            for (var i = 0; i < 100; i++) {'text': 'x' * 20000},
+          ],
+        },
+      );
+      expect(
+        session.root!.props['text'],
+        'Rows: ${List.filled(100, '[object Object]').join(',')}',
+      );
+      expect(session.issues, isEmpty);
+    });
   });
 
   group('one page builds only so much, with one error,', () {

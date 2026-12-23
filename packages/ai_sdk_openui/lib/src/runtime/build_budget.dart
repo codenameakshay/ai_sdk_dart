@@ -49,11 +49,13 @@ int _units(String text) => textSize(text.length);
 
 /// How much [value] holds: 1 for each item and field, also in the lists,
 /// records and components in it, and [text] for each text and name of a
-/// field. Stops soon after [most].
+/// field. Stops soon after [most]. Without [records], a record or a component
+/// counts 1, whatever it holds.
 int sizeOf(
   Object? value, {
   int most = 1 << 30,
   int Function(String text) text = _units,
+  bool records = true,
 }) {
   var size = 0;
   void count(Object? value) {
@@ -65,13 +67,13 @@ int sizeOf(
           if (size > most) return;
           count(item);
         }
-      case Map():
+      case Map() when records:
         for (final MapEntry(:key, :value) in value.entries) {
           if (size > most) return;
           size += text('$key');
           count(value);
         }
-      case ElementNode(:final props):
+      case ElementNode(:final props) when records:
         count(props);
     }
   }
@@ -80,8 +82,14 @@ int sizeOf(
   return size;
 }
 
-/// Whether [value] is over [maxTextLength] as text.
-bool isTooLong(Object? value) =>
+/// Whether [value] is over [maxTextLength] as text. With [records] false, as
+/// the text that `+` makes of it: there a record is "[object Object]".
+bool isTooLong(Object? value, {bool records = true}) =>
     value is! String &&
-    sizeOf(value, most: maxTextLength, text: (text) => text.length) >
+    sizeOf(
+          value,
+          most: maxTextLength,
+          text: (text) => text.length,
+          records: records,
+        ) >
         maxTextLength;

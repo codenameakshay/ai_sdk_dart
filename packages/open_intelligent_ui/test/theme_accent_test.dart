@@ -71,6 +71,71 @@ void main() {
     expect(scheme.onPrimary, const Color(0xFFFFFFFF));
   });
 
+  for (final (box, accent, shown) in [
+    // The same color, and one that is close to it: the ink of the box.
+    ('#00695C', _teal, const Color(0xFFFFFFFF)),
+    ('rgb(0, 95, 88)', _teal, const Color(0xFFFFFFFF)),
+    ('#FFD54F', const Color(0xFFFFC107), const Color(0xFF0D0D0D)),
+    ('#00695CFF', _teal, OpenUiTheme.light.ink),
+    // Colors that the accent stands out from, the app's own, and a gradient.
+    ('#E0F2F1', _teal, _teal),
+    ('#000000', const Color(0xFFFFC107), const Color(0xFFFFC107)),
+    ('surface', const Color(0xFFFFC107), const Color(0xFFFFC107)),
+    ('linear-gradient(#00695C, #004D40)', _teal, _teal),
+  ]) {
+    testWidgets('what acts stands out from a $box box', (tester) async {
+      await pumpProgram(tester, """
+root = Box([Button("Go", @ToAssistant("go")), Slider(\$n, 0, 10, 1, "Count"), Checkbox(\$on, "Pack")], "col", 2, 4, "$box")
+\$n = 4
+\$on = true""", theme: OpenUiTheme.light.copyWith(accent: accent));
+      await tester.pumpAndSettle();
+      expect(_fills(tester), contains(shown));
+      if (shown != accent) {
+        final painted = OpenUiTheme.light.bg(box);
+        expect(_fills(tester).difference({painted}), isNot(contains(accent)));
+      }
+      expect(
+        tester.widget<SliderTheme>(find.byType(SliderTheme)).data.thumbColor,
+        shown,
+      );
+      final go = tester.element(find.text('Go'));
+      expect(
+        _contrast(
+          tester.widget<Text>(find.text('Go')).style?.color ??
+              DefaultTextStyle.of(go).style.color!,
+          shown,
+        ),
+        greaterThanOrEqualTo(4.5),
+      );
+    });
+  }
+
+  testWidgets('a chosen Pressable in the color of the accent shows its mark', (
+    tester,
+  ) async {
+    Set<Color> marks() => {
+      for (final box in tester.widgetList<Container>(find.byType(Container)))
+        if (box.decoration case BoxDecoration(
+          shape: BoxShape.circle,
+          :final color?,
+        ))
+          color,
+    };
+    final theme = OpenUiTheme.light.copyWith(accent: _teal);
+    for (final (box, shown) in [
+      ('#00695C', const Color(0xFFFFFFFF)),
+      ('#E0F2F1', _teal),
+    ]) {
+      await pumpProgram(
+        tester,
+        'root = Pressable([Text("Pick me")], @ToAssistant("go"), true, 4, "$box")',
+        theme: theme,
+      );
+      await tester.pumpAndSettle();
+      expect(marks(), {shown}, reason: box);
+    }
+  });
+
   test('without an accent the theme is as it was', () {
     for (final theme in [OpenUiTheme.light, OpenUiTheme.dark]) {
       expect(theme.accent, theme.ink);

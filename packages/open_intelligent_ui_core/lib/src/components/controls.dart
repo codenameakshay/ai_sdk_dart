@@ -565,6 +565,7 @@ Widget buildPressable(BuildContext context, OpenUiNode node) {
       );
   final background = node.props['background'];
   final on = theme.inkOn(background);
+  final onBox = accentOn(theme, background);
   final padding = theme.spaceOf(node.props.number('padding'));
   final shape = BorderRadius.circular(radius);
   final reduce = MediaQuery.maybeDisableAnimationsOf(context) ?? false;
@@ -578,12 +579,14 @@ Widget buildPressable(BuildContext context, OpenUiNode node) {
   );
   if (on != null) {
     content = OpenUiThemeScope(
-      theme: theme.withInk(on),
+      theme: onBox.withInk(on),
       child: DefaultTextStyle.merge(
         style: TextStyle(color: on),
         child: content,
       ),
     );
+  } else if (!identical(onBox, theme)) {
+    content = OpenUiThemeScope(theme: onBox, child: content);
   }
   final ring = selected && !hasRow;
   return ActionGate(
@@ -632,7 +635,7 @@ Widget buildPressable(BuildContext context, OpenUiNode node) {
                       borderRadius: shape,
                       border: Border.all(
                         color: ring
-                            ? theme.accent.withValues(alpha: 0.2)
+                            ? onBox.accent.withValues(alpha: 0.2)
                             : Colors.transparent,
                       ),
                     ),
@@ -659,12 +662,12 @@ Widget buildPressable(BuildContext context, OpenUiNode node) {
                         height: 18,
                         alignment: Alignment.center,
                         decoration: BoxDecoration(
-                          color: theme.accent,
+                          color: onBox.accent,
                           shape: BoxShape.circle,
                         ),
                         child: CustomPaint(
                           size: const Size.square(12),
-                          painter: _CheckMark(theme.checkInk),
+                          painter: _CheckMark(onBox.checkInk),
                         ),
                       ),
                     ),

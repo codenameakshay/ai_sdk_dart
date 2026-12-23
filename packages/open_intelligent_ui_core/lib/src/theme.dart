@@ -236,7 +236,8 @@ final class OpenUiTheme extends ThemeExtension<OpenUiTheme> {
   ///     .copyWith(accent: scheme.primary, onAccent: scheme.onPrimary);
   /// ```
   ///
-  /// Choose one that stands out from [canvas] by 3:1 or more.
+  /// Choose one that stands out from [canvas] by 3:1 or more. In a box that the
+  /// model painted in a color too close to it, the readable ink replaces it.
   Color get accent => _accent ?? ink;
 
   /// Text and icons on [accent]. When unset, [onInk] on the default accent, and
@@ -821,6 +822,31 @@ final class OpenUiTheme extends ThemeExtension<OpenUiTheme> {
       components: t < 0.5 ? components : other.components,
     );
   }
+}
+
+/// [theme] for content on a box that the model gave [background].
+///
+/// The app chose its accent for its own canvas. On a raw color that it does not
+/// stand out from, by 3:1, the readable ink takes its place.
+OpenUiTheme accentOn(OpenUiTheme theme, Object? background) {
+  final accent = theme._accent;
+  if (accent == null || background is! String || theme._isToken(background)) {
+    return theme;
+  }
+  final color = theme.bg(background);
+  if (color == null) return theme;
+  final box = Color.alphaBlend(color, theme.canvas);
+  double contrast(Color color) {
+    final a = Color.alphaBlend(color, box).computeLuminance();
+    final b = box.computeLuminance();
+    return (math.max(a, b) + 0.05) / (math.min(a, b) + 0.05);
+  }
+
+  final ink = theme.inkOn(background) ?? theme.ink;
+  final found = contrast(accent);
+  return found < 3 && contrast(ink) > found
+      ? theme.copyWith(accent: ink)
+      : theme;
 }
 
 /// Provides an [OpenUiTheme] to the views and components below it, with no

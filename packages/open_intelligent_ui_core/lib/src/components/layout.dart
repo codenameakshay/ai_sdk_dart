@@ -117,10 +117,15 @@ Widget buildBox(BuildContext context, OpenUiNode node) {
   box = _sized(context, box, node, width: !MediaRowSlot.of(context));
 
   final ink = theme.inkOn(background);
-  if (ink == null) return box;
+  final onBox = accentOn(theme, background);
+  if (ink == null) {
+    return identical(onBox, theme)
+        ? box
+        : OpenUiThemeScope(theme: onBox, child: box);
+  }
   return DefaultTextStyle.merge(
     style: TextStyle(color: ink),
-    child: OpenUiThemeScope(theme: theme.withInk(ink), child: box),
+    child: OpenUiThemeScope(theme: onBox.withInk(ink), child: box),
   );
 }
 

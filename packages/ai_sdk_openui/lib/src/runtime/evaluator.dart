@@ -250,11 +250,18 @@ final class ElementTrail {
   /// a result still holds counts: each time a result is resolved again, the
   /// lists and records of a `$variable` in it expand.
   Object? visitExpression(Ast expression, Object? Function() resolve) {
-    if (_againDepth > 0) _spend(expression, 1);
-    // What a variable holds is visited itself.
-    return expression is StateRefNode
-        ? resolve()
-        : _open(expression, 0, resolve);
+    final again = _againDepth;
+    if (again > 0) _spend(expression, 1);
+    // What it gives is new, not a result that is resolved once more.
+    _againDepth = 0;
+    try {
+      // What a variable holds is visited itself.
+      return expression is StateRefNode
+          ? resolve()
+          : _open(expression, 0, resolve);
+    } finally {
+      _againDepth = again;
+    }
   }
 
   T _open<T>(Object source, int cost, T Function() resolve) {
@@ -273,9 +280,10 @@ final class ElementTrail {
     }
   }
 
-  /// Counts [el], which has nothing to resolve.
+  /// Counts [el], which has nothing to resolve. In a result that is resolved
+  /// once more it is counted already.
   void visitStatic(ElementNode el) {
-    if (_repeatDepth > 0) _spend(el, _sizeOf(el));
+    if (_repeatDepth > 0 && _againDepth == 0) _spend(el, _sizeOf(el));
   }
 
   /// Notes that `$variable` [name] gave [value].

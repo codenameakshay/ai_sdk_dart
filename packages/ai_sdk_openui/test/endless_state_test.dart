@@ -262,6 +262,17 @@ void main() {
     expect(session.errors, isEmpty);
   });
 
+  test('a component of a shared component counts once in each row', () {
+    final rows = List.filled(2500, 1).join(', ');
+    final session = _open(
+      'root = Out(@Each([$rows], "i", Out(Out(\$card))))\n'
+      '\$name = "n"\n'
+      r'$card = [Out([$name, Out("a"), Out("b"), Out("c")])]',
+    );
+    expect(_texts(session).where((text) => text == 'c'), hasLength(2500));
+    expect(session.errors, isEmpty);
+  });
+
   test('components in components of a loop take no extra time', () {
     final session = _open(
       'root = Out(@Each(["a"], "i", ${'Out(' * 40}i${')' * 40}))',

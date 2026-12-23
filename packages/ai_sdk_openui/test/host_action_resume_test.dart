@@ -921,27 +921,36 @@ void main() {
       });
     });
 
-    test('of a restored session does not copy a value that an earlier '
-        'session read from a record', () async {
-      final host = _Host(failures: 9);
-      const program =
-          r'$t = 0'
-          '\n'
-          'root = Out([a, b])\n'
-          r'a = Out(1, Action([@Set($t, $bill.total)]))'
-          '\n'
-          r'b = Out(2, Action([@Order(), @Set($t, 0), @Pay($t)]))';
-      final records = [
-        BoundRecord('bill', {'total': 424242}),
-      ];
-      final before = host.open(program, records: records);
-      await _tap(before, index: 1, node: 'a');
-      final s = host.open(program, records: records, state: _saved(before));
-      await _tap(s, index: 2);
-      expect(host.named('Pay').single.params, {'amount': 424242});
-      expect(s.state[r'$t'], 0);
-      expect(jsonEncode(s.state), isNot(contains('424242')));
-    });
+    for (final again in [true, false]) {
+      test(
+        'of a restored session does not copy a value that an earlier '
+        'session read from a record (given the record again: $again)',
+        () async {
+          final host = _Host(failures: 9);
+          const program =
+              r'$t = 0'
+              '\n'
+              'root = Out([a, b])\n'
+              r'a = Out(1, Action([@Set($t, $bill.total)]))'
+              '\n'
+              r'b = Out(2, Action([@Order(), @Set($t, 0), @Pay($t)]))';
+          final records = [
+            BoundRecord('bill', {'total': 424242}),
+          ];
+          final before = host.open(program, records: records);
+          await _tap(before, index: 1, node: 'a');
+          final s = host.open(
+            program,
+            records: again ? records : const [],
+            state: _saved(before),
+          );
+          await _tap(s, index: 2);
+          expect(host.named('Pay').single.params, {'amount': 424242});
+          expect(s.state[r'$t'], 0);
+          expect(jsonEncode(s.state), isNot(contains('424242')));
+        },
+      );
+    }
 
     for (final (name, program) in [
       (

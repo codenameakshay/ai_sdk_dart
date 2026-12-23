@@ -1010,7 +1010,7 @@ final class OpenUiSession {
   /// Whether [node] of [plan] can hold a value from a host's record. A loop
   /// variable is a literal by now, so the plan's `@Each` lists count too.
   bool _readsRecord(ActionPlan plan, Ast? node, PlanRetry? retry) {
-    if (_bound.isEmpty) return false;
+    if (!_hasRecordValues(retry)) return false;
     final lists = <Ast>[...plan.eachLists];
     if (plan.source case final source?) {
       walkAst(source, (n) {
@@ -1022,8 +1022,15 @@ final class OpenUiSession {
     return _fromRecord([node, ...lists], retry);
   }
 
+  /// Also true without a record: a restored `$variable` can hold a value from
+  /// one the host no longer gives.
+  bool _hasRecordValues(PlanRetry? retry) =>
+      _bound.isNotEmpty ||
+      _recordVariables.isNotEmpty ||
+      (retry?.beforeFromRecord.isNotEmpty ?? false);
+
   bool _fromRecord(Iterable<Ast?> nodes, PlanRetry? retry) =>
-      _bound.isNotEmpty &&
+      _hasRecordValues(retry) &&
       _refsOf(nodes).any(
         (name) =>
             _bound.containsKey(name) ||

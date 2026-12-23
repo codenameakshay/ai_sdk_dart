@@ -139,7 +139,6 @@ import 'package:material_ui/material_ui.dart';
 void main() => runApp(const MyApp());
 
 final chat = ChatController();
-final title = ValueNotifier('No table yet');
 
 final agent = ToolLoopAgent(
   model: MockLanguageModelV4(
@@ -160,7 +159,7 @@ final bookTable = tool(
     'required': ['guests'],
   }),
   approvalPolicy: ToolApprovalPolicy.always, // ask the user first
-  execute: (input, _) async => title.value = 'Booked for ${input['guests']}',
+  execute: (input, _) async => 'Booked for ${input['guests']}.',
 );
 
 class MyApp extends StatelessWidget {
@@ -169,12 +168,7 @@ class MyApp extends StatelessWidget {
   @override
   Widget build(BuildContext context) => MaterialApp(
     home: Scaffold(
-      appBar: AppBar(
-        title: ValueListenableBuilder(
-          valueListenable: title,
-          builder: (context, text, _) => Text(text),
-        ),
-      ),
+      appBar: AppBar(title: const Text('Table for two')),
       body: AiChatScaffold(
         controller: chat,
         agent: agent,
@@ -185,7 +179,7 @@ class MyApp extends StatelessWidget {
 }
 ```
 
-Run it with `flutter run -d chrome`, or on any device. Send any message, and the app asks you to approve or deny `bookTable`. Approve it, and your function runs: the title changes to "Booked for 2". Deny it, and the title stays. The mock says the same either way.
+Run it with `flutter run -d chrome`, or on any device. Send any message, and the app asks you to approve or deny `bookTable`. Approve it, and your function runs: the card shows "Booked for 2." Deny it, and the card shows that the call was refused. The mock says the same either way.
 
 **`material_ui`:** new apps use it since Flutter 3.50. Our widgets work there, and need [one wrapper](https://github.com/codenameakshay/ai_sdk_dart/blob/main/docs/material-ui.md) to use your own colors and language. With an older Flutter, from 3.41.3, import `package:flutter/material.dart` instead.
 
@@ -232,7 +226,7 @@ export CHAT_SECRET=$(openssl rand -base64 32)
 dart run
 ```
 
-**The app:** in that app, run `flutter pub add ai_sdk_conversation ai_sdk_remote`, delete `agent`, `bookTable`, `title` and `appBar:`, and replace `chat` and `body:`:
+**The app:** in the chat above, run `flutter pub add ai_sdk_conversation ai_sdk_remote`. Then delete `agent` and `bookTable`, and replace `chat` and the `body:` of the `Scaffold`:
 
 ```dart
 import 'package:ai_sdk_conversation/ai_sdk_conversation.dart';

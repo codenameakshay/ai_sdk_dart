@@ -19,6 +19,12 @@ abstract interface class ConversationBackend {
   Future<void> send(String text);
   Future<void> interrupt();
   Future<void> restore(Map<String, dynamic> encoded);
+
+  /// Answers the tool approval with [approvalId].
+  ///
+  /// The backends of this package do nothing when that approval is already
+  /// answered or no longer waits. [ConversationChatController] reports the
+  /// second case as its error.
   Future<void> respondToApproval({
     required String approvalId,
     required bool approved,
@@ -488,6 +494,7 @@ class ConversationChatController extends ChatController {
   }) {
     if (isDisposed) return;
     final generation = _operationGeneration;
+    final before = conversationController.backend.conversation;
     unawaited(
       conversationController
           .respondToApproval(
@@ -495,12 +502,37 @@ class ConversationChatController extends ChatController {
             approved: approved,
             reason: reason,
           )
+          .then((_) {
+            // A second tap on an answered question is harmless. Any other
+            // answer that changed nothing has to show, or it would look given.
+            if (identical(
+                  before,
+                  conversationController.backend.conversation,
+                ) &&
+                !_isOpenOrAnswered(before, approvalId)) {
+              throw StateError(
+                'No approval with the id "$approvalId" waits for an answer.',
+              );
+            }
+          })
           .catchError((error) {
             if (generation != _operationGeneration || isDisposed) return;
             _conversationError = error;
             _conversationStatus = ChatStatus.error;
             notifyListenersSafely(immediate: true, status: true);
           }),
+    );
+  }
+
+  static bool _isOpenOrAnswered(Conversation conversation, String approvalId) {
+    final current = _currentAssistant(conversation);
+    return conversation.messages.any(
+      (message) => message.parts.whereType<ApprovalPart>().any(
+        (part) =>
+            (part.approvalId ?? part.id) == approvalId &&
+            (part.status != ApprovalStatus.pending ||
+                identical(message, current)),
+      ),
     );
   }
 
@@ -540,7 +572,7 @@ class ConversationChatController extends ChatController {
 
   void _refreshFromSnapshot() {
     if (isDisposed) return;
-    final assistant = _lastAssistantForCurrentTurn();
+    final assistant = _currentAssistant(_snapshot);
     if (_conversationError != null) {
       _conversationStatus = ChatStatus.error;
     } else if (_sending && (_awaitingBackendSnapshot || assistant == null)) {
@@ -562,29 +594,8 @@ class ConversationChatController extends ChatController {
     notifyListenersSafely(immediate: true, status: true, content: true);
   }
 
-  ConversationMessage? _lastAssistant() {
-    for (final message in _snapshot.messages.reversed) {
-      if (message.role == ConversationRole.assistant) return message;
-    }
-    return null;
-  }
-
-  ConversationMessage? _lastAssistantForCurrentTurn() {
-    var lastUserIndex = -1;
-    for (var i = 0; i < _snapshot.messages.length; i++) {
-      if (_snapshot.messages[i].role == ConversationRole.user) {
-        lastUserIndex = i;
-      }
-    }
-    for (var i = _snapshot.messages.length - 1; i > lastUserIndex; i--) {
-      final message = _snapshot.messages[i];
-      if (message.role == ConversationRole.assistant) return message;
-    }
-    return null;
-  }
-
   List<LanguageModelV4ToolApprovalRequestPart> _pendingApprovals() {
-    final assistant = _lastAssistant();
+    final assistant = _currentAssistant(_snapshot);
     if (assistant == null) return const [];
     final calls = {
       for (final part in assistant.parts.whereType<ToolCallPart>())
@@ -622,6 +633,15 @@ class ConversationChatController extends ChatController {
       unawaited(conversationController.dispose());
     }
   }
+}
+
+/// The last assistant message after the last user message, if any.
+ConversationMessage? _currentAssistant(Conversation conversation) {
+  for (final message in conversation.messages.reversed) {
+    if (message.role == ConversationRole.user) return null;
+    if (message.role == ConversationRole.assistant) return message;
+  }
+  return null;
 }
 
 class _PendingMessageEdit {
@@ -1743,7 +1763,9 @@ class RemoteConversationBackend
     required RemoteConversationTransport transport,
     required Conversation initial,
   }) : _transport = transport,
-       _conversation = initial;
+       _conversation = initial {
+    _syncApprovalRoundFromConversation();
+  }
 
   final RemoteConversationTransport _transport;
   Conversation _conversation;
@@ -1920,11 +1942,13 @@ class RemoteConversationBackend
 
   void _syncApprovalRoundFromConversation() {
     final pending = <String, ApprovalPart>{};
-    for (final message in _conversation.messages) {
-      for (final part in message.parts.whereType<ApprovalPart>()) {
-        if (part.status == ApprovalStatus.pending) {
-          pending[_approvalId(part)] = part;
-        }
+    // A new user message replaces an open question of an earlier turn.
+    final assistant = _currentAssistant(_conversation);
+    for (final part
+        in assistant?.parts.whereType<ApprovalPart>() ??
+            const <ApprovalPart>[]) {
+      if (part.status == ApprovalStatus.pending) {
+        pending[_approvalId(part)] = part;
       }
     }
     if (pending.isEmpty) {

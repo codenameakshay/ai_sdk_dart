@@ -6,6 +6,7 @@ import 'dart:ui' as ui;
 import 'package:flutter/foundation.dart' show defaultTargetPlatform, kIsWeb;
 import 'package:flutter/gestures.dart' show PointerDeviceKind;
 import 'package:material_ui/material_ui.dart';
+import 'package:flutter/semantics.dart' show OrdinalSortKey;
 import 'package:flutter/services.dart';
 import 'package:flutter_map/flutter_map.dart' as fm;
 import 'package:latlong2/latlong.dart' as ll;
@@ -969,32 +970,38 @@ class _StreetMapState extends State<StreetMap> with TickerProviderStateMixin {
               first: visible.indexWhere((p) => p.label == selected),
               world: world,
             );
-            return fm.MarkerLayer(
-              markers: [
-                for (final p in ordered)
-                  fm.Marker(
-                    key: repeats ? null : ValueKey('pin:${p.key}'),
-                    point: p.point,
-                    width: style.size.width,
-                    height: style.size.height,
-                    // The place is under the middle of the 34px face.
-                    alignment: Alignment(0, 1 - 34 / style.size.height),
-                    child: FocusTraversalOrder(
-                      order: NumericFocusOrder(pinOrder[p.key]!.toDouble()),
-                      child: _Pin(
-                        place: p,
-                        style: style,
-                        selected: selected == p.label,
-                        showLabel: shown.contains(pinOrder[p.key]),
-                        popIn: _popped.add(p.key),
-                        onTap: () {
-                          widget.selection.set(p.label);
-                          _setExpanded(false);
-                        },
+            // A node of their own: the order of the pins counts only among
+            // neighbours, and the buttons of the map lie between them.
+            return Semantics(
+              container: true,
+              explicitChildNodes: true,
+              child: fm.MarkerLayer(
+                markers: [
+                  for (final p in ordered)
+                    fm.Marker(
+                      key: repeats ? null : ValueKey('pin:${p.key}'),
+                      point: p.point,
+                      width: style.size.width,
+                      height: style.size.height,
+                      // The place is under the middle of the 34px face.
+                      alignment: Alignment(0, 1 - 34 / style.size.height),
+                      child: FocusTraversalOrder(
+                        order: NumericFocusOrder(pinOrder[p.key]!.toDouble()),
+                        child: _Pin(
+                          place: p,
+                          style: style,
+                          selected: selected == p.label,
+                          showLabel: shown.contains(pinOrder[p.key]),
+                          popIn: _popped.add(p.key),
+                          onTap: () {
+                            widget.selection.set(p.label);
+                            _setExpanded(false);
+                          },
+                        ),
                       ),
                     ),
-                  ),
-              ],
+                ],
+              ),
             );
           },
         ),
@@ -1503,7 +1510,13 @@ class _GlassState extends State<_Glass> {
       ),
     );
     if (widget.tooltip != null) {
-      box = Tooltip(message: widget.tooltip!, child: box);
+      // The label above has the name. In semantics, the tooltip of the first
+      // button would become the one of the whole map.
+      box = Tooltip(
+        message: widget.tooltip!,
+        excludeFromSemantics: true,
+        child: box,
+      );
     }
     return box;
   }
@@ -1850,7 +1863,9 @@ class _PinState extends State<_Pin> with SingleTickerProviderStateMixin {
     return Semantics(
       button: true,
       selected: selected,
-      label: place.label,
+      // With the number that the pin shows. An emoji has none.
+      label: numbered ? '${place.order + 1}, ${place.label}' : place.label,
+      sortKey: OrdinalSortKey(place.order.toDouble()),
       excludeSemantics: true,
       child: FocusableActionDetector(
         mouseCursor: SystemMouseCursors.click,

@@ -141,7 +141,9 @@ Messages that retain the same identity and occurrence keep their ids; new entrie
 `addToolApprovalResponse({approvalId, approved, reason})` (for tools with `needsApproval`).
 
 A tool that ran before a stop or an error is not forgotten: the next request, also from `reload()`,
-has the call and its result, so the model does not need to ask for it again. The controller keeps
+has the call and its result, so the model does not need to ask for it again. One case is not covered:
+the model called several tools at once, and another one was still running or waiting for an approval.
+Make a tool that must not run twice check that itself. The controller keeps
 them in memory. They are not in `messages`, so they are lost if you save and restore that list. Use
 a [conversation backend](#conversation-backends) to keep them.
 

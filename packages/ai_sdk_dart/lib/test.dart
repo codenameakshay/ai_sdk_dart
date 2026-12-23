@@ -6,9 +6,7 @@
 /// ```dart
 /// import 'package:ai_sdk_dart/test.dart';
 ///
-/// final model = MockLanguageModelV4(
-///   response: [MockTextPart('Hello, world!')],
-/// );
+/// final model = MockLanguageModelV4(response: [mockText('Hello, world!')]);
 /// ```
 library;
 

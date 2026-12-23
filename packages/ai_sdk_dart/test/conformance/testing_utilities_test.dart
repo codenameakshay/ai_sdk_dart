@@ -75,6 +75,116 @@ void main() {
         expect(result.usage?.outputTokens.total, 5);
       });
 
+      test(
+        'responses plays a tool loop in generateText and streamText',
+        () async {
+          MockLanguageModelV4 model() => MockLanguageModelV4(
+            responses: [
+              [
+                mockToolCall(toolName: 'getWeather', input: {'city': 'Paris'}),
+              ],
+              [mockText('It is sunny.')],
+            ],
+          );
+          final cities = <Object?>[];
+          final tools = {
+            'getWeather': tool<Map<String, dynamic>, String>(
+              inputSchema: jsonSchema({'type': 'object'}),
+              execute: (input, _) async {
+                cities.add(input['city']);
+                return 'sunny';
+              },
+            ),
+          };
+
+          final generated = await generateText(
+            model: model(),
+            prompt: 'hi',
+            tools: tools,
+            maxSteps: 5,
+          );
+          final streamed = await streamText(
+            model: model(),
+            prompt: 'hi',
+            tools: tools,
+            maxSteps: 5,
+          );
+
+          expect(generated.text, 'It is sunny.');
+          expect(await streamed.text, 'It is sunny.');
+          expect(cities, ['Paris', 'Paris']);
+          for (final steps in [generated.steps, await streamed.steps]) {
+            expect(steps.map((step) => step.finishReason), [
+              LanguageModelV4FinishReason.toolCalls,
+              LanguageModelV4FinishReason.stop,
+            ]);
+            expect(steps.map((step) => step.rawFinishReason), [
+              'tool_calls',
+              'stop',
+            ]);
+          }
+        },
+      );
+
+      test(
+        'responses shares one position and repeats the last entry',
+        () async {
+          final model = MockLanguageModelV4(
+            responses: [
+              [mockText('one')],
+              [mockText('two')],
+              [mockText('three')],
+            ],
+            finishReason: LanguageModelV4FinishReason.length,
+            rawFinishReason: 'max_tokens',
+          );
+          final first = await generateText(model: model, prompt: 'hi');
+          final second = await streamText(model: model, prompt: 'hi');
+
+          expect(first.text, 'one');
+          expect(first.finishReason, LanguageModelV4FinishReason.length);
+          expect(first.rawFinishReason, 'max_tokens');
+          expect(await second.text, 'two');
+          for (var i = 0; i < 2; i++) {
+            final result = await generateText(model: model, prompt: 'hi');
+            expect(result.text, 'three');
+          }
+        },
+      );
+
+      test('response keeps finishReason for a tool call', () async {
+        final model = MockLanguageModelV4(
+          response: [mockToolCall(toolName: 'getWeather', input: const {})],
+        );
+        final result = await generateText(
+          model: model,
+          prompt: 'hi',
+          tools: {
+            'getWeather': tool<Map<String, dynamic>, String>(
+              inputSchema: jsonSchema({'type': 'object'}),
+              execute: (_, _) async => 'sunny',
+            ),
+          },
+        );
+        expect(result.finishReason, LanguageModelV4FinishReason.stop);
+      });
+
+      test('refuses response with responses, and empty responses', () {
+        expect(
+          () => MockLanguageModelV4(
+            response: [mockText('a')],
+            responses: [
+              [mockText('b')],
+            ],
+          ),
+          throwsA(isA<AssertionError>()),
+        );
+        expect(
+          () => MockLanguageModelV4(responses: []),
+          throwsA(isA<AssertionError>()),
+        );
+      });
+
       test('mockText helper creates LanguageModelV4TextPart', () {
         final part = mockText('hello');
         expect(part.text, 'hello');

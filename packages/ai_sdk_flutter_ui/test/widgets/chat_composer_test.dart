@@ -44,6 +44,95 @@ void main() {
       expect(find.text('  hi there  '), findsNothing);
     });
 
+    group('the padding at the bottom', () {
+      /// What the view reports, in physical pixels.
+      void view(
+        WidgetTester tester, {
+        required double inset,
+        required double padding,
+      }) {
+        tester.view
+          ..physicalSize = const Size(1206, 2622)
+          ..devicePixelRatio = 3
+          ..viewPadding = const FakeViewPadding(bottom: 102)
+          ..viewInsets = FakeViewPadding(bottom: inset)
+          ..padding = FakeViewPadding(bottom: padding);
+        addTearDown(tester.view.reset);
+      }
+
+      double space(WidgetTester tester) =>
+          tester.getBottomLeft(find.byType(ChatComposer)).dy -
+          tester
+              .getBottomLeft(find.byKey(const ValueKey('chat-composer-field')))
+              .dy;
+
+      Widget chat() => _wrap(
+        Column(
+          children: [
+            const Expanded(child: SizedBox()),
+            ChatComposer(onSend: (_) {}),
+          ],
+        ),
+      );
+
+      testWidgets(
+        'survives the frame in which iOS reports a negative keyboard',
+        (tester) async {
+          view(tester, inset: 0, padding: 102);
+          await tester.pumpWidget(chat());
+          await tester.enterText(find.byType(TextField), 'My draft');
+          await tester.pump();
+          final normal = space(tester);
+          expect(normal, 12 + 34);
+
+          view(tester, inset: -6356430, padding: 102 + 6356430);
+          await tester.pump();
+          expect(tester.takeException(), isNull);
+          expect(space(tester), normal);
+
+          view(tester, inset: 0, padding: 102);
+          await tester.pump();
+          expect(space(tester), normal);
+          expect(find.text('My draft'), findsOneWidget);
+          expect(
+            tester
+                .state<EditableTextState>(find.byType(EditableText))
+                .widget
+                .focusNode
+                .hasFocus,
+            isTrue,
+          );
+        },
+      );
+
+      testWidgets('makes room for a bar that floats over the body', (
+        tester,
+      ) async {
+        view(tester, inset: 0, padding: 102);
+        await tester.pumpWidget(
+          MaterialApp(
+            home: Scaffold(
+              extendBody: true,
+              bottomNavigationBar: const SizedBox(height: 90),
+              body: Column(
+                children: [
+                  const Expanded(child: SizedBox()),
+                  ChatComposer(onSend: (_) {}),
+                ],
+              ),
+            ),
+          ),
+        );
+        expect(space(tester), 12 + 90);
+      });
+
+      testWidgets('is only the margin above an open keyboard', (tester) async {
+        view(tester, inset: 900, padding: 0);
+        await tester.pumpWidget(chat());
+        expect(space(tester), 12);
+      });
+    });
+
     testWidgets('does not send empty/whitespace text', (tester) async {
       var calls = 0;
       await tester.pumpWidget(_wrap(ChatComposer(onSend: (_) => calls++)));

@@ -12,6 +12,8 @@ import 'package:latlong2/latlong.dart' as ll;
 import 'package:path_parsing/path_parsing.dart';
 
 import 'package:open_intelligent_ui_core/open_intelligent_ui_core.dart';
+// ignore: implementation_imports
+import 'package:open_intelligent_ui_core/src/safe_bottom.dart';
 
 /// Shapes and pins live inside a Map, which draws them; alone they are nothing.
 Widget buildMapMarker(BuildContext context, OpenUiNode node) =>
@@ -1320,7 +1322,9 @@ class _StreetMapState extends State<StreetMap> with TickerProviderStateMixin {
     final theme = OpenUiTheme.of(page);
     final inset = MediaQuery.sizeOf(context).width <= 520 ? 12.0 : 24.0;
     // A phone's status bar and home indicator sit inside the reference's inset.
-    final safe = MediaQuery.paddingOf(context);
+    final safe = MediaQuery.paddingOf(
+      context,
+    ).copyWith(bottom: safeBottom(context));
     final overlay = PopScope(
       canPop: false,
       onPopInvokedWithResult: (didPop, _) {

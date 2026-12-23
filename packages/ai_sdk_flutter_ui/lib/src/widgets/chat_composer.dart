@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../theme/ai_motion.dart';
 import 'material_host.dart';
+import 'safe_bottom.dart';
 import 'ui_strings.dart';
 
 /// A message-input row: a text field plus a send button, with optional attach
@@ -122,8 +123,9 @@ class _ChatComposerState extends State<ChatComposer> {
 
     return SafeArea(
       top: false,
+      bottom: false,
       child: Padding(
-        padding: const EdgeInsets.fromLTRB(12, 8, 12, 12),
+        padding: EdgeInsets.fromLTRB(12, 8, 12, 12 + safeBottom(context)),
         child: Row(
           children: [
             if (widget.onAttach != null)

@@ -16,6 +16,14 @@ Future<void> _real(WidgetTester tester, FutureOr<void> Function() body) async {
   await tester.pump();
 }
 
+/// Waits until the chat has the whole answer, however slow the machine is.
+Future<void> _answered(WidgetTester tester) async {
+  final list = tester.widget<ChatMessageList>(find.byType(ChatMessageList));
+  do {
+    await _real(tester, () {});
+  } while (list.controller.isLoading);
+}
+
 final _list = find
     .descendant(
       of: find.byType(ChatMessageList),
@@ -65,7 +73,7 @@ void main() {
       tester,
       () => tester.tap(find.text('Plan three days in Lisbon')),
     );
-    await _real(tester, () {});
+    await _answered(tester);
     expect(find.text('Three days in Lisbon'), findsOneWidget);
 
     await tester.ensureVisible(find.text('Plan my trip'));
@@ -73,7 +81,7 @@ void main() {
     await tester.tap(find.text('Packed'));
     await tester.pump();
     await _real(tester, () => tester.tap(find.text('Plan my trip')));
-    await _real(tester, () {});
+    await _answered(tester);
 
     expect(find.text('Tailor my Lisbon trip'), findsOneWidget);
     await tester.scrollUntilVisible(

@@ -18,10 +18,16 @@ enum ChatStatus {
   /// Idle; no generation in progress.
   ready,
 
-  /// Request submitted; waiting for first token.
+  /// The request is being prepared. With a [ChatController] this is short: it
+  /// ends before the model answers. After an approval, it lasts while the
+  /// approved tools run.
+  ///
+  /// To show that the app waits for the first text, test
+  /// [ChatController.isLoading] with an empty
+  /// [ChatController.streamingContent].
   submitted,
 
-  /// Actively streaming response.
+  /// The run is under way. The first text can still be missing.
   streaming,
 
   /// The turn paused waiting on one or more tool-approval decisions. Supply
@@ -29,7 +35,7 @@ enum ChatStatus {
   /// request is answered the turn resumes automatically.
   awaitingApproval,
 
-  /// An error occurred.
+  /// The last turn failed. See [ChatController.error].
   error,
 }
 
@@ -41,6 +47,8 @@ enum ChatStatus {
 /// message restored by [ChatController.clear], which keeps its original id.
 @immutable
 class ChatMessage {
+  /// Creates an entry. [ChatController] makes these; create one yourself only
+  /// in a test.
   const ChatMessage({
     required this.id,
     required this.message,
@@ -75,20 +83,35 @@ class ChatMessage {
   final LanguageModelV4FinishReason? finishReason;
 }
 
-/// Flutter controller for chat interfaces — mirrors the JS `useChat` hook.
+/// Holds a chat for the UI: the messages, the answer that streams in, approvals
+/// and errors.
 ///
-/// Provides:
-/// - [sendMessage] — submit a new user turn and stream the response
-/// - [append] — add a message without triggering a new generation
-/// - [reload] / [regenerate] — re-run the last assistant turn
-/// - [stop] — cancel the active stream
-/// - [clearError] — clear the current error state
-/// - [addToolApprovalResponse] — inject a tool approval decision mid-stream
-/// - Optimistic assistant message during streaming via [streamingContent]
-/// - Text that streamed before a failure via [errorPartialContent]
-/// - [isLoading] — true while submitted or streaming
-/// - [chatMessages] — [messages] with stable ids and per-turn metadata
+/// ```dart
+/// final chat = ChatController();
+/// await chat.sendMessage(agent: agent, text: 'Hello!');
+/// // Rebuild with a ListenableBuilder, or use AiChatScaffold.
+/// // In State.dispose:
+/// chat.dispose();
+/// ```
+///
+/// - [sendMessage] adds a user message and streams the answer.
+/// - [messages] are the finished messages, and [streamingContent] is the text
+///   of the answer that is under way.
+/// - [stop] ends the answer and keeps its text. [reload] asks for a new one.
+/// - [pendingApprovalRequests] are the tool calls that wait for the user.
+///   Answer them with [addToolApprovalResponse].
+/// - [error] and [errorPartialContent] tell what went wrong.
+///
+/// You own the controller: call [dispose] when the screen goes away. That also
+/// stops a running answer. After that, its methods do nothing.
+///
+/// It is what `useChat` is in the JavaScript AI SDK.
 class ChatController extends StreamingControllerBase {
+  /// Creates a controller that shows [initialMessages].
+  ///
+  /// [generateId] makes the ids of [chatMessages], and has to return a new
+  /// value each time. The `notificationScheduler` is for tests: it decides when
+  /// listeners hear about new text.
   ChatController({
     this.id,
     this.initialMessages = const [],
@@ -107,6 +130,8 @@ class ChatController extends StreamingControllerBase {
   /// Optional identifier for this chat session.
   final String? id;
 
+  /// The messages at the start, for example from storage. [clear] goes back to
+  /// them.
   final List<ModelMessage> initialMessages;
 
   /// Called when a generation completes successfully.
@@ -136,6 +161,11 @@ class ChatController extends StreamingControllerBase {
   late final List<ChatMessage> _initialEntries;
   final List<ChatMessage> _entries = [];
 
+  /// The messages of the chat, oldest first. The answer that is under way is
+  /// not in it: see [streamingContent].
+  ///
+  /// An answer is one message with its text. Its tool calls are in
+  /// [lastToolCalls].
   List<ModelMessage> get messages =>
       List.unmodifiable(_entries.map((entry) => entry.message));
 
@@ -151,10 +181,12 @@ class ChatController extends StreamingControllerBase {
   List<ChatMessage> get chatMessages => List.unmodifiable(_entries);
 
   ChatStatus _status = ChatStatus.ready;
+
+  /// What the chat is doing now.
   ChatStatus get status => _status;
 
-  /// True while the controller is submitted or actively streaming.
-  /// Mirrors the `isLoading` property of the JS `useChat` hook.
+  /// True from the request until the answer is complete, is stopped, fails or
+  /// waits for an approval.
   bool get isLoading =>
       _status == ChatStatus.submitted || _status == ChatStatus.streaming;
 
@@ -166,6 +198,9 @@ class ChatController extends StreamingControllerBase {
   bool get isStreaming => _status == ChatStatus.streaming;
 
   Object? _error;
+
+  /// What made the last turn fail, or null. The next request, [clearError] and
+  /// [clear] remove it.
   Object? get error => _error;
 
   /// Live content of the currently-streaming assistant message.
@@ -376,7 +411,14 @@ class ChatController extends StreamingControllerBase {
     _approvalAgent = null;
   }
 
-  /// Submit [text] as a user message and stream the assistant response.
+  /// Adds [text] as a user message and starts the answer.
+  ///
+  /// The future completes when the answer has started, not when it is complete.
+  /// Listen to the controller, or use [onFinish]. It never throws: a failure
+  /// shows in [error].
+  ///
+  /// A request that is still running is cancelled, and its text is dropped.
+  /// Call [stop] first to keep it.
   Future<void> sendMessage({
     required ToolLoopAgent agent,
     required String text,
@@ -390,7 +432,8 @@ class ChatController extends StreamingControllerBase {
     await _runGeneration(agent, reservedRequestId: requestId);
   }
 
-  /// Add a [message] to the list without triggering generation.
+  /// Adds [message] without asking the model. The model reads it with the next
+  /// request.
   void append(ModelMessage message) {
     if (isDisposed) return;
     _entries.add(ChatMessage(id: _generateId(), message: message));
@@ -480,13 +523,11 @@ class ChatController extends StreamingControllerBase {
     }
   }
 
-  /// Inject a tool-approval response for an in-flight approval request.
+  /// Answers one of the [pendingApprovalRequests].
   ///
-  /// The [approvalId] must match the one emitted in the
-  /// [StreamTextToolApprovalRequestEvent].  [approved] controls whether the
-  /// tool call is executed; [reason] is optional context.
-  ///
-  /// Mirrors the JS `useChat` `addToolApprovalResponse()` method.
+  /// [approvalId] is the `approvalId` of the request. With [approved] false,
+  /// the tool does not run, and the model reads [reason]. When the last open
+  /// request has its answer, the turn goes on by itself.
   void addToolApprovalResponse({
     required String approvalId,
     required bool approved,
@@ -952,7 +993,10 @@ class ChatController extends StreamingControllerBase {
     } catch (_) {}
   }
 
-  /// Cancel the active stream.
+  /// Ends the running answer. Its text stays in [messages], with the status
+  /// [ConversationMessageStatus.interrupted] in [chatMessages].
+  ///
+  /// It also drops open approvals. Use [clearError] to remove an error.
   Future<void> stop() async {
     if (isDisposed) return;
     final generation = ++nextRequestId;
@@ -965,7 +1009,8 @@ class ChatController extends StreamingControllerBase {
     notifyListenersSafely(immediate: true, status: true, content: true);
   }
 
-  /// Remove all messages and reset to initial state.
+  /// Goes back to [initialMessages], and forgets the rest of the chat. A
+  /// running answer is cancelled.
   void clear() {
     if (isDisposed) return;
     final requestId = ++nextRequestId;

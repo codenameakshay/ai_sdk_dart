@@ -10,15 +10,37 @@ import 'package:ai_sdk_remote/ai_sdk_remote.dart';
 import 'chat_controller.dart';
 import 'tool_history.dart';
 
-/// A UI-owned seam for conversation-backed chat implementations.
+/// Where a chat that you can store gets its answers.
 ///
-/// Adapters own conversion at the backend boundary. Restoring a snapshot only
-/// decodes data; it never calls a tool or a provider.
+/// Use [LocalConversationBackend] for an agent in the app, or
+/// [RemoteConversationBackend] for a server. Implement it for a source of your
+/// own. Restoring a snapshot must only decode data: it must not call a tool or
+/// a model.
 abstract interface class ConversationBackend {
+  /// The conversation now, with the part of the answer that has arrived.
   Conversation get conversation;
+
+  /// Gives the whole conversation after each change.
   Stream<Conversation> get changes;
+
+  /// Adds [text] as a user message and gets the answer. A running answer is
+  /// stopped first.
+  ///
+  /// The future completes when the answer is complete, was stopped, or waits
+  /// for an approval. When the run fails, the answer gets the status
+  /// [ConversationMessageStatus.failed]. [RemoteConversationBackend] also
+  /// throws the error, and [LocalConversationBackend] does not.
   Future<void> send(String text);
+
+  /// Stops the running answer. What has arrived stays, with the status
+  /// [ConversationMessageStatus.interrupted].
   Future<void> interrupt();
+
+  /// Replaces the conversation with a stored one, as `ConversationCodec.encode`
+  /// wrote it. A running answer is stopped first.
+  ///
+  /// The backends of this package throw when the data is not valid, and then
+  /// keep the conversation that they had.
   Future<void> restore(Map<String, dynamic> encoded);
 
   /// Answers the tool approval with [approvalId].
@@ -31,34 +53,55 @@ abstract interface class ConversationBackend {
     required bool approved,
     String? reason,
   });
+
+  /// Stops the running answer and closes [changes]. After it, the other methods
+  /// of the backends in this package throw a [StateError].
   Future<void> dispose();
 }
 
-/// Describes whether a failed conversation turn can be retried safely.
+/// Whether the last turn can be asked again, and why not.
 enum ConversationRetryAvailability {
+  /// It can be asked again.
   available,
+
+  /// The last turn did not fail.
   noFailedTurn,
+
+  /// A tool call waits for the user. Answer it instead.
   pendingApproval,
+
+  /// A tool may have run in the last turn, and a retry could do its work twice.
   unsafe,
+
+  /// The backend is not a [ConversationRetryBackend].
   unsupported,
 }
 
+/// Tells whether [ConversationRetryBackend.retryLastTurn] can be used now.
 class ConversationRetryInfo {
+  /// Creates the information, for a backend of your own.
   const ConversationRetryInfo(this.availability, {this.reason});
 
+  /// Whether a retry is possible, and why not.
   final ConversationRetryAvailability availability;
+
+  /// An English text that explains why a retry is not possible, or null.
   final String? reason;
 
+  /// Whether a retry is possible.
   bool get isAvailable =>
       availability == ConversationRetryAvailability.available;
 }
 
-/// Optional retry capability for conversation backends.
-///
-/// Keeping this separate from [ConversationBackend] preserves source
-/// compatibility for custom backends that do not know how to retry a turn.
+/// A [ConversationBackend] implements it too when it can ask the last question
+/// again.
 abstract interface class ConversationRetryBackend {
+  /// Whether [retryLastTurn] can be used now.
   ConversationRetryInfo get retryInfo;
+
+  /// Removes the failed answer and asks the last question again.
+  ///
+  /// Throws a [ConversationRetryError] when [retryInfo] does not allow it.
   Future<void> retryLastTurn();
 }
 
@@ -75,23 +118,40 @@ abstract interface class ConversationMessageEditBackend {
   Future<void> updateMessage(ConversationMessage message);
 }
 
+/// A retry was refused. Nothing was sent.
 class ConversationRetryError implements Exception {
+  /// Creates an error with a [message].
   ConversationRetryError(this.message);
+
+  /// An English text that explains why.
   final String message;
   @override
   String toString() => message;
 }
 
+/// There is no failed turn to ask again, or a retry could do a tool's work
+/// twice.
 class RetryUnsafeError extends ConversationRetryError {
+  /// Creates an error with a message.
   RetryUnsafeError(super.message);
 }
 
+/// The backend cannot retry, because it is not a [ConversationRetryBackend].
 class RetryUnsupportedError extends ConversationRetryError {
+  /// Creates an error with a message.
   RetryUnsupportedError(super.message);
 }
 
-/// A small controller bridge usable by widgets that need typed snapshots.
+/// Holds a conversation that you can store, for a UI of your own.
+///
+/// With the widgets of this package, pass it to [AiChatScaffold.conversation].
+/// For the API of a [ChatController], wrap it in a
+/// [ConversationChatController].
+///
+/// After [dispose], its methods throw a [StateError].
 class ConversationController {
+  /// Creates a controller for [backend], and disposes it later unless
+  /// [disposeBackend] is false.
   ConversationController(this.backend, {this.disposeBackend = true}) {
     _subscription = backend.changes.listen((value) {
       _conversation = value;
@@ -99,6 +159,7 @@ class ConversationController {
     });
   }
 
+  /// Where the answers come from.
   final ConversationBackend backend;
 
   /// Whether this controller owns and disposes [backend]. Set false when a
@@ -111,24 +172,36 @@ class ConversationController {
   int _restoreGeneration = 0;
   int _restoreOperations = 0;
 
+  /// The latest conversation. Store `ConversationCodec.encode` of it to
+  /// [restore] it later.
   Conversation get conversation => _conversation;
+
+  /// Gives an event after each change of [conversation]. You can listen more
+  /// than once.
   Stream<void> get changes => _listeners.stream;
 
   void _checkNotDisposed() {
     if (_disposed) throw StateError('Conversation controller is disposed');
   }
 
+  /// Adds [text] as a user message and gets the answer. See
+  /// [ConversationBackend.send].
   Future<void> send(String text) {
     _checkNotDisposed();
     return backend.send(text);
   }
 
+  /// Whether [retryLastTurn] can be used now.
   ConversationRetryInfo get retryInfo => backend is ConversationRetryBackend
       ? (backend as ConversationRetryBackend).retryInfo
       : const ConversationRetryInfo(
           ConversationRetryAvailability.unsupported,
           reason: 'This conversation backend does not support retry.',
         );
+
+  /// Removes the failed answer and asks the last question again.
+  ///
+  /// Fails with a [ConversationRetryError] when [retryInfo] does not allow it.
   Future<void> retryLastTurn() {
     _checkNotDisposed();
     final retry = backend;
@@ -142,11 +215,14 @@ class ConversationController {
     );
   }
 
+  /// Stops the running answer and keeps what has arrived.
   Future<void> interrupt() {
     _checkNotDisposed();
     return backend.interrupt();
   }
 
+  /// Replaces the conversation with a stored one. See
+  /// [ConversationBackend.restore].
   Future<void> restore(Map<String, dynamic> encoded) async {
     _checkNotDisposed();
     _restoreGeneration++;
@@ -158,6 +234,8 @@ class ConversationController {
     }
   }
 
+  /// Answers a tool call that waits. See
+  /// [ConversationBackend.respondToApproval].
   Future<void> respondToApproval({
     required String approvalId,
     required bool approved,
@@ -171,6 +249,8 @@ class ConversationController {
     );
   }
 
+  /// Stops listening to the [backend], and disposes it when [disposeBackend] is
+  /// true. A second call does nothing.
   Future<void> dispose() async {
     if (_disposed) return;
     _disposed = true;
@@ -191,6 +271,8 @@ class ConversationController {
 /// underlying controller is disposed when [disposeConversationController] is
 /// true.
 class ConversationChatController extends ChatController {
+  /// Shows [conversationController] as a [ChatController]. It disposes that
+  /// controller later, unless [disposeConversationController] is false.
   ConversationChatController(
     this.conversationController, {
     this.disposeConversationController = true,
@@ -214,7 +296,10 @@ class ConversationChatController extends ChatController {
     _refreshFromSnapshot();
   }
 
+  /// The conversation that this controller shows.
   final ConversationController conversationController;
+
+  /// Whether [dispose] also disposes [conversationController]. True by default.
   final bool disposeConversationController;
   late Conversation _snapshot = conversationController.conversation;
   late final StreamSubscription<void> _conversationSubscription;
@@ -445,6 +530,7 @@ class ConversationChatController extends ChatController {
   List<LanguageModelV4ToolApprovalRequestPart> get pendingApprovalRequests =>
       _pendingApprovals();
 
+  /// Whether [reload] can ask the last question again.
   ConversationRetryInfo get retryInfo => conversationController.retryInfo;
 
   /// Sends through the backend. [agent] is accepted for source compatibility
@@ -710,12 +796,17 @@ ConversationMessage _withText(ConversationMessage m, String text) {
   );
 }
 
-/// Local adapter around [ToolLoopAgent].
+/// Runs a [ToolLoopAgent] in the app and keeps the conversation in a form that
+/// you can store.
 class LocalConversationBackend
     implements
         ConversationBackend,
         ConversationRetryBackend,
         ConversationMessageEditBackend {
+  /// Creates a backend that goes on from `initial`. It sends nothing. A tool
+  /// call in it that still waits for the user can be answered.
+  ///
+  /// The agent stays yours: [dispose] does not dispose its provider.
   LocalConversationBackend({
     required this._agent,
     required Conversation initial,
@@ -1817,12 +1908,15 @@ class LocalConversationBackend
   }
 }
 
-/// Adapter for a server-owned conversation stream.
+/// Gets the answers from your server, through a `RemoteConversationTransport`.
 class RemoteConversationBackend
     implements
         ConversationBackend,
         ConversationRetryBackend,
         ConversationMessageEditBackend {
+  /// Creates a backend that goes on from `initial`. It sends nothing.
+  ///
+  /// [dispose] also disposes the transport, so give each backend its own.
   RemoteConversationBackend({
     required this._transport,
     required Conversation initial,

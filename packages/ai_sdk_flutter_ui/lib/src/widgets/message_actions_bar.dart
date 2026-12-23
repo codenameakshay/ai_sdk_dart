@@ -19,6 +19,8 @@ import 'ui_strings.dart';
 /// )
 /// ```
 class MessageActionsBar extends StatelessWidget {
+  /// Creates a bar with a button for each argument that is set. Without any, it
+  /// is empty.
   const MessageActionsBar({
     super.key,
     this.copyText,

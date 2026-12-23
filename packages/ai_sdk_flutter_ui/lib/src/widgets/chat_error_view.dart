@@ -24,6 +24,8 @@ import 'ui_strings.dart';
 ///   )
 /// ```
 class ChatErrorView extends StatelessWidget {
+  /// Creates a banner. The text of an [error] can hold details that a user
+  /// should not see: pass a [message] to show your own.
   const ChatErrorView({
     super.key,
     required this.error,

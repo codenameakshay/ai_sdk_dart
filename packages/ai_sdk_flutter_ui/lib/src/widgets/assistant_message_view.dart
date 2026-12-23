@@ -40,6 +40,7 @@ typedef ToolApprovalCallback =
 /// as a single text segment. Pure presentation: it themes via
 /// `Theme.of(context)` and reads only its inputs.
 class AssistantMessageView extends StatelessWidget {
+  /// Creates a view of one [message].
   const AssistantMessageView({
     super.key,
     required this.message,

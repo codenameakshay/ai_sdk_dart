@@ -40,14 +40,15 @@ typedef ChatMessageEntryBuilder =
 /// Renders a [ChatController]'s message history as a natural transcript.
 ///
 /// The default composition is Claude-style: **user** messages are soft,
-/// right-aligned bubbles ([ChatMessageBubble]); **assistant** turns render
+/// end-aligned bubbles ([ChatMessageBubble]); **assistant** turns render
 /// flush (no bubble) via [AssistantMessageView] with a small leading marker, so
 /// long answers and rich parts read as prose rather than chat chrome. Before
 /// the first token a [TypingIndicator] shows, then cross-fades into the
 /// streaming text.
 ///
 /// - Listens to the controller and rebuilds as tokens arrive.
-/// - Auto-scrolls to the bottom as new content appears (honors reduced motion).
+/// - Follows new content while the view is near the end (see
+///   [ScrollBottomPolicy]), and stays where it is when the user reads back.
 /// - Newly-arrived messages ease in once; scrolling never replays the entrance.
 /// - Accepts an optional [messageBuilder] to fully customize each row, which
 ///   restores the simpler "one row per message" behavior.
@@ -55,6 +56,8 @@ typedef ChatMessageEntryBuilder =
 /// This widget contains no business logic — it only reads the controller's
 /// public state.
 class ChatMessageList extends StatefulWidget {
+  /// Creates a list for a [controller]. The controller and a [scrollController]
+  /// that you pass stay yours: dispose them yourself.
   const ChatMessageList({
     super.key,
     required this.controller,

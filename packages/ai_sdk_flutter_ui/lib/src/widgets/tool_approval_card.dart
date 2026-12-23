@@ -28,6 +28,8 @@ import 'ui_strings.dart';
 /// [showReasonField] to collect an optional free-text reason that is passed to
 /// the callbacks; otherwise they receive `null`.
 class ToolApprovalCard extends StatefulWidget {
+  /// Creates a card for one [request]. The callbacks have to remove it: the
+  /// card does not hide itself.
   const ToolApprovalCard({
     super.key,
     required this.request,

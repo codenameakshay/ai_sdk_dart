@@ -22,6 +22,8 @@ import 'ui_strings.dart';
 /// status icon eases in (suppressed under reduced motion). Pure presentation:
 /// it reads only the content-part fields and themes via `Theme.of(context)`.
 class ToolCallCard extends StatelessWidget {
+  /// Creates a card for a [call]. Without a [result], it shows only the name
+  /// and the input.
   const ToolCallCard({super.key, required this.call, this.result});
 
   /// The tool call to render.

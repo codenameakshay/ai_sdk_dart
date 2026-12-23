@@ -7,26 +7,32 @@ import 'package:ai_sdk_provider/ai_sdk_provider.dart';
 
 import 'streaming_controller_base.dart';
 
-/// Flutter controller for streaming structured objects — mirrors `useObject` hook.
+/// Holds a JSON object for the UI while the model writes it.
 ///
-/// Two ways to drive it:
+/// With a [model] and a [schema], call [submit]. [T] then has to be
+/// `Map<String, dynamic>`, because the parts of an object are JSON that your
+/// schema has not converted yet:
 ///
-/// - **Ergonomic** (useObject-style): supply a [model] and [schema] up front,
-///   then call [submit] with a prompt. Internally runs
-///   `streamText(... output: Output.object(schema:))` and binds the
-///   partial-output stream for you.
+/// ```dart
+/// final book = ObjectStreamController<Map<String, dynamic>>(
+///   model: model,
+///   schema: jsonSchema(const {
+///     'type': 'object',
+///     'properties': {'title': {'type': 'string'}},
+///   }),
+/// );
+/// await book.submit('Suggest a book.');
+/// // Show book.value with a ListenableBuilder.
+/// // In State.dispose:
+/// book.dispose();
+/// ```
 ///
-/// - **Flexible**: build any `Stream<T>` of partial values yourself and pass it
-///   to [bind] (e.g. from a custom `streamText`/`streamObject` call or a
-///   non-AI source).
-///
-/// Provides:
-/// - [submit] — run a prompt against the configured [model]/[schema]
-/// - [bind] — attach to an arbitrary object stream
-/// - [stop] — cancel the active stream
-/// - [clear] / [reset] — clear current value and error
-/// - [isLoading] — true while loading or streaming
+/// For a class of your own, convert the values yourself and pass the stream to
+/// [bind]. It is what `useObject` is in the JavaScript AI SDK.
 class ObjectStreamController<T> extends StreamingControllerBase {
+  /// Creates a controller whose [value] is `initialValue`. The
+  /// `notificationScheduler` is for tests: it decides when listeners hear about
+  /// new values.
   ObjectStreamController({
     this.id,
     this.model,
@@ -44,12 +50,12 @@ class ObjectStreamController<T> extends StreamingControllerBase {
   /// [bind] works without it.
   final LanguageModelV4? model;
 
-  /// Schema describing the structured output for [submit]. Required only when
-  /// calling [submit]; [bind] works without it.
+  /// Describes the object for [submit]. [bind] works without it. The last value
+  /// is checked with it, but [value] stays the JSON.
   final Schema<T>? schema;
 
-  /// Called when the stream completes with the final value.
-  /// Errors from the callback are ignored after state is updated.
+  /// Called when the stream has ended without an error, with the last value. It
+  /// is null when there was none. Errors from the callback are ignored.
   final FutureOr<void> Function(T? value)? onFinish;
 
   /// Called when an error occurs.
@@ -65,15 +71,24 @@ class ObjectStreamController<T> extends StreamingControllerBase {
   Listenable get contentListenable => super.contentListenable;
 
   T? _value;
+
+  /// The latest value, or null. It stays after [stop] and after an error, until
+  /// the next [submit], [bind] or [clear].
   T? get value => _value;
 
   Object? _error;
+
+  /// What made the last run fail, or null.
   Object? get error => _error;
 
   bool _isLoading = false;
+
+  /// True from [submit] or [bind] until the stream ends, is stopped or fails.
   bool get isLoading => _isLoading;
 
   bool _isStreaming = false;
+
+  /// True from the first value until the stream ends, is stopped or fails.
   bool get isStreaming => _isStreaming;
 
   StreamSubscription<T>? _subscription;
@@ -153,16 +168,16 @@ class ObjectStreamController<T> extends StreamingControllerBase {
     );
   }
 
-  /// Run [prompt] against the configured [model] and [schema], streaming
-  /// partial structured values into [value] as they arrive.
+  /// Asks the [model] for an object and puts each part of it in [value].
   ///
-  /// This is the useObject-style convenience: it runs
-  /// `streamText(model:, prompt:, output: Output.object(schema:))` and binds
-  /// the resulting `partialOutputStream` for you.
+  /// The future completes when the answer has started, not when it is complete.
+  /// Listen to the controller, or use [onFinish]. A failure of the model shows
+  /// in [error].
   ///
-  /// Throws a [StateError] if [model] or [schema] were not provided to the
-  /// constructor. For full control over the request, build the stream yourself
-  /// and call [bind] instead.
+  /// [T] has to be `Map<String, dynamic>`. With another type, the first value
+  /// ends the run with a type error in [error].
+  ///
+  /// Throws a [StateError] when [model] or [schema] is null.
   Future<void> submit(String prompt) async {
     if (isDisposed) return;
     final model = this.model;
@@ -205,13 +220,19 @@ class ObjectStreamController<T> extends StreamingControllerBase {
     }
   }
 
-  /// Attach to [stream]; emits partial values as they arrive.
+  /// Shows the values of a [stream] of your own. Each one replaces the one
+  /// before it.
+  ///
+  /// A stream that was bound before is cancelled, and [value] starts at null.
+  /// The future completes at once.
   Future<void> bind(Stream<T> stream) async {
     if (isDisposed) return;
     final requestId = _beginRequest(clearValue: true);
     _listenToStream(stream, requestId);
   }
 
+  /// Stops listening, ends a run of [submit], and keeps the [value]. [onFinish]
+  /// is not called.
   Future<void> stop() async {
     if (isDisposed) return;
     final generation = nextRequestId;
@@ -222,9 +243,8 @@ class ObjectStreamController<T> extends StreamingControllerBase {
     notifyTerminalListeners(statusChanged: true);
   }
 
-  /// Clear the current value and error.
-  ///
-  /// Mirrors the JS `experimental_useObject` `clear()` method.
+  /// Ends the run, and removes the [value] and the [error]. The `initialValue`
+  /// does not come back.
   void clear() {
     if (isDisposed) return;
     _cancelActiveRequestSync();
@@ -235,7 +255,7 @@ class ObjectStreamController<T> extends StreamingControllerBase {
     notifyListenersSafely(immediate: true, status: true, content: true);
   }
 
-  /// Alias for [clear] — kept for backward compatibility.
+  /// The same as [clear].
   void reset() => clear();
 
   @override

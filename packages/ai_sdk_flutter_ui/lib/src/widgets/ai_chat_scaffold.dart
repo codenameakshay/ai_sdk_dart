@@ -65,6 +65,8 @@ typedef ChatScaffoldStatusBuilder =
 /// This widget owns no business logic; it only adapts the child widgets to the
 /// controller + agent.
 class AiChatScaffold extends StatefulWidget {
+  /// Creates a chat for a [controller]. The controller stays yours: dispose it
+  /// yourself.
   const AiChatScaffold({
     super.key,
     required this.controller,
@@ -101,17 +103,19 @@ class AiChatScaffold extends StatefulWidget {
   }) : controller = null,
        agent = null;
 
-  /// The chat controller backing the conversation.
+  /// The controller of the chat. Null with [AiChatScaffold.conversation].
   final ChatController? controller;
 
-  /// The agent used to generate responses.
+  /// The agent that answers. Null with [AiChatScaffold.conversation].
   final ToolLoopAgent? agent;
 
   /// Conversation controller used by [AiChatScaffold.conversation].
   final ConversationController? conversationController;
 
-  /// Whether the conversation adapter should dispose its controller when the
-  /// scaffold is removed from the tree.
+  /// Whether the scaffold disposes [conversationController] when it leaves the
+  /// tree or gets another one. True by default with
+  /// [AiChatScaffold.conversation], and without effect for the other
+  /// constructor.
   final bool disposeConversationController;
 
   /// Optional custom row builder forwarded to [ChatMessageList].

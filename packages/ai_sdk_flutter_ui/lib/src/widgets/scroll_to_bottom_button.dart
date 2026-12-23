@@ -16,7 +16,7 @@ import 'ui_strings.dart';
 ///
 /// ```dart
 /// Stack(children: [
-///   ListView(controller: scrollController, ...),
+///   ListView(controller: scrollController, children: messages),
 ///   Positioned(
 ///     right: 12, bottom: 12,
 ///     child: ScrollToBottomButton(controller: scrollController),
@@ -24,6 +24,8 @@ import 'ui_strings.dart';
 /// ])
 /// ```
 class ScrollToBottomButton extends StatefulWidget {
+  /// Creates a button for the list of a [controller]. The controller stays
+  /// yours: dispose it yourself.
   const ScrollToBottomButton({
     super.key,
     required this.controller,

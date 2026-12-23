@@ -1,7 +1,9 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 import 'dart:ui' show AppExitResponse;
 
+import 'package:ai_sdk_conversation/ai_sdk_conversation.dart';
 import 'package:ai_sdk_flutter_ui/ai_sdk_flutter_ui.dart' show ChatStatus;
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -222,6 +224,67 @@ void main() {
     await tester.tapText('Ask again');
     expect(find.text('Approve'), findsOneWidget);
     await tester.closeShowcase(trips);
+  });
+
+  testWidgets('a calendar question cannot be answered without the server of '
+      'its trip', (tester) async {
+    final trips = await _tripWithCall(tester, isRecorded: false, [
+      _approval(ApprovalStatus.pending),
+    ], ConversationMessageStatus.pendingApproval);
+    for (final answer in ['Deny', 'Approve']) {
+      final button = find.ancestor(
+        of: find.text(answer),
+        matching: find.bySubtype<ButtonStyleButton>(),
+      );
+      expect(tester.widget<ButtonStyleButton>(button).enabled, isFalse);
+    }
+    await tester.closeShowcase(trips);
+  });
+
+  testWidgets('a calendar call that failed says why', (tester) async {
+    final trips = await _tripWithCall(tester, [
+      _approval(ApprovalStatus.approved),
+      ToolResultPart(
+        id: 'result',
+        callId: 'call',
+        output: 'The approval came too late.',
+        isError: true,
+        outputKind: 'error_text',
+      ),
+    ], ConversationMessageStatus.complete);
+    expect(find.text('The events were not added'), findsOneWidget);
+    expect(find.text('The approval came too late.'), findsOneWidget);
+    await tester.closeShowcase(trips);
+  });
+
+  testWidgets('sliders and solid buttons have the green of the app', (
+    tester,
+  ) async {
+    final trips = recordedTrips();
+    await tester.pumpShowcase(trips);
+    await tester.tapText(planPrompt);
+    await tester.tapText(costPrompt);
+    final slider = tester.element(find.byType(Slider).first);
+    final green = Theme.of(slider).colorScheme.primary;
+    expect(SliderTheme.of(slider).thumbColor, green);
+    final button = find.ancestor(
+      of: find.text(updatePrompt),
+      matching: find.byType(AnimatedContainer),
+    );
+    final box = tester.widget<AnimatedContainer>(button.first).decoration;
+    expect((box! as BoxDecoration).color, green);
+    await tester.closeShowcase(trips);
+  });
+
+  testWidgets('a button with a tooltip has no second name', (tester) async {
+    final semantics = tester.ensureSemantics();
+    final trips = recordedTrips();
+    await tester.pumpShowcase(trips);
+    final button = tester.getSemantics(find.byTooltip('New trip'));
+    expect(button.tooltip, 'New trip');
+    expect(button.label, isEmpty);
+    await tester.closeShowcase(trips);
+    semantics.dispose();
   });
 
   testWidgets('a form on an older page waits for the calendar question', (
@@ -600,6 +663,54 @@ void main() {
     expect(trips.saved, hasLength(1));
     await tester.closeShowcase(trips);
   });
+}
+
+ApprovalPart _approval(ApprovalStatus status) =>
+    ApprovalPart(id: 'approval', callId: 'call', status: status);
+
+/// Shows a saved trip whose last answer has a calendar call, then [parts].
+Future<Trips> _tripWithCall(
+  WidgetTester tester,
+  List<ConversationPart> parts,
+  ConversationMessageStatus status, {
+  bool isRecorded = true,
+}) async {
+  final trip = Trip(
+    id: 'trip',
+    model: TripModel.claude,
+    isRecorded: isRecorded,
+    updatedAt: DateTime(2026),
+    conversation: Conversation(
+      id: 'trip',
+      messages: [
+        ConversationMessage(
+          id: 'question',
+          role: ConversationRole.user,
+          parts: [TextPart(id: 'text', text: calendarPrompt)],
+        ),
+        ConversationMessage(
+          id: 'answer',
+          role: ConversationRole.assistant,
+          status: status,
+          parts: [
+            ToolCallPart(
+              id: 'tool',
+              callId: 'call',
+              name: 'add_to_calendar',
+              arguments: const {'events': <Object>[]},
+            ),
+            ...parts,
+          ],
+        ),
+      ],
+    ),
+  );
+  final storage = MemoryTripStorage();
+  await storage.write(trip.id, jsonEncode(trip.toJson()));
+  final trips = recordedTrips(storage: storage);
+  await trips.loadSaved();
+  await tester.pumpShowcase(trips);
+  return trips;
 }
 
 class _FullStorage extends MemoryTripStorage {

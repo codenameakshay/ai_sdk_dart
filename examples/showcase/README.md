@@ -139,7 +139,7 @@ Trips -> ConversationChatController -> RemoteConversationBackend -> RemoteConver
   device: in the storage of the browser, or as a file in the app's own folder, which
   `path_provider` finds. If saving fails, the app says so. It tries again with the next
   change, and when you leave the app. Android and iOS can include these files in the
-  user's own backup, as they do for any app.
+  user's own backup, as they do unless an app opts out.
 
 ## The server
 

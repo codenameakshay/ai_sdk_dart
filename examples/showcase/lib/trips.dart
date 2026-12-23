@@ -370,11 +370,7 @@ class Trips extends ChangeNotifier {
     OpenUiToolCall call,
   ) => CalendarCard(
     call: call,
-    isRunning: _chat.conversationController.conversation.messages.any(
-      (other) =>
-          other.id == message.id &&
-          other.status == ConversationMessageStatus.streaming,
-    ),
+    isRunning: message.status == ConversationMessageStatus.streaming,
     onAnswer: canAsk
         ? (approved) => _chat.addToolApprovalResponse(
             approvalId: call.approvalId!,

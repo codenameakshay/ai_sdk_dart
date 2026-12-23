@@ -46,11 +46,11 @@ class CalendarCard extends StatelessWidget {
         'Nothing was added',
         'You said no, so the sample calendar is unchanged.',
       ),
-      (ToolResultOutputErrorJson(value: final error), _) ||
-      (
-        ToolResultOutputErrorText(text: final Object? error),
-        _,
-      ) => (Icons.error_outline_rounded, 'The events were not added', '$error'),
+      (ToolResultOutputErrorText(text: final error), _) => (
+        Icons.error_outline_rounded,
+        'The events were not added',
+        error,
+      ),
       // The number is the tool's own answer, not the model's sentence.
       (ToolResultOutputJson(value: {'added': final int added}), _) => (
         Icons.event_available_outlined,

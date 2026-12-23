@@ -10,6 +10,10 @@ void main() {
     final semantics = tester.ensureSemantics();
     final trips = recordedTrips();
     await tester.pumpShowcase(trips);
+    await tester.tapText('More questions');
+    expect(tester.getSemantics(find.byTooltip('Back')).label, 'Back');
+    await tester.tap(find.byTooltip('Back'));
+    await tester.settle();
     await tester.tapText(planPrompt);
     for (final name in [
       'Open navigation menu',

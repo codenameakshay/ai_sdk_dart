@@ -496,6 +496,9 @@ Object? _evaluate(Ast node, EvaluationContext ctx, IsReactiveProp? reactive) {
     case PlaceholderNode(:final name):
       ctx._noteProblem(name);
       return null;
+    case ValueNode(value: final _Incomplete item):
+      ctx.budget?.miss(item.problem);
+      return item.value;
     case ValueNode(:final value):
       return value;
     case StateRefNode(:final name):
@@ -505,22 +508,29 @@ Object? _evaluate(Ast node, EvaluationContext ctx, IsReactiveProp? reactive) {
       return ctx.resolveRef(name);
     case ArrNode(:final elements):
       if (!ctx._spend('A list', 1 + _itemSize * elements.length)) return null;
-      return [for (final e in elements) evaluate(e, ctx)];
+      final problems = <Object, String>{};
+      final list = [
+        for (final (i, e) in elements.indexed)
+          _evaluatePart(e, ctx, i, problems),
+      ];
+      if (problems.isNotEmpty) _incompleteIn[list] = problems;
+      return list;
     case ObjNode(:final entries):
       if (!ctx._spend('A record', 1 + _fieldSize * entries.length)) return null;
-      return Js.object([
-        for (final (k, v) in entries) MapEntry(k, evaluate(v, ctx)),
+      final problems = <Object, String>{};
+      final record = Js.object([
+        for (final (k, v) in entries)
+          MapEntry(k, _evaluatePart(v, ctx, k, problems)),
       ]);
+      if (problems.isNotEmpty) _incompleteIn[record] = problems;
+      return record;
     case CompNode():
       return _evaluateCall(node, ctx, reactive);
     case BinOpNode(:final op, :final left, :final right):
-      if (op == '&&') {
-        final l = evaluate(left, ctx);
-        return Js.truthy(l) ? evaluate(right, ctx) : l;
-      }
-      if (op == '||') {
-        final l = evaluate(left, ctx);
-        return Js.truthy(l) ? l : evaluate(right, ctx);
+      if (op == '&&' || op == '||') {
+        final (l, picks) = _evaluateChoice(left, ctx);
+        if (!picks) return null;
+        return Js.truthy(l) == (op == '&&') ? evaluate(right, ctx) : l;
       }
       if (op == '+') return _sum(node, ctx);
       final l = evaluate(left, ctx);
@@ -555,9 +565,9 @@ Object? _evaluate(Ast node, EvaluationContext ctx, IsReactiveProp? reactive) {
       if (op == '-') return -Js.toNumber(evaluate(operand, ctx)).toDouble();
       return null;
     case TernaryNode(:final condition, :final then, :final otherwise):
-      return Js.truthy(evaluate(condition, ctx))
-          ? evaluate(then, ctx)
-          : evaluate(otherwise, ctx);
+      final (value, picks) = _evaluateChoice(condition, ctx);
+      if (!picks) return null;
+      return evaluate(Js.truthy(value) ? then : otherwise, ctx);
     case MemberNode(:final object, :final field):
       final obj = evaluate(object, ctx);
       if (obj == null) return null;
@@ -569,8 +579,8 @@ Object? _evaluate(Ast node, EvaluationContext ctx, IsReactiveProp? reactive) {
       return Js.property(obj, field);
     case IndexNode(:final object, :final index):
       final obj = evaluate(object, ctx);
-      final idx = evaluate(index, ctx);
-      if (obj == null || idx == null) return null;
+      final (idx, picks) = _evaluateChoice(index, ctx);
+      if (obj == null || idx == null || !picks) return null;
       return Js.property(
         obj,
         obj is List ? Js.numberToString(Js.toNumber(idx)) : Js.string(idx),
@@ -578,6 +588,83 @@ Object? _evaluate(Ast node, EvaluationContext ctx, IsReactiveProp? reactive) {
     case AssignNode(:final target, :final value):
       return ReactiveAssign(target, value, eachLists: ctx.eachLists);
   }
+}
+
+/// The value of [node], which picks something else, and whether it can: one
+/// that misses a part picks nothing, neither "pay" nor "refund".
+(Object?, bool) _evaluateChoice(Ast node, EvaluationContext ctx) {
+  final misses = ctx.budget?.misses;
+  final value = evaluate(node, ctx);
+  return (value, ctx.budget?.misses == misses);
+}
+
+/// A value that a loop variable gives, which misses a part because of [problem].
+final class _Incomplete implements JsFields {
+  const _Incomplete(this.value, this.problem);
+  final Object? value;
+  final String problem;
+
+  @override
+  Map<String, Object?> get jsFields => {'incomplete': value};
+}
+
+/// The items of a list and the fields of a record that miss a value, and why.
+/// A loop reads them after the expression that built them.
+final Expando<Map<Object, String>> _incompleteIn = Expando();
+
+/// The value of [part], which is noted in [problems] under [key] when a value
+/// in it is missing.
+Object? _evaluatePart(
+  Ast part,
+  EvaluationContext ctx,
+  Object key,
+  Map<Object, String> problems,
+) {
+  final budget = ctx.budget;
+  final misses = budget?.misses;
+  final value = evaluate(part, ctx);
+  if (budget != null && budget.misses != misses) {
+    problems[key] = budget.lastProblem!;
+  }
+  return value;
+}
+
+/// [value] as an expression, like [literalAst], with the reason for each item
+/// and field that is not complete.
+Ast _literalWithProblems(Object? value) {
+  final problems = value is List || value is Map ? _incompleteIn[value!] : null;
+  Ast part(Object key, Object? value) {
+    final literal = _literalWithProblems(value);
+    final problem = problems?[key];
+    // A list or a record can say itself which part of it is missing.
+    final saysIt =
+        (value is List || value is Map) && _incompleteIn[value!] != null;
+    return problem == null || saysIt
+        ? literal
+        : ValueNode(_Incomplete(value, problem));
+  }
+
+  return switch (value) {
+    List() => ArrNode([for (final (i, v) in value.indexed) part(i, v)]),
+    Map() => ObjNode([
+      for (final MapEntry(:key, value: v) in value.entries)
+        ('$key', part('$key', v)),
+    ]),
+    _ => literalAst(value),
+  };
+}
+
+/// The loop item [index] of [list], when evaluating the list missed a value
+/// because of [problem].
+Ast _incompleteItem(List<Object?> list, int index, String problem) {
+  final item = list[index];
+  final inList = _incompleteIn[list];
+  final isContainer = item is List || item is Map;
+  // A function made the list, so only its records can say what is missing.
+  final own = isContainer ? _incompleteIn[item!] : null;
+  if (own != null) return _literalWithProblems(item);
+  if (inList != null && inList[index] == null) return literalAst(item);
+  return ValueNode(_Incomplete(item, inList?[index] ?? problem));
 }
 
 /// `a + b + c`, from left to right. Null when it is too long: a part of a text
@@ -963,11 +1050,11 @@ ActionPlan _evaluateActionCall(CompNode node, EvaluationContext ctx) {
 
 /// Replaces `Ref(varName)` with the loop item's literal, so deferred steps
 /// (like `@Set` inside an `@Each` template) capture the value.
-Ast substituteRef(Ast node, String varName, Object? value) {
+Ast substituteRef(Ast node, String varName, Ast value) {
   Ast sub(Ast a) => substituteRef(a, varName, value);
   switch (node) {
     case RefNode(:final name):
-      return name == varName ? literalAst(value) : node;
+      return name == varName ? value : node;
     case MemberNode(:final object, :final field):
       final subObj = sub(object);
       if (subObj is ObjNode) {
@@ -1020,13 +1107,15 @@ List<Object?> _evaluateEach(
   IsReactiveProp? reactive,
 ) {
   if (args.length < 3) return const [];
+  final misses = ctx.budget?.misses;
   final list = evaluate(args[0], ctx);
   if (list is! List) return const [];
+  final problem = ctx.budget?.misses == misses ? null : ctx.budget!.lastProblem;
   final varName = loopVarName(args[1]);
   if (varName == null) return const [];
   final rows = <Object?>[];
   final template = _nodeSize * _countNodes(args[2]);
-  for (final item in list) {
+  for (final (index, item) in list.indexed) {
     // With [EvaluationContext.nodes], each round counts there.
     final round = ctx.nodes == null ? _roundSize + template : 0;
     final copied = sizeOf(item, most: maxTextLength, text: (_) => 1);
@@ -1038,7 +1127,13 @@ List<Object?> _evaluateEach(
         eachLists: [...ctx.eachLists, args[0]],
       );
       final result = evaluate(
-        substituteRef(args[2], varName, item),
+        substituteRef(
+          args[2],
+          varName,
+          problem == null
+              ? literalAst(item)
+              : _incompleteItem(list, index, problem),
+        ),
         childCtx,
         reactive,
       );

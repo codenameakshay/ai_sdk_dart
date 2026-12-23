@@ -574,6 +574,8 @@ final class OpenUiNode {
     Object? defaultValue, {
     String? componentType,
   }) {
+    // A form must not send a default that misses a part.
+    if (!props.isComplete) return;
     final session = _session;
     final formName = this.formName;
     WidgetsBinding.instance.addPostFrameCallback(

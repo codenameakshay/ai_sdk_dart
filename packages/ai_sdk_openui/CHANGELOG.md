@@ -41,7 +41,10 @@
   value, the steps after it do not run, and `errors` names the variable.
 - An action whose own values are over a limit sends nothing. It fails, and `errors` names the
   limit. A Query with such arguments is not sent and keeps its last result or its defaults.
+  A condition over a limit picks nothing.
 - Added `OpenUiAnswers.policy`, the policy for the sessions of all answers.
+- Added `Props.isComplete`: false when a limit is the reason that a value of the element is missing.
+  Don't store or send a value of such an element.
 - `doc/validation.md` says how `maxNodes` limits `@Each` loops inside each other.
 
 ---

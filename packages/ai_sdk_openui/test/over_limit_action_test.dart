@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:ai_sdk_openui/ai_sdk_openui.dart';
 import 'package:test/test.dart';
 
@@ -344,6 +346,34 @@ void main() {
       expect(watch.elapsed, lessThan(const Duration(seconds: 10)));
     });
 
+    test('picks no page when the root is a condition', () async {
+      final page = _Page(
+        'root = @Count(c0) > 0 ? Out([Out(1, @Pay(1))]) : Out([Out(2)])\n'
+        '$many',
+      );
+      expect(page.session.root, isNull);
+      expect(page.session.issues, contains(contains('"c0" is left out')));
+    });
+
+    test('is not in the state that goes with other actions', () async {
+      final page = _Page(
+        'root = Out([Out("Total " + c0), Out("Total")])\n'
+        '\$list = [c0, 5]\n\$row = {a: 1, b: {c: c0}}\n\$n = 1\n$many',
+      );
+      Map<String, Object?>? form;
+      await page.session.run(
+        null,
+        label: 'the label',
+        emit: (event) => form = event.formState,
+      );
+      expect(form!.keys, contains(r'$n'));
+      expect(form!.keys, isNot(contains(r'$list')));
+      expect(form!.keys, isNot(contains(r'$row')));
+      // A field does not store a default that misses a part.
+      expect(page.child(0).props.isComplete, isFalse);
+      expect(page.child(1).props.isComplete, isTrue);
+    });
+
     test('is not sent as a Query either', () async {
       final page = _Page(
         'root = Out([Out(q)])\n'
@@ -485,22 +515,27 @@ void main() {
 
   test('a button works after the answer has streamed, also when its statement '
       'was left out until then', () async {
-    final program = [
-      'root = Out([Out(1, @Pay(@Count(c0) + 5))])',
-      for (var i = 0; i < 14; i++) 'c$i = [c${i + 1}, c${i + 1}]',
-      'c14 = 1',
-    ].join('\n');
-    final page = _Page('');
-    for (var end = 100; end < program.length; end += 50) {
-      page.session.update(program.substring(0, end), streaming: true);
+    for (final (control, sent) in [
+      ('Out(1, @Pay(@Count(c0) + 5))', ('Pay', 7)),
+      ('@Count(c0) > 0 ? Out(1, @Pay(1)) : Out(2)', ('Pay', 1)),
+    ]) {
+      final program = [
+        'root = Out([$control])',
+        for (var i = 0; i < 14; i++) 'c$i = [c${i + 1}, c${i + 1}]',
+        'c14 = 1',
+      ].join('\n');
+      final page = _Page('');
+      for (var end = 100; end < program.length; end += 50) {
+        page.session.update(program.substring(0, end), streaming: true);
+        page.session.root;
+      }
+      page.session.update(program, streaming: true);
       page.session.root;
+      page.session.update(program, streaming: false);
+      await page.tap(0);
+      expect(page.sent, [sent]);
+      expect(page.session.issues, isEmpty);
     }
-    page.session.update(program, streaming: true);
-    page.session.root;
-    page.session.update(program, streaming: false);
-    await page.tap(0);
-    expect(page.sent, [('Pay', 7)]);
-    expect(page.session.issues, isEmpty);
   });
 
   group('a Query whose args reach a limit', () {
@@ -525,6 +560,44 @@ void main() {
       expect(page.sent, isEmpty);
       expect(page.session.isQueryLoading, isFalse);
       expect(page.session.issues.single, contains('too many items'));
+    });
+
+    test('sends what reads its default when it has data', () async {
+      final gate = Completer<Object?>();
+      final sent = <Object?>[];
+      final props = {'value': S.any(), 'action': actionSchema.optional()};
+      final session =
+          OpenUiSession(
+            OpenUiLibrary(
+              root: _Spec('Out', props),
+              components: [_Spec('Out', props)],
+            ),
+            tools: [
+              OpenUiTool(name: 'find', call: (_) => gate.future),
+              OpenUiTool(
+                name: 'save',
+                call: (args) async {
+                  sent.add('$args');
+                  return null;
+                },
+              ),
+            ],
+          )..update(
+            [
+              'root = Out(r)',
+              'r = Query("save", {n: q.n + 5}, 0)',
+              'q = Query("find", {}, {n: @Count(c0)})',
+              for (var i = 0; i < 20; i++) 'c$i = [c${i + 1}, c${i + 1}]',
+              'c20 = 1',
+            ].join('\n'),
+            streaming: false,
+          );
+      addTearDown(session.dispose);
+      await pumpEventQueue();
+      expect(sent, isEmpty);
+      gate.complete({'n': 7});
+      await pumpEventQueue();
+      expect(sent, ['{n: 12}']);
     });
 
     test('makes incomplete what reads it', () async {

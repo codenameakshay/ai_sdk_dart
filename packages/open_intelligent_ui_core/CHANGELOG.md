@@ -1,7 +1,7 @@
 ## 3.3.1
 
-- No changes. Released with the other AI SDK Dart packages at 3.3.1; sibling
-  constraints now require `^3.3.1`.
+- Fixed: a field of a form no longer stores a default that misses a part because of a limit of
+  `ai_sdk_openui` 3.3.1.
 
 ---
 

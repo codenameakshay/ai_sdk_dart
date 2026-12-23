@@ -1002,9 +1002,7 @@ final class OpenUiSession {
 
   /// Sends the Queries that waited for one whose defaults miss a value.
   void _sendReaders() {
-    final waiting = _incompleteDefaults.length;
-    _incompleteDefaults.removeWhere((id, _) => _queries.hasData(id));
-    if (_incompleteDefaults.length != waiting) _syncQueries();
+    if (_waitedFor.any(_queries.hasData)) _syncQueries();
   }
 
   void _onChange() {
@@ -1065,6 +1063,9 @@ final class OpenUiSession {
   /// complete until it has data.
   final Map<String, String> _incompleteDefaults = {};
 
+  /// Those of [_incompleteDefaults] that had no data after the last sync.
+  Set<String> _waitedFor = {};
+
   /// The Queries that are not sent, and why. What reads one is not complete.
   Map<String, String> _unsent = {};
 
@@ -1107,7 +1108,7 @@ final class OpenUiSession {
       if (missing case final missing?) _unsent[q.statementId] = missing;
       missing = null;
       final defaults = eval(q.defaultsAst);
-      if (missing case final missing? when !_queries.hasData(q.statementId)) {
+      if (missing case final missing?) {
         _incompleteDefaults[q.statementId] = missing;
       }
       return QueryNode(
@@ -1126,6 +1127,7 @@ final class OpenUiSession {
     final nodes = <String, QueryNode>{};
     int unsent, incomplete;
     _incompleteDefaults.clear();
+    _waitedFor = {};
     do {
       incomplete = _incompleteDefaults.length;
       // One that reads a Query above or below that is not sent isn't either.
@@ -1145,6 +1147,10 @@ final class OpenUiSession {
     _queries.evaluateQueries([
       for (final q in statements) nodes[q.statementId]!,
     ]);
+    _waitedFor = {
+      for (final id in _incompleteDefaults.keys)
+        if (!_queries.hasData(id)) id,
+    };
     String toolOf(Ast? node) {
       if (node == null) return '';
       final own = budget.part();

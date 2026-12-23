@@ -289,6 +289,13 @@ final _senders =
         more: '',
         sends: 1,
       ),
+      'a loop over what a function picks': (
+        control: (v) =>
+            '@Each([@First(@Sort([{n: $v, id: "a"}, {n: "m", id: "b"}], '
+            '"n"))], "r", Out(1, @Pay(r.id)))',
+        more: '',
+        sends: 1,
+      ),
       'a condition in a loop': (
         control: (v) =>
             '@Each([$v], "i", Out(1, i == "no" ? @Pay(1) : @Pay(2)))',

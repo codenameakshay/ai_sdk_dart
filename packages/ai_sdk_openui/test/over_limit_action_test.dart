@@ -646,6 +646,70 @@ void main() {
       expect(sent, ['{n: 12}']);
     });
 
+    test('with such defaults sends nothing whenever they show again', () async {
+      final calls = <Completer<Object?>>[];
+      final sent = <Object?>[];
+      final props = {'value': S.any(), 'action': actionSchema.optional()};
+      final session =
+          OpenUiSession(
+            OpenUiLibrary(
+              root: _Spec('Out', props),
+              components: [_Spec('Out', props)],
+            ),
+            tools: [
+              OpenUiTool(
+                name: 'find',
+                call: (_) {
+                  calls.add(Completer());
+                  return calls.last.future;
+                },
+              ),
+              OpenUiTool(name: 'save', call: (args) async => sent.add('$args')),
+            ],
+          )..update(
+            [
+              r'root = Out([Out(1, @Run(m)), Out(2, @Set($k, $k + 1))])',
+              r'q = Query("find", {k: $k}, {n: @Count(c0)})',
+              'm = Mutation("save", {amount: q.n + 5})',
+              r'$k = 1',
+              for (var i = 0; i < 20; i++) 'c$i = [c${i + 1}, c${i + 1}]',
+              'c20 = 1',
+            ].join('\n'),
+            streaming: false,
+          );
+      addTearDown(session.dispose);
+      Future<void> tap(int index) async {
+        await session.run(
+          session.root!.props.elements('value')[index].props.action('action'),
+          label: 'the label',
+          emit: (_) {},
+        );
+        await pumpEventQueue();
+      }
+
+      await pumpEventQueue();
+      await tap(0);
+      expect(sent, isEmpty);
+      calls[0].complete({'n': 7});
+      await pumpEventQueue();
+      await tap(0);
+      expect(sent, ['{amount: 12}']);
+      // The last data still shows while the next args load, but not after two.
+      await tap(1);
+      await tap(1);
+      await tap(0);
+      expect(sent, hasLength(1));
+      calls[1].completeError('Offline');
+      await pumpEventQueue();
+      await tap(1);
+      await tap(0);
+      expect(sent, hasLength(1));
+      calls.last.complete({'n': 9});
+      await pumpEventQueue();
+      await tap(0);
+      expect(sent.last, '{amount: 14}');
+    });
+
     test('makes incomplete what reads it', () async {
       final page = _Page(
         'root = Out([Out(1, @Pay(q.saved + 5)), Out(1, @Run(m)), Out(r), '

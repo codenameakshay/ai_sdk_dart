@@ -373,11 +373,11 @@ Ast literalAst(Object? value) => switch (value) {
   }
 }
 
-/// A component instance after materialization or evaluation.
 /// The props of an element in which a value is missing because of a limit, and
 /// which limit: a control without its action would send its label.
 final Expando<Map<String, String>> missingOf = Expando();
 
+/// A component instance after materialization or evaluation.
 final class ElementNode implements JsFields {
   ElementNode({
     required this.typeName,

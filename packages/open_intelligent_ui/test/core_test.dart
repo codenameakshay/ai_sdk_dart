@@ -834,6 +834,37 @@ void main() {
       expect(form, isNull);
     });
 
+    testWidgets('a node does not store a default that misses a value', (
+      tester,
+    ) async {
+      final many = [
+        for (var i = 0; i < 30; i++) 'c$i = [c${i + 1}, c${i + 1}]',
+        'c30 = 1',
+      ].join('\n');
+      for (final (text, stored) in [
+        ('"Total"', true),
+        ('"Total " + @Count(c0)', false),
+      ]) {
+        final session = OpenUiSession(intelligentUi)
+          ..update('root = Text($text)\n$many', streaming: false);
+        addTearDown(session.dispose);
+        await tester.pumpWidget(
+          MaterialApp(
+            home: OpenUiView(
+              key: ValueKey(text),
+              session: session,
+              builders: (name) => (context, node) {
+                node.setDefaultValue('Note', node.props.string('text'));
+                return const SizedBox.shrink();
+              },
+            ),
+          ),
+        );
+        await tester.pump();
+        expect(session.state.containsKey('Note'), stored, reason: text);
+      }
+    });
+
     testWidgets(
       'a node reads Query loading and another form, and sets a default after the frame',
       (tester) async {

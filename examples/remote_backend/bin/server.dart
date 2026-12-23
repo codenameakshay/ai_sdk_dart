@@ -61,12 +61,14 @@ Future<HttpServer> startRemoteBackendServer({
 
 Future<void> _route(HttpRequest request, ChatHandler chat) async {
   final response = request.response;
-  final origin = request.headers.value('origin');
+  // Not `value`, which throws when a client sends the header twice.
+  final origins = request.headers['origin'];
   response.headers.set('vary', 'origin');
-  if (origin != null) {
+  if (origins != null) {
+    final origin = origins.join(',');
     // Any web page can reach this port through the browser of its user, and
     // would then spend the provider key. A deployed server names its own site.
-    if (!_isLoopback(origin)) {
+    if (!_loopbackOrigin.hasMatch(origin)) {
       response.statusCode = HttpStatus.forbidden;
       return response.close();
     }
@@ -93,11 +95,11 @@ Future<void> _route(HttpRequest request, ChatHandler chat) async {
   }
 }
 
-bool _isLoopback(String origin) => const {
-  'localhost',
-  '127.0.0.1',
-  '::1',
-}.contains(Uri.tryParse(origin)?.host);
+// Exactly what a browser sends. A URL parser would also accept forms that no
+// browser writes, such as `file://localhost` or `http://localhost\@other.test`.
+final _loopbackOrigin = RegExp(
+  r'^https?://(localhost|127\.0\.0\.1|\[::1\])(:\d{1,5})?$',
+);
 
 ToolSet _tools(Map<int, Map<String, Object>> notes) => {
   'list_notes': tool<Map<String, dynamic>, Object?>(

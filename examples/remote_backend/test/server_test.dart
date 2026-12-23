@@ -159,6 +159,11 @@ void main() {
     'http://localhost.evil.test',
     'http://127.0.0.1.evil.test:8080',
     'null',
+    // Forms that a URL parser reads as the host `localhost`.
+    'file://localhost',
+    '//localhost',
+    r'http://localhost\@evil.test',
+    'http://local%68ost',
   ]) {
     test('keeps a page on $origin out', () async {
       for (final method in ['OPTIONS', 'POST']) {
@@ -169,6 +174,22 @@ void main() {
       }
     });
   }
+
+  test('refuses a request with two Origin headers', () async {
+    // HttpClient would join them into one line.
+    final socket = await Socket.connect('127.0.0.1', server.port);
+    addTearDown(socket.destroy);
+    socket.write(
+      'POST /chat HTTP/1.1\r\nhost: chat.test\r\nconnection: close\r\n'
+      'origin: http://localhost\r\norigin: https://evil.test\r\n'
+      'content-length: 0\r\n\r\n',
+    );
+    final answer = await utf8
+        .decodeStream(socket)
+        .timeout(const Duration(seconds: 5));
+    expect(answer, startsWith('HTTP/1.1 403'));
+    expect(answer, isNot(contains('access-control-allow-origin')));
+  });
 
   test('answers an app that is not a web page', () async {
     final response = await fromPage(null, 'POST');

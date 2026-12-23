@@ -1,6 +1,6 @@
 import 'package:ai_sdk_dart/ai_sdk_dart.dart';
 import 'package:ai_sdk_flutter_ui/ai_sdk_flutter_ui.dart';
-import 'package:flutter/material.dart' show SelectionArea;
+import 'package:material_ui/material_ui.dart' show SelectionArea;
 import 'package:flutter/widgets.dart';
 
 import 'package:open_intelligent_ui_core/components.dart' show MarkdownBlocks;

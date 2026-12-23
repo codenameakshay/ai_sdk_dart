@@ -66,7 +66,8 @@ jobs:
 
   # The pure Dart packages support an older Dart than the Flutter packages, but
   # a workspace needs the Dart of all its members. So this job first leaves out
-  # the members that need Flutter, and fails if one is not listed as expected.
+  # the members that need Flutter, and fails if one is not listed as expected
+  # or if the Makefile tests other packages than the ones that stay.
   dart-minimum:
     name: minimum Dart 3.11.1, pure Dart packages
     runs-on: ubuntu-latest
@@ -88,6 +89,13 @@ jobs:
           done
           grep -q '^  material_ui:' pubspec.yaml
           sed -i '/^  material_ui:/d' pubspec.yaml
+          # The packages that stay must be the ones that `make test-dart` tests.
+          left="$(sed -n 's|^  - packages/||p' pubspec.yaml | LC_ALL=C sort | xargs)"
+          tested="$(make -s --eval 'tested: ; @echo $(sort $(DART_PKGS))' tested)"
+          if [ -z "$left" ] || [ "$left" != "$tested" ]; then
+            echo "The workspace keeps [$left], but test-dart tests [$tested]."
+            exit 1
+          fi
           # These two compile README and guide snippets that import Flutter.
           rm packages/ai_sdk_dart/test/{docs,guide}_snippets_compile_test.dart
           git diff --stat

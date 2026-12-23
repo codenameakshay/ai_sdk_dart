@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' show max;
 
 import '../iui/functions/shared.dart' show Impure, OpenUiTimeZone;
 import '../lang/ast.dart';
@@ -12,6 +13,7 @@ import 'errors.dart';
 import 'evaluator.dart';
 import 'host_actions.dart';
 import 'plan_retry.dart';
+import 'build_budget.dart';
 import 'locale.dart';
 import 'queries.dart';
 import 'response_bundle.dart';
@@ -723,7 +725,7 @@ final class OpenUiSession {
         library.components.keys.toList(),
       ),
       ..._runtimeErrors,
-      for (final message in _refused)
+      for (final message in [..._refused, ?_queryProblem])
         OpenUiError(
           source: OpenUiErrorSource.runtime,
           code: OpenUiErrorCode.runtimeError,
@@ -819,11 +821,16 @@ final class OpenUiSession {
     onError(errors);
   }
 
+  /// What a Query of this answer could not build for its call.
+  String? _queryProblem;
+
   void _syncQueries() {
     if (_blocked || _disposed) return;
     final result = _result;
     final snapshot = _store.snapshot;
-    Object? eval(Ast? node) => node == null ? null : evaluate(node, _context);
+    final budget = BuildBudget();
+    final context = _context.copyWith(budget: budget);
+    Object? eval(Ast? node) => node == null ? null : evaluate(node, context);
     QueryNode queryNode(QueryStatementInfo q) {
       final toolName = Js.string(eval(q.toolAst) ?? '');
       final deps = <String, Object?>{
@@ -854,6 +861,7 @@ final class OpenUiSession {
           toolName: Js.string(eval(m.toolAst) ?? ''),
         ),
     ]);
+    _queryProblem = budget.problem;
   }
 
   void _evaluateIfDirty() {
@@ -878,7 +886,10 @@ final class OpenUiSession {
     try {
       final node = evaluateRoot(
         result,
-        max == null ? _context : _context.copyWith(nodes: NodeBudget(max)),
+        _context.copyWith(
+          nodes: max == null ? null : NodeBudget(max),
+          budget: BuildBudget(),
+        ),
         library.isReactive,
         errors,
       );
@@ -922,7 +933,10 @@ final class OpenUiSession {
           if (_bound.containsKey(p.target)) return;
           final next = evaluate(
             p.expr,
-            _context.copyWith(extraScope: {r'$value': value}),
+            _context.copyWith(
+              extraScope: {r'$value': value},
+              budget: BuildBudget(),
+            ),
           );
           _write(
             p.target,
@@ -1152,6 +1166,31 @@ final class OpenUiSession {
       ? _unwrapField(retry.before[name])
       : _context.getState(name);
 
+  /// Puts [message] in [errors], once, and gives it back.
+  String _refuseOnce(String message) {
+    if (_refused.add(message)) _onChange();
+    return message;
+  }
+
+  /// The most that steps may let the state grow to: items, fields, and text at
+  /// four characters each. What the Queries and the host's records hold may be
+  /// in it as well.
+  static const _maxState = 100000;
+
+  /// Why `$variable` [name] can't get [value]: a step that repeats a variable
+  /// doubles it with each tap. Null when it can.
+  String? _tooLargeFor(String name, Object? value) {
+    final given = [
+      ..._bound.values,
+      for (final q in _result?.queryStatements ?? const <QueryStatementInfo>[])
+        _queries.getResult(q.statementId),
+    ].fold(0, (sum, value) => sum + sizeOf(value));
+    final (:own, :others) = _store.sizes(name);
+    // A small value is always fine, and so is one that does not grow.
+    final most = max(max(own, 1000), _maxState + given - others);
+    return sizeOf(value, most: most) > most ? 'the value is too large' : null;
+  }
+
   /// Writes `$variable` [name] for someone other than [by]'s own plan: a
   /// stopped plan that set it before now sends this value.
   void _write(
@@ -1321,7 +1360,7 @@ final class OpenUiSession {
     if (retry.before.isNotEmpty && plan.source != null) {
       final again = evaluate(
         plan.source!,
-        _context.copyWith(getState: _readBefore(retry)),
+        _context.copyWith(getState: _readBefore(retry), budget: BuildBudget()),
       );
       if (again is ActionPlan) next = again;
     }
@@ -1490,7 +1529,7 @@ final class OpenUiSession {
         ? 'Action @$action is not allowed in this control, which takes '
               '${slot.map((step) => '@$step').join(', ')}'
         : null;
-    if (message != null && _refused.add(message)) _onChange();
+    if (message != null) _refuseOnce(message);
     return message;
   }
 
@@ -1604,6 +1643,15 @@ final class OpenUiSession {
       _retries[planKey] = retry;
       _startStep(retry, current, start);
     }
+    void stop(int index, String message) {
+      if (!guarded || _disposed) return;
+      _writePlan(planKey!, (
+        phase: ActionPhase.failed,
+        cursor: index,
+        message: message,
+      ));
+    }
+
     try {
       if (guarded) {
         _activePlans[nodeId] = (cursor: start, plan: current);
@@ -1617,16 +1665,8 @@ final class OpenUiSession {
         if (_disposed) return;
         final step = steps[index];
         final refusal = _refuse(_actionOf(step), action?._slot);
-        if (refusal != null) {
-          if (guarded && !_disposed) {
-            _writePlan(planKey!, (
-              phase: ActionPhase.failed,
-              cursor: index,
-              message: refusal,
-            ));
-          }
-          return;
-        }
+        if (refusal != null) return stop(index, refusal);
+        final budget = BuildBudget();
         results = _resultsBefore(steps, index, retry);
         if (guarded) {
           _startStep(retry!, current, index);
@@ -1640,7 +1680,10 @@ final class OpenUiSession {
                   .firstOrNull;
               final args = m?.argsAst == null
                   ? null
-                  : evaluate(m!.argsAst!, _context);
+                  : evaluate(m!.argsAst!, _context.copyWith(budget: budget));
+              if (budget.problem case final problem?) {
+                return stop(index, _refuseOnce(problem));
+              }
               if (!await _queries.fireMutation(
                 statementId,
                 args is Map ? args.cast() : const {},
@@ -1702,7 +1745,14 @@ final class OpenUiSession {
             }
           case SetStep(:final target, :final valueAst):
             if (!_bound.containsKey(target)) {
-              final value = evaluate(valueAst, _context);
+              final value = evaluate(
+                valueAst,
+                _context.copyWith(budget: budget),
+              );
+              if (budget.problem ?? _tooLargeFor(target, value)
+                  case final problem?) {
+                return stop(index, _refuseOnce('@Set($target): $problem'));
+              }
               _keepBefore(retry, target);
               _write(
                 target,

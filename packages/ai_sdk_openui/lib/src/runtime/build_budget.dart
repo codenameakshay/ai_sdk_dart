@@ -1,0 +1,81 @@
+import '../lang/ast.dart';
+
+/// The longest text that `+` or a function builds.
+const maxTextLength = 1000000;
+
+/// Thrown by a function whose text would be longer than [maxTextLength].
+final class TextTooLong implements Exception {
+  const TextTooLong();
+
+  @override
+  String toString() => 'more than $maxTextLength characters';
+}
+
+/// Counts what one evaluation builds: items of lists, and text at four
+/// characters each. A short program can build thousands of long texts, or
+/// run loops inside loops, that each stay below their own limit.
+final class BuildBudget {
+  /// A table of 10,000 rows with 12 texts each needs less than a third.
+  int _left = 20000000;
+
+  /// The limits that values of this evaluation have reached.
+  final Set<String> _reached = {};
+
+  /// What this evaluation could not build; null when it built everything.
+  String? get problem => _problem;
+  String? _problem;
+
+  /// Whether [size] more is within the budget.
+  bool spend(int size) => (_left -= size) >= 0;
+
+  /// Notes [message]. True for the first value that reaches the limit [key],
+  /// so that a list reports it once and not for each row.
+  bool reach(String key, String message) {
+    _problem ??= message;
+    return _reached.add(key);
+  }
+}
+
+/// What a text of [length] counts as next to the items of a list.
+int textSize(int length) => 1 + length ~/ 4;
+
+int _units(String text) => textSize(text.length);
+
+/// How much [value] holds: 1 for each item and field, also in the lists,
+/// records and components in it, and [text] for each text and name of a
+/// field. Stops soon after [most].
+int sizeOf(
+  Object? value, {
+  int most = 1 << 30,
+  int Function(String text) text = _units,
+}) {
+  var size = 0;
+  void count(Object? value) {
+    if (size > most) return;
+    size += value is String ? text(value) : 1;
+    switch (value) {
+      case List():
+        for (final item in value) {
+          if (size > most) return;
+          count(item);
+        }
+      case Map():
+        for (final MapEntry(:key, :value) in value.entries) {
+          if (size > most) return;
+          size += text('$key');
+          count(value);
+        }
+      case ElementNode(:final props):
+        count(props);
+    }
+  }
+
+  count(value);
+  return size;
+}
+
+/// Whether [value] is over [maxTextLength] as text.
+bool isTooLong(Object? value) =>
+    value is! String &&
+    sizeOf(value, most: maxTextLength, text: (text) => text.length) >
+        maxTextLength;

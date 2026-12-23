@@ -1,4 +1,5 @@
 import '../lang/js.dart';
+import 'build_budget.dart';
 
 /// lang-core `createStore`: `$variables` and form fields. Keys still at
 /// their declared default are pristine and follow new defaults while the
@@ -12,6 +13,15 @@ final class Store {
   Object? get(String name) => _state[name];
 
   bool has(String name) => _state.containsKey(name);
+
+  /// How much [name] holds, and how much all the others do.
+  ({int own, int others}) sizes(String name) {
+    var others = 0;
+    for (final MapEntry(:key, :value) in _state.entries) {
+      if (key != name) others += sizeOf(value);
+    }
+    return (own: sizeOf(_state[name]), others: others);
+  }
 
   /// The state as JSON values (whole numbers as ints, see [Js.normalize]).
   Map<String, Object?> get snapshot =>

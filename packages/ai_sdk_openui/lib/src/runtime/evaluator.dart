@@ -713,8 +713,9 @@ ActionPlan _evaluateAction(
   EvaluationContext ctx,
   ActionPlan Function(EvaluationContext ctx) build,
 ) {
-  final own = ctx.budget?.forAction();
-  if (own == null) return build(ctx);
+  final page = ctx.budget;
+  if (page == null || page.isAction) return build(ctx);
+  final own = page.forAction();
   final messages = <String>[];
   final plan = build(ctx.copyWith(budget: own, reportError: messages.add));
   if (own.problem case final problem?) return plan.stoppedBy(problem);

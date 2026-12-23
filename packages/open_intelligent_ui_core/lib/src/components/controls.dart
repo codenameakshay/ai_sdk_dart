@@ -1496,28 +1496,16 @@ Widget buildRadioGroup(BuildContext context, OpenUiNode node) {
           ((box.maxWidth + gap) / (200 + gap)).floor(),
         );
         final width = (box.maxWidth - gap * (columns - 1)) / columns;
-        return Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          mainAxisSize: MainAxisSize.min,
+        // One row for all: a card must not lose its state when the number of
+        // columns changes, as it does while an outer row measures its children.
+        return FlexRow(
+          gap: gap,
+          align: FlexAlign.stretch,
+          wrap: true,
+          childrenPerLine: columns,
           children: [
-            for (var start = 0; start < choices.length; start += columns) ...[
-              if (start > 0) SizedBox(height: gap),
-              FlexRow(
-                gap: gap,
-                align: FlexAlign.stretch,
-                children: [
-                  for (
-                    var i = start;
-                    i < math.min(start + columns, choices.length);
-                    i++
-                  )
-                    FlexRowItem(
-                      fixed: (_) => width,
-                      child: option(choices[i], nodes[i]),
-                    ),
-                ],
-              ),
-            ],
+            for (final (i, choice) in choices.indexed)
+              FlexRowItem(fixed: (_) => width, child: option(choice, nodes[i])),
           ],
         );
       },

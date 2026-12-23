@@ -172,7 +172,8 @@ that changes or invents such a part gets a 400.
   or repeat them. Do not let a tool result alone prove that something happened
   just now: check it on the server.
 
-The chat id is the `id` that `useChat` sends. `ai_sdk_remote` sends none. Without
+The chat id is the `id` that `useChat` sends. `ai_sdk_remote` sends
+one only when its `body` callback returns it. Without
 one, a user can move their own signed parts from one of their chats to another.
 With one, keep it stable: a chat that comes back under a new id is refused.
 

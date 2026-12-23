@@ -69,9 +69,15 @@ final class BuildBudget {
 
   /// A quiet [part] for an action. While less than half of the page is used,
   /// it counts there: a table of actions can need as much as one of texts.
-  BuildBudget forAction() => _left > page ~/ 2
-      ? BuildBudget._(_left - page ~/ 2, _pool, {}, this)
-      : part(quiet: true);
+  BuildBudget forAction() =>
+      (_left > page ~/ 2
+            ? BuildBudget._(_left - page ~/ 2, _pool, {}, this)
+            : part(quiet: true))
+        .._isAction = true;
+
+  /// Whether this is one [forAction]: the steps in it need no other.
+  bool get isAction => _isAction;
+  bool _isAction = false;
 
   /// Whether [size] more is within the budget.
   bool spend(int size) {

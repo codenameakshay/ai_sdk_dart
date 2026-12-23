@@ -232,6 +232,33 @@ void main() {
     });
   });
 
+  test('a record with a type of its own is no action', () {
+    final chart = _Spec('Chart', {
+      'label': S.string().nullable().optional(),
+      'series': S.object({
+        'type': S.literal('line'),
+        'points': S.list(S.any()),
+      }).optional(),
+      'action': actionSchema.optional(),
+    });
+    final library = OpenUiLibrary(root: chart, components: [chart]);
+    final session =
+        OpenUiSession(
+          library,
+          initialState: {
+            r'$big': [for (var i = 0; i < 10000; i++) i],
+          },
+        )..update(
+          'root = Chart("Buy " + $_over, $_over > 5 ? {type: "line", points: []} '
+          ': null)',
+          streaming: false,
+        );
+    addTearDown(session.dispose);
+    expect(session.root!.props['series'], isNull);
+    // Its label misses a part, also where a label can be null.
+    expect(session.root!.props.action('action')!.isEmpty, isFalse);
+  });
+
   test('the error of an action goes when it runs', () async {
     final page = _Page(
       'root = Out([Out(1, @Pay($_over + 5)), Out(1, @Ship($_over + 5)), '
@@ -399,14 +426,14 @@ void main() {
     test('runs the actions of a table that need much together', () async {
       final page = _Page(
         'root = Out(@Each(\$rows, "r", Out(r, '
-        '@Pay(@Count(@Each(\$some, "x", 1)) + r))))',
+        'Action([@Ship(r), @Pay(@Count(@Each(\$some, "x", 1)) + r)]))))',
         state: {
           r'$rows': [for (var i = 0; i < 1200; i++) i],
           r'$some': [for (var i = 0; i < 1000; i++) i],
         },
       );
       await page.tap(1199);
-      expect(page.sent, [('Pay', 2199)]);
+      expect(page.sent, [('Ship', 1199), ('Pay', 2199)]);
       expect(page.session.issues, isEmpty);
     });
 
@@ -570,6 +597,7 @@ void main() {
 
       await page.tap(2);
       await pumpEventQueue();
+      expect(page.child(1).props['value'], isNot({'saved': 'none'}));
       await page.tap(0);
       expect(page.sent.last, ('Pay', 12));
     });

@@ -105,10 +105,8 @@ Object? _public(
   Object? shape,
   String? problem,
 ]) => switch (v) {
-  null when problem != null && _takesAction(shape) => OpenUiAction._plan(
-    ActionPlan.empty.stoppedBy(problem),
-    slotSteps(shape),
-  ),
+  null when problem != null && _takesAction(shape, schema) =>
+    OpenUiAction._plan(ActionPlan.empty.stoppedBy(problem), slotSteps(shape)),
   ElementNode() => OpenUiElement._(v, schema),
   ActionPlan() => OpenUiAction._plan(v, slotSteps(shape)),
   ReactiveAssign() => OpenUiBinding._(v),
@@ -126,21 +124,32 @@ Object? _public(
   _ => v,
 };
 
-/// Whether an action fits [shape].
-bool _takesAction(Object? shape) =>
-    slotSteps(shape) != null || _options(shape).any(_takesAction);
+/// Whether an action fits [shape]: one that has the `type` of a step or of a
+/// library action, and not of another record.
+bool _takesAction(Object? shape, CompiledSchema schema) =>
+    (slotSteps(
+          shape,
+        )?.every((step) => schema.calls[step]?.kind == CallKind.action) ??
+        false) ||
+    _options(shape).any((option) => _takesAction(option, schema));
 
 /// Whether a text fits [shape].
 bool _takesText(Object? shape) => switch (_options(shape)) {
   [] =>
     shape is! Map ||
-        !shape.containsKey(r'$ref') && (shape['type'] ?? 'string') == 'string',
+        !shape.containsKey(r'$ref') &&
+            switch (shape['type'] ?? 'string') {
+              final List<Object?> types => types.contains('string'),
+              final type => type == 'string',
+            },
   final options => options.any(_takesText),
 };
 
-List<Object?> _options(Object? shape) => shape is Map
-    ? (shape['anyOf'] ?? shape['oneOf']) as List? ?? const []
-    : const [];
+List<Object?> _options(Object? shape) => switch (shape) {
+  {'anyOf': final List<Object?> options} ||
+  {'oneOf': final List<Object?> options} => options,
+  _ => const [],
+};
 
 /// The JSON Schema that [shape] gives the field [key] of an object, or an
 /// item of a list for a null [key]. Null when it can be anything; false when
@@ -1037,10 +1046,13 @@ final class OpenUiSession {
   void _syncQueries() {
     if (_blocked || _disposed) return;
     final result = _result;
+    if (_unsent.isNotEmpty) {
+      _unsent = {};
+      _queryRevision++;
+    }
     final snapshot = _store.snapshot;
     final budget = BuildBudget();
     String? problem;
-    _unsent = {};
     QueryNode queryNode(QueryStatementInfo q) {
       String? missing;
       Object? eval(Ast? node) {
@@ -1065,8 +1077,6 @@ final class OpenUiSession {
       final send = missing == null;
       if (missing case final missing?) {
         _unsent[q.statementId] = missing;
-        // The defaults that read it are not complete either.
-        _queryRevision++;
       }
       return QueryNode(
         statementId: q.statementId,
@@ -1091,6 +1101,8 @@ final class OpenUiSession {
           nodes[q.statementId] = queryNode(q);
         }
       }
+      // The defaults that read one are not complete either.
+      if (_unsent.length != unsent) _queryRevision++;
     } while (_unsent.length != unsent);
     _queries.evaluateQueries([
       for (final q in statements) nodes[q.statementId]!,

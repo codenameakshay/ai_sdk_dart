@@ -11,7 +11,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:latlong2/latlong.dart' as ll;
 import 'package:open_intelligent_ui/open_intelligent_ui.dart';
 import 'package:open_intelligent_ui_maps/src/map.dart'
-    show flyPath, pinEmoji, placesOf;
+    show flyPath, pinEmoji, placesOf, shownLabels;
 
 import '../gallery_fixture.dart';
 import '../support/pump.dart';
@@ -249,6 +249,7 @@ void main() {
       tester,
     ) async {
       await _pump(tester, _sf);
+      await _settle(tester);
       for (final label in [
         'Ferry Building',
         'Coit Tower',
@@ -428,6 +429,20 @@ void main() {
       await tester.pumpAndSettle();
       await tester.pump();
       expect(find.text('Ferry Building'), findsOneWidget);
+    });
+
+    testWidgets('fits at every text size', (tester) async {
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+      double? normal;
+      for (final scale in [1.0, 2.0, 3.0]) {
+        tester.platformDispatcher.textScaleFactorTestValue = scale;
+        await _pump(tester, _sf);
+        expect(tester.takeException(), isNull, reason: '$scale');
+        final width = tester.getSize(find.byType(DropdownButton<String>)).width;
+        normal ??= width;
+        expect(width, inInclusiveRange(normal, 180), reason: '$scale');
+        await tester.pumpWidget(const SizedBox());
+      }
     });
 
     testWidgets('is absent with one category or none', (tester) async {
@@ -861,15 +876,108 @@ void main() {
       );
     });
 
-    testWidgets('pin labels use Arial and carry the label as a hover title', (
+    testWidgets('pins carry the label as a hover title', (tester) async {
+      await _pump(tester, _sf);
+      expect(findTooltip('Coit Tower'), findsOneWidget);
+    });
+
+    testWidgets('labels and the credit use the font of the theme', (
       tester,
     ) async {
-      await _pump(tester, _sf);
-      final style = tester.widget<Text>(find.text('Coit Tower')).style!;
-      expect(style.fontFamily, 'Arial');
-      expect(style.fontFamilyFallback, ['Helvetica']);
-      expect(style.fontWeight, OpenUiTheme.weightSemibold);
-      expect(findTooltip('Coit Tower'), findsOneWidget);
+      const tiles = MapTiles(light: 'l', dark: 'd', attribution: 'Tiles');
+      Future<List<String?>> fonts(OpenUiTheme? theme, String? font) async {
+        await tester.pumpWidget(const SizedBox());
+        await pumpProgram(
+          tester,
+          'root = Map([MapMarker("A place", 10, 20)])',
+          theme: theme,
+          services: OpenUiServices(mapTiles: tiles, fontFamily: font),
+        );
+        return [
+          for (final text in ['A place', 'Tiles'])
+            tester.widget<Text>(find.text(text)).style!.fontFamily,
+        ];
+      }
+
+      expect(
+        await fonts(OpenUiTheme.light.copyWith(fontFamily: 'Host'), null),
+        ['Host', 'Host'],
+      );
+      expect(await fonts(null, 'Services'), ['Services', 'Services']);
+    });
+
+    testWidgets('pins fit their labels at every text size', (tester) async {
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+      for (final scale in [1.0, 1.5, 2.0, 3.0]) {
+        tester.platformDispatcher.textScaleFactorTestValue = scale;
+        await _pump(tester, 'root = Map([MapMarker("Ribeira", 41.14, -8.61)])');
+        await _settle(tester);
+        expect(tester.takeException(), isNull, reason: '$scale');
+        final pin = tester.getCenter(find.text('1'));
+        final label = tester.getRect(find.text('Ribeira'));
+        expect(label.top, closeTo(pin.dy + 20, 1), reason: '$scale');
+        expect(label.center.dx, closeTo(pin.dx, 1), reason: '$scale');
+        expect(label.height, closeTo(15 * scale, 1), reason: '$scale');
+        await tester.pumpWidget(const SizedBox());
+      }
+    });
+
+    testWidgets('of two labels that collide, the later one hides', (
+      tester,
+    ) async {
+      final handle = tester.ensureSemantics();
+      final p = await _pump(tester, '''
+root = Col([Map([near, next, far], false, \$stop)])
+\$stop = ""
+near = MapMarker("Ribeira Square", 41.1407, -8.6130)
+next = MapMarker("Ribeira Pier", 41.1406, -8.6131)
+far = MapMarker("Boavista", 41.1580, -8.6290)''');
+      await _settle(tester);
+      expect(find.text('Ribeira Square'), findsOneWidget);
+      expect(find.text('Ribeira Pier'), findsNothing);
+      expect(find.text('Boavista'), findsOneWidget);
+      // Its pin, its name for screen readers and its hover title stay.
+      expect(find.text('2'), findsOneWidget);
+      expect(find.semantics.byLabel('Ribeira Pier'), findsOne);
+      expect(findTooltip('Ribeira Pier'), findsOneWidget);
+
+      await tester.tap(find.text('2'));
+      await tester.pump();
+      expect(p.session.state[r'$stop'], 'Ribeira Pier');
+      expect(find.text('Ribeira Pier'), findsOneWidget);
+      expect(find.text('Ribeira Square'), findsNothing);
+      handle.dispose();
+    });
+
+    testWidgets('a hidden label shows when zooming in makes room', (
+      tester,
+    ) async {
+      await _pump(
+        tester,
+        '''
+root = Map([MapMarker("Ribeira Square", 41.1407, -8.6130), MapMarker("Boavista", 41.1580, -8.6290), MapMarker("Ribeira Pier", 41.1405, -8.6135)])''',
+      );
+      await _settle(tester);
+      expect(find.text('Ribeira Pier'), findsNothing);
+      fm.MapController.maybeOf(
+        tester.element(find.byType(fm.MarkerLayer)),
+      )!.move(const ll.LatLng(41.1406, -8.6133), 18);
+      await tester.pump();
+      expect(find.text('Ribeira Pier'), findsOneWidget);
+    });
+  });
+
+  group('shownLabels', () {
+    Rect at(double x) => Rect.fromLTWH(x, 0, 10, 10);
+
+    test('keeps the earlier of two that overlap', () {
+      expect(shownLabels([at(0), at(5), at(12)]), {0, 2});
+      expect(shownLabels([at(0), at(10)]), {0, 1}, reason: 'touching is fine');
+      expect(shownLabels([]), isEmpty);
+    });
+
+    test('always keeps the first choice', () {
+      expect(shownLabels([at(0), at(5), at(12)], first: 1), {1});
     });
   });
 
@@ -927,6 +1035,37 @@ void main() {
       expect(find.semantics.byLabel('Coit Tower').evaluate(), isNotEmpty);
       expect(find.semantics.byLabel('Zoom in').evaluate(), hasLength(1));
       handle.dispose();
+    });
+
+    testWidgets('the expanded map frames the places in its larger space', (
+      tester,
+    ) async {
+      await _pumpAbove(tester, _twoStops);
+      await _settle(tester);
+      final camera = fm.MapController.maybeOf(
+        tester.element(find.byType(fm.MarkerLayer)),
+      )!;
+      final small = camera.camera.zoom;
+      Future<void> tap(String label) async {
+        await tester.tap(find.text(label));
+        for (var i = 0; i < 4; i++) {
+          await tester.pump();
+        }
+      }
+
+      await tap('Expand');
+      final large = camera.camera.zoom;
+      expect(large, greaterThan(small));
+      await tap('Collapse');
+      expect(camera.camera.zoom, closeTo(small, 1e-9));
+
+      // The user's own view stays.
+      await tester.tap(_button('Zoom in'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 600));
+      final own = camera.camera.zoom;
+      await tap('Expand');
+      expect(camera.camera.zoom, own);
     });
 
     testWidgets('Escape and Collapse return the map to the page', (
@@ -1457,6 +1596,18 @@ void main() {
       );
       await tester.tap(credit);
       expect(p.opened, isEmpty);
+    });
+
+    testWidgets('large text does not let the credit hide the map', (
+      tester,
+    ) async {
+      tester.platformDispatcher.textScaleFactorTestValue = 3;
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+      await _pump(tester, _sf, tiles: tiles);
+      expect(
+        tester.getSize(find.text('Tiles by Test')).height,
+        closeTo(15 * 1.5, 1),
+      );
     });
 
     testWidgets('the credit opens its page through the app', (tester) async {

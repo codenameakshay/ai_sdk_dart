@@ -270,6 +270,9 @@ class _StreetMapState extends State<StreetMap> with TickerProviderStateMixin {
   final Set<String> _popped = {};
   FocusNode? _restoreFocus;
   bool _userMoved = false;
+
+  /// The camera is where the map put it, not where the user moved or zoomed.
+  bool _atFrame = false;
   Timer? _flyDone;
   VoidCallback? _flight;
   bool _anchored = false;
@@ -491,6 +494,7 @@ class _StreetMapState extends State<StreetMap> with TickerProviderStateMixin {
 
   /// The camera is at its frame: shows the tiles and the route.
   void _arrived() {
+    _atFrame = !_userMoved;
     if (!_routeVisible || !_landed) {
       setState(() => _routeVisible = _landed = true);
     }
@@ -604,6 +608,11 @@ class _StreetMapState extends State<StreetMap> with TickerProviderStateMixin {
       _userMoved = true;
       _endFlight();
     }
+    if (event is fm.MapEventWithMove &&
+        event.source != fm.MapEventSource.mapController &&
+        event.source != fm.MapEventSource.nonRotatedSizeChange) {
+      _atFrame = false;
+    }
     final zoom = event.camera.zoom;
     final atMin = zoom <= _minZoom, atMax = zoom >= _maxZoom;
     if (atMin != _atMin || atMax != _atMax) {
@@ -645,6 +654,17 @@ class _StreetMapState extends State<StreetMap> with TickerProviderStateMixin {
       if (route != null && route.isActive) route.navigator!.removeRoute(route);
     }
     setState(() => _expanded = expanded);
+    // Frames the places again in the new size, unless the user has moved the
+    // map: the larger map has room to show them further apart.
+    if (!_atFrame) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && _atFrame && _expanded == expanded) {
+          _fit(_framePadding, maxZoom: _frameMaxZoom);
+        }
+      });
+      WidgetsBinding.instance.ensureVisualUpdate();
+    });
   }
 
   void _refocus() {
@@ -678,6 +698,7 @@ class _StreetMapState extends State<StreetMap> with TickerProviderStateMixin {
 
   /// NavigationControl: easeTo one level in or out over 500ms.
   void _zoom(double by) {
+    _atFrame = false;
     final camera = _controller.camera;
     final target = (camera.zoom + by).clamp(_minZoom, _maxZoom).toDouble();
     if (MediaQuery.disableAnimationsOf(context)) {
@@ -737,42 +758,46 @@ class _StreetMapState extends State<StreetMap> with TickerProviderStateMixin {
           children: [
             Padding(
               padding: const EdgeInsetsDirectional.fromSTEB(12, 8, 30, 8),
-              child: DropdownButtonHideUnderline(
-                child: DropdownButton<String>(
-                  value: _group,
-                  isDense: true,
-                  icon: const SizedBox.shrink(),
-                  style: TextStyle(
-                    fontSize: theme.typography.size(12),
-                    height: 1.5,
-                    color: theme.ink,
-                  ),
-                  dropdownColor: theme.canvas,
-                  items: [
-                    DropdownMenuItem(
-                      value: 'all',
-                      child: Text(
-                        OpenUiLocalizations.of(context).allPlaces,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                      ),
+              // As wide as its text, which ends in "…" at the limit above.
+              child: IntrinsicWidth(
+                child: DropdownButtonHideUnderline(
+                  child: DropdownButton<String>(
+                    value: _group,
+                    isDense: true,
+                    isExpanded: true,
+                    icon: const SizedBox.shrink(),
+                    style: TextStyle(
+                      fontSize: theme.typography.size(12),
+                      height: 1.5,
+                      color: theme.ink,
                     ),
-                    for (final c in categories)
+                    dropdownColor: theme.canvas,
+                    items: [
                       DropdownMenuItem(
-                        value: c,
+                        value: 'all',
                         child: Text(
-                          c,
+                          OpenUiLocalizations.of(context).allPlaces,
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                         ),
                       ),
-                  ],
-                  onChanged: (v) {
-                    setState(() => _group = v ?? 'all');
-                    _syncRoute();
-                    _anchor();
-                    _frame();
-                  },
+                      for (final c in categories)
+                        DropdownMenuItem(
+                          value: c,
+                          child: Text(
+                            c,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ),
+                    ],
+                    onChanged: (v) {
+                      setState(() => _group = v ?? 'all');
+                      _syncRoute();
+                      _anchor();
+                      _frame();
+                    },
+                  ),
                 ),
               ),
             ),
@@ -902,29 +927,44 @@ class _StreetMapState extends State<StreetMap> with TickerProviderStateMixin {
               ],
             ),
           ),
-        fm.MarkerLayer(
-          markers: [
-            for (final p in ordered)
-              fm.Marker(
-                key: ValueKey('pin:${p.key}'),
-                point: p.point,
-                width: 160,
-                height: 52,
-                alignment: Alignment(0, 1 - 34 / 52),
-                child: FocusTraversalOrder(
-                  order: NumericFocusOrder(pinOrder[p.key]!.toDouble()),
-                  child: _Pin(
-                    place: p,
-                    selected: selected == p.label,
-                    popIn: _popped.add(p.key),
-                    onTap: () {
-                      widget.selection.set(p.label);
-                      _setExpanded(false);
-                    },
-                  ),
+        Builder(
+          builder: (context) {
+            final style = _PinStyle.of(context);
+            final shown = shownLabels([
+              for (final p in visible)
+                style.labelRect(
+                  p.label,
+                  fm.MapCamera.of(context).latLngToScreenOffset(p.point),
                 ),
-              ),
-          ],
+            ], first: visible.indexWhere((p) => p.label == selected));
+            return fm.MarkerLayer(
+              markers: [
+                for (final p in ordered)
+                  fm.Marker(
+                    key: ValueKey('pin:${p.key}'),
+                    point: p.point,
+                    width: style.size.width,
+                    height: style.size.height,
+                    // The place is under the middle of the 34px face.
+                    alignment: Alignment(0, 1 - 34 / style.size.height),
+                    child: FocusTraversalOrder(
+                      order: NumericFocusOrder(pinOrder[p.key]!.toDouble()),
+                      child: _Pin(
+                        place: p,
+                        style: style,
+                        selected: selected == p.label,
+                        showLabel: shown.contains(pinOrder[p.key]),
+                        popIn: _popped.add(p.key),
+                        onTap: () {
+                          widget.selection.set(p.label);
+                          _setExpanded(false);
+                        },
+                      ),
+                    ),
+                  ),
+              ],
+            );
+          },
         ),
       ],
     );
@@ -1454,23 +1494,29 @@ class _Credit extends StatelessWidget {
           height: 15 / 11,
           color: link ? theme.ink : theme.muted,
           decoration: link ? TextDecoration.underline : null,
-          fontFamily: 'Helvetica Neue',
-          fontFamilyFallback: const ['Arial', 'Helvetica'],
+          fontFamily: theme.fontFamily ?? 'Helvetica Neue',
+          fontFamilyFallback: theme.fontFamily == null
+              ? const ['Arial', 'Helvetica']
+              : null,
         ),
       ),
     );
-    return Material(
-      color: theme.canvas.withValues(alpha: theme.canvas.a * 0.9),
-      child: link
-          ? Semantics(
-              link: true,
-              linkUrl: url,
-              child: InkWell(
-                onTap: () => OpenUiScope.servicesOf(context).openUrl(url),
-                child: credit,
-              ),
-            )
-          : credit,
+    // Large text would hide the map below: 300% needs a quarter of a phone's.
+    return MediaQuery.withClampedTextScaling(
+      maxScaleFactor: 1.5,
+      child: Material(
+        color: theme.canvas.withValues(alpha: theme.canvas.a * 0.9),
+        child: link
+            ? Semantics(
+                link: true,
+                linkUrl: url,
+                child: InkWell(
+                  onTap: () => OpenUiScope.servicesOf(context).openUrl(url),
+                  child: credit,
+                ),
+              )
+            : credit,
+      ),
     );
   }
 }
@@ -1494,15 +1540,107 @@ class _Card extends StatelessWidget {
   }
 }
 
+/// The labels to show, by index, so that none covers another: [labels] are
+/// their places on the map, in order. The label at [first] (the selected
+/// pin's, or -1) always shows, and of two others the earlier one.
+Set<int> shownLabels(List<Rect> labels, {int first = -1}) {
+  final shown = <int>{if (first >= 0) first};
+  for (final (i, label) in labels.indexed) {
+    if (shown.every((other) => !labels[other].overlaps(label))) shown.add(i);
+  }
+  return shown;
+}
+
+/// The measures of the pins, at the text size of the user.
+class _PinStyle {
+  _PinStyle._(this.label, this.scaler, this.maxLabel, this.lineHeight);
+
+  factory _PinStyle.of(BuildContext context) {
+    final theme = OpenUiTheme.of(context);
+    final compact = MediaQuery.sizeOf(context).width <= 520;
+    final scaler = MediaQuery.textScalerOf(context);
+    final fontSize = compact ? 10.0 : 12.0;
+    final size = theme.typography.size(fontSize);
+    final growth = scaler.scale(size) / size;
+    return _PinStyle._(
+      TextStyle(
+        fontFamily: theme.fontFamily ?? 'Arial',
+        fontFamilyFallback: theme.fontFamily == null
+            ? const ['Helvetica']
+            : null,
+        fontSize: size,
+        height: 15 / fontSize,
+        fontWeight: theme.typography.semibold,
+        color: theme.ink,
+        shadows: [
+          for (final offset in const [
+            Offset(0, 1),
+            Offset(0, -1),
+            Offset(1, 0),
+            Offset(-1, 0),
+          ])
+            Shadow(color: theme.canvas, offset: offset, blurRadius: 2),
+        ],
+      ),
+      scaler,
+      // Up to twice as wide: a wider label would leave the map.
+      (compact ? 120 : 160) * growth.clamp(1.0, 2.0),
+      scaler.scale(size) * 15 / fontSize,
+    );
+  }
+
+  final TextStyle label;
+  final TextScaler scaler;
+  final double maxLabel, lineHeight;
+
+  /// The face of the pin is 34px high, and its label starts 3px below it.
+  static const labelTop = 37.0;
+
+  Size get size => Size(
+    math.max(160, maxLabel),
+    math.max(52, (labelTop + lineHeight).ceilToDouble()),
+  );
+
+  static final _widths = <(String, TextStyle, TextScaler), double>{};
+
+  /// Where the label of a pin at [point] is.
+  Rect labelRect(String text, Offset point) {
+    if (_widths.length > 500) _widths.clear();
+    final width = _widths.putIfAbsent((text, label, scaler), () {
+      final painter = TextPainter(
+        text: TextSpan(text: text, style: label),
+        textDirection: TextDirection.ltr,
+        textScaler: scaler,
+        maxLines: 1,
+      )..layout();
+      final width = painter.width;
+      painter.dispose();
+      return width;
+    });
+    return Rect.fromCenter(
+      center: point + Offset(0, labelTop - 17 + lineHeight / 2),
+      width: math.min(width, maxLabel),
+      height: lineHeight,
+    );
+  }
+}
+
 class _Pin extends StatefulWidget {
   const _Pin({
     required this.place,
+    required this.style,
     required this.selected,
+    required this.showLabel,
     required this.popIn,
     required this.onTap,
   });
   final Place place;
+  final _PinStyle style;
   final bool selected;
+
+  /// False when another label is in the way. The tooltip and screen readers
+  /// have the name all the same.
+  final bool showLabel;
 
   /// The pin is new: run the reference's pop-in.
   final bool popIn;
@@ -1550,7 +1688,6 @@ class _PinState extends State<_Pin> with SingleTickerProviderStateMixin {
   @override
   Widget build(BuildContext context) {
     final theme = OpenUiTheme.of(context);
-    final compact = MediaQuery.sizeOf(context).width <= 520;
     final place = widget.place;
     final selected = widget.selected;
     final numbered = place.icon == null;
@@ -1630,47 +1767,35 @@ class _PinState extends State<_Pin> with SingleTickerProviderStateMixin {
           ),
       ],
     );
-    final fontSize = compact ? 10.0 : 12.0;
-    final halo = [
-      for (final offset in const [
-        Offset(0, 1),
-        Offset(0, -1),
-        Offset(1, 0),
-        Offset(-1, 0),
-      ])
-        Shadow(color: theme.canvas, offset: offset, blurRadius: 2),
-    ];
-    final content = SizedBox(
-      width: 160,
-      height: 52,
+    final style = widget.style;
+    final content = SizedBox.fromSize(
+      size: style.size,
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          numbered
-              ? Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 4),
-                  child: pin,
-                )
-              : pin,
-          const SizedBox(height: 3),
-          ConstrainedBox(
-            constraints: BoxConstraints(maxWidth: compact ? 120 : 160),
-            child: Text(
-              place.label,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              textAlign: TextAlign.center,
-              style: TextStyle(
-                fontFamily: 'Arial',
-                fontFamilyFallback: const ['Helvetica'],
-                fontSize: theme.typography.size(fontSize),
-                height: 15 / fontSize,
-                fontWeight: theme.typography.semibold,
-                color: theme.ink,
-                shadows: halo,
+          // The face keeps its size, so its number or emoji grows only a bit.
+          MediaQuery.withClampedTextScaling(
+            maxScaleFactor: 1.3,
+            child: numbered
+                ? Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 4),
+                    child: pin,
+                  )
+                : pin,
+          ),
+          if (widget.showLabel) ...[
+            const SizedBox(height: 3),
+            ConstrainedBox(
+              constraints: BoxConstraints(maxWidth: style.maxLabel),
+              child: Text(
+                place.label,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                textAlign: TextAlign.center,
+                style: style.label,
               ),
             ),
-          ),
+          ],
         ],
       ),
     );
@@ -1704,8 +1829,8 @@ class _PinState extends State<_Pin> with SingleTickerProviderStateMixin {
                   opacity: _curve,
                   child: ScaleTransition(
                     scale: _scale,
-                    // transform-origin: 50% 17px of the 52px-high content.
-                    alignment: const Alignment(0, 17 / 26 - 1),
+                    // transform-origin: 50% 17px of the content.
+                    alignment: Alignment(0, 17 / (style.size.height / 2) - 1),
                     child: content,
                   ),
                 ),
@@ -1713,10 +1838,10 @@ class _PinState extends State<_Pin> with SingleTickerProviderStateMixin {
                 if (_focused)
                   // Pin geometry inside the LTR map canvas.
                   Positioned(
-                    left: 80 - 17 - 5,
+                    left: style.size.width / 2 - 17 - 5,
                     top: -5,
                     width: 44,
-                    height: 62,
+                    height: style.size.height + 10,
                     child: IgnorePointer(
                       child: DecoratedBox(
                         decoration: BoxDecoration(
@@ -1770,7 +1895,11 @@ class _ZoomButtonState extends State<_ZoomButton> {
             ? const Color(0x0D000000)
             : null,
         border: widget.divider
-            ? const Border(top: BorderSide(color: Color(0xFFDDDDDD)))
+            ? Border(
+                top: BorderSide(
+                  color: dark ? theme.borderStrong : const Color(0xFFDDDDDD),
+                ),
+              )
             : null,
       ),
       child: Center(

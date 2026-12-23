@@ -39,6 +39,8 @@
   value over a limit is empty, and one error names what built it.
 - A `@Set` step that would let the state grow far too large now fails. The variable keeps its
   value, the steps after it do not run, and `errors` names the variable.
+- An action whose own values are over a limit sends nothing. It fails, and `errors` names the
+  limit. A Query with such arguments is not sent and keeps its last result or its defaults.
 - Added `OpenUiAnswers.policy`, the policy for the sessions of all answers.
 - `doc/validation.md` says how `maxNodes` limits `@Each` loops inside each other.
 

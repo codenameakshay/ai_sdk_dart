@@ -48,6 +48,7 @@ final class QueryNode {
     this.refreshInterval,
     this.deps,
     this.complete = true,
+    this.send = true,
   });
   final String statementId;
   final String toolName;
@@ -60,6 +61,10 @@ final class QueryNode {
 
   /// False while the statement still streams; such a node is not fetched.
   final bool complete;
+
+  /// False when [args] reached a limit. Such a node is not fetched: it keeps
+  /// the result of its last args, or its defaults.
+  final bool send;
 }
 
 /// lang-core `QuerySnapshot`: every statement's data plus loading, refetching and error lists.
@@ -268,7 +273,7 @@ final class QueryManager {
   Future<void> _fetch(String cacheKey, String statementId) async {
     final call = _call;
     final q = _queries[statementId];
-    if (call == null || q == null) return;
+    if (call == null || q == null || !q.node.send) return;
     final toolName = q.node.toolName;
     final args = q.node.args;
     final gen = _generation;
@@ -368,9 +373,11 @@ final class QueryManager {
     }
     for (final node in nodes) {
       if (!node.complete) continue;
-      final cacheKey =
-          '${node.toolName}::${_stable(node.args)}${node.deps != null ? '::${_stable(node.deps)}' : ''}';
       final existing = _queries[node.statementId];
+      if (!node.send && (existing?.node.send ?? false)) continue;
+      final cacheKey = !node.send
+          ? '::${node.statementId}'
+          : '${node.toolName}::${_stable(node.args)}${node.deps != null ? '::${_stable(node.deps)}' : ''}';
       if (existing != null) {
         if (existing.cacheKey != cacheKey) {
           existing.prevCacheKey = existing.cacheKey;
@@ -385,11 +392,12 @@ final class QueryManager {
       final entry = _cache[cacheKey];
       q.loading = entry?.inFlight ?? false;
       if (_call != null &&
+          node.send &&
           !(entry?.settled ?? false) &&
           !(entry?.inFlight ?? false)) {
         unawaited(_fetch(cacheKey, node.statementId));
       }
-      final interval = node.refreshInterval ?? 0;
+      final interval = node.send ? node.refreshInterval ?? 0 : 0;
       if (!Js.strictEquals(interval, q.refreshInterval)) {
         q.timer?.cancel();
         q.timer = null;

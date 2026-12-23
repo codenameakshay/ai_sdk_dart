@@ -424,6 +424,9 @@ final class _Ctx extends ValidationContext {
     statementId: name,
   ));
 
+  bool isLeftOut(String name) =>
+      leftOut.any((issue) => issue.statementId == name);
+
   /// Starts at [ast], a statement that the parser builds without a use of its
   /// name: the page, a `$variable`, a Query or a Mutation. What it uses nests
   /// below it.
@@ -902,7 +905,7 @@ Object? _resolveRef(String name, _Ctx ctx, {required bool asExpr}) {
             target,
             () => _materializeExpr(target, ctx, const {}),
           ) ??
-          const NullNode();
+          PlaceholderNode(name);
     }
     final result = ctx.use(name, target, () => _materializeValue(target, ctx));
     if (result is ElementNode) result.statementId = name;
@@ -931,13 +934,17 @@ Map<String, Ast>? _mapCallArgs(
   final mapped = _nameArgs(args, params);
   var isInvalid = false;
   final errorsBefore = ctx.errors.length;
+  var leftOut = 0;
   for (final p in params) {
     final arg = mapped[p.name];
     if (_violatesProp(p.schema, arg, name, '/${p.name}', ctx)) {
       isInvalid = true;
       continue;
     }
-    final lit = arg != null ? literalValue(arg) : (found: true, value: null);
+    final isLeftOut = arg is PlaceholderNode && ctx.isLeftOut(arg.name);
+    final lit = arg != null && !isLeftOut
+        ? literalValue(arg)
+        : (found: true, value: null);
     if (!lit.found) continue;
     if (lit.value == null) {
       if (!p.required || !identical(p.defaultValue, absent)) continue;
@@ -950,7 +957,8 @@ Map<String, Ast>? _mapCallArgs(
           signature: buildParamsSignature(name, params),
         ),
       );
-      isInvalid = true;
+      // The call stays, for the session to say why it can't run.
+      isLeftOut ? leftOut++ : isInvalid = true;
       continue;
     }
     var next = validateSchemaValue(
@@ -971,7 +979,8 @@ Map<String, Ast>? _mapCallArgs(
       mapped[p.name] = literalAst(next);
     }
   }
-  if (def.kind == CallKind.action && ctx.errors.length > errorsBefore) {
+  if (def.kind == CallKind.action &&
+      ctx.errors.length > errorsBefore + leftOut) {
     isInvalid = true;
   }
   return isInvalid ? null : mapped;
@@ -1242,7 +1251,13 @@ Object? _materializeValue(Ast node, _Ctx ctx) {
       var drop = false;
       for (var i = 0; i < params.length && i < args.length; i++) {
         final param = params[i];
-        final value = _materializeValue(args[i], ctx);
+        final arg = args[i];
+        final value =
+            _materializeValue(arg, ctx) ??
+            // A control must not take an action that is left out for none.
+            (arg is RefNode && !param.required && ctx.isLeftOut(arg.name)
+                ? PlaceholderNode(arg.name)
+                : null);
         props[param.name] = value;
         if (param.schema == null) continue;
         var next =

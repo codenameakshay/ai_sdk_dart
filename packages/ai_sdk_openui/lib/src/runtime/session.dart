@@ -66,7 +66,8 @@ final class OpenUiAction {
   final Set<String>? _slot;
 
   /// A plan with no steps (an invalid step evaluates to one).
-  bool get isEmpty => _plan != null && _plan.steps.isEmpty;
+  bool get isEmpty =>
+      _plan != null && _plan.steps.isEmpty && _plan.problem == null;
 }
 
 /// A `$binding` prop: reading and writing it goes through [OpenUiSession.field].
@@ -82,7 +83,7 @@ final class OpenUiBinding {
 /// [OpenUiElement]s, [OpenUiAction]s and [OpenUiBinding]s; never syntax.
 final class OpenUiElement {
   OpenUiElement._(this._node, CompiledSchema schema)
-    : props = Props._(_node.props, _node.typeName, schema);
+    : props = Props._(_node, schema);
   final ElementNode _node;
   String get typeName => _node.typeName;
   String? get statementId => _node.statementId;
@@ -144,9 +145,10 @@ Object? _shape(Object? shape, String? key) {
 
 /// Lenient, typed reads of an element's props. A wrong type reads as null.
 final class Props {
-  Props._(this._raw, this._typeName, this._schema);
-  final Map<String, Object?> _raw;
-  final String _typeName;
+  Props._(this._node, this._schema);
+  final ElementNode _node;
+  Map<String, Object?> get _raw => _node.props;
+  String get _typeName => _node.typeName;
   final CompiledSchema _schema;
   final Map<String, Object?> _cache = {};
 
@@ -181,6 +183,13 @@ final class Props {
 
   OpenUiAction? action(String name) {
     final v = this[name];
+    if (missingProp(_node, name) case final problem?) {
+      final plan = v is OpenUiAction ? v._plan : null;
+      return OpenUiAction._plan(
+        (plan ?? ActionPlan.empty).stoppedBy(problem),
+        slotSteps(_shapeOf(name)),
+      );
+    }
     if (v is OpenUiAction) return v;
     final raw = _raw[name];
     if (raw is Map && raw['steps'] is List) {
@@ -330,6 +339,7 @@ final class OpenUiSession {
           '$key': ((value as Map)['params'] as Map).cast(),
       },
       locale: this.locale,
+      problemOf: _problemOfName,
     );
     _restoreActions(initialState[actionStateKey]);
   }
@@ -475,7 +485,10 @@ final class OpenUiSession {
     }
     // A refusal belongs to the answer that is shown. While that still streams,
     // each chunk is the same answer.
-    if (text != _text && !_streaming) _refused.clear();
+    if (text != _text && !_streaming) {
+      _refused.clear();
+      _stopped.clear();
+    }
     _text = text;
     _streaming = streaming;
     _restoredStateKey = restoredStateKey;
@@ -835,6 +848,12 @@ final class OpenUiSession {
     onError(errors);
   }
 
+  /// Why the statement [name] has no value, when a limit is the reason.
+  String? _problemOfName(String name) => _result?.meta.leftOut
+      .where((issue) => issue.statementId == name)
+      .firstOrNull
+      ?.message;
+
   /// What a Query of this answer could not build for its call.
   String? _queryProblem;
 
@@ -843,21 +862,36 @@ final class OpenUiSession {
     final result = _result;
     final snapshot = _store.snapshot;
     final budget = BuildBudget();
-    final context = _context.copyWith(budget: budget);
-    Object? eval(Ast? node) => node == null ? null : evaluate(node, context);
+    String? problem;
     QueryNode queryNode(QueryStatementInfo q) {
+      var isComplete = true;
+      Object? eval(Ast? node) {
+        if (node == null) return null;
+        final own = budget.isUsedUp ? budget.part() : budget;
+        final misses = own.misses;
+        final value = evaluate(node, _context.copyWith(budget: own));
+        if (own.misses != misses) {
+          isComplete = false;
+          if (!own.isKnown) problem ??= own.problem;
+        }
+        return value;
+      }
+
       final toolName = Js.string(eval(q.toolAst) ?? '');
       final deps = <String, Object?>{
         for (final d in q.deps ?? const <String>[]) d: snapshot[d],
         if (_scriptNames.contains(toolName))
           '__openuiScriptRevision': _scriptRevision,
       };
+      final args = eval(q.argsAst), refreshInterval = eval(q.refreshAst);
+      final send = isComplete;
       return QueryNode(
         statementId: q.statementId,
         toolName: toolName,
-        args: eval(q.argsAst),
+        args: args,
         defaults: eval(q.defaultsAst),
-        refreshInterval: eval(q.refreshAst),
+        refreshInterval: refreshInterval,
+        send: send,
         deps: deps.isEmpty ? null : deps,
         complete: q.complete,
       );
@@ -872,10 +906,18 @@ final class OpenUiSession {
           in result?.mutationStatements ?? const <MutationStatementInfo>[])
         MutationNode(
           statementId: m.statementId,
-          toolName: Js.string(eval(m.toolAst) ?? ''),
+          toolName: Js.string(
+            m.toolAst == null
+                ? ''
+                : evaluate(
+                        m.toolAst!,
+                        _context.copyWith(budget: budget.part()),
+                      ) ??
+                      '',
+          ),
         ),
     ]);
-    _queryProblem = budget.problem;
+    _queryProblem = problem;
   }
 
   void _evaluateIfDirty() {
@@ -1184,6 +1226,27 @@ final class OpenUiSession {
       ? _unwrapField(retry.before[name])
       : _context.getState(name);
 
+  /// Why [plan] of control [nodeId] can't run now. The plan that a retry goes
+  /// on with can have complete values, from before its own steps.
+  String? _problemOf(ActionPlan plan, String nodeId) => plan.problem == null
+      ? null
+      : (_stoppedPlan(plan, nodeId)?.plan ?? plan).problem;
+
+  /// The [_planId]s of the plans that a tap could not run.
+  final Set<String> _stopped = {};
+
+  /// A tap on [plan] sends nothing: its values are not complete, because of
+  /// [problem]. That is in [errors], unless the page reported it already.
+  void _stop(ActionPlan plan, String problem) {
+    final isNew = _stopped.add(_planId(plan));
+    if (issues.any((message) => message.endsWith(problem))) {
+      if (isNew) _onChange();
+      return;
+    }
+    final name = plan.steps.isEmpty ? '' : ' @${_actionOf(plan.steps.first)}';
+    _refuseOnce('Action$name did not run: $problem');
+  }
+
   /// Puts [message] in [errors], once, and gives it back.
   String _refuseOnce(String message) {
     if (_refused.add(message)) _onChange();
@@ -1342,7 +1405,11 @@ final class OpenUiSession {
     _dirty = true;
     for (final plan in _shownPlans) {
       final key = _planKey(plan);
-      if (_retries.containsKey(key) || !plan.steps.any(_isHandled)) continue;
+      if (_retries.containsKey(key) ||
+          plan.problem != null ||
+          !plan.steps.any(_isHandled)) {
+        continue;
+      }
       _resume(plan, key, key, '');
       if (_retries.containsKey(key)) _unowned.add(key);
     }
@@ -1439,6 +1506,7 @@ final class OpenUiSession {
           source: next.source,
           calls: next.calls,
           eachLists: next.eachLists,
+          problem: next.problem,
         );
       }
       final base = retry.bases[cursor];
@@ -1635,6 +1703,9 @@ final class OpenUiSession {
       emit(event(ActionEvent.continueConversation, const {}, label));
       return;
     }
+    if (_problemOf(plan, nodeId) case final problem?) {
+      return _stop(plan, problem);
+    }
     if (!confirmed &&
         plan.steps.any(
           (s) => s is CustomStep && _handled[s.name]?.confirm != null,
@@ -1645,6 +1716,7 @@ final class OpenUiSession {
     final stopped = guarded ? _stoppedPlan(plan, nodeId) : null;
     final resumes = stopped != null && stopped.run.phase != ActionPhase.done;
     final current = resumes ? stopped.plan : plan;
+    if (current.problem case final problem?) return _stop(plan, problem);
     final steps = current.steps;
     // A write the host is still checking never runs again meanwhile, and
     // blocks the rest of its plan.
@@ -1725,7 +1797,10 @@ final class OpenUiSession {
                   ? null
                   : evaluate(m!.argsAst!, _context.copyWith(budget: budget));
               if (budget.problem case final problem?) {
-                return stop(index, _refuseOnce(problem));
+                return stop(
+                  index,
+                  budget.isKnown ? problem : _refuseOnce(problem),
+                );
               }
               if (!await _queries.fireMutation(
                 statementId,
@@ -1794,7 +1869,12 @@ final class OpenUiSession {
               );
               if (budget.problem ?? _tooLargeFor(target, value)
                   case final problem?) {
-                return stop(index, _refuseOnce('@Set($target): $problem'));
+                return stop(
+                  index,
+                  budget.isKnown
+                      ? problem
+                      : _refuseOnce('@Set($target): $problem'),
+                );
               }
               _keepBefore(retry, target);
               _write(
@@ -1941,9 +2021,21 @@ final class OpenUiSession {
       for (final s in steps)
         if (s is CustomStep && _handled.containsKey(s.name)) s,
     ];
-    if (handled.isEmpty) return null;
+    if (plan == null || handled.isEmpty) return null;
     final activePlan = _activePlans[nodeId];
-    final stopped = activePlan == null ? _stoppedPlan(plan!, nodeId) : null;
+    final problem = activePlan == null ? _problemOf(plan, nodeId) : null;
+    if (problem != null) {
+      final tapped = _stopped.contains(_planId(plan));
+      // One that is part done has failed at its step already.
+      final run = _stoppedPlan(plan, nodeId)?.run;
+      final failed = tapped || run?.phase == ActionPhase.failed;
+      return ActionStatus(
+        phase: failed ? ActionPhase.failed : ActionPhase.idle,
+        idempotencyKey: '${_stepBase(handled.first)}-1',
+        message: tapped ? problem : run?.message,
+      );
+    }
+    final stopped = activePlan == null ? _stoppedPlan(plan, nodeId) : null;
     // A step the user has corrected is a new write, which has not failed.
     final corrected =
         (stopped?.corrected ?? false) &&
@@ -1972,7 +2064,7 @@ final class OpenUiSession {
     final r = _actions[base];
     final phase = planState?.phase ?? r?.phase ?? ActionPhase.idle;
     final disableAfterSuccess =
-        phase == ActionPhase.done && _completedPlanIsDisabled(plan!);
+        phase == ActionPhase.done && _completedPlanIsDisabled(plan);
     return ActionStatus(
       phase: phase,
       idempotencyKey: '$base-${_nextAttempt(r)}',

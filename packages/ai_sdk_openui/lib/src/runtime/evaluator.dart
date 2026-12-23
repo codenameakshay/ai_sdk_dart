@@ -40,6 +40,7 @@ final class ActionPlan implements JsFields {
     this.source,
     this.calls = const [],
     this.eachLists = const [],
+    this.problem,
   });
   final List<ActionStep> steps;
 
@@ -55,6 +56,19 @@ final class ActionPlan implements JsFields {
   /// Whether an `@Each` around the plan's control repeats it.
   bool get inEach => eachLists.isNotEmpty;
   static const empty = ActionPlan([]);
+
+  /// Why the values of this plan are not complete: one of them reached a limit.
+  /// Such a plan does not run. Null when they are.
+  final String? problem;
+
+  /// This plan with [problem], unless it has one.
+  ActionPlan stoppedBy(String problem) => ActionPlan(
+    steps,
+    source: source,
+    calls: calls,
+    eachLists: eachLists,
+    problem: this.problem ?? problem,
+  );
 
   @override
   Map<String, Object?> get jsFields => {'steps': steps};
@@ -373,6 +387,7 @@ final class EvaluationContext {
     this.nodes,
     this.trail,
     this.budget,
+    this.problemOf,
     this.eachLists = const [],
   });
 
@@ -393,6 +408,10 @@ final class EvaluationContext {
 
   /// Caps what this evaluation builds; null for no cap.
   final BuildBudget? budget;
+
+  /// Why the statement or `$variable` of this name has no value, when a limit
+  /// is the reason; else null.
+  final String? Function(String name)? problemOf;
 
   /// The elements this evaluation has resolved; null before the first one.
   final ElementTrail? trail;
@@ -420,6 +439,7 @@ final class EvaluationContext {
     nodes: nodes ?? this.nodes,
     trail: trail ?? this.trail,
     budget: budget ?? this.budget,
+    problemOf: problemOf,
     eachLists: eachLists ?? this.eachLists,
   );
 
@@ -427,8 +447,6 @@ final class EvaluationContext {
   bool _spend(String what, int size) {
     final budget = this.budget;
     if (budget == null || budget.spend(size)) return true;
-    // Too long a text is a reason of its own, and mostly the same one.
-    if (budget.problem != null) return false;
     _reportOnce('', '$what: the answer builds too much text or too many items');
     return false;
   }
@@ -438,7 +456,12 @@ final class EvaluationContext {
     if (budget?.reach(key, message) ?? true) reportError?.call(message);
   }
 
+  void _noteProblem(String name) {
+    if (problemOf?.call(name) case final problem?) budget?.miss(problem);
+  }
+
   Object? _readState(String name) {
+    _noteProblem(name);
     final value = getState(name);
     trail?.read(name, value);
     return value;
@@ -451,6 +474,16 @@ typedef IsReactiveProp = bool Function(String component, String prop);
 /// lang-core `evaluate`. [reactive] is lang-core's schema context: present
 /// when evaluating props for rendering.
 Object? evaluate(Ast node, EvaluationContext ctx, [IsReactiveProp? reactive]) {
+  final budget = ctx.budget;
+  final misses = budget?.misses;
+  final result = _evaluate(node, ctx, reactive);
+  // `large > 5 ? pay : refund` must not pick one without its condition.
+  return result is ActionPlan && budget != null && budget.misses != misses
+      ? result.stoppedBy(budget.problem!)
+      : result;
+}
+
+Object? _evaluate(Ast node, EvaluationContext ctx, IsReactiveProp? reactive) {
   switch (node) {
     case StrNode(:final value):
       return value;
@@ -458,7 +491,10 @@ Object? evaluate(Ast node, EvaluationContext ctx, [IsReactiveProp? reactive]) {
       return value;
     case BoolNode(:final value):
       return value;
-    case NullNode() || PlaceholderNode():
+    case NullNode():
+      return null;
+    case PlaceholderNode(:final name):
+      ctx._noteProblem(name);
       return null;
     case ValueNode(:final value):
       return value;
@@ -598,29 +634,56 @@ Object? _evaluateCall(
     return ctx._spend('@${node.name}', _builtSize(result)) ? result : null;
   }
   if (node.name == 'Each') return _evaluateEach(node.args, ctx, reactive);
-  if (_stepNames.contains(node.name)) return _evaluateActionCall(node, ctx);
+  if (_stepNames.contains(node.name)) {
+    return _evaluateAction(ctx, (ctx) => _evaluateActionCall(node, ctx));
+  }
   final fn = ctx.functions[node.name];
   if (fn != null) return _callFunction(node.name, fn, node, ctx);
   final action = ctx.actions[node.name];
   if (action != null) {
-    final args = _callArgs(node, ctx, action);
-    if (_missesRequired(args, action)) return ActionPlan.empty;
-    final params = _checkValue(args, action, node.name, '', ctx, strict: true);
-    if (identical(params, invalid)) return ActionPlan.empty;
-    return _single(CustomStep._(node.name, (params as Map).cast()), node, ctx);
+    return _evaluateAction(ctx, (ctx) {
+      final args = _callArgs(node, ctx, action);
+      // It does not run, but its control still has a status.
+      if (ctx.budget?.problem != null) {
+        return _single(CustomStep._(node.name, const {}), node, ctx);
+      }
+      if (_missesRequired(args, action)) return ActionPlan.empty;
+      final params = _checkValue(
+        args,
+        action,
+        node.name,
+        '',
+        ctx,
+        strict: true,
+      );
+      if (identical(params, invalid)) return ActionPlan.empty;
+      return _single(
+        CustomStep._(node.name, (params as Map).cast()),
+        node,
+        ctx,
+      );
+    });
   }
   final mapped = node.mappedProps;
   if (mapped == null) return null;
   ctx.nodes?.spend();
   if (!ctx._spend(node.name, _componentSize)) return null;
   final props = <String, Object?>{};
+  final missing = <String, String>{};
   for (final MapEntry(key: prop, :value) in mapped.entries) {
     if (value is StateRefNode && (reactive?.call(node.name, prop) ?? false)) {
       props[prop] = ReactiveAssign(value.name, const StateRefNode(r'$value'));
     } else if (value is StateRefNode) {
-      props[prop] = reactive != null ? ctx._readState(value.name) : value;
+      props[prop] = reactive != null
+          ? _noting(ctx, prop, missing, (ctx) => ctx._readState(value.name))
+          : value;
     } else {
-      props[prop] = evaluate(value, ctx, reactive);
+      props[prop] = _noting(
+        ctx,
+        prop,
+        missing,
+        (ctx) => evaluate(value, ctx, reactive),
+      );
     }
   }
   final element = ElementNode(
@@ -629,6 +692,7 @@ Object? _evaluateCall(
     partial: false,
     hasDynamicProps: true,
   );
+  if (missing.isNotEmpty) _missingOf[element] = missing;
   if (reactive != null) {
     for (final MapEntry(:key, :value) in props.entries.toList()) {
       if (value is ElementNode) {
@@ -642,6 +706,44 @@ Object? _evaluateCall(
     }
   }
   return element;
+}
+
+/// An action with a budget of its own: it must be complete to run, whatever
+/// the rest of the page needs. When it is not, the tap says so.
+ActionPlan _evaluateAction(
+  EvaluationContext ctx,
+  ActionPlan Function(EvaluationContext ctx) build,
+) {
+  final own = ctx.budget?.part(quiet: true);
+  if (own == null) return build(ctx);
+  final messages = <String>[];
+  final plan = build(ctx.copyWith(budget: own, reportError: messages.add));
+  if (own.problem case final problem?) return plan.stoppedBy(problem);
+  final report = ctx.reportError;
+  if (report != null) messages.forEach(report);
+  return plan;
+}
+
+/// The props of an element that reached a limit, and which one: a control
+/// without its action would send its label.
+final Expando<Map<String, String>> _missingOf = Expando();
+String? missingProp(ElementNode el, String prop) => _missingOf[el]?[prop];
+
+/// What [build] gives for [prop], which is noted in [missing] when a value in
+/// it is missing.
+Object? _noting(
+  EvaluationContext ctx,
+  String prop,
+  Map<String, String> missing,
+  Object? Function(EvaluationContext ctx) build,
+) {
+  final page = ctx.budget;
+  if (page == null) return build(ctx);
+  final own = page.isUsedUp ? page.part() : page;
+  final misses = own.misses;
+  final value = build(identical(own, page) ? ctx : ctx.copyWith(budget: own));
+  if (own.misses != misses) missing[prop] = own.problem!;
+  return value;
 }
 
 /// Built-in functions' and steps' param names, in order.
@@ -759,7 +861,9 @@ ActionPlan _flatten(
 ) {
   final steps = <ActionStep>[];
   final calls = <Ast?>[];
+  String? problem;
   for (final v in values) {
+    if (v is ActionPlan) problem ??= v.problem;
     final own = v is ActionPlan ? v.steps : dataSteps(v);
     steps.addAll(own);
     calls.addAll(
@@ -773,6 +877,7 @@ ActionPlan _flatten(
     source: source,
     calls: calls,
     eachLists: ctx.eachLists,
+    problem: problem,
   );
 }
 
@@ -982,23 +1087,30 @@ ElementNode evaluateElementProps(
     ),
   );
   final propCtx = ctx.copyWith(reportError: report, trail: trail);
-  return trail.visit(el, () {
+  final missing = {...?_missingOf[el]};
+  final resolved = trail.visit(el, () {
     final out = <String, Object?>{};
     for (final MapEntry(key: prop, :value) in el.props.entries) {
       key = prop;
       try {
-        out[prop] = evaluateProp(
-          value,
+        out[prop] = _noting(
           propCtx,
-          reactive,
-          reactive(el.typeName, prop),
-          recurseElement: (child) =>
-              evaluateElementProps(child, propCtx, reactive, errors),
+          prop,
+          missing,
+          (ctx) => evaluateProp(
+            value,
+            ctx,
+            reactive,
+            reactive(el.typeName, prop),
+            recurseElement: (child) =>
+                evaluateElementProps(child, ctx, reactive, errors),
+          ),
         );
       } on NodeLimitExceeded {
         rethrow;
       } on _EndlessState catch (e) {
         out[prop] = null;
+        missing[prop] = '$e';
         trail._reportOnce(e, report);
       } catch (e) {
         // lang-core keeps the raw value; Dart props never hold syntax, so it reads as null.
@@ -1008,6 +1120,8 @@ ElementNode evaluateElementProps(
     }
     return out;
   });
+  if (missing.isNotEmpty) _missingOf[resolved] = missing;
+  return resolved;
 }
 
 /// lang-core `evaluateRoot`: the root element, or the component a runtime entry picks; null if none.
@@ -1053,27 +1167,32 @@ ElementNode evaluateElement(
   }
   final trail = ctx.trail ?? ElementTrail();
   final propCtx = ctx.trail == null ? ctx.copyWith(trail: trail) : ctx;
+  final missing = {...?_missingOf[el]};
   Object? resolve(String prop, Object? value) {
     try {
-      return evaluateProp(
-        value,
+      return _noting(
         propCtx,
-        reactive,
-        reactive(el.typeName, prop),
+        prop,
+        missing,
+        (ctx) =>
+            evaluateProp(value, ctx, reactive, reactive(el.typeName, prop)),
       );
     } on _EndlessState catch (e) {
+      missing[prop] = '$e';
       trail._reportOnce(e, ctx.reportError);
       return null;
     }
   }
 
-  return trail.visit(
+  final resolved = trail.visit(
     el,
     () => {
       for (final MapEntry(:key, :value) in el.props.entries)
         key: resolve(key, value),
     },
   );
+  if (missing.isNotEmpty) _missingOf[resolved] = missing;
+  return resolved;
 }
 
 /// lang-core `evaluatePropCore`.

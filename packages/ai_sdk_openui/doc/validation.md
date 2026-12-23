@@ -58,7 +58,8 @@ What a validator reads from the spec:
 A loop inside a loop builds a component for each pair of items, and three loops one for each triple, so a short program
 can build millions. `validate` does not run the loops. Give the same policy to the session or the chat in your app: past
 `maxNodes` it shows no page and reports `too-many-nodes`. Without it, a page still has a fixed limit, which is only there
-to keep the app alive: about a million short components.
+to keep the app alive: about a million short components. An action whose own values reach a limit does not
+run: it sends nothing, and the errors of the session say why.
 
 ### Allowed actions
 

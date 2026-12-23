@@ -1,4 +1,5 @@
 import '../lang/ast.dart';
+import 'build_budget.dart';
 import 'builtins.dart';
 import 'errors.dart';
 import '../lang/js.dart';
@@ -182,29 +183,6 @@ final class NodeBudget {
   }
 }
 
-/// Thrown when the `+` of one evaluation would copy more than its
-/// [JoinBudget].
-final class JoinLimitExceeded implements Exception {
-  const JoinLimitExceeded();
-
-  @override
-  String toString() => '"+" joins too many or too large values';
-}
-
-/// Counts what the `+` of one evaluation copies, before it does: items of
-/// lists, and text at its [textSize].
-final class JoinBudget {
-  JoinBudget(this._left);
-
-  /// For the page. Real pages stay far below it.
-  JoinBudget.page() : _left = 20000000;
-  int _left;
-
-  void spend(int size) {
-    if ((_left -= size) < 0) throw const JoinLimitExceeded();
-  }
-}
-
 /// Thrown at a value that `$variables` repeat without an end, or too often.
 final class _EndlessState implements Exception {
   const _EndlessState.itself(this.variable) : _limit = null;
@@ -375,7 +353,7 @@ final class EvaluationContext {
     this.locale,
     this.nodes,
     this.trail,
-    this.joins,
+    this.budget,
     this.eachLists = const [],
   });
 
@@ -394,8 +372,8 @@ final class EvaluationContext {
   /// Caps the components this evaluation builds; null for no cap.
   final NodeBudget? nodes;
 
-  /// Caps what `+` copies; null for no cap.
-  final JoinBudget? joins;
+  /// Caps what this evaluation builds; null for no cap.
+  final BuildBudget? budget;
 
   /// The elements this evaluation has resolved; null before the first one.
   final ElementTrail? trail;
@@ -410,7 +388,7 @@ final class EvaluationContext {
     void Function(String message)? reportError,
     NodeBudget? nodes,
     ElementTrail? trail,
-    JoinBudget? joins,
+    BuildBudget? budget,
     List<Ast>? eachLists,
   }) => EvaluationContext(
     getState: getState ?? this.getState,
@@ -422,9 +400,24 @@ final class EvaluationContext {
     locale: locale,
     nodes: nodes ?? this.nodes,
     trail: trail ?? this.trail,
-    joins: joins ?? this.joins,
+    budget: budget ?? this.budget,
     eachLists: eachLists ?? this.eachLists,
   );
+
+  /// Whether [size] more, built by [what], is within the [budget].
+  bool _spend(String what, int size) {
+    final budget = this.budget;
+    if (budget == null || budget.spend(size)) return true;
+    // Too long a text is a reason of its own, and mostly the same one.
+    if (budget.problem != null) return false;
+    _reportOnce('', '$what: the answer builds too much text or too many items');
+    return false;
+  }
+
+  /// Reports [message] for the first value that reaches the limit [key].
+  void _reportOnce(String key, String message) {
+    if (budget?.reach(key, message) ?? true) reportError?.call(message);
+  }
 
   Object? _readState(String name) {
     final value = getState(name);
@@ -435,9 +428,6 @@ final class EvaluationContext {
 
 /// Whether a component's prop is a `$binding` (two-way) prop.
 typedef IsReactiveProp = bool Function(String component, String prop);
-
-/// What a text of [length] counts as next to the items of a list.
-int textSize(int length) => 1 + length ~/ 4;
 
 /// lang-core `evaluate`. [reactive] is lang-core's schema context: present
 /// when evaluating props for rendering.
@@ -476,21 +466,10 @@ Object? evaluate(Ast node, EvaluationContext ctx, [IsReactiveProp? reactive]) {
         final l = evaluate(left, ctx);
         return Js.truthy(l) ? l : evaluate(right, ctx);
       }
+      if (op == '+') return _sum(node, ctx);
       final l = evaluate(left, ctx);
       final r = evaluate(right, ctx);
       switch (op) {
-        case '+':
-          if (l is String || r is String) {
-            final a = Js.string(l ?? ''), b = Js.string(r ?? '');
-            ctx.joins?.spend(textSize(a.length + b.length));
-            return a + b;
-          }
-          // lang-core makes a number of each side, so two lists are 0.
-          if (l is List && r is List) {
-            ctx.joins?.spend(l.length + r.length);
-            return [...l, ...r];
-          }
-          return Js.toNumber(l).toDouble() + Js.toNumber(r).toDouble();
         case '-':
           return Js.toNumber(l).toDouble() - Js.toNumber(r).toDouble();
         case '*':
@@ -528,6 +507,7 @@ Object? evaluate(Ast node, EvaluationContext ctx, [IsReactiveProp? reactive]) {
       if (obj == null) return null;
       // A list plucks the field from every item.
       if (obj is List && field != 'length') {
+        if (!ctx._spend('".$field"', obj.length)) return null;
         return [for (final item in obj) Js.property(item, field)];
       }
       return Js.property(obj, field);
@@ -544,6 +524,47 @@ Object? evaluate(Ast node, EvaluationContext ctx, [IsReactiveProp? reactive]) {
   }
 }
 
+/// `a + b + c`, from left to right. Null when it is too long: a part of a text
+/// must not look like all of it.
+Object? _sum(BinOpNode node, EvaluationContext ctx) {
+  final rest = <Ast>[];
+  Ast first = node;
+  while (first is BinOpNode && first.op == '+') {
+    rest.add(first.right);
+    first = first.left;
+  }
+  var sum = evaluate(first, ctx);
+  for (final part in rest.reversed) {
+    final next = evaluate(part, ctx);
+    if (sum is String || next is String) {
+      final a = _text(sum, ctx, '"+"'), b = _text(next, ctx, '"+"');
+      if (a == null || b == null) return null;
+      final length = a.length + b.length;
+      if (length > maxTextLength) return _tooLong('"+"', ctx);
+      if (!ctx._spend('"+"', textSize(length))) return null;
+      sum = a + b;
+    } else if (sum is List && next is List) {
+      // lang-core makes a number of each side, so two lists are 0.
+      if (!ctx._spend('"+"', sum.length + next.length)) return null;
+      sum = [...sum, ...next];
+    } else {
+      sum = Js.toNumber(sum).toDouble() + Js.toNumber(next).toDouble();
+    }
+  }
+  return sum;
+}
+
+/// [value] as text; null when that is too long.
+String? _text(Object? value, EvaluationContext ctx, String what) =>
+    value is List && isTooLong(value)
+    ? _tooLong(what, ctx)
+    : Js.string(value ?? '');
+
+Null _tooLong(String what, EvaluationContext ctx) {
+  ctx._reportOnce(what, '$what: ${const TextTooLong()}');
+  return null;
+}
+
 final Set<String> _stepNames = {
   ...builtinStepSpecs.map((s) => s.name),
   'Action',
@@ -555,7 +576,10 @@ Object? _evaluateCall(
   IsReactiveProp? reactive,
 ) {
   final builtin = builtinFunctions[node.name];
-  if (builtin != null) return builtin.fn(_builtinArgs(node, ctx));
+  if (builtin != null) {
+    final result = builtin.fn(_builtinArgs(node, ctx));
+    return ctx._spend('@${node.name}', _builtSize(result)) ? result : null;
+  }
   if (node.name == 'Each') return _evaluateEach(node.args, ctx, reactive);
   if (_stepNames.contains(node.name)) return _evaluateActionCall(node, ctx);
   final fn = ctx.functions[node.name];
@@ -704,23 +728,37 @@ Object? _callFunction(
   if (_missesRequired(raw, def.params)) return null;
   final args = _checkValue(raw, def.params, name, '', ctx);
   if (identical(args, invalid)) return null;
+  final read = (args as Map).values.whereType<String>().fold(
+    0,
+    (size, text) => size + textSize(text.length),
+  );
+  if (!ctx._spend('@$name', read)) return null;
   Object? result;
   try {
-    final named = (args as Map).cast<String, Object?>();
+    final named = args.cast<String, Object?>();
     final locale = ctx.locale;
     final localized = def.localized;
     result = locale != null && localized != null
         ? localized(named, locale)
         : def.fn(named);
+  } on TextTooLong {
+    return _tooLong('@$name', ctx);
   } catch (e) {
     ctx.reportError?.call('@$name threw: ${errorMessage(e)}');
     return null;
   }
+  if (!ctx._spend('@$name', _builtSize(result))) return null;
   final returns = def.returns;
   if (returns == null) return result;
   final checked = _checkValue(result, returns, name, '/returns', ctx);
   return identical(checked, invalid) ? null : checked;
 }
+
+int _builtSize(Object? result) => switch (result) {
+  String() => textSize(result.length),
+  List() => result.length,
+  _ => 1,
+};
 
 /// `Action([...])` flattens plans; a stray `{type: ...}` map from data becomes
 /// a built-in step when it has a known legacy shape, and is dropped otherwise.
@@ -796,13 +834,20 @@ ActionPlan _evaluateActionCall(CompNode node, EvaluationContext ctx) {
     case 'ToAssistant':
       final a = _evaluateArgs(node, ctx);
       return _single(
-        ToAssistantStep(Js.string(a['message'] ?? ''), a['context']),
+        ToAssistantStep(
+          _text(a['message'], ctx, '@ToAssistant') ?? '',
+          a['context'],
+        ),
         node,
         ctx,
       );
     case 'OpenUrl':
       final a = _evaluateArgs(node, ctx);
-      return _single(OpenUrlStep(Js.string(a['url'] ?? '')), node, ctx);
+      return _single(
+        OpenUrlStep(_text(a['url'], ctx, '@OpenUrl') ?? ''),
+        node,
+        ctx,
+      );
     case 'Run':
       final ref = args.isNotEmpty ? args[0] : null;
       return ref is RuntimeRefNode
@@ -887,27 +932,36 @@ List<Object?> _evaluateEach(
   if (list is! List) return const [];
   final varName = loopVarName(args[1]);
   if (varName == null) return const [];
-  return [
-    for (final item in list)
-      () {
-        final before = ctx.nodes?.spent;
-        final childCtx = ctx.copyWith(
-          resolveRef: (ref) => ref == varName ? item : ctx.resolveRef(ref),
-          eachLists: [...ctx.eachLists, args[0]],
-        );
-        final result = evaluate(
-          substituteRef(args[2], varName, item),
-          childCtx,
-          reactive,
-        );
-        final out = reactive != null && result is ElementNode
-            ? evaluateElement(result, childCtx, reactive)
-            : result;
-        if (before != null && ctx.nodes!.spent == before) ctx.nodes!.spend();
-        return out;
-      }(),
-  ];
+  final rows = <Object?>[];
+  for (final item in list) {
+    // With [EvaluationContext.nodes], each round counts there.
+    final round = ctx.nodes == null ? _roundSize : 0;
+    final copied = sizeOf(item, most: maxTextLength, text: (_) => 1);
+    if (!ctx._spend('@Each', round + copied)) return const [];
+    rows.add(() {
+      final before = ctx.nodes?.spent;
+      final childCtx = ctx.copyWith(
+        resolveRef: (ref) => ref == varName ? item : ctx.resolveRef(ref),
+        eachLists: [...ctx.eachLists, args[0]],
+      );
+      final result = evaluate(
+        substituteRef(args[2], varName, item),
+        childCtx,
+        reactive,
+      );
+      final out = reactive != null && result is ElementNode
+          ? evaluateElement(result, childCtx, reactive)
+          : result;
+      if (before != null && ctx.nodes!.spent == before) ctx.nodes!.spend();
+      return out;
+    }());
+  }
+  return rows;
 }
+
+/// What one round of an `@Each` counts as next to an item of a list: about
+/// as much longer as it takes.
+const _roundSize = 20;
 
 /// lang-core `evaluateElementProps`: evaluates each prop, reporting a failure to [errors] instead of throwing.
 ElementNode evaluateElementProps(

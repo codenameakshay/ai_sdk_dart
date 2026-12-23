@@ -2,6 +2,7 @@ import 'dart:math';
 
 import '../lang/ast.dart';
 import '../lang/js.dart';
+import 'build_budget.dart';
 import 'evaluator.dart';
 
 /// Whether [value], a declared default, holds an expression to calculate:
@@ -37,7 +38,12 @@ Iterable<Ast> expressionsIn(Object? value) sync* {
 }
 
 final class _TooLarge implements Exception {
-  const _TooLarge();
+  const _TooLarge([
+    this.problem =
+        'defaults that read each other add more than '
+        '${CalculatedDefaults.maxAdded} items',
+  ]);
+  final String problem;
 }
 
 typedef _Known = ({
@@ -46,7 +52,7 @@ typedef _Known = ({
   Map<String, Object?> state,
   Map<String, Object?> refs,
   int size,
-  bool tooLarge,
+  String? problem,
 });
 
 /// The values of `$variables` whose declared default is an expression.
@@ -93,6 +99,10 @@ final class CalculatedDefaults {
   final Set<String> _start = {};
   int _startSize = 0;
 
+  /// What is left of the [BuildBudget] of all the defaults that read no other
+  /// one, until the next change.
+  int _left = BuildBudget.page;
+
   /// The sizes of the lists and records that later ones can hold.
   final Expando<int> _sizes = Expando();
   Object? _revision;
@@ -107,6 +117,7 @@ final class CalculatedDefaults {
       _added = 0;
       _start.clear();
       _startSize = 0;
+      _left = BuildBudget.page;
     }
     final known = _known[name];
     final same = known != null && identical(known.expression, expression);
@@ -119,7 +130,7 @@ final class CalculatedDefaults {
     final room = max(maxAdded - _added, _minAdded);
     final most = _startSize + room;
     if (same &&
-        !known.tooLarge &&
+        known.problem == null &&
         (!readsDefault || known.size <= most) &&
         _isCurrent(known)) {
       return _use(name, known, readsDefault: readsDefault);
@@ -130,13 +141,13 @@ final class CalculatedDefaults {
       resolveRef: (name) => refs[name] = base.resolveRef(name),
     );
     Object? value;
-    var tooLarge = false;
+    String? problem;
     try {
       value = readsDefault
           ? _bounded(expression, reading, most)
           : _within(expression, reading);
-    } on _TooLarge {
-      tooLarge = true;
+    } on _TooLarge catch (e) {
+      problem = e.problem;
     }
     _keepSize(value);
     final now = (
@@ -145,8 +156,8 @@ final class CalculatedDefaults {
       state: state,
       refs: refs,
       // One that is too large leaves no room for others.
-      size: tooLarge ? most : _sizeOf(value),
-      tooLarge: tooLarge,
+      size: problem == null ? _sizeOf(value) : most,
+      problem: problem,
     );
     _known[name] = now;
     return _use(name, now, readsDefault: readsDefault);
@@ -162,11 +173,15 @@ final class CalculatedDefaults {
     return known.value;
   }
 
-  /// A variable that has no value because its default adds too much.
-  String? get tooLarge => _known.entries
-      .where((e) => e.value.tooLarge && expressionOf(e.key) != null)
-      .firstOrNull
-      ?.key;
+  /// A variable that has no value because its default is too large, and why.
+  (String, String)? get tooLarge {
+    for (final MapEntry(key: name, value: known) in _known.entries) {
+      if (known.problem case final problem? when expressionOf(name) != null) {
+        return (name, problem);
+      }
+    }
+    return null;
+  }
 
   /// The value of [expression] when its variables have the values of [read],
   /// which come from [state].
@@ -306,30 +321,32 @@ final class CalculatedDefaults {
   Object? _bounded(Object? expression, EvaluationContext context, int most) {
     final nodes = context.nodes;
     final own = nodes == null || most < nodes.max;
+    // A long text with a few `+` copies it a few times.
+    final budget = BuildBudget(most * 10);
     try {
       final value = _calculate(
         expression,
-        context.copyWith(
-          nodes: own ? NodeBudget(most) : nodes,
-          // A long text with a few `+` copies it a few times.
-          joins: JoinBudget(most * 10),
-        ),
+        context.copyWith(nodes: own ? NodeBudget(most) : nodes, budget: budget),
       );
+      if (budget.problem case final problem?) throw _TooLarge(problem);
       _sizeOf(value, most);
       return value;
     } on NodeLimitExceeded {
       if (own) throw const _TooLarge();
       return null;
-    } on JoinLimitExceeded {
-      throw const _TooLarge();
     }
   }
 
   Object? _within(Object? expression, EvaluationContext context) {
+    final budget = BuildBudget(_left);
     try {
-      return _calculate(expression, context);
+      final value = _calculate(expression, context.copyWith(budget: budget));
+      if (budget.problem case final problem?) throw _TooLarge(problem);
+      return value;
     } on NodeLimitExceeded {
       return null;
+    } finally {
+      _left = budget.left;
     }
   }
 

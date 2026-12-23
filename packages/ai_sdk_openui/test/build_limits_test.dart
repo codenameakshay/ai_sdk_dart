@@ -1,0 +1,310 @@
+import 'dart:convert';
+
+import 'package:ai_sdk_openui/ai_sdk_openui.dart';
+import 'package:ai_sdk_openui/intelligent_ui.dart';
+import 'package:test/test.dart';
+
+/// Runs [body], which has to end in a moment.
+Future<T> _fast<T>(Future<T> Function() body) async {
+  final watch = Stopwatch()..start();
+  final result = await body();
+  expect(watch.elapsed, lessThan(const Duration(seconds: 3)));
+  return result;
+}
+
+/// The settled page of [program].
+Future<OpenUiSession> _open(
+  String program, {
+  Map<String, Object?> state = const {},
+  Object? rows,
+  void Function(Map<String, Object?> args)? onQuery,
+  ValidationPolicy policy = const ValidationPolicy(),
+}) => _fast(() async {
+  final session = OpenUiSession(
+    intelligentUi,
+    initialState: state,
+    policy: policy,
+    tools: [
+      OpenUiTool(
+        name: 'rows',
+        call: (args) async {
+          onQuery?.call(args);
+          return rows;
+        },
+      ),
+    ],
+  )..update(program, streaming: false);
+  addTearDown(session.dispose);
+  await pumpEventQueue();
+  session.root;
+  return session;
+});
+
+List<OpenUiElement> _children(OpenUiSession session) =>
+    session.root!.props.elements('children');
+
+final _long = 'x' * 4000;
+
+/// A statement for each of [names] that joins the next one twice.
+String _doubling(List<String> names) => [
+  for (var i = 0; i + 1 < names.length; i++)
+    '${names[i]} = ${names[i + 1]} + ${names[i + 1]}',
+  '${names.last} = "$_long"',
+].join('\n');
+
+void main() {
+  group('a text over 1,000,000 characters is empty, with one error,', () {
+    for (final (name, value, statements, error) in [
+      (
+        'from @Replace in @Replace',
+        '@Replace(@Replace(@Replace(t, "x", t), "x", t), "x", t)',
+        't = "${'x' * 200}"',
+        '@Replace: more than 1000000 characters',
+      ),
+      (
+        'from @Join',
+        '@Join(@Range(1, 1000), t)',
+        't = "$_long"',
+        '@Join: more than 1000000 characters',
+      ),
+      (
+        'from @Join of long lists',
+        '@Join(@Each(@Range(1, 1000), "i", [@Range(1, 1000)]))',
+        '',
+        '@Join: more than 1000000 characters',
+      ),
+      (
+        'from "+"',
+        'a',
+        _doubling(['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h', 'j']),
+        '"+": more than 1000000 characters',
+      ),
+      (
+        'from "+" with more after it',
+        'b + b + b + b + b',
+        _doubling(['b', 'c', 'd', 'e', 'f', 'g', 'h']),
+        '"+": more than 1000000 characters',
+      ),
+      (
+        'from "+" with a list',
+        '"" + @Each(@Range(1, 1000), "i", b)',
+        _doubling(['b', 'c']),
+        '"+": more than 1000000 characters',
+      ),
+    ]) {
+      test(name, () async {
+        final session = await _open(
+          'root = Col([Text("rest"), Text($value), Text("end")])\n$statements',
+        );
+        final texts = [
+          for (final child in _children(session)) child.props['text'],
+        ];
+        expect(texts, ['rest', null, 'end']);
+        expect(session.issues, [
+          'Evaluating prop "text" on Text failed: $error',
+        ]);
+      });
+    }
+
+    test('and one below it is whole', () async {
+      final session = await _open(
+        'root = Col([Text(@Replace(t, "x", "yy")), Text(a)])\n'
+        't = "$_long"\n${_doubling(['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h'])}',
+      );
+      expect(_children(session).first.props['text'], 'y' * 8000);
+      expect(_children(session).last.props['text'], 'x' * 512000);
+      expect(session.issues, isEmpty);
+    });
+  });
+
+  group('one page builds only so much, with one error,', () {
+    const most = 'the answer builds too much text or too many items';
+    for (final (name, value, statements, what) in [
+      (
+        'in a list of long texts',
+        '@Each(@Range(1, 10000), "i", Text(a + i))',
+        _doubling(['a', 'b', 'c', 'd', 'e', 'f', 'g']),
+        '"+"',
+      ),
+      (
+        'in a list of replaced texts',
+        '@Each(@Range(1, 10000), "i", Text(@Replace(t, "x", "abcdefgh" + i)))',
+        't = "$_long"',
+        '@Replace',
+      ),
+      (
+        'in loops inside loops',
+        '@Each(@Range(1, 10000), "i", Col(@Each(@Range(1, 10000), "j", "x")))',
+        '',
+        '@Each',
+      ),
+      (
+        'in lists that every row picks from a list',
+        '@Each(r, "a", Text(r.n))',
+        'r = @Each(@Range(1, 10000), "i", {n: i})',
+        '@Each',
+      ),
+    ]) {
+      test(name, () async {
+        final session = await _open(
+          'root = Col([Text("rest"), Col($value), Text("end")])\n$statements',
+        );
+        expect(_children(session).first.props['text'], 'rest');
+        expect(_children(session)[1].props.elements('children'), isEmpty);
+        expect(_children(session).last.props['text'], 'end');
+        expect(session.issues, hasLength(1));
+        expect(session.issues.single, endsWith('failed: $what: $most'));
+      });
+    }
+
+    test('also when each row of a list has a text that is too long', () async {
+      final session = await _open(
+        'root = Col([Col(@Each(@Range(0, 10000), "i", '
+        'Text(@Replace(a, "x", "abcdefgh" + i)))), Text("end")])\n'
+        '${_doubling(['a', 'b', 'c', 'd', 'e', 'f'])}',
+      );
+      expect(_children(session).last.props['text'], 'end');
+      expect(session.issues, hasLength(1));
+      expect(session.issues.single, contains('@Replace: more than 1000000'));
+    });
+
+    test('in what a Query sends', () async {
+      final session = await _open(
+        'root = Text("rest" + q.a)\n'
+        'q = Query("rows", {x: @Each(@Range(1, 10000), "i", '
+        '@Each(@Range(1, 10000), "j", 1))}, {a: "!"})',
+        rows: {'a': '!'},
+      );
+      expect(session.root!.props['text'], 'rest!');
+      expect(session.issues, ['@Each: $most']);
+    });
+
+    test('and a table of 10,000 rows is far below it', () async {
+      final session = await _open(
+        'root = Col(@Each(@Range(0, 10000), "i", Row(@Each(@Range(0, 12), '
+        '"j", Text("Some fifty characters of text for the cell " + i + j)))))',
+      );
+      expect(_children(session), hasLength(10000));
+      expect(_children(session).last.props.elements('children'), hasLength(12));
+      expect(session.issues, isEmpty);
+    });
+  });
+
+  test(
+    'many defaults that each build too much end soon, with one error',
+    () async {
+      final session = await _open(
+        [
+          r'root = Col([Text("rest"), Text("sum " + $sum)])',
+          r'$sum = 1 + 2',
+          for (var i = 0; i < 40; i++)
+            '\$n$i = @Count(@Each(@Range(0, 10000), "a", '
+                '@Count(@Each(@Range(0, 10000), "b", 1))))',
+        ].join('\n'),
+      );
+      expect(_children(session).first.props['text'], 'rest');
+      expect(_children(session).last.props['text'], 'sum 3');
+      expect(session.issues, [
+        r'The default of $n0 is too large: @Each: the answer builds too much '
+            'text or too many items',
+      ]);
+    },
+  );
+
+  group('a step that repeats a variable', () {
+    for (final (name, value, start) in [
+      ('as text', r'$a + $a', '"abcd"'),
+      ('in a list', r'[$a, $a]', '1'),
+      ('in a record', r'{x: $a, y: $a}', '1'),
+      ('with another one', r'[$a, $b]', '1'),
+    ]) {
+      test('$name fails when the value is too large', () async {
+        final steps = [
+          for (var i = 0; i < 40; i++) ...[
+            '@Set(\$a, $value)',
+            if (name == 'with another one') r'@Set($b, [$a, $b])',
+          ],
+        ].join(', ');
+        final session = await _open(
+          'root = Col([Text("rest"), Button("Go", Action([$steps, '
+          '@Set(\$done, true)]))])\n\$a = $start\n\$b = 1\n\$done = false',
+        );
+        Object? kept;
+        for (var tap = 0; tap < 3; tap++) {
+          await _fast(
+            () => session.run(
+              _children(session).last.props.action('action'),
+              label: 'Go',
+              emit: (_) {},
+            ),
+          );
+          await _fast(() async => jsonEncode(session.state));
+          expect(_children(session).first.props['text'], 'rest');
+          // One for each variable.
+          expect(session.issues.length, inInclusiveRange(1, 2));
+          expect(
+            session.issues,
+            everyElement(matches(r'^@Set\(\$[ab]\): the value is too large$')),
+          );
+          expect(session.state[r'$done'], isFalse);
+          final now = jsonEncode(session.state);
+          expect(now.length, inInclusiveRange(1000, 3000000));
+          expect(now, kept ?? now);
+          kept = now;
+        }
+      });
+    }
+
+    test(
+      'may write a large Query result, and small values next to it',
+      () async {
+        final session = await _open(
+          'root = Button("Go", Action([@Set(\$all, rows), '
+          '@Set(\$some, @Filter(\$all, "n", "<", 10)), @Set(\$name, "Anna")]))\n'
+          'rows = Query("rows", {}, [])\n'
+          r'$all = []'
+          '\n'
+          r'$some = []'
+          '\n'
+          r'$name = ""',
+          rows: [
+            for (var i = 0; i < 50000; i++) {'n': i, 'name': 'Row $i'},
+          ],
+        );
+        await session.run(
+          session.root!.props.action('action'),
+          label: 'Go',
+          emit: (_) {},
+        );
+        expect(session.issues, isEmpty);
+        expect(session.state[r'$all'], hasLength(50000));
+        expect(session.state[r'$some'], hasLength(10));
+        expect(session.state[r'$name'], 'Anna');
+      },
+    );
+
+    test('may still change a small value next to a large saved one', () async {
+      final session = await _open(
+        r'root = Button("Go", Action([@Set($name, "Anna Maria"), '
+        r'@Set($rows, @Filter($rows, "n", ">", 5))]))'
+        '\n'
+        r'$rows = []'
+        '\n'
+        r'$name = ""',
+        state: {
+          r'$rows': [
+            for (var i = 0; i < 60000; i++) {'n': i, 'name': 'Row $i'},
+          ],
+        },
+      );
+      await session.run(
+        session.root!.props.action('action'),
+        label: 'Go',
+        emit: (_) {},
+      );
+      expect(session.issues, isEmpty);
+      expect(session.state[r'$name'], 'Anna Maria');
+      expect(session.state[r'$rows'], hasLength(59994));
+    });
+  });
+}

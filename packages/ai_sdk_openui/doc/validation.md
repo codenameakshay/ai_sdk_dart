@@ -55,6 +55,10 @@ What a validator reads from the spec:
 | `unknownComponents` | `"drop"` (default) or `"fail"` | `unknown-component` is a warning or an error |
 | `allowedActions` | names of built-in steps and library actions | `action-not-allowed` |
 
+`maxNodes` is the only limit on `@Each`. A loop inside a loop builds a component for each pair of items, and three loops
+one for each triple, so a short program can build millions. `validate` does not run the loops, so give the same policy
+to the session or the chat in your app: past the limit it shows no page and reports `too-many-nodes`.
+
 ### Allowed actions
 
 With `allowedActions`, two things in a program are an `action-not-allowed` error.

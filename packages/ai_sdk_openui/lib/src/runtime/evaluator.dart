@@ -182,6 +182,156 @@ final class NodeBudget {
   }
 }
 
+/// Thrown at a value that `$variables` repeat without an end, or too often.
+final class _EndlessState implements Exception {
+  const _EndlessState.itself(this.variable) : _limit = null;
+  const _EndlessState.limit(this.variable, int this._limit);
+  final String variable;
+  final int? _limit;
+
+  @override
+  String toString() => _limit == null
+      ? '$variable contains itself'
+      : '$variable is repeated too often by variables that read each other '
+            '(more than $_limit times)';
+}
+
+final class _Visit {
+  _Visit(this.source);
+
+  /// The element, or the expression that builds one.
+  final Object source;
+  bool open = false;
+  bool repeated = false;
+}
+
+/// The elements and expressions one evaluation has resolved. A `$variable` can
+/// hold elements that read `$variables`, so an element can come back inside
+/// itself without an end, or twice in each of two that come back twice, and
+/// so on.
+final class ElementTrail {
+  /// The most components that one evaluation builds inside components it has
+  /// built before. A component that `@Each` or two slots show again does not
+  /// count itself, only the ones in it do.
+  static const maxRepeated = 10000;
+
+  final Map<Object, _Visit> _visits = Map.identity();
+  final Map<ElementNode, int> _sizes = Map.identity();
+  final Map<Object, String> _holders = Map.identity();
+  final Set<String> _read = {};
+  final Map<String, Object?> _unsearched = {};
+  final Set<String> _reported = {};
+  var _last = r'A $variable';
+
+  /// How many repeated sources, and how many results of this evaluation that
+  /// are resolved once more, are open.
+  int _repeatDepth = 0;
+  int _againDepth = 0;
+  int _repeated = 0;
+
+  /// [el] with the props that [resolve] gives it.
+  ElementNode visit(ElementNode el, Map<String, Object?> Function() resolve) {
+    final known = _visits[el];
+    // A result of this evaluation, resolved once more.
+    final again = known != null && !identical(known.source, el);
+    if (again) _againDepth++;
+    try {
+      return _open(el, again ? 0 : 1, () {
+        final out = el.withProps(resolve());
+        _visits[out] = _visits[el]!;
+        return out;
+      });
+    } finally {
+      if (again) _againDepth--;
+    }
+  }
+
+  /// What [resolve] gives for [expression], a prop's value. An expression that
+  /// a result still holds counts: each time a result is resolved again, the
+  /// lists and records of a `$variable` in it expand.
+  Object? visitExpression(Ast expression, Object? Function() resolve) {
+    if (_againDepth > 0) _spend(expression, 1);
+    // What a variable holds is visited itself.
+    return expression is StateRefNode
+        ? resolve()
+        : _open(expression, 0, resolve);
+  }
+
+  T _open<T>(Object source, int cost, T Function() resolve) {
+    final known = _visits[source];
+    final visit = known ?? (_visits[source] = _Visit(source));
+    if (visit.open) throw _EndlessState.itself(_holderOf(visit.source));
+    if (known != null && identical(known.source, source)) visit.repeated = true;
+    if (_repeatDepth > 0) _spend(source, cost);
+    visit.open = true;
+    if (visit.repeated) _repeatDepth++;
+    try {
+      return resolve();
+    } finally {
+      if (visit.repeated) _repeatDepth--;
+      visit.open = false;
+    }
+  }
+
+  /// Counts [el], which has nothing to resolve.
+  void visitStatic(ElementNode el) {
+    if (_repeatDepth > 0) _spend(el, _sizeOf(el));
+  }
+
+  /// Notes that `$variable` [name] gave [value].
+  void read(String name, Object? value) {
+    if (_read.add(name)) _unsearched[name] = value;
+    _last = name;
+  }
+
+  /// Reports [error] with [report]: once for each variable that contains
+  /// itself, and once for the limit.
+  void _reportOnce(_EndlessState error, void Function(String)? report) {
+    if (_reported.add(error._limit == null ? error.variable : '')) {
+      report?.call('$error');
+    }
+  }
+
+  void _spend(Object value, int count) {
+    if ((_repeated += count) > maxRepeated) {
+      throw _EndlessState.limit(_holderOf(value), maxRepeated);
+    }
+  }
+
+  /// The variable that holds [value], an element or an expression. For one
+  /// that this evaluation built, the last variable it read.
+  String _holderOf(Object value) {
+    void search(Object? held, String name) {
+      if (held is ElementNode || held is Ast) {
+        _holders.putIfAbsent(held!, () => name);
+      }
+      switch (held) {
+        case ElementNode(:final props):
+          search(props, name);
+        case List():
+          for (final item in held) {
+            search(item, name);
+          }
+        case Map():
+          for (final item in held.values) {
+            search(item, name);
+          }
+      }
+    }
+
+    _unsearched.forEach((name, held) => search(held, name));
+    _unsearched.clear();
+    return _holders[value] ?? _last;
+  }
+
+  int _sizeOf(Object? value) => switch (value) {
+    final ElementNode el => _sizes[el] ??= 1 + _sizeOf(el.props),
+    List() => value.fold(0, (sum, item) => sum + _sizeOf(item)),
+    Map() => _sizeOf(value.values.toList()),
+    _ => 0,
+  };
+}
+
 /// What evaluation reads from: state, statement refs, library calls.
 final class EvaluationContext {
   const EvaluationContext({
@@ -193,6 +343,7 @@ final class EvaluationContext {
     this.reportError,
     this.locale,
     this.nodes,
+    this.trail,
     this.eachLists = const [],
   });
 
@@ -211,6 +362,9 @@ final class EvaluationContext {
   /// Caps the components this evaluation builds; null for no cap.
   final NodeBudget? nodes;
 
+  /// The elements this evaluation has resolved; null before the first one.
+  final ElementTrail? trail;
+
   /// The lists of the `@Each` loops whose template this evaluates.
   final List<Ast> eachLists;
 
@@ -220,6 +374,7 @@ final class EvaluationContext {
     Map<String, Object?>? extraScope,
     void Function(String message)? reportError,
     NodeBudget? nodes,
+    ElementTrail? trail,
     List<Ast>? eachLists,
   }) => EvaluationContext(
     getState: getState ?? this.getState,
@@ -230,8 +385,15 @@ final class EvaluationContext {
     reportError: reportError ?? this.reportError,
     locale: locale,
     nodes: nodes ?? this.nodes,
+    trail: trail ?? this.trail,
     eachLists: eachLists ?? this.eachLists,
   );
+
+  Object? _readState(String name) {
+    final value = getState(name);
+    trail?.read(name, value);
+    return value;
+  }
 }
 
 /// Whether a component's prop is a `$binding` (two-way) prop.
@@ -252,7 +414,7 @@ Object? evaluate(Ast node, EvaluationContext ctx, [IsReactiveProp? reactive]) {
     case ValueNode(:final value):
       return value;
     case StateRefNode(:final name):
-      return ctx.extraScope?[name] ?? ctx.getState(name);
+      return ctx.extraScope?[name] ?? ctx._readState(name);
     case RefNode(:final name):
       return ctx.resolveRef(name);
     case RuntimeRefNode(:final name):
@@ -367,7 +529,7 @@ Object? _evaluateCall(
     if (value is StateRefNode && (reactive?.call(node.name, prop) ?? false)) {
       props[prop] = ReactiveAssign(value.name, const StateRefNode(r'$value'));
     } else if (value is StateRefNode) {
-      props[prop] = reactive != null ? ctx.getState(value.name) : value;
+      props[prop] = reactive != null ? ctx._readState(value.name) : value;
     } else {
       props[prop] = evaluate(value, ctx, reactive);
     }
@@ -626,9 +788,12 @@ Ast substituteRef(Ast node, String varName, Object? value) {
           );
         }
       }
+      // Most args are in mappedProps too: doing them twice at each level would
+      // double the work with each call inside a call.
+      final done = Map<Ast, Ast>.identity();
       return node.copyWith(
-        args: args.map(sub).toList(),
-        mappedProps: mappedProps?.map((k, v) => MapEntry(k, sub(v))),
+        args: [for (final arg in args) done[arg] = sub(arg)],
+        mappedProps: mappedProps?.map((k, v) => MapEntry(k, done[v] ?? sub(v))),
       );
     case AssignNode(:final target, :final value):
       return AssignNode(target, sub(value));
@@ -676,7 +841,11 @@ ElementNode evaluateElementProps(
   IsReactiveProp reactive,
   List<OpenUiError> errors,
 ) {
-  if (!el.hasDynamicProps) return el;
+  if (!el.hasDynamicProps) {
+    ctx.trail?.visitStatic(el);
+    return el;
+  }
+  final trail = ctx.trail ?? ElementTrail();
   var key = '';
   void report(String message) => errors.add(
     OpenUiError(
@@ -688,28 +857,33 @@ ElementNode evaluateElementProps(
       hint: 'Check the expression used for prop "$key"',
     ),
   );
-  final propCtx = ctx.copyWith(reportError: report);
-  final out = <String, Object?>{};
-  for (final MapEntry(key: prop, :value) in el.props.entries) {
-    key = prop;
-    try {
-      out[prop] = evaluateProp(
-        value,
-        propCtx,
-        reactive,
-        reactive(el.typeName, prop),
-        recurseElement: (child) =>
-            evaluateElementProps(child, propCtx, reactive, errors),
-      );
-    } on NodeLimitExceeded {
-      rethrow;
-    } catch (e) {
-      // lang-core keeps the raw value; Dart props never hold syntax, so it reads as null.
-      out[prop] = null;
-      report(errorMessage(e));
+  final propCtx = ctx.copyWith(reportError: report, trail: trail);
+  return trail.visit(el, () {
+    final out = <String, Object?>{};
+    for (final MapEntry(key: prop, :value) in el.props.entries) {
+      key = prop;
+      try {
+        out[prop] = evaluateProp(
+          value,
+          propCtx,
+          reactive,
+          reactive(el.typeName, prop),
+          recurseElement: (child) =>
+              evaluateElementProps(child, propCtx, reactive, errors),
+        );
+      } on NodeLimitExceeded {
+        rethrow;
+      } on _EndlessState catch (e) {
+        out[prop] = null;
+        trail._reportOnce(e, report);
+      } catch (e) {
+        // lang-core keeps the raw value; Dart props never hold syntax, so it reads as null.
+        out[prop] = null;
+        report(errorMessage(e));
+      }
     }
-  }
-  return el.withProps(out);
+    return out;
+  });
 }
 
 /// lang-core `evaluateRoot`: the root element, or the component a runtime entry picks; null if none.
@@ -749,11 +923,33 @@ ElementNode evaluateElement(
   EvaluationContext ctx,
   IsReactiveProp reactive,
 ) {
-  if (!el.hasDynamicProps) return el;
-  return el.withProps({
-    for (final MapEntry(:key, :value) in el.props.entries)
-      key: evaluateProp(value, ctx, reactive, reactive(el.typeName, key)),
-  });
+  if (!el.hasDynamicProps) {
+    ctx.trail?.visitStatic(el);
+    return el;
+  }
+  final trail = ctx.trail ?? ElementTrail();
+  final propCtx = ctx.trail == null ? ctx.copyWith(trail: trail) : ctx;
+  Object? resolve(String prop, Object? value) {
+    try {
+      return evaluateProp(
+        value,
+        propCtx,
+        reactive,
+        reactive(el.typeName, prop),
+      );
+    } on _EndlessState catch (e) {
+      trail._reportOnce(e, ctx.reportError);
+      return null;
+    }
+  }
+
+  return trail.visit(
+    el,
+    () => {
+      for (final MapEntry(:key, :value) in el.props.entries)
+        key: resolve(key, value),
+    },
+  );
 }
 
 /// lang-core `evaluatePropCore`.
@@ -777,17 +973,22 @@ Object? evaluateProp(
     if (value is StateRefNode && isReactive) {
       return ReactiveAssign(value.name, const StateRefNode(r'$value'));
     }
-    final result = evaluate(value, ctx, reactive);
-    if (result is ElementNode) return recurse(result);
-    if (result is List) {
-      return [
-        for (final item in result) item is ElementNode ? recurse(item) : item,
-      ];
+    Object? resolve() {
+      final result = evaluate(value, ctx, reactive);
+      if (result is ElementNode) return recurse(result);
+      if (result is List) {
+        return [
+          for (final item in result) item is ElementNode ? recurse(item) : item,
+        ];
+      }
+      if (result is ReactiveAssign && !isReactive) {
+        return ctx._readState(result.target);
+      }
+      return result;
     }
-    if (result is ReactiveAssign && !isReactive) {
-      return ctx.getState(result.target);
-    }
-    return result;
+
+    final trail = ctx.trail;
+    return trail == null ? resolve() : trail.visitExpression(value, resolve);
   }
   if (value is List) {
     return [

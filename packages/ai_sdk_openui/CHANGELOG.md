@@ -22,7 +22,13 @@
   plan and is in `errors`. This affects you if a component of your own library has such a slot,
   also without `allowedActions`. The components of this package have none. You only need to
   update. A slot that is a union with something else, such as a string, still takes any step.
+- **Fixed: an answer whose `$variable` contains itself could freeze the app**, again each time a
+  saved chat with it was opened. This affects every app that shows OpenUI answers, with or without
+  a policy. You only need to update. The rest of the page now shows, and `errors` names the
+  variable. Variables that show each other again and again stop after 10,000 repeated components.
+- Fixed: many components inside each other in an `@Each` template took far too long.
 - Added `OpenUiAnswers.policy`, the policy for the sessions of all answers.
+- `doc/validation.md` says that only `maxNodes` limits `@Each` loops inside each other.
 
 ---
 

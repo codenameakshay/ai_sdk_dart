@@ -70,16 +70,6 @@ Future<Pumped> _pump(
   return p;
 }
 
-/// flutter_map's attribution asks for a logo asset the test bundle lacks.
-void _ignoreLogoAsset() {
-  final previous = FlutterError.onError;
-  FlutterError.onError = (details) {
-    if (details.exception.toString().contains('flutter_map_logo')) return;
-    previous?.call(details);
-  };
-  addTearDown(() => FlutterError.onError = previous);
-}
-
 /// Like [_pump], with the services above the Navigator, as an app would have
 /// them, so pushed routes see them too.
 Future<Pumped> _pumpAbove(WidgetTester tester, String program) async {
@@ -1428,37 +1418,204 @@ void main() {
       expect(_mapOwnAttribution, findsNothing);
     });
 
+    const tiles = MapTiles(
+      light: 'https://tiles.test/light/{z}/{x}/{y}.png',
+      dark: 'https://tiles.test/dark/{z}/{x}/{y}.png',
+      attribution: 'Tiles by Test',
+    );
+
     testWidgets(
       'tiles pick the light or dark template and show the attribution',
       (tester) async {
-        const tiles = MapTiles(
-          light: 'https://tiles.test/light/{z}/{x}/{y}.png',
-          dark: 'https://tiles.test/dark/{z}/{x}/{y}.png',
-          attribution: 'Tiles by Test',
-        );
-        _ignoreLogoAsset();
-        await _pump(tester, _sf, tiles: tiles);
-        expect(
-          tester.widget<fm.TileLayer>(find.byType(fm.TileLayer)).urlTemplate,
-          tiles.light,
-        );
-        expect(_mapOwnAttribution, findsNothing);
-        final credit = find.text('Tiles by Test');
-        expect(credit, findsOneWidget);
-        expect(tester.widget<Text>(credit).style!.fontSize, 8);
-        expect(
-          tester.getBottomLeft(credit),
-          tester.getBottomLeft(find.byType(fm.FlutterMap)) +
-              const Offset(4, -1),
-        );
-        await tester.pumpWidget(const SizedBox());
-        await _pump(tester, _sf, tiles: tiles, brightness: Brightness.dark);
-        expect(
-          tester.widget<fm.TileLayer>(find.byType(fm.TileLayer)).urlTemplate,
-          tiles.dark,
-        );
+        for (final (brightness, url) in [
+          (Brightness.light, tiles.light),
+          (Brightness.dark, tiles.dark),
+        ]) {
+          await _pump(tester, _sf, tiles: tiles, brightness: brightness);
+          await _settle(tester);
+          expect(
+            tester.widget<fm.TileLayer>(find.byType(fm.TileLayer)).urlTemplate,
+            url,
+          );
+          await tester.pumpWidget(const SizedBox());
+        }
       },
     );
+
+    testWidgets('the credit is readable text in the corner of the map', (
+      tester,
+    ) async {
+      final p = await _pump(tester, _sf, tiles: tiles);
+      expect(_mapOwnAttribution, findsNothing);
+      final credit = find.text('Tiles by Test');
+      final style = tester.widget<Text>(credit).style!;
+      expect(style.fontSize, greaterThanOrEqualTo(11));
+      expect(style.decoration, isNull);
+      expect(
+        tester.getBottomLeft(credit),
+        tester.getBottomLeft(find.byType(fm.FlutterMap)) + const Offset(4, -1),
+      );
+      await tester.tap(credit);
+      expect(p.opened, isEmpty);
+    });
+
+    testWidgets('the credit opens its page through the app', (tester) async {
+      final handle = tester.ensureSemantics();
+      final opened = <Uri>[];
+      await pumpProgram(
+        tester,
+        _sf,
+        services: OpenUiServices(
+          openUrl: (url) async => opened.add(url),
+          mapTiles: const MapTiles(
+            light: 'https://tiles.test/{z}/{x}/{y}.png',
+            dark: 'https://tiles.test/{z}/{x}/{y}.png',
+            attribution: 'Tiles by Test',
+            attributionUrl: 'https://tiles.test/copyright',
+          ),
+        ),
+      );
+      expect(
+        tester.getSemantics(find.text('Tiles by Test')),
+        isSemantics(isLink: true, hasTapAction: true),
+      );
+      await tester.tap(find.text('Tiles by Test'));
+      expect(opened, [Uri.parse('https://tiles.test/copyright')]);
+      handle.dispose();
+    });
+
+    testWidgets('a credit address that is not a web page is no link', (
+      tester,
+    ) async {
+      final opened = <Uri>[];
+      await pumpProgram(
+        tester,
+        _sf,
+        services: OpenUiServices(
+          openUrl: (url) async => opened.add(url),
+          mapTiles: const MapTiles(
+            light: 'l',
+            dark: 'd',
+            attribution: 'Tiles by Test',
+            attributionUrl: 'javascript:alert(1)',
+          ),
+        ),
+      );
+      await tester.tap(find.text('Tiles by Test'));
+      expect(opened, isEmpty);
+    });
+
+    /// How many tiles the maps of this test have asked for: each waits in the
+    /// image cache, as tests have no network.
+    int asked() => imageCache.pendingImageCount;
+
+    // One zoom level of an 800x400 map: it touches up to 5x3 tiles, and
+    // flutter_map adds one on each side.
+    const oneFrame = 7 * 5;
+
+    void freshTiles() {
+      imageCache
+        ..clear()
+        ..clearLiveImages();
+    }
+
+    testWidgets('an answer that streams loads tiles once, for its last frame', (
+      tester,
+    ) async {
+      freshTiles();
+      final p = await _pump(
+        tester,
+        'root = Col([Map([MapMarker("A pl',
+        tiles: tiles,
+        streaming: true,
+      );
+      for (final markers in [
+        'MapMarker("A place", 10, 20)',
+        'MapMarker("A place", 10, 20), MapMarker("B place", 11, 21)',
+      ]) {
+        p.session.update('root = Col([Map([$markers', streaming: true);
+        await tester.pump();
+        await tester.pump(const Duration(seconds: 1));
+      }
+      expect(asked(), 0, reason: 'while the answer streams');
+      p.session.update(
+        'root = Col([Map([MapMarker("A place", 10, 20), MapMarker("B place", 11, 21)])])',
+        streaming: false,
+      );
+      await tester.pump();
+      for (var i = 0; i < 9; i++) {
+        await tester.pump(const Duration(milliseconds: 100));
+      }
+      expect(asked(), 0, reason: 'while the camera flies');
+      await _settle(tester);
+      expect(asked(), inInclusiveRange(1, oneFrame));
+    });
+
+    testWidgets('a map that opens complete loads no tiles on its flight', (
+      tester,
+    ) async {
+      freshTiles();
+      await _pump(tester, _sf, tiles: tiles);
+      await tester.pump(const Duration(milliseconds: 500));
+      expect(asked(), 0);
+      await _settle(tester);
+      expect(asked(), inInclusiveRange(1, oneFrame));
+    });
+
+    testWidgets('a flight to other places loads tiles only where it lands', (
+      tester,
+    ) async {
+      await _pump(tester, _sf, tiles: tiles);
+      await _settle(tester);
+      await tester.tap(find.byType(DropdownButton<String>));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
+      freshTiles();
+      await tester.tap(find.text('Food').last);
+      await tester.pump();
+      for (var i = 0; i < 8; i++) {
+        await tester.pump(const Duration(milliseconds: 100));
+      }
+      expect(asked(), 0);
+      await _settle(tester);
+      expect(asked(), inInclusiveRange(1, oneFrame));
+    });
+
+    testWidgets('a complete map without places loads the tiles of the world', (
+      tester,
+    ) async {
+      freshTiles();
+      await _pump(tester, 'root = Col([Map([])])', tiles: tiles);
+      await tester.pump();
+      expect(asked(), inInclusiveRange(1, oneFrame));
+    });
+
+    testWidgets('the requests name the app if it gives a User-Agent', (
+      tester,
+    ) async {
+      for (final (userAgent, expected) in [
+        (
+          'MyTownMaps/1.4 (+https://example.org)',
+          'MyTownMaps/1.4 (+https://example.org)',
+        ),
+        (null, 'flutter_map (dev.ai_sdk_dart.open_intelligent_ui)'),
+      ]) {
+        await _pump(
+          tester,
+          _sf,
+          tiles: MapTiles(
+            light: tiles.light,
+            dark: tiles.dark,
+            attribution: tiles.attribution,
+            userAgent: userAgent,
+          ),
+        );
+        await _settle(tester);
+        final layer = tester.widget<fm.TileLayer>(find.byType(fm.TileLayer));
+        expect(layer.tileProvider.headers['User-Agent'], expected);
+        await tester.pumpWidget(const SizedBox());
+      }
+    });
   });
 
   group('gallery map program', () {

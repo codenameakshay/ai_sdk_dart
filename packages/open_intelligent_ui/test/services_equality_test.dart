@@ -38,6 +38,15 @@ void main() {
       const MapTiles(light: 'l', dark: 'd', attribution: 'a').copy(),
       isNot(const MapTiles(light: 'l', dark: 'd', attribution: 'b')),
     );
+    for (final other in const [
+      MapTiles(light: 'l', dark: 'd', attribution: 'a', attributionUrl: 'u'),
+      MapTiles(light: 'l', dark: 'd', attribution: 'a', userAgent: 'u'),
+    ]) {
+      expect(
+        const MapTiles(light: 'l', dark: 'd', attribution: 'a'),
+        isNot(other),
+      );
+    }
   });
 
   testWidgets('rebuilding the scope with equal services does not rebuild '

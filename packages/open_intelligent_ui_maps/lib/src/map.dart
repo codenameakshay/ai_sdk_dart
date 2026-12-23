@@ -285,6 +285,20 @@ class _StreetMapState extends State<StreetMap> with TickerProviderStateMixin {
   bool _hint = false;
   bool _lineDrawn = false;
   bool _routeVisible = false;
+
+  /// The program is complete and the camera has reached its first frame.
+  /// Before that the map loads no tiles: a flight would ask the server for
+  /// every place it passes.
+  bool _landed = false;
+
+  /// The camera flies to a frame. Tiles wait for its end.
+  bool _flying = false;
+
+  late final _tileUpdates = fm.TileUpdateTransformer.fromHandlers(
+    handleData: (event, sink) {
+      if (!_flying && !event.wasTriggeredByTap()) sink.add(event);
+    },
+  );
   String _framed = '';
   String? _routeKey;
   int _routeGeneration = 0;
@@ -437,6 +451,7 @@ class _StreetMapState extends State<StreetMap> with TickerProviderStateMixin {
     if (widget.streaming || _visible.isEmpty) {
       _flyDone?.cancel();
       _flyDone = null;
+      if (!widget.streaming) _land();
       return;
     }
     final signature = jsonEncode([_group, _routingKey]);
@@ -457,8 +472,7 @@ class _StreetMapState extends State<StreetMap> with TickerProviderStateMixin {
         if (!_userMoved) {
           _fit(_framePadding, maxZoom: _frameMaxZoom);
         }
-        if (!_routeVisible) setState(() => _routeVisible = true);
-        _drawLine();
+        _arrived();
         return;
       }
       _flyTo(_framePadding, maxZoom: _frameMaxZoom, duration: _flyDuration);
@@ -470,9 +484,24 @@ class _StreetMapState extends State<StreetMap> with TickerProviderStateMixin {
             jsonEncode([_group, _routingKey]) != signature) {
           return;
         }
-        if (!_routeVisible) setState(() => _routeVisible = true);
-        _drawLine();
+        _arrived();
       });
+    });
+  }
+
+  /// The camera is at its frame: shows the tiles and the route.
+  void _arrived() {
+    if (!_routeVisible || !_landed) {
+      setState(() => _routeVisible = _landed = true);
+    }
+    _drawLine();
+  }
+
+  /// A complete map without places has no frame to wait for.
+  void _land() {
+    if (_landed) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && !widget.streaming) setState(() => _landed = true);
     });
   }
 
@@ -523,6 +552,7 @@ class _StreetMapState extends State<StreetMap> with TickerProviderStateMixin {
       duration ?? Duration(microseconds: (path.length / 1.2 * 1e6).round()),
       (k) {
         if (k == 1) {
+          _flying = false;
           _controller.move(target.center, target.zoom);
           return;
         }
@@ -533,6 +563,7 @@ class _StreetMapState extends State<StreetMap> with TickerProviderStateMixin {
         );
       },
     );
+    _flying = true;
   }
 
   /// Runs one camera animation with MapLibre's ease curve, replacing any
@@ -553,6 +584,7 @@ class _StreetMapState extends State<StreetMap> with TickerProviderStateMixin {
     final flight = _flight;
     if (flight != null) _fly.removeListener(flight);
     _flight = null;
+    _flying = false;
   }
 
   /// map.tsx: the camera jumps to the first place once, as soon as it exists.
@@ -845,10 +877,14 @@ class _StreetMapState extends State<StreetMap> with TickerProviderStateMixin {
         },
       ),
       children: [
-        if (tileUrl != null)
+        if (tileUrl != null && _landed)
           fm.TileLayer(
             urlTemplate: tileUrl,
             userAgentPackageName: 'dev.ai_sdk_dart.open_intelligent_ui',
+            tileProvider: fm.NetworkTileProvider(
+              headers: {'User-Agent': ?tiles!.userAgent},
+            ),
+            tileUpdateTransformer: _tileUpdates,
             errorTileCallback: (tile, error, stackTrace) =>
                 _tilesFailed(tileUrl),
           ),
@@ -936,41 +972,6 @@ class _StreetMapState extends State<StreetMap> with TickerProviderStateMixin {
                         ),
                       ),
                     ),
-                    if (tiles != null)
-                      PositionedDirectional(
-                        start: 0,
-                        end: 50,
-                        bottom: 0,
-                        child: Align(
-                          alignment: AlignmentDirectional.bottomStart,
-                          child: DecoratedBox(
-                            decoration: BoxDecoration(
-                              color: theme.canvas.withValues(
-                                alpha: theme.canvas.a * 0.9,
-                              ),
-                            ),
-                            child: Padding(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 4,
-                                vertical: 1,
-                              ),
-                              child: Text(
-                                tiles.attribution,
-                                style: TextStyle(
-                                  fontSize: theme.typography.size(8),
-                                  height: 10 / 8,
-                                  color: theme.muted,
-                                  fontFamily: 'Helvetica Neue',
-                                  fontFamilyFallback: const [
-                                    'Arial',
-                                    'Helvetica',
-                                  ],
-                                ),
-                              ),
-                            ),
-                          ),
-                        ),
-                      ),
                     if (_hint)
                       Positioned.fill(
                         child: IgnorePointer(
@@ -1166,52 +1167,77 @@ class _StreetMapState extends State<StreetMap> with TickerProviderStateMixin {
                           ),
                         ),
                       ),
-                    if (routeKind == 'overview')
-                      PositionedDirectional(
-                        bottom: 22,
-                        start: 12,
-                        child: DecoratedBox(
-                          decoration: BoxDecoration(
-                            color: theme.canvas.withValues(alpha: 0.92),
-                            borderRadius: BorderRadius.circular(theme.radii.sm),
-                          ),
-                          child: Padding(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 7,
-                              vertical: 2,
-                            ),
-                            child: Text(
-                              strings.routeOverview,
-                              style: TextStyle(
-                                fontSize: theme.typography.size(10),
-                                height: 1.6,
-                                color: theme.muted,
+                    PositionedDirectional(
+                      start: 0,
+                      // Leaves the corner to the zoom buttons.
+                      end: 50,
+                      bottom: 0,
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          if (tilesFailed)
+                            Padding(
+                              padding: const EdgeInsetsDirectional.only(
+                                start: 12,
+                                bottom: 6,
                               ),
-                            ),
-                          ),
-                        ),
-                      ),
-                    if (tilesFailed)
-                      PositionedDirectional(
-                        bottom: 28,
-                        start: 12,
-                        child: Semantics(
-                          liveRegion: true,
-                          child: ConstrainedBox(
-                            constraints: const BoxConstraints(maxWidth: 275),
-                            child: _Card(
-                              child: Text(
-                                strings.mapTilesUnavailable,
-                                style: TextStyle(
-                                  fontSize: theme.typography.size(12),
-                                  height: 1.5,
-                                  color: theme.muted,
+                              child: Semantics(
+                                liveRegion: true,
+                                child: ConstrainedBox(
+                                  constraints: const BoxConstraints(
+                                    maxWidth: 275,
+                                  ),
+                                  child: _Card(
+                                    child: Text(
+                                      strings.mapTilesUnavailable,
+                                      style: TextStyle(
+                                        fontSize: theme.typography.size(12),
+                                        height: 1.5,
+                                        color: theme.muted,
+                                      ),
+                                    ),
+                                  ),
                                 ),
                               ),
                             ),
-                          ),
-                        ),
+                          if (routeKind == 'overview')
+                            Padding(
+                              padding: EdgeInsetsDirectional.only(
+                                start: 12,
+                                bottom: tiles == null ? 22 : 5,
+                              ),
+                              child: DecoratedBox(
+                                decoration: BoxDecoration(
+                                  color: theme.canvas.withValues(alpha: 0.92),
+                                  borderRadius: BorderRadius.circular(
+                                    theme.radii.sm,
+                                  ),
+                                ),
+                                child: Padding(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 7,
+                                    vertical: 2,
+                                  ),
+                                  child: Text(
+                                    strings.routeOverview,
+                                    style: TextStyle(
+                                      fontSize: theme.typography.size(10),
+                                      height: 1.6,
+                                      color: theme.muted,
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ),
+                          if (tiles != null)
+                            FocusTraversalOrder(
+                              order: const NumericFocusOrder(4000),
+                              child: _Credit(tiles),
+                            ),
+                        ],
                       ),
+                    ),
                     PositionedDirectional(
                       start: 0,
                       top: 0,
@@ -1406,6 +1432,46 @@ class _GlassState extends State<_Glass> {
       box = Tooltip(message: widget.tooltip!, child: box);
     }
     return box;
+  }
+}
+
+/// The credit of the tiles, a link if they have an address for it.
+class _Credit extends StatelessWidget {
+  const _Credit(this.tiles);
+  final MapTiles tiles;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = OpenUiTheme.of(context);
+    final url = Uri.tryParse(tiles.attributionUrl ?? '');
+    final link = url != null && (url.isScheme('https') || url.isScheme('http'));
+    final credit = Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 1),
+      child: Text(
+        tiles.attribution,
+        style: TextStyle(
+          fontSize: theme.typography.size(11),
+          height: 15 / 11,
+          color: link ? theme.ink : theme.muted,
+          decoration: link ? TextDecoration.underline : null,
+          fontFamily: 'Helvetica Neue',
+          fontFamilyFallback: const ['Arial', 'Helvetica'],
+        ),
+      ),
+    );
+    return Material(
+      color: theme.canvas.withValues(alpha: theme.canvas.a * 0.9),
+      child: link
+          ? Semantics(
+              link: true,
+              linkUrl: url,
+              child: InkWell(
+                onTap: () => OpenUiScope.servicesOf(context).openUrl(url),
+                child: credit,
+              ),
+            )
+          : credit,
+    );
   }
 }
 

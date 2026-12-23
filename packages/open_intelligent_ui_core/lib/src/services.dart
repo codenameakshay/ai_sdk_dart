@@ -215,20 +215,37 @@ final class MapTiles {
     required this.light,
     required this.dark,
     required this.attribution,
+    this.attributionUrl,
+    this.userAgent,
   });
   final String light;
   final String dark;
+
+  /// The credit that the map shows for its tiles.
   final String attribution;
+
+  /// The page that [attribution] links to. A tap gives it to
+  /// [OpenUiServices.openUrl]. Without it, the credit is plain text.
+  final String? attributionUrl;
+
+  /// The User-Agent of the tile requests, such as
+  /// `MyTownMaps/1.4 (+https://example.org)`. Some tile servers, such as
+  /// OpenStreetMap's, require one that names your app. Without it, the
+  /// requests name this library. In a browser the browser sends its own.
+  final String? userAgent;
 
   @override
   bool operator ==(Object other) =>
       other is MapTiles &&
       other.light == light &&
       other.dark == dark &&
-      other.attribution == attribution;
+      other.attribution == attribution &&
+      other.attributionUrl == attributionUrl &&
+      other.userAgent == userAgent;
 
   @override
-  int get hashCode => Object.hash(light, dark, attribution);
+  int get hashCode =>
+      Object.hash(light, dark, attribution, attributionUrl, userAgent);
 }
 
 /// The reference's raster basemap (Esri World Street Map and Dark Gray).

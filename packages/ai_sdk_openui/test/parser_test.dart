@@ -4,6 +4,8 @@ import 'package:ai_sdk_openui/src/lang/ast.dart';
 import 'package:ai_sdk_openui/src/lang/parser.dart';
 import 'package:ai_sdk_openui/src/runtime/evaluator.dart';
 import 'package:ai_sdk_openui/src/lang/validation.dart';
+import 'package:ai_sdk_openui/ai_sdk_openui.dart';
+import 'package:ai_sdk_openui/intelligent_ui.dart';
 import 'package:test/test.dart';
 
 /// A small library: `Card(title*, subtitle)`, `Row(gap* = 8)`,
@@ -1133,5 +1135,18 @@ void main() {
         expect(text.right, isA<NullNode>());
       },
     );
+  });
+
+  test('nil without a definition is null, and no unknown name', () {
+    final report = intelligentUi.parse('root = Card([Text("a")], nil, 3)');
+    expect(report.isClean, isTrue);
+    expect(
+      intelligentUi.parse('root = Card([Text("a")], none, 3)').isClean,
+      isFalse,
+    );
+    final session = OpenUiSession(intelligentUi)
+      ..update('root = Text(nil)\nnil = "mine"', streaming: false);
+    addTearDown(session.dispose);
+    expect(session.root!.props['text'], 'mine');
   });
 }

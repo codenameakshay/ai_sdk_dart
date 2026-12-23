@@ -19,6 +19,22 @@ List<_Frame> _answer(String id, String text) => [
   {'type': 'finish'},
 ];
 
+List<_Frame> _question(String id, String callId) => [
+  {'type': 'start', 'messageId': id},
+  {
+    'type': 'tool-input-available',
+    'toolCallId': callId,
+    'toolName': 'delete',
+    'input': <String, Object?>{},
+  },
+  {
+    'type': 'tool-approval-request',
+    'approvalId': 'ok-$callId',
+    'toolCallId': callId,
+  },
+  {'type': 'finish'},
+];
+
 /// A chat server under the control of a test. Each request waits in [requests]
 /// until the test answers it.
 class _Server extends http.BaseClient {
@@ -195,6 +211,64 @@ void main() {
       await pumpUntil(() => false, tries: 10);
       expect(server.requests, hasLength(1));
       expect(chat.error, isNull);
+    });
+
+    test('that is answered while its stream is open is sent once', () async {
+      open();
+      unawaited(chat.sendText('Delete it'));
+      final asking = await request(1);
+      final question = _question('a', 'c');
+      asking.start(question.sublist(0, 3));
+      await until(ChatStatus.awaitingApproval);
+      chat.addToolApprovalResponse(approvalId: 'ok-c', approved: true);
+      asking.start([
+        {
+          'type': 'message-metadata',
+          'messageMetadata': {'n': 1},
+        },
+      ]);
+      await pumpUntil(() => false, tries: 10);
+      expect(chat.pendingApprovalRequests, isEmpty);
+      expect(server.requests, hasLength(1));
+
+      asking.finish(question.sublist(3));
+      final resumed = await request(2);
+      expect(resumed.messages.last, 'assistant: approval-responded');
+      resumed.finish(_answer('a', 'Deleted.'));
+      await until(ChatStatus.ready);
+      expect(server.requests, hasLength(2));
+    });
+
+    test('that follows another one can be answered at once too', () async {
+      open([_user('u', 'Delete both'), _waiting('a', 'c')]);
+      chat.addToolApprovalResponse(approvalId: 'ok-c', approved: true);
+      final first = await request(1);
+      final question = _question('a', 'd');
+      first.start([
+        question.first,
+        {'type': 'tool-output-available', 'toolCallId': 'c', 'output': 'done'},
+        ...question.sublist(1, 3),
+      ]);
+      await until(ChatStatus.awaitingApproval);
+      chat.addToolApprovalResponse(approvalId: 'ok-d', approved: false);
+      first.finish(question.sublist(3));
+      final second = await request(2);
+      expect(second.messages.last, contains('approval-responded'));
+      second.finish(_answer('a', 'Done.'));
+      await until(ChatStatus.ready);
+    });
+
+    test('that is answered just before a stop sends nothing', () async {
+      open();
+      unawaited(chat.sendText('Delete it'));
+      final asking = await request(1);
+      asking.start(_question('a', 'c').sublist(0, 3));
+      await until(ChatStatus.awaitingApproval);
+      chat.addToolApprovalResponse(approvalId: 'ok-c', approved: true);
+      await chat.stop();
+      await pumpUntil(() => false, tries: 10);
+      expect(server.requests, hasLength(1));
+      expect(chat.status, ChatStatus.ready);
     });
   });
 

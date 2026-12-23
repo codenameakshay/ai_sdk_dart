@@ -171,6 +171,52 @@ void main() {
     transport.dispose();
   });
 
+  test('dispose in mid-stream ends the stream without an error', () async {
+    final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+    addTearDown(() => server.close(force: true));
+    server.listen((request) async {
+      request.response
+        ..bufferOutput = false
+        ..headers.set('content-type', 'text/event-stream')
+        ..headers.set('x-vercel-ai-ui-message-stream', 'v1')
+        ..write('data: {"type":"start","messageId":"a1"}\n\n');
+      await request.response.flush();
+    });
+    final transport = RemoteConversationTransport(
+      endpoint: Uri.parse('http://${server.address.host}:${server.port}'),
+    );
+    // A timer or a tap disposes outside the stream's own callbacks, where the
+    // closed connection is reported before the abort.
+    final snapshots = <Conversation>[];
+    await for (final snapshot in transport.send(
+      Conversation(id: 'c1', messages: const []),
+    )) {
+      snapshots.add(snapshot);
+      Timer.run(transport.dispose);
+    }
+    expect(
+      snapshots.single.messages.single.status,
+      ConversationMessageStatus.streaming,
+    );
+  });
+
+  test('dispose before the response arrives is a cancellation', () async {
+    final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+    addTearDown(() => server.close(force: true));
+    final received = Completer<void>();
+    server.listen((request) => received.complete());
+    final transport = RemoteConversationTransport(
+      endpoint: Uri.parse('http://${server.address.host}:${server.port}'),
+    );
+    final pending = expectLater(
+      transport.send(Conversation(id: 'c1', messages: const [])).toList(),
+      throwsA(isA<RemoteCancelledException>()),
+    );
+    await received.future;
+    transport.dispose();
+    await pending;
+  });
+
   test('dispose ends an active stream that has a live token', () async {
     final server = await _RawSocketServer.start(sendSseHeaders: true);
     addTearDown(server.close);

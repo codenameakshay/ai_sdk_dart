@@ -3,9 +3,10 @@
   "private": true,
   "type": "module",
   "dependencies": {
-    "ai": "7.0.111"
+    "ai": "7.0.111",
+    "ai-current": "npm:ai@7.1.18"
   },
   "scripts": {
-    "test": "node --test server.test.mjs"
+    "test": "node --test server.test.mjs dart_server.test.mjs"
   }
 }

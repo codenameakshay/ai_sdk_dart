@@ -1,0 +1,10 @@
+## 3.3.0
+
+- First release. `ChatHandler` turns a `streamText` or `ToolLoopAgent` run into a
+  chat backend for `ai_sdk_remote` and the JavaScript `ai` package (tested with
+  7.0.111 and 7.1.18).
+- Signed tool calls, tool results, reasoning and approvals, so that a client
+  cannot forge them. No storage is needed for this.
+- Tool approval over two requests. An approved call runs at most once.
+- Limits for the body, the number of messages and a slow client.
+- `package:ai_sdk_server/io.dart` serves a `dart:io` `HttpRequest`.

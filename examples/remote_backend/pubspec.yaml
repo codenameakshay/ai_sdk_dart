@@ -1,13 +1,18 @@
 name: remote_backend_example
-description: Minimal documentation companion for ai_sdk_remote.
+description: A chat backend for ai_sdk_remote and the JavaScript ai package, built with ai_sdk_server.
 publish_to: none
 resolution: workspace
 environment:
   sdk: ^3.11.1
 
 dependencies:
+  ai_sdk_anthropic: ^3.2.0
   ai_sdk_conversation: ^3.2.0
+  ai_sdk_dart: ^3.2.0
+  ai_sdk_google: ^3.2.0
+  ai_sdk_provider: ^3.2.0
   ai_sdk_remote: ^3.2.0
+  ai_sdk_server: ^3.2.0
 
 dev_dependencies:
   test: ^1.25.0

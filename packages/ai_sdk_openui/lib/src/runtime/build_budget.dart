@@ -15,8 +15,8 @@ final class TextTooLong implements Exception {
 /// characters each. A short program can build thousands of long texts, or
 /// run loops inside loops, that each stay below their own limit.
 final class BuildBudget {
-  /// A table of 10,000 rows with 12 texts each needs a third of it.
-  int _left = 50000000;
+  /// A table of 10,000 rows with 12 texts each needs a quarter of it.
+  int _left = 60000000;
 
   /// The limits that values of this evaluation have reached.
   final Set<String> _reached = {};

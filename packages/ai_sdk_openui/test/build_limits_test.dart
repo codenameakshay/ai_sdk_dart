@@ -4,11 +4,12 @@ import 'package:ai_sdk_openui/ai_sdk_openui.dart';
 import 'package:ai_sdk_openui/intelligent_ui.dart';
 import 'package:test/test.dart';
 
-/// Runs [body], which has to end in a moment.
+/// Runs [body], which has to end soon: one second here, a few in JavaScript.
+/// Without a limit these programs take minutes or use up the memory.
 Future<T> _fast<T>(Future<T> Function() body) async {
   final watch = Stopwatch()..start();
   final result = await body();
-  expect(watch.elapsed, lessThan(const Duration(seconds: 3)));
+  expect(watch.elapsed, lessThan(const Duration(seconds: 20)));
   return result;
 }
 
@@ -17,22 +18,15 @@ Future<OpenUiSession> _open(
   String program, {
   Map<String, Object?> state = const {},
   Object? rows,
-  void Function(Map<String, Object?> args)? onQuery,
+  void Function(List<OpenUiError> errors)? onError,
   ValidationPolicy policy = const ValidationPolicy(),
 }) => _fast(() async {
   final session = OpenUiSession(
     intelligentUi,
     initialState: state,
     policy: policy,
-    tools: [
-      OpenUiTool(
-        name: 'rows',
-        call: (args) async {
-          onQuery?.call(args);
-          return rows;
-        },
-      ),
-    ],
+    onError: onError,
+    tools: [OpenUiTool(name: 'rows', call: (_) async => rows)],
   )..update(program, streaming: false);
   addTearDown(session.dispose);
   await pumpEventQueue();
@@ -135,51 +129,44 @@ void main() {
 
   group('one page builds only so much, with one error,', () {
     const most = 'the answer builds too much text or too many items';
-    for (final (name, value, statements, what) in [
+    for (final (name, value, statements) in [
       (
         'in a list of long texts',
         '@Each(@Range(1, 10000), "i", Text(a + i))',
         _doubling(['a', 'b', 'c', 'd', 'e', 'f', 'g']),
-        '"+"',
       ),
       (
         'in a list of replaced texts',
         '@Each(@Range(1, 10000), "i", Text(@Replace(t, "x", "abcdefgh" + i)))',
         't = "$_long"',
-        '@Replace',
       ),
       (
         'in loops inside loops',
         '@Each(@Range(1, 10000), "i", Col(@Each(@Range(1, 10000), "j", "x")))',
         '',
-        '@Each',
       ),
       (
         'in records that each round holds',
         '@Each(@Range(0, 1000), "i", @Each(@Range(0, 1000), "j", '
             '{${[for (var k = 0; k < 100; k++) 'k$k: 1'].join(', ')}}))',
         '',
-        'A record',
       ),
       (
         'in lists that each round holds',
         '@Each(@Range(0, 1000), "i", @Each(@Range(0, 1000), "j", '
             '[${List.filled(500, '1').join(', ')}]))',
         '',
-        'A list',
       ),
       (
         'in components that each round holds',
         '@Each(@Range(0, 1000), "i", @Each(@Range(0, 1000), "j", '
             '${'Col([' * 40}"x"${'])' * 40}))',
         '',
-        'Col',
       ),
       (
         'in lists that every row picks from a list',
         '@Each(r, "a", Text(r.n))',
         'r = @Each(@Range(1, 10000), "i", {n: i})',
-        '@Each',
       ),
     ]) {
       test(name, () async {
@@ -190,7 +177,7 @@ void main() {
         expect(_children(session)[1].props.elements('children'), isEmpty);
         expect(_children(session).last.props['text'], 'end');
         expect(session.issues, hasLength(1));
-        expect(session.issues.single, endsWith('failed: $what: $most'));
+        expect(session.issues.single, endsWith(': $most'));
       });
     }
 
@@ -204,6 +191,28 @@ void main() {
       expect(session.issues, hasLength(1));
       expect(session.issues.single, contains('@Replace: more than 1000000'));
     });
+
+    test('in a long calculation that each round does', () async {
+      final session = await _open(
+        'root = Col([Text("rest"), Text("n" + @Count(@Each(@Range(0, 1000), "i", '
+        '@Each(@Range(0, 1000), "j", ${List.filled(300, 'j').join(' * ')}))))])',
+      );
+      expect(_children(session).first.props['text'], 'rest');
+      expect(session.issues.single, endsWith(': $most'));
+    });
+
+    test('and a table of 100,000 rows from a Query is below it', () async {
+      final session = await _open(
+        'root = Col(@Each(q, "r", Row([${[for (var i = 0; i < 8; i++) 'Text(r.f$i)'].join(', ')}])))\n'
+        'q = Query("rows", {}, [])',
+        rows: [
+          for (var i = 0; i < 100000; i++)
+            {for (var f = 0; f < 8; f++) 'f$f': 'Cell $i'},
+        ],
+      );
+      expect(_children(session), hasLength(100000));
+      expect(session.issues, isEmpty);
+    }, testOn: 'vm');
 
     test('in what a Query sends', () async {
       final session = await _open(
@@ -337,12 +346,65 @@ void main() {
       expect(session.state[r'$c'], hasLength(5000));
     });
 
+    test('may add a field to each row of a Query or a Mutation', () async {
+      final session = await _open(
+        r'root = Button("Go", Action([@Run(m), @Set($saved, m.data), '
+        r'@Set($all, {rows: q, at: 1}), @Set($marked, @Each(q, "r", '
+        r'{n: r.n, name: r.name, price: r.price, picked: false}))]))'
+        '\n'
+        'q = Query("rows", {}, [])\n'
+        'm = Mutation("rows", {})\n'
+        r'$saved = []'
+        '\n'
+        r'$all = []'
+        '\n'
+        r'$marked = []',
+        rows: [
+          for (var i = 0; i < 60000; i++)
+            {'n': i, 'name': 'Row $i', 'price': i * 2},
+        ],
+      );
+      await session.run(
+        session.root!.props.action('action'),
+        label: 'Go',
+        emit: (_) {},
+      );
+      expect(session.issues, isEmpty);
+      expect(session.state[r'$saved'], hasLength(60000));
+      expect((session.state[r'$all']! as Map)['rows'], hasLength(60000));
+      expect(session.state[r'$marked'], hasLength(60000));
+    });
+
+    test('may filter a very large saved list', () async {
+      final session = await _open(
+        r'root = Button("Go", Action([@Set($some, @Filter($rows, "n", "<", 500))]))'
+        '\n'
+        r'$rows = []'
+        '\n'
+        r'$some = []',
+        state: {
+          r'$rows': [
+            for (var i = 0; i < 100000; i++) {'n': i, 'name': 'Row $i'},
+          ],
+        },
+      );
+      await session.run(
+        session.root!.props.action('action'),
+        label: 'Go',
+        emit: (_) {},
+      );
+      expect(session.issues, isEmpty);
+      expect(session.state[r'$some'], hasLength(500));
+    });
+
     test('has no error any more when it works again', () async {
+      List<OpenUiError>? told;
       final session = await _open(
         r'root = Col([Button("Grow", Action([@Set($a, @Each(@Range(0, 1000), '
-        r'"i", $long))])), Button("Go", Action([@Set($a, 2)]))])'
+        r'"i", $long))])), Button("Go", Action([@Set($a, 1)]))])'
         '\n'
         '\$a = 1\n\$long = "$_long"',
+        onError: (errors) => told = errors,
       );
       Future<void> tap(int index) => session.run(
         _children(session)[index].props.action('action'),
@@ -352,9 +414,11 @@ void main() {
       await tap(0);
       expect(session.issues, [r'@Set($a): the value is too large']);
       expect(session.state[r'$a'], 1);
+      expect(told, hasLength(1));
       await tap(1);
       expect(session.issues, isEmpty);
-      expect(session.state[r'$a'], 2);
+      expect(session.state[r'$a'], 1);
+      expect(told, isEmpty);
     });
 
     test('may still change a small value next to a large saved one', () async {

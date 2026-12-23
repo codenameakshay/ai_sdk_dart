@@ -923,9 +923,10 @@ List<Object?> _evaluateEach(
   final varName = loopVarName(args[1]);
   if (varName == null) return const [];
   final rows = <Object?>[];
+  final template = _nodeSize * _countNodes(args[2]);
   for (final item in list) {
     // With [EvaluationContext.nodes], each round counts there.
-    final round = ctx.nodes == null ? _roundSize : 0;
+    final round = ctx.nodes == null ? _roundSize + template : 0;
     final copied = sizeOf(item, most: maxTextLength, text: (_) => 1);
     if (!ctx._spend('@Each', round + copied)) return const [];
     rows.add(() {
@@ -951,7 +952,10 @@ List<Object?> _evaluateEach(
 
 /// What these count as in a [BuildBudget] next to an item that is only copied:
 /// about as much more as they take.
-const _roundSize = 20, _componentSize = 60, _itemSize = 4, _fieldSize = 8;
+const _roundSize = 20, _nodeSize = 2;
+const _componentSize = 30, _itemSize = 4, _fieldSize = 8;
+int _countNodes(Ast node) =>
+    childAsts(node).fold(1, (sum, child) => sum + _countNodes(child));
 int _textCost(int length) => 2 * textSize(length);
 
 /// lang-core `evaluateElementProps`: evaluates each prop, reporting a failure to [errors] instead of throwing.

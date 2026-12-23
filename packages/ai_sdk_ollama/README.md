@@ -1,6 +1,12 @@
 # ai_sdk_ollama
 
-Ollama provider for [AI SDK Dart](https://pub.dev/packages/ai_sdk_dart). Run open-source models locally via [Ollama](https://ollama.com) — no API key required.
+Use open models on your own machine, through [Ollama](https://ollama.com), with [AI SDK Dart](https://pub.dev/packages/ai_sdk_dart). It needs no API key.
+
+A community package, not made by Ollama. **It is not tested against a real Ollama server.**
+Its tests use fakes and recorded wire formats.
+
+The adapter sends no JSON schema: with `generateObject` and `Output.object`, the schema is only part
+of the instructions. The `reasoning` setting is ignored.
 
 ## Installation
 

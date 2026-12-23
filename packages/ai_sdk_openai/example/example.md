@@ -250,8 +250,8 @@ final result = await generateText(
 
 ## File and batch lifecycle
 
-- **[files_lifecycle.dart](files_lifecycle.dart)** — uploads a file through `provider.files()`, downloads its content, and explicitly deletes it.
-- **[batch_lifecycle.dart](batch_lifecycle.dart)** — creates a Responses batch through `provider.batches()`, checks its status, and reads the result file once it reaches a terminal state.
+- **[files_lifecycle.dart](https://github.com/codenameakshay/ai_sdk_dart/blob/main/packages/ai_sdk_openai/example/files_lifecycle.dart)** — uploads a file through `provider.files()`, downloads its content, and explicitly deletes it.
+- **[batch_lifecycle.dart](https://github.com/codenameakshay/ai_sdk_dart/blob/main/packages/ai_sdk_openai/example/batch_lifecycle.dart)** — creates a Responses batch through `provider.batches()`, checks its status, and reads the result file once it reaches a terminal state.
 
 ---
 

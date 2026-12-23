@@ -1,8 +1,14 @@
 # ai_sdk_conversation
 
-Optional immutable conversation snapshots for Dart and Flutter. This package has no runtime dependencies and performs no network requests or tool execution.
+Save an AI chat as JSON and restore it, in Dart and Flutter. A snapshot is immutable, and it keeps text, reasoning, files, sources, tool calls and open approvals. The package has no dependencies, sends no requests and runs no tools.
+
+```sh
+dart pub add ai_sdk_conversation
+```
 
 ```dart
+import 'dart:convert';
+
 import 'package:ai_sdk_conversation/ai_sdk_conversation.dart';
 
 final conversation = Conversation(
@@ -16,8 +22,11 @@ final conversation = Conversation(
     ),
   ],
 );
-final wire = ConversationCodec.encode(conversation);
-final restored = ConversationCodec.decode(wire);
+final saved = jsonEncode(ConversationCodec.encode(conversation));
+final restored = ConversationCodec.decode(
+  jsonDecode(saved) as Map<String, dynamic>,
+);
+print(restored == conversation); // true
 ```
 
 Application code assigns stable conversation, message and part IDs. Persist the map using your chosen JSON store. Schema version 1 is independent of the package version. Unsupported schema versions raise `ConversationSchemaException`; malformed states raise `ConversationValidationException`.
@@ -27,3 +36,5 @@ Parts represent text, reasoning with opaque signatures, file references, sources
 A tool result or approval must refer to a call in the snapshot. Duplicate message/part IDs and duplicate call IDs are rejected. Interrupted and pending-approval states survive round trips. Restoring a pending approval does not authorize or execute a tool; the application's execution policy must verify the call and policy revision before acting.
 
 Files are referenced by URI, by provider reference, or by typed bytes. Typed bytes (file, image and reasoning-file parts, and redacted reasoning data) are stored inline as base64, so persisted JSON grows with the file size; strip or externalize bytes before saving if the store has a size or privacy limit. The codec never downloads files. The application owns persistence, encryption, binary storage and deletion. This is a persistence model, not a provider prompt converter or an HTTP resumption protocol.
+
+Part of [AI SDK Dart](https://pub.dev/packages/ai_sdk_dart), a community project.

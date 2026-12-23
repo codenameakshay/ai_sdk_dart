@@ -1,8 +1,13 @@
 # ai_sdk_json_schema
 
-Optional runtime validation for AI SDK Dart. Core and Flutter UI do not depend on this package.
+Check tool inputs and structured output against their JSON Schema, before your [AI SDK Dart](https://pub.dev/packages/ai_sdk_dart) code uses them. Without this package, only your `fromJson` decides what is valid.
+
+```sh
+dart pub add ai_sdk_dart ai_sdk_json_schema
+```
 
 ```dart
+import 'package:ai_sdk_dart/ai_sdk_dart.dart';
 import 'package:ai_sdk_json_schema/ai_sdk_json_schema.dart';
 
 final weatherSchema = validatedJsonSchema<Map<String, dynamic>>(
@@ -14,6 +19,14 @@ final weatherSchema = validatedJsonSchema<Map<String, dynamic>>(
   },
   fromJson: (json) => json,
 );
+print(weatherSchema.fromJson({'city': 'Paris'})); // {city: Paris}
+try {
+  weatherSchema.fromJson({'town': 'Paris'});
+} on SchemaValidationException catch (error) {
+  for (final issue in error.issues) {
+    print('${issue.path}: ${issue.message}'); // what is wrong, and where
+  }
+}
 ```
 
 Use the returned schema with `tool(inputSchema:)`, `generateObject`, `streamObject`, or `Output.object`. Validation runs before the decoder. Invalid tool arguments do not execute application code. `SchemaValidationException.issues` carries instance and schema paths; its `toString()` omits input values.

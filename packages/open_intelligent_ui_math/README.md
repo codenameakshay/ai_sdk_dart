@@ -6,7 +6,7 @@ flutter_math_fork, which bundles the KaTeX fonts.
 Install:
 
 ```sh
-fvm flutter pub add open_intelligent_ui_math
+flutter pub add open_intelligent_ui_math
 ```
 
 ## Use

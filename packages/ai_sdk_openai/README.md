@@ -1,6 +1,9 @@
 # ai_sdk_openai
 
-OpenAI provider for [AI SDK Dart](https://pub.dev/packages/ai_sdk_dart). Supports language models, embeddings, and image generation via the OpenAI API.
+Use OpenAI models with [AI SDK Dart](https://pub.dev/packages/ai_sdk_dart): text, streaming, tools, structured output, embeddings, images, transcription, files, batches and hosted tools.
+
+A community package, not made by OpenAI. **It is not tested against the live API.**
+Its tests use fakes and recorded wire formats.
 
 ## Installation
 
@@ -14,7 +17,7 @@ dependencies:
 
 The top-level `openai` factory reads
 `const String.fromEnvironment('OPENAI_API_KEY')`. Use it with
-`fvm dart run --define=OPENAI_API_KEY=sk-... bin/app.dart`, or read
+`dart run --define=OPENAI_API_KEY=sk-... bin/app.dart`, or read
 `Platform.environment['OPENAI_API_KEY']` yourself and pass `apiKey:` to
 `OpenAIProvider` in server and CLI apps.
 
@@ -88,7 +91,7 @@ final result = await generateImage(
 OpenAI shuts down all `/v1/audio/speech` models on January 6, 2027.
 `openai.speech` has no OpenAI replacement after that. It still works with another
 server that has the same endpoint, through `OpenAIProvider(baseUrl: ...)`. See
-[`example/example.md`](example/example.md). `google.speech` in `ai_sdk_google`
+[`example/example.md`](https://github.com/codenameakshay/ai_sdk_dart/blob/main/packages/ai_sdk_openai/example/example.md). `google.speech` in `ai_sdk_google`
 is another alternative.
 
 ### Reasoning
@@ -128,8 +131,8 @@ final result = await generateText(
 ```
 
 `OpenAIWebSearchTool`, `OpenAIFileSearchTool` (vector-store search),
-`OpenAICodeInterpreterTool`, and `OpenAIMcpTool` (a remote MCP server) are all
-available — see [`example/example.md`](example/example.md) for the full set,
+`OpenAICodeInterpreterTool`, `OpenAIImageGenerationTool`, and `OpenAIMcpTool` (a
+remote MCP server) are all available — see [`example/example.md`](https://github.com/codenameakshay/ai_sdk_dart/blob/main/packages/ai_sdk_openai/example/example.md) for the full set,
 plus runnable file/batch lifecycle examples.
 
 ### Native structured output

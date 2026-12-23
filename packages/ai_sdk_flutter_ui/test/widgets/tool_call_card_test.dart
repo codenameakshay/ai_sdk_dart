@@ -97,6 +97,35 @@ void main() {
       expect(find.textContaining('UNENCODABLE'), findsOneWidget);
     });
 
+    for (final (output, text) in const [
+      (ToolResultOutputJson({'deleted': 1}), '{\n  "deleted": 1\n}'),
+      (ToolResultOutputErrorJson(['gone']), '[\n  "gone"\n]'),
+      (ToolResultOutputErrorText('no such file'), 'no such file'),
+      (ToolResultOutputExecutionDenied('not allowed'), 'not allowed'),
+    ]) {
+      testWidgets('shows the content of a ${output.runtimeType}', (
+        tester,
+      ) async {
+        await tester.pumpWidget(
+          _wrap(
+            ToolCallCard(
+              call: const LanguageModelV4ToolCallPart(
+                toolCallId: 'c1',
+                toolName: 'delete',
+                input: {},
+              ),
+              result: LanguageModelV4ToolResultPart(
+                toolCallId: 'c1',
+                toolName: 'delete',
+                output: output,
+              ),
+            ),
+          ),
+        );
+        expect(find.text(text), findsOneWidget);
+      });
+    }
+
     testWidgets('stringifies a multi-part content result', (tester) async {
       // ToolResultOutputContent goes through the parts.map(...).join branch,
       // joining the runtimeType of each content part.

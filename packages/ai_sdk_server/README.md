@@ -13,6 +13,12 @@ your rules stay on the server. A Flutter app talks to it with
 - Stops the model when the client leaves.
 - Keeps error detail on the server.
 
+Part of [AI SDK Dart](https://pub.dev/packages/ai_sdk_dart), a community project.
+
+```sh
+dart pub add ai_sdk_server ai_sdk_dart ai_sdk_anthropic # or another provider
+```
+
 ## A server
 
 ```dart
@@ -28,7 +34,9 @@ Future<void> main() async {
   final model = AnthropicProvider(apiKey: env['ANTHROPIC_API_KEY']);
   final chat = ChatHandler(
     secret: env['CHAT_SECRET']!, // 32 or more random characters
-    authenticate: (request) => userIdFor(request.headers['authorization']),
+    // Look up your own user session here. Return the user's id, or null.
+    authenticate: (request) =>
+        request.headers['authorization'] == 'Bearer demo' ? 'user-1' : null,
     // More than one instance, or a restart, needs a real store here:
     // claimApproval: (id) => database.insertIfNew('approvals', id),
     run: (turn) => streamText(
@@ -39,17 +47,20 @@ Future<void> main() async {
       abortSignal: turn.abortSignal,
     ),
   );
-  final server = await HttpServer.bind(InternetAddress.anyIPv4, 8080);
+  final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 8080);
   server.listen(chat.serve);
 }
 ```
 
-`userIdFor` is yours: it returns the id of the signed-in user, or null. Make a
-secret with `openssl rand -base64 32`. `ToolLoopAgent.stream` works in `run` too.
+This listens on your own machine only. Before you bind it to `InternetAddress.anyIPv4`,
+replace the demo token: anyone who knows it can spend your key.
+Make a secret with `openssl rand -base64 32`. `ToolLoopAgent.stream` works in `run` too.
 
 ## The Flutter client
 
 ```dart
+import 'package:ai_sdk_remote/ai_sdk_remote.dart';
+
 final transport = RemoteConversationTransport(
   endpoint: Uri.parse('https://example.com/chat'),
   authHeaders: () => {'Authorization': 'Bearer $sessionToken'},
@@ -63,10 +74,11 @@ await for (final conversation in transport.send(history)) {
 
 ## Tools and approval
 
-`tools` returns the tools of one user, and `run` gets them as `turn.tools`:
+Write a function that returns the tools of one user, and pass it as
+`tools: toolsFor`. `run` gets them as `turn.tools`:
 
 ```dart
-tools: (userId) => {
+ToolSet toolsFor(String userId) => {
   'delete_file': tool<String, Object?>(
     description: 'Deletes a file.',
     inputSchema: Schema(
@@ -82,7 +94,7 @@ tools: (userId) => {
     approvalPolicy: ToolApprovalPolicy.always,
     execute: (path, _) => files.delete(userId, path),
   ),
-},
+};
 ```
 
 The run stops at a call that needs approval, and the client shows the question.
@@ -198,21 +210,29 @@ a 408 or a 413, `dart:io` closes the connection and the client gets no status.
 
 `ChatHandler.handle` knows no framework. Pass `tools`, `run` and the rest as above.
 
+With `shelf`:
+
 ```dart
-// shelf
-Future<Response> chatEndpoint(Request request) async {
+import 'package:shelf/shelf.dart' as shelf;
+
+Future<shelf.Response> chatEndpoint(shelf.Request request) async {
   final answer = await chat.handle(ChatRequest(
     method: request.method,
     headers: request.headers,
     body: request.read(),
   ));
-  return Response(answer.statusCode,
+  return shelf.Response(answer.statusCode,
       headers: answer.headers,
       body: answer.body,
       context: {'shelf.io.buffer_output': false});
 }
+```
 
-// dart_frog
+With `dart_frog`:
+
+```dart
+import 'package:dart_frog/dart_frog.dart';
+
 Future<Response> onRequest(RequestContext context) async {
   final request = context.request;
   final answer = await chat.handle(ChatRequest(

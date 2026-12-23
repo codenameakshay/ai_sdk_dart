@@ -1,6 +1,9 @@
 # ai_sdk_azure
 
-Azure OpenAI provider for [AI SDK Dart](https://pub.dev/packages/ai_sdk_dart). Use Azure-hosted OpenAI deployments for text generation and embeddings.
+Use the models that you deployed on Azure OpenAI with [AI SDK Dart](https://pub.dev/packages/ai_sdk_dart): text, streaming, tools, structured output and embeddings.
+
+A community package, not made by Microsoft. **It is not tested against the live API.**
+Its tests use fakes and recorded wire formats.
 
 ## Installation
 

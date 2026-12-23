@@ -6,7 +6,7 @@ and web.
 Install:
 
 ```sh
-fvm flutter pub add open_intelligent_ui_web
+flutter pub add open_intelligent_ui_web
 ```
 
 ## Use

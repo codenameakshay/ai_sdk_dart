@@ -1,6 +1,10 @@
 # ai_sdk_anthropic
 
-Anthropic provider for [AI SDK Dart](https://pub.dev/packages/ai_sdk_dart). Supports Claude language models including extended thinking.
+Use Claude models with [AI SDK Dart](https://pub.dev/packages/ai_sdk_dart): text, streaming, tools, structured output and thinking.
+
+A community package, not made by Anthropic. It is checked against the live API: the
+[results](https://github.com/codenameakshay/ai_sdk_dart/blob/main/docs/provider-canaries.md)
+name each model, each check, and what no check covers.
 
 ## Installation
 
@@ -14,7 +18,7 @@ dependencies:
 
 The top-level `anthropic` factory reads
 `const String.fromEnvironment('ANTHROPIC_API_KEY')`. Use it with
-`fvm dart run --define=ANTHROPIC_API_KEY=sk-ant-... bin/app.dart`, or read
+`dart run --define=ANTHROPIC_API_KEY=sk-ant-... bin/app.dart`, or read
 `Platform.environment['ANTHROPIC_API_KEY']` yourself and pass `apiKey:` to
 `AnthropicProvider` in server and CLI apps.
 

@@ -1,6 +1,8 @@
 # ai_sdk_realtime
 
-Typed OpenAI Realtime WebSocket session support for AI SDK Dart.
+OpenAI Realtime sessions over a WebSocket, for [AI SDK Dart](https://pub.dev/packages/ai_sdk_dart).
+
+**This is a preview. It is not on pub.dev, and it is not tested against the live API.**
 
 The package owns the GA `session.update`, audio buffer, response cancellation,
 tool result, transcript, and response usage wire shapes. Unknown server event

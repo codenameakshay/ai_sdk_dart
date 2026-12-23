@@ -1,6 +1,11 @@
 # ai_sdk_mistral
 
-Mistral AI provider for [AI SDK Dart](https://pub.dev/packages/ai_sdk_dart). Supports Mistral language models and text embeddings.
+Use Mistral models with [AI SDK Dart](https://pub.dev/packages/ai_sdk_dart): text, streaming, tools, structured output and embeddings.
+
+A community package, not made by Mistral AI. **It is not tested against the live API.**
+Its tests use fakes and recorded wire formats.
+
+The `reasoning` setting is ignored.
 
 ## Installation
 
@@ -14,7 +19,7 @@ dependencies:
 
 The top-level `mistral` factory reads
 `const String.fromEnvironment('MISTRAL_API_KEY')`. Use it with
-`fvm dart run --define=MISTRAL_API_KEY=... bin/app.dart`, or read
+`dart run --define=MISTRAL_API_KEY=... bin/app.dart`, or read
 `Platform.environment['MISTRAL_API_KEY']` yourself and pass `apiKey:` to
 `MistralProvider` in server and CLI apps.
 

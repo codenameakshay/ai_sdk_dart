@@ -150,7 +150,9 @@ const _openStreetMap = MapTiles(
       ? '© OpenStreetMap contributors'
       : '© OpenStreetMap contributors, openstreetmap.org/copyright',
   attributionUrl: kIsWeb ? 'https://www.openstreetmap.org/copyright' : null,
-  userAgent: 'Weekender/1.0 (showcase app of AI SDK Dart)',
+  // A browser names itself. Safari would ask the tile server whether it accepts
+  // this header, and might then load nothing.
+  userAgent: kIsWeb ? null : 'Weekender/1.0 (showcase app of AI SDK Dart)',
 );
 
 /// The map tiles to load, or null for a plain map with the pins and the route.

@@ -128,7 +128,8 @@ Future&lt;void&gt; main() async {
   print(result.text);
 }
 </code></pre>
-<pre class="command" tabindex="0" role="group" aria-label="Commands that run it"><code><span>dart pub add ai_sdk_dart ai_sdk_anthropic</span><span>dart run <b>--define=ANTHROPIC_API_KEY=your-key</b> bin/main.dart</span></code></pre>
+<pre class="command" tabindex="0" role="group" aria-label="Commands that run it"><code><span>dart pub add ai_sdk_dart ai_sdk_anthropic
+</span><span>dart run <b>--define=ANTHROPIC_API_KEY=your-key</b> bin/main.dart</span></code></pre>
           <p class="note">Anyone can read a key out of an app. For an app that you ship, keep it <a href="https://github.com/codenameakshay/ai_sdk_dart#ship-it-without-a-key-in-the-app">on a server</a>.</p>
         </div>
       </div>
@@ -161,12 +162,12 @@ Future&lt;void&gt; main() async {
         </div>
         <div>
           <h3>Did the model design these pages?</h3>
-          <p>Yes, within limits. The model chose the widgets and their order, wrote the texts and guessed the prices. Our <a href="https://github.com/codenameakshay/ai_sdk_dart/blob/main/examples/showcase/server/lib/prompt.dart">instructions</a> say what each page is for. They ask for a map and a form, and fix the words of the form and the list of places.</p>
+          <p>Yes, within limits. The model chose the widgets and their order, wrote the texts and guessed the prices. Our <a href="https://github.com/codenameakshay/ai_sdk_dart/blob/main/examples/showcase/server/lib/prompt.dart">instructions</a> say what each page is for. They ask for a map, a way to switch the day, a form, and a total that follows the number of travellers and nights. They also fix the words of the form and the list of places.</p>
           <p id="recorded">A script checked each answer, and asked again when one failed. In the end, each model had an answer that passed for 25 of 25 questions. Claude needed one try for 19 of them, and Gemini for 14. One answer took 16 tries. The <a href="https://github.com/codenameakshay/ai_sdk_dart/tree/main/examples/showcase#what-the-model-decides-and-what-we-decide">README of the demo</a> says what was refused, and which flaws are left.</p>
         </div>
         <div>
           <h3>How often does an answer work?</h3>
-          <p id="live-test">We asked 50 other questions, one try each, and picked nothing. <code>claude-haiku-5-5</code> passed every automatic check in 50 of 50 answers, and <code>gemini-3.5-flash-lite</code> in 31 of 50. The checks find broken pages. They can’t tell whether an answer is right. The demo shows all the answers, also the bad ones, under “More questions”.</p>
+          <p id="live-test">We asked each model 50 other questions once, with the default instructions of the package, and picked nothing. <code>claude-haiku-5-5</code> passed every automatic check in 50 of 50 answers, and <code>gemini-3.5-flash-lite</code> in 31 of 50. The checks find broken pages. They can’t tell whether an answer is right. The demo shows all the answers, also the bad ones, under “More questions”.</p>
         </div>
         <div>
           <h3>Which providers are tested live?</h3>

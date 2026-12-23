@@ -248,6 +248,7 @@ pre code {
 /* Commands wrap, so that a phone shows all of them. */
 .command {
   white-space: pre-wrap;
+  overflow-wrap: anywhere;
 }
 
 /* One command each. What does not fit on the line goes on further in. */

@@ -169,6 +169,19 @@ seen();
     );
   });
 
+  // A reader mode ignores the styles, and would put both on one line.
+  test('each command is a line of its own without the styles', () {
+    final page = File('site/public/index.html').readAsStringSync();
+    final text = RegExp(
+      'aria-label="Commands that run it">(.*?)</pre>',
+      dotAll: true,
+    ).firstMatch(page)![1]!.replaceAll(RegExp('<[^>]*>'), '');
+    expect(text.split('\n'), [
+      startsWith('dart pub add '),
+      startsWith('dart run '),
+    ]);
+  });
+
   test('the numbers about the answers are those of the showcase app', () {
     const assets = 'examples/showcase/assets';
     Map<String, dynamic> read(String path) =>
@@ -178,26 +191,34 @@ seen();
     String paragraph(String id) =>
         RegExp('<p id="$id">(.*?)</p>').firstMatch(page)![1]!;
 
-    final days = <String>{};
-    // For each model, how many questions, good answers and first tries.
+    // What the recorder asks. A recording can't tell: if an answer is missing,
+    // the questions that build on it are in neither of its lists.
+    const asked = 25;
+    final days = {
+      for (final file in Directory('$assets/live_test/raw').listSync())
+        if (file is File && file.path.endsWith('.json'))
+          (jsonDecode(file.readAsStringSync())['askedAt'] as String).substring(
+            0,
+            10,
+          ),
+    };
+    // For each model, how many good answers and first tries.
     final counts = <List<int>>[];
-    var most = 0;
+    final tries = <int>[];
     for (final model in ['claude', 'gemini']) {
       final recording = read('recordings/$model.json');
       final answers = (recording['answers'] as Map).values.cast<Map>();
-      final refused = [
-        for (final answer in answers) (answer['refused'] as List).length,
+      final needed = [
+        for (final answer in answers) (answer['refused'] as List).length + 1,
       ];
-      counts.add([
-        answers.length + (recording['unanswered'] as Map).length,
-        answers.length,
-        refused.where((count) => count == 0).length,
-      ]);
-      most = [most, for (final count in refused) count + 1].reduce(max);
+      counts.add([answers.length, needed.where((count) => count == 1).length]);
+      tries.addAll(needed);
       days.addAll(answers.map((answer) => answer['recordedOn'] as String));
     }
-    final [[asked, good, claude], [geminiAsked, geminiGood, gemini]] = counts;
-    expect([geminiAsked, geminiGood], [asked, good]);
+    final [[good, claude], [geminiGood, gemini]] = counts;
+    expect(geminiGood, good, reason: 'the page has one number for both models');
+    final most = tries.reduce(max);
+    expect(tries.where((count) => count == most), hasLength(1));
     expect(
       paragraph('recorded'),
       allOf(
@@ -215,6 +236,8 @@ seen();
         jsonDecode(File('$assets/live_test/questions.json').readAsStringSync())
             as List;
     final failed = read('live_test/failed_checks.json').keys;
+    String id(String model) =>
+        '<code>${read('live_test/raw/$model-q01.json')['model']}</code>';
     String passed(String model) {
       final bad = failed.where((key) => key.startsWith('$model-')).length;
       return '${questions.length - bad} of ${questions.length}';
@@ -223,9 +246,12 @@ seen();
     expect(
       paragraph('live-test'),
       allOf(
-        contains('${questions.length} other questions'),
-        contains('check in ${passed('claude')} answers'),
-        contains('</code> in ${passed('gemini')}.'),
+        contains('each model ${questions.length} other questions once'),
+        contains(
+          '${id('claude')} passed every automatic check in '
+          '${passed('claude')} answers',
+        ),
+        contains('${id('gemini')} in ${passed('gemini')}.'),
       ),
     );
   });

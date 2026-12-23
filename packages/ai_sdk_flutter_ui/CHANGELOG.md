@@ -2,7 +2,7 @@
 
 - **Fixed: the widgets showed an error in new Flutter apps.** `flutter create` in Flutter 3.50
   makes an app that uses `material_ui`. There, text fields, selectable text and chips failed
-  with "No Material widget found". They work now. To use your app's colors and language too,
+  with errors such as "No Material widget found". They work now. To use your app's colors and language too,
   add one wrapper: see [the guide](https://github.com/codenameakshay/ai_sdk_dart/blob/main/docs/material-ui.md).
 - **Fixed: `reload()` after an error or a stop could run a tool a second time.** The model did
   not get the tool's result, so it asked for the tool again. `ChatController` now keeps the

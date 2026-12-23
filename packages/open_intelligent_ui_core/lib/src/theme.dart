@@ -688,7 +688,8 @@ final class OpenUiTheme extends ThemeExtension<OpenUiTheme> {
   }
 
   /// These tokens with the given ones replaced. [onAccent] follows a new
-  /// [accent], [onTone] and [checkInk] a new [onInk], [checkInk] a new [accent], [chevron] a new [muted], and [floatShadow] a new
+  /// [accent], [onTone] a new [onInk], [checkInk] a new [onInk], [accent] or
+  /// [onAccent], [chevron] a new [muted], and [floatShadow] a new
   /// [shadowSmall], unless they are given too.
   @override
   OpenUiTheme copyWith({
@@ -801,7 +802,8 @@ final class OpenUiTheme extends ThemeExtension<OpenUiTheme> {
       accent: _accent == null && other._accent == null
           ? null
           : c(accent, other.accent),
-      onAccent: _accent == null && other._accent == null
+      onAccent:
+          (_accent ?? _onAccent ?? other._accent ?? other._onAccent) == null
           ? null
           : c(onAccent, other.onAccent),
       onTone: c(onTone, other.onTone),

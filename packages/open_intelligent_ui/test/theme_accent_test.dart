@@ -111,6 +111,8 @@ void main() {
       OpenUiTheme.light.lerp(theme, 0.5).accent,
       Color.lerp(OpenUiTheme.light.ink, _teal, 0.5),
     );
+    final textOnly = OpenUiTheme.light.copyWith(onAccent: pink);
+    expect(textOnly.lerp(textOnly, 0.5).onAccent, pink);
     final plain = OpenUiTheme.light.lerp(OpenUiTheme.dark, 0.5);
     expect(plain.accent, plain.ink);
   });

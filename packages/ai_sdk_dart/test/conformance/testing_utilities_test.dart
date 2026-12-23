@@ -169,6 +169,46 @@ void main() {
         expect(result.finishReason, LanguageModelV4FinishReason.stop);
       });
 
+      test(
+        'doGenerateError and doStreamError do not move responses position',
+        () async {
+          final generateFailing = MockLanguageModelV4(
+            responses: [
+              [mockText('first')],
+              [mockText('second')],
+            ],
+            doGenerateError: Exception('boom'),
+          );
+          await expectLater(
+            () => generateText(model: generateFailing, prompt: 'hi'),
+            throwsA(isA<Exception>()),
+          );
+          final streamed = await streamText(
+            model: generateFailing,
+            prompt: 'hi',
+          );
+          expect(await streamed.text, 'first');
+
+          final streamFailing = MockLanguageModelV4(
+            responses: [
+              [mockText('first')],
+              [mockText('second')],
+            ],
+            doStreamError: Exception('boom'),
+          );
+          final failingStream = await streamText(
+            model: streamFailing,
+            prompt: 'hi',
+          );
+          await expectLater(failingStream.text, throwsA(isA<Exception>()));
+          final generated = await generateText(
+            model: streamFailing,
+            prompt: 'hi',
+          );
+          expect(generated.text, 'first');
+        },
+      );
+
       test('refuses response with responses, and empty responses', () {
         expect(
           () => MockLanguageModelV4(

@@ -16,7 +16,9 @@ void main() {
       : Directory('../..').absolute;
   final documents = [
     'README.md',
-    for (final package in Directory('${root.path}/packages').listSync())
+    for (final package in Directory(
+      '${root.path}/packages',
+    ).listSync().whereType<Directory>())
       if (package.uri.pathSegments.reversed.skip(1).first case final name
           when name != 'ai_sdk_dart') // a link to the root README
         'packages/$name/README.md',
@@ -25,20 +27,24 @@ void main() {
       'packages/ai_sdk_$name/example/example.md',
   ]..sort();
 
-  late Directory temp;
+  Directory? temp;
   late String packages;
+  late bool hasMaterialUi;
   final errors = <String, List<String>>{};
 
   setUpAll(() async {
-    temp = Directory(
+    final dir = Directory(
       Directory.systemTemp
           .createTempSync('readme-snippets-')
           .resolveSymbolicLinksSync(),
     );
-    packages = _writePackageConfig(root, temp);
+    temp = dir;
+    final packageConfig = _writePackageConfig(root, dir);
+    packages = packageConfig.path;
+    hasMaterialUi = packageConfig.hasMaterialUi;
     final places = <String, String>{};
     for (final (index, document) in documents.indexed) {
-      final folder = '${temp.path}/d$index';
+      final folder = '${dir.path}/d$index';
       final prelude = (snippetPreludes[document] ?? '').split('\n');
       bool isImport(String line) => line.startsWith('import ');
       File('$folder/prelude.dart')
@@ -54,38 +60,39 @@ void main() {
       for (final snippet in _snippets(File('${root.path}/$document'))) {
         final file = '$folder/line_${snippet.line}.dart';
         File(file).writeAsStringSync(
-          _forToolchain(_toLibrary(snippet.code, imports), packages),
+          _forToolchain(
+            _toLibrary(snippet.code, imports),
+            hasMaterialUi: hasMaterialUi,
+          ),
         );
         places[file] = '$document:${snippet.line}';
       }
     }
     final result = await Process.run(
       Platform.resolvedExecutable,
-      ['analyze', '--format=machine', temp.path],
+      ['analyze', '--format=machine', dir.path],
       stdoutEncoding: utf8,
       stderrEncoding: utf8,
     );
-    // Severity, type, code, path, line, column, length, message.
-    for (final line in '${result.stdout}\n${result.stderr}'.split('\n')) {
-      final fields = line.split('|');
-      if (fields.length < 8 || fields[0] != 'ERROR') continue;
-      final place = places[fields[3]] ?? fields[3];
-      final source = File(fields[3]).readAsLinesSync();
-      errors
-          .putIfAbsent(place.split(':').first, () => [])
-          .add(
-            '$place: ${fields.skip(7).join('|')}\n'
-            '    ${source[int.parse(fields[4]) - 1].trim()}',
-          );
-    }
-    // Without this, an analyzer that did not start would pass every test.
+    final parsed = _parseAnalyzerOutput(
+      '${result.stdout}\n${result.stderr}',
+      places,
+    );
+    errors.addAll(parsed.byDocument);
+    expect(parsed.unmapped, isEmpty, reason: 'Errors outside mapped snippets');
+    // Without this, an analyzer that did not start or crashed would pass.
     expect(
-      result.exitCode == 0 || errors.isNotEmpty || result.stdout != '',
+      result.exitCode == 0 || parsed.sawDiagnostic,
       isTrue,
-      reason: '${result.stderr}',
+      reason:
+          'Analyzer exited ${result.exitCode} without diagnostics:\n'
+          '${result.stdout}\n${result.stderr}',
     );
   });
-  tearDownAll(() => temp.deleteSync(recursive: true));
+  tearDownAll(() {
+    final dir = temp;
+    if (dir != null && dir.existsSync()) dir.deleteSync(recursive: true);
+  });
 
   for (final document in documents) {
     test('every Dart snippet in $document compiles', () {
@@ -94,17 +101,99 @@ void main() {
   }
 
   test('the analyzer reports a snippet that does not compile', () async {
-    final folder = Directory('${temp.path}/broken')..createSync();
-    File('${folder.path}/snippet.dart').writeAsStringSync(
+    final folder = Directory('${temp!.path}/broken')..createSync();
+    final file = '${folder.path}/snippet.dart';
+    File(file).writeAsStringSync(
       _toLibrary('final result = await generateText(prompt: 1);', {}),
     );
-    final result = await Process.run(Platform.resolvedExecutable, [
-      'analyze',
-      '--format=machine',
-      folder.path,
-    ]);
+    final result = await Process.run(
+      Platform.resolvedExecutable,
+      ['analyze', '--format=machine', folder.path],
+      stdoutEncoding: utf8,
+      stderrEncoding: utf8,
+    );
+    final output = '${result.stdout}\n${result.stderr}';
     expect(result.exitCode, isNot(0));
-    expect('${result.stdout}', contains('UNDEFINED_FUNCTION'));
+    expect(output, contains('UNDEFINED_FUNCTION'));
+    final parsed = _parseAnalyzerOutput(output, {file: 'broken.md:1'});
+    expect(parsed.byDocument['broken.md'], isNotEmpty);
+    expect(parsed.unmapped, isEmpty);
+  });
+
+  test('an inline four-backtick span does not swallow later snippets', () {
+    const markdown = '''
+```` ```chart ```` example that draws a chart.
+
+```dart
+final x = 1;
+```
+''';
+    final found = _snippetsFromText(markdown, label: 'test.md').toList();
+    expect(found, hasLength(1));
+    expect(found.single.code, 'final x = 1;');
+    expect(
+      () => _snippetsFromText(
+        '```dart\nfinal x = 1;\n',
+        label: 'bad.md',
+      ).toList(),
+      throwsStateError,
+    );
+  });
+
+  test('unmapped errors and non-diagnostic failures are not dropped', () {
+    final unmapped = _parseAnalyzerOutput(
+      'ERROR|COMPILE_TIME_ERROR|UNDEFINED_CLASS|/tmp/stub.dart|1|1|1|Oops',
+      const {},
+    );
+    expect(unmapped.unmapped, hasLength(1));
+    expect(unmapped.byDocument, isEmpty);
+
+    final crash = _parseAnalyzerOutput('Unexpected analyzer crash', const {});
+    expect(crash.sawDiagnostic, isFalse);
+  });
+
+  test('a URL literal does not hide the end of a statement', () {
+    const snippet = '''
+final provider = OllamaProvider(baseUrl: 'http://127.0.0.1:11434/api');
+final next = 1;
+''';
+    expect(_chunks(snippet).toList(), [
+      "final provider = OllamaProvider(baseUrl: 'http://127.0.0.1:11434/api');",
+      'final next = 1;',
+    ]);
+  });
+
+  test('Flutter chat snippet compiles without material_ui', () async {
+    final scratch = Directory(
+      Directory.systemTemp
+          .createTempSync('readme-snippets-legacy-')
+          .resolveSymbolicLinksSync(),
+    );
+    addTearDown(() {
+      if (scratch.existsSync()) scratch.deleteSync(recursive: true);
+    });
+    final config = _writePackageConfig(root, scratch, dropMaterialUi: true);
+    expect(config.hasMaterialUi, isFalse);
+    final snippets = _snippets(File('${root.path}/README.md')).toList();
+    final flutterChat = snippets.firstWhere(
+      (s) => s.code.contains('package:material_ui/material_ui.dart'),
+    );
+    final file = '${scratch.path}/flutter_chat.dart';
+    File(file).writeAsStringSync(
+      _forToolchain(_toLibrary(flutterChat.code, {}), hasMaterialUi: false),
+    );
+    final result = await Process.run(
+      Platform.resolvedExecutable,
+      ['analyze', '--format=machine', scratch.path],
+      stdoutEncoding: utf8,
+      stderrEncoding: utf8,
+    );
+    final parsed = _parseAnalyzerOutput('${result.stdout}\n${result.stderr}', {
+      file: 'README.md:${flutterChat.line}',
+    });
+    expect(result.exitCode == 0 || parsed.sawDiagnostic, isTrue);
+    expect(parsed.byDocument, isEmpty);
+    expect(parsed.unmapped, isEmpty);
   });
 
   test('the start without a key prints what the README shows', () async {
@@ -112,7 +201,7 @@ void main() {
     final start = readme.substring(readme.indexOf('## Start without a key'));
     String block(String language) =>
         RegExp('```$language\n(.*?)```', dotAll: true).firstMatch(start)![1]!;
-    final script = File('${temp.path}/start.dart')
+    final script = File('${temp!.path}/start.dart')
       ..writeAsStringSync(block('dart'));
     final result = await Process.run(
       Platform.resolvedExecutable,
@@ -126,18 +215,29 @@ void main() {
 }
 
 /// Lets files in [temp] import what the workspace at [root] can import.
-String _writePackageConfig(Directory root, Directory temp) {
+({String path, bool hasMaterialUi}) _writePackageConfig(
+  Directory root,
+  Directory temp, {
+  bool dropMaterialUi = false,
+}) {
   final source = File('${root.path}/.dart_tool/package_config.json');
   final config = jsonDecode(source.readAsStringSync()) as Map<String, dynamic>;
-  for (final package in (config['packages'] as List).cast<Map>()) {
+  final packages = (config['packages'] as List).cast<Map<String, dynamic>>();
+  if (dropMaterialUi) {
+    packages.removeWhere((package) => package['name'] == 'material_ui');
+  }
+  for (final package in packages) {
     package['rootUri'] = '${source.uri.resolve(package['rootUri'] as String)}';
   }
+  final hasMaterialUi = packages.any(
+    (package) => package['name'] == 'material_ui',
+  );
   for (final MapEntry(key: name, value: code) in stubPackages.entries) {
     final folder = '${temp.path}/stubs/$name';
     File('$folder/lib/$name.dart')
       ..createSync(recursive: true)
       ..writeAsStringSync(code);
-    (config['packages'] as List).add({
+    packages.add({
       'name': name,
       'rootUri': '${Directory(folder).uri}',
       'packageUri': 'lib/',
@@ -146,43 +246,111 @@ String _writePackageConfig(Directory root, Directory temp) {
   final target = File('${temp.path}/.dart_tool/package_config.json')
     ..createSync(recursive: true)
     ..writeAsStringSync(jsonEncode(config));
-  return target.path;
+  return (path: target.path, hasMaterialUi: hasMaterialUi);
 }
 
 /// The oldest Flutter that we support cannot resolve `material_ui`. Its new
 /// apps import the old library, and the README tells their authors to.
-String _forToolchain(String code, String packages) =>
-    File(packages).readAsStringSync().contains('"material_ui"')
+String _forToolchain(String code, {required bool hasMaterialUi}) =>
+    hasMaterialUi
     ? code
     : code.replaceAll(
         'package:material_ui/material_ui.dart',
         'package:flutter/material.dart',
       );
 
+/// Parses `dart analyze --format=machine` output into document-keyed errors,
+/// unmapped errors (such as broken stubs), and whether any diagnostic appeared.
+({
+  Map<String, List<String>> byDocument,
+  List<String> unmapped,
+  bool sawDiagnostic,
+})
+_parseAnalyzerOutput(String output, Map<String, String> places) {
+  final byDocument = <String, List<String>>{};
+  final unmapped = <String>[];
+  var sawDiagnostic = false;
+  // Severity, type, code, path, line, column, length, message.
+  for (final line in output.split('\n')) {
+    final fields = line.split('|');
+    if (fields.length < 8) continue;
+    final severity = fields[0];
+    if (severity != 'ERROR' && severity != 'WARNING' && severity != 'INFO') {
+      continue;
+    }
+    sawDiagnostic = true;
+    if (severity != 'ERROR') continue;
+    final path = fields[3];
+    final place = places[path];
+    final file = File(path);
+    final lineNumber = int.tryParse(fields[4]) ?? 0;
+    final excerpt = file.existsSync() && lineNumber > 0
+        ? () {
+            final lines = file.readAsLinesSync();
+            return lineNumber <= lines.length
+                ? '\n    ${lines[lineNumber - 1].trim()}'
+                : '';
+          }()
+        : '';
+    final message = '${place ?? path}: ${fields.skip(7).join('|')}$excerpt';
+    if (place == null) {
+      unmapped.add(message);
+    } else {
+      byDocument.putIfAbsent(place.split(':').first, () => []).add(message);
+    }
+  }
+  return (
+    byDocument: byDocument,
+    unmapped: unmapped,
+    sawDiagnostic: sawDiagnostic,
+  );
+}
+
 /// The `dart` blocks of a Markdown [file], with the line each one starts on.
-Iterable<({int line, String code})> _snippets(File file) sync* {
-  final fence = RegExp(r'^( *)(```+)(\w*)');
+Iterable<({int line, String code})> _snippets(File file) =>
+    _snippetsFromText(file.readAsStringSync(), label: file.path);
+
+/// The `dart` blocks of Markdown [text], with the 1-based line each starts on.
+Iterable<({int line, String code})> _snippetsFromText(
+  String text, {
+  required String label,
+}) sync* {
+  // CommonMark: the info string after backticks cannot contain backticks, so an
+  // inline code span at line start (such as ```` ```chart ````) is not a fence.
+  final fence = RegExp(r'^( *)(`{3,})([^`]*)$');
   String? closing;
   var indent = 0;
   var start = 0;
   var isDart = false;
   final code = <String>[];
-  for (final (index, line) in file.readAsLinesSync().indexed) {
+  for (final (index, line) in text.split('\n').indexed) {
     if (closing == null) {
       if (fence.firstMatch(line) case final match?) {
         indent = match[1]!.length;
         closing = match[2]!;
-        isDart = match[3] == 'dart';
+        final info = match[3]!.trim();
+        final language = info.isEmpty ? '' : info.split(RegExp(r'\s+')).first;
+        isDart = language == 'dart';
         start = index + 2;
         code.clear();
       }
-    } else if (line.trim() == closing) {
+    } else if (_isClosingFence(line, closing)) {
       closing = null;
       if (isDart) yield (line: start, code: code.join('\n'));
     } else {
       code.add(line.length > indent ? line.substring(indent) : line.trim());
     }
   }
+  if (closing != null) {
+    throw StateError('Unclosed code fence at $label:${start - 1}');
+  }
+}
+
+bool _isClosingFence(String line, String opening) {
+  final trimmed = line.trim();
+  return trimmed.length >= opening.length &&
+      trimmed.startsWith(opening) &&
+      trimmed.replaceAll('`', '').isEmpty;
 }
 
 final _type = RegExp(
@@ -222,9 +390,17 @@ String _toLibrary(String snippet, Set<String> imports) {
       body.add(chunk);
     }
   }
+  // Umbrella `open_intelligent_ui` wraps `OpenUiView` from `open_intelligent_ui_core`,
+  // so importing both in one snippet is ambiguous. Keep only the one most recently imported.
+  const umbrella =
+      "import 'package:open_intelligent_ui/open_intelligent_ui.dart';";
+  const core =
+      "import 'package:open_intelligent_ui_core/open_intelligent_ui_core.dart';";
+  if (own.contains(core)) imports.remove(umbrella);
+  if (own.contains(umbrella)) imports.remove(core);
   imports.addAll(own);
   final isProgram = snippet.contains(
-    RegExp(r'^(\w|<|>)+ main\(', multiLine: true),
+    RegExp(r'^((?:\w|<|>)+ )?main\(', multiLine: true),
   );
   return [
     if (isProgram) ...own else ...[...imports, "import 'prelude.dart';"],
@@ -238,7 +414,7 @@ Iterable<String> _chunks(String snippet) sync* {
   final chunk = <String>[];
   for (final line in snippet.split('\n')) {
     chunk.add(line);
-    final code = line.replaceFirst(RegExp(r'\s*//.*$'), '');
+    final code = _stripLineComment(line).trimRight();
     final ends =
         code.isNotEmpty &&
         (code.startsWith(RegExp(r'[^ ]')) && code.endsWith(';') ||
@@ -254,6 +430,31 @@ Iterable<String> _chunks(String snippet) sync* {
     }
   }
   if (chunk.join().trim().isNotEmpty) yield chunk.join('\n').trim();
+}
+
+/// Strips a trailing `//` comment without cutting string literals like URLs.
+String _stripLineComment(String line) {
+  String? quote;
+  var escaped = false;
+  for (var i = 0; i < line.length; i++) {
+    final char = line[i];
+    if (quote != null) {
+      if (escaped) {
+        escaped = false;
+      } else if (char == r'\') {
+        escaped = true;
+      } else if (char == quote) {
+        quote = null;
+      }
+      continue;
+    }
+    if (char == "'" || char == '"') {
+      quote = char;
+    } else if (char == '/' && i + 1 < line.length && line[i + 1] == '/') {
+      return line.substring(0, i);
+    }
+  }
+  return line;
 }
 
 /// Whether [lines] close every bracket that they open.

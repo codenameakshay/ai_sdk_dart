@@ -119,6 +119,39 @@ model text ──► OpenUiSession.update(text, streaming)
     with no slot). A second element with the same id under one parent gets `~2`, `~3`, and so on.
     The id is the element's key, `ValueKey('openui:<id>')`, so a renamed or moved statement mounts a
     new widget.
+16. **A `$variable` whose default is an expression has the calculated value.** lang-core stores the expression, so
+    `$total = $rent + $food` shows `[object Object]` there. The prompt forbids such defaults, but models write them:
+    in a test with 100 real answers they caused every broken number. Here the variable follows what it reads until a
+    control or `@Set` gives it its own value, and saved state holds the value. Saved state leaves out a value that
+    comes from a Query, a Mutation, the clock or a host's record: it is calculated again, and a record must not get
+    into the message text. Defaults that need each other are null.
+    The parse result is unchanged, so the conformance vectors still match lang-core.
+17. **A `SearchImage` takes no space without a photo search.** The reference always has one, so its prompt asks for
+    photos. Here `searchImages` is null by default, and 35 of 100 real answers had empty frames. The prompt can't
+    know the services, because a server often builds it. So the renderer leaves the photo out, with any container
+    that holds nothing else. An app with a photo search sees no change.
+18. **List functions also take their values as separate arguments:** `@Max($n - 1, 1)`, and the same for `@Min`,
+    `@Sum`, `@Avg`, `@Count`, `@First` and `@Last`. lang-core gives 0 or nothing for that, and reports no error, so
+    a page showed wrong totals. A list as the first argument works as in lang-core.
+19. **A `ListItem` marker that is exactly an icon's name draws that icon.** The reference shows the name as text, and
+    models write "map-pin" or "utensils" beside every row. Only a lower-case name of an icon that can be drawn
+    counts, so "Sun", "09:00", "x" and an app's own text stay text.
+20. **A `List` draws every component as an item.** Its schema names text and `ListItem`, but the parser, lang-core's too,
+    reports nothing for a `Checkbox`, and the item vanished. Text-like components get the bullet; a checkbox or a
+    card stands without one.
+21. **Small differences that help a reader.** On a map, a label that overlaps an earlier one hides (the selected pin's
+    always shows), and tiles load only once the camera has landed. A table with columns out of sight shows a thin
+    bar. A word as the unit of a `Slider` gets a space: "2 people". An undefined `nil` counts as null.
+22. **Content in a painted box can be read.** As in the reference, a hex or `rgb()` background sets the ink to near-black
+    or white. That alone made a white label on a white button, and white text in white fields, cards and calendars.
+    Models paint such boxes often. So what is drawn on the ink turns black or white below 4.5:1, and where the ink
+    has less than 4.5:1 on the canvas, content takes the color of the box as its canvas. Other boxes don't change.
+
+    | Text on its fill | `#1E3A8A` box, light theme | `#FFE0B2` box, dark theme |
+    | --- | --- | --- |
+    | Solid button, chosen pill, picked day | 1.02:1, now 21:1 | 1.08:1, now 19.4:1 |
+    | Outline button, field, date, card, calendar | 1.02:1, now 10.4:1 | 1.08:1, now 15.3:1 |
+    | Dot of a chosen `Pressable` on its own color (a mark) | 1.99:1, now 10.4:1 | 1.22:1, now 15.3:1 |
 
 ## Chat integration
 

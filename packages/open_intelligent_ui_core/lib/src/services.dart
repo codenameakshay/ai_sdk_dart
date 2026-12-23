@@ -73,7 +73,7 @@ final class OpenUiServices {
   final Future<void> Function(String text)? _copyText;
 
   /// Photo URLs for a query such as "Belém Tower Lisbon", best first. Without
-  /// it, `SearchImage` shows an empty photo.
+  /// it, `SearchImage` takes no space.
   final Future<List<Uri>> Function(String query)? searchImages;
 
   /// The street path through [stops] in order, or null when routing fails.
@@ -215,20 +215,40 @@ final class MapTiles {
     required this.light,
     required this.dark,
     required this.attribution,
+    this.attributionUrl,
+    this.userAgent,
   });
   final String light;
   final String dark;
+
+  /// The credit that the map shows for its tiles.
   final String attribution;
+
+  /// The page that [attribution] links to. A tap gives it to
+  /// [OpenUiServices.openUrl]. Without it, the credit is plain text.
+  final String? attributionUrl;
+
+  /// The User-Agent of the tile requests, such as
+  /// `MyTownMaps/1.4 (+https://example.org)`. Some tile servers, such as
+  /// OpenStreetMap's, require one that names your app. Without it, the
+  /// requests name this library.
+  ///
+  /// It has no effect on the web, where the browser sets its own. A server that
+  /// needs to know your site reads the Referer there.
+  final String? userAgent;
 
   @override
   bool operator ==(Object other) =>
       other is MapTiles &&
       other.light == light &&
       other.dark == dark &&
-      other.attribution == attribution;
+      other.attribution == attribution &&
+      other.attributionUrl == attributionUrl &&
+      other.userAgent == userAgent;
 
   @override
-  int get hashCode => Object.hash(light, dark, attribution);
+  int get hashCode =>
+      Object.hash(light, dark, attribution, attributionUrl, userAgent);
 }
 
 /// The reference's raster basemap (Esri World Street Map and Dark Gray).

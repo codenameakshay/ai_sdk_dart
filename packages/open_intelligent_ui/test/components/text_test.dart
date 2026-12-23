@@ -4,6 +4,8 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:open_intelligent_ui/open_intelligent_ui.dart';
+import 'package:open_intelligent_ui_core/open_intelligent_ui_core.dart' as core;
+import 'package:open_intelligent_ui_core/src/components/media.dart' show Photo;
 
 import '../support/pump.dart';
 
@@ -52,6 +54,107 @@ void main() {
   };
   for (final MapEntry(key: size, value: (fontSize, height, spacing))
       in titleSizes.entries) {
+    testWidgets('other components are items too', (tester) async {
+      for (final list in ['', ', "number"', ', "none"', ', "bullet", true']) {
+        final p = await pumpProgram(
+          tester,
+          'root = Col([Title("Pack"), List([Checkbox(\$pass, "Passport"), '
+          'Row([Text("Socks"), Badge("3")]), "Charger", @Each(["Hat"], "x", Text(x))]$list)])\n'
+          '\$pass = false',
+        );
+        for (final text in ['Passport', 'Socks', '3', 'Charger', 'Hat']) {
+          expect(find.text(text), findsWidgets, reason: '$text $list');
+        }
+        await tester.tap(find.text('Passport'));
+        await tester.pump();
+        expect(p.session.state[r'$pass'], true);
+        expect(tester.takeException(), isNull);
+      }
+    });
+
+    testWidgets('a checklist has no bullets, and text beside it does', (
+      tester,
+    ) async {
+      final dots = find.byWidgetPredicate(
+        (w) => w is Container && w.constraints?.maxWidth == 5,
+      );
+      await pumpProgram(
+        tester,
+        'root = List([Checkbox(\$a, "Passport"), Checkbox(\$b, "Tickets")])',
+      );
+      expect(dots, findsNothing);
+      final alone = tester.getTopLeft(find.text('Passport')).dx;
+      await pumpProgram(tester, 'root = Col([Checkbox(\$a, "Passport")])');
+      expect(tester.getTopLeft(find.text('Passport')).dx, alone);
+      await pumpProgram(
+        tester,
+        'root = List([Checkbox(\$a, "Passport"), "Charger", Text("Hat")])',
+      );
+      expect(dots, findsNWidgets(2));
+    });
+
+    testWidgets('a photo that nothing can find is no item', (tester) async {
+      await pumpProgram(
+        tester,
+        'root = List([SearchImage("A tower"), "Charger"], "number")',
+      );
+      expect(find.byType(Photo), findsNothing);
+      expect(find.text('Charger'), findsOneWidget);
+    });
+
+    testWidgets('a marker that is an icon name draws the icon', (tester) async {
+      for (final list in ['', ', "number"', ', "none"', ', "bullet", true']) {
+        await pumpProgram(
+          tester,
+          'root = Col([List([ListItem("Walk", null, "map-pin"), '
+          'ListItem("Eat", null, "utensils")]$list)])',
+        );
+        expect(find.text('map-pin'), findsNothing, reason: list);
+        final icons = find.byWidgetPredicate(
+          (w) => w is Glyph && (w.name == 'map-pin' || w.name == 'utensils'),
+        );
+        expect(icons, findsNWidgets(2), reason: list);
+        expect(tester.getSize(icons.first), const Size(16, 16));
+        final icon = tester.getRect(icons.first);
+        final title = tester.getRect(find.text('Walk'));
+        expect(icon.right, lessThan(title.left), reason: list);
+        expect(icon.center.dy, closeTo(title.center.dy, 2), reason: list);
+        expect(tester.takeException(), isNull);
+      }
+    });
+
+    testWidgets('any other marker stays text', (tester) async {
+      // "sun" and "x" are icons; "Sun" is a day and "x" a step.
+      for (final marker in ['Sun', 'x', '09:00', 'no-such-icon', '★', 'Map']) {
+        await pumpProgram(
+          tester,
+          'root = Col([List([ListItem("Walk", null, "$marker")])])',
+        );
+        expect(find.text(marker), findsOneWidget, reason: marker);
+      }
+    });
+
+    testWidgets('without that icon the marker stays text', (tester) async {
+      final session = OpenUiSession(intelligentUi)
+        ..update(
+          'root = List([ListItem("Eat", null, "utensils"), ListItem("Walk", null, "calendar")])',
+          streaming: false,
+        );
+      addTearDown(session.dispose);
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: core.OpenUiView(
+              session: session,
+              builders: core.openUiCoreBuilders,
+            ),
+          ),
+        ),
+      );
+      expect(find.text('utensils'), findsOneWidget);
+      expect(find.text('calendar'), findsNothing);
+    });
+
     testWidgets('Title size $size uses the reference metrics', (tester) async {
       await pumpProgram(tester, 'root = Col([Title("Size $size", "$size")])');
       final style = tester.widget<Text>(find.text('Size $size')).style!;
@@ -409,6 +512,39 @@ void main() {
     expect(find.text('1'), findsOneWidget);
     expect(find.text('2'), findsOneWidget);
     expect(_circles(), findsNWidgets(2));
+  });
+
+  testWidgets('a photo that nothing can find leaves no gap in the numbers', (
+    tester,
+  ) async {
+    await pumpProgram(
+      tester,
+      'root = List([SearchImage("A tower"), "First", SearchImage("A pier"), "Second"], "number")',
+      services: const OpenUiServices(),
+    );
+    expect(find.text('1'), findsOneWidget);
+    expect(find.text('2'), findsOneWidget);
+    expect(find.text('3'), findsNothing);
+  });
+
+  testWidgets('a field in a ListItem keeps its name beside other components', (
+    tester,
+  ) async {
+    // Earlier versions left the Checkbox and the photo out of the List.
+    Future<Iterable<String>> names(String first) async {
+      final p = await pumpProgram(
+        tester,
+        'root = List([$first ListItem("Name", null, null, [Input("", null)])])',
+        services: const OpenUiServices(),
+      );
+      await tester.enterText(find.byType(TextField), 'Ada');
+      await tester.pump(const Duration(seconds: 1));
+      return p.session.state.keys;
+    }
+
+    final alone = await names('');
+    expect(await names('Checkbox(true, "Pack"),'), containsAll(alone));
+    expect(await names('SearchImage("A tower"),'), alone);
   });
 
   testWidgets('number circles are 24px, also around a step chip', (

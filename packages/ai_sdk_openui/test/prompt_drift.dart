@@ -27,3 +27,11 @@ const promptLineInserts = <(String, List<String>)>[
     ],
   ),
 ];
+
+/// Descriptions that say more than the reference's, because models read the
+/// shorter ones wrong. Each is reference text -> our text.
+const descriptionUpdates = <String, String>{
+  // Models wrote `$n + " " + @Plural($n, "night")`: "2 2 nights".
+  'Count and word: @Plural(1, "guest") is "1 guest", 3 gives "3 guests"; plural defaults to word + "s"':
+      'Count and word, with the number in it: @Plural(1, "guest") is "1 guest", 3 gives "3 guests", so never write the number before it; plural defaults to word + "s"',
+};

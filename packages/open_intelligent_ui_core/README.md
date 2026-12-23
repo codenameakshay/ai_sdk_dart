@@ -67,7 +67,7 @@ a place that can, and how to turn it on.
 | Where | Touches the network when | Off by default | How to opt in |
 |---|---|---|---|
 | Image, SearchImage, YouTube thumbnail (`Photo`) | `imageLoader` returns a provider | yes (`imageLoader: null`) | `imageLoader: networkImages`, or `allowImageHosts(['example.com'])` |
-| Map tiles (`Map` is in `open_intelligent_ui_maps`) | `mapTiles` is set | yes (`mapTiles: null`) | `mapTiles: esriStreetTiles`, or your own `MapTiles` |
+| Map tiles (`Map` is in `open_intelligent_ui_maps`) | `mapTiles` is set | yes (`mapTiles: null`) | `mapTiles: esriStreetTiles` if [Esri's terms](https://www.esri.com/en-us/legal/terms/full-master-agreement) allow your use, or [your own `MapTiles`](https://pub.dev/packages/open_intelligent_ui_maps) |
 | Street routes (`OsrmStreetRoute` in `open_intelligent_ui_maps`) | `streetRoute` is set | yes | `streetRoute: OsrmStreetRoute().call` |
 | Photo search | `searchImages` is set | yes | a host function, such as `WikimediaImageSearch().call` from the umbrella |
 | `@OpenUrl`, Link, Markdown links, map attribution, YouTube fallback card | the user taps, and the URL goes to `openUrl` | yes: nothing opens without `openUrl` | pass `openUrl`, such as `launchUrl` |
@@ -171,9 +171,18 @@ final theme = OpenUiTheme.fromMaterial(Theme.of(context)).copyWith(
 );
 ```
 
+Buttons, selected options and sliders use the text color. To give them your app's color, set `accent`. Text
+on it is black or white, whichever is easier to read, unless you set `onAccent` too:
+
+```dart
+final scheme = Theme.of(context).colorScheme;
+final colored = OpenUiTheme.fromMaterial(Theme.of(context))
+    .copyWith(accent: scheme.primary, onAccent: scheme.onPrimary);
+```
+
 | Group | Field | What it holds |
 | --- | --- | --- |
-| Colors | `canvas`, `ink`, `onInk`, `muted`, `faint`, `status`, `statusSoft`, `badge`, `badgeSoft`, `chart`, `mapWater`, `glass`, `glassHover`, `glassRing`, `glassRingHover` | Surfaces, text, status tints, chart and map colors |
+| Colors | `canvas`, `ink`, `onInk`, `accent`, `onAccent`, `muted`, `faint`, `status`, `statusSoft`, `badge`, `badgeSoft`, `chart`, `mapWater`, `glass`, `glassHover`, `glassRing`, `glassRingHover` | Surfaces, text, status tints, chart and map colors |
 | Radii | `radii` (`OpenUiRadii`) | `sm` 6, `md` 10, `lg` 12, `xl` 14, `xxl` 20, `full` 999 |
 | Spacing | `spacing` (`OpenUiSpacing`) | `unit` 4 is the step that `spaceOf` multiplies model values by. The named steps (`tight`, `inner`, `group`, `section`, `actionGap`, ...) are px values. |
 | Typography | `typography` (`OpenUiTypography`) | `scale` multiplies every built-in font size through `size(px)`. `text` holds the Text sizes `xs` to `lg`, and `title` the Title sizes `sm` to `3xl`. Each size has a line height, a letter spacing and an optional `compactFontSize` for phone widths. `normal`, `medium` and `semibold` are weights 440, 560 and 640. `tabularFigures` is on by default. |

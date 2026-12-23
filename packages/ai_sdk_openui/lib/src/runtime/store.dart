@@ -1,21 +1,54 @@
 import '../lang/js.dart';
+import 'calculated_defaults.dart';
 
 /// lang-core `createStore`: `$variables` and form fields. Keys still at
 /// their declared default are pristine and follow new defaults while the
 /// program streams; a key the user changed keeps its value.
 final class Store {
+  Store({this.calculate});
+
+  /// The value of a key at a declared default that is an expression. Without
+  /// it such a key holds the expression itself, as in lang-core.
+  final Object? Function(String name, Object? expression)? calculate;
+
   final Map<String, Object?> _state = {};
   final Set<String> _pristine = {};
   final Set<String> _localWrites = {};
+
+  /// The keys at a default that is an expression.
+  final Set<String> _expressions = {};
+
+  /// Grows with every change of the state.
+  int get revision => _revision;
+  int _revision = 0;
   final List<void Function()> _listeners = [];
 
-  Object? get(String name) => _state[name];
+  Object? get(String name) => _expressions.contains(name)
+      ? calculate!(name, _state[name])
+      : _state[name];
+
+  /// The expression that [name] has as its value, or null.
+  Object? expressionOf(String name) =>
+      _expressions.contains(name) ? _state[name] : null;
+
+  void _track(String name) {
+    _revision++;
+    if (calculate != null &&
+        _pristine.contains(name) &&
+        holdsExpression(_state[name])) {
+      _expressions.add(name);
+    } else {
+      _expressions.remove(name);
+    }
+  }
 
   bool has(String name) => _state.containsKey(name);
 
   /// The state as JSON values (whole numbers as ints, see [Js.normalize]).
-  Map<String, Object?> get snapshot =>
-      Map.unmodifiable(Js.normalize(_state, json: true)! as Map);
+  Map<String, Object?> get snapshot => Map.unmodifiable(
+    Js.normalize({for (final name in _state.keys) name: get(name)}, json: true)!
+        as Map,
+  );
 
   void set(
     String name,
@@ -39,6 +72,7 @@ final class Store {
       }
     }
     _state[name] = value;
+    _track(name);
     _notify();
   }
 
@@ -64,18 +98,66 @@ final class Store {
         _state[key] = value;
         changed = true;
       }
+      _track(key);
     }
     for (final MapEntry(:key, :value) in defaults.entries) {
       if (!_state.containsKey(key)) {
         _state[key] = value;
         _pristine.add(key);
+        _track(key);
         changed = true;
       } else if (_pristine.contains(key) && !_sameValue(_state[key], value)) {
         _state[key] = value;
+        _track(key);
         changed = true;
       }
     }
     if (changed) _notify();
+  }
+
+  /// Lets restored keys follow their expression in [defaults] again, unless
+  /// the user had changed them: then the saved value is not the one that
+  /// [wasCalculated] finds for it.
+  void followExpressions(
+    Map<String, Object?> defaults,
+    bool Function(Object? expression, Object? saved) wasCalculated,
+  ) {
+    final restored = [
+      for (final MapEntry(:key, :value) in defaults.entries)
+        if (holdsExpression(value) &&
+            !_pristine.contains(key) &&
+            !_localWrites.contains(key))
+          key,
+    ];
+    if (restored.isEmpty) return;
+    void follow(String key) {
+      _state[key] = defaults[key];
+      _pristine.add(key);
+      _track(key);
+    }
+
+    // Versions before 4.0.0 saved the expression. Those keys come first,
+    // because the others may read them.
+    final (old, values) = (
+      restored.where((key) => holdsSavedExpression(_state[key])).toList(),
+      restored.where((key) => !holdsSavedExpression(_state[key])).toList(),
+    );
+    old.forEach(follow);
+    for (final key in values) {
+      final saved = _state[key];
+      final calculated = wasCalculated(defaults[key], saved);
+      follow(key);
+      final now = Js.normalize(get(key), json: true);
+      // A circle of defaults has no value, so a saved one is the user's.
+      if ((calculated && (now != null || saved == null)) ||
+          _sameValue(now, saved)) {
+        continue;
+      }
+      _state[key] = saved;
+      _pristine.remove(key);
+      _track(key);
+    }
+    _notify();
   }
 
   /// Declared defaults are freshly materialized on every parse, so a list or
@@ -98,6 +180,7 @@ final class Store {
   void dispose() {
     _state.clear();
     _pristine.clear();
+    _expressions.clear();
     _localWrites.clear();
     _listeners.clear();
   }

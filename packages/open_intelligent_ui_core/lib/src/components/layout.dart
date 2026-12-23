@@ -117,10 +117,15 @@ Widget buildBox(BuildContext context, OpenUiNode node) {
   box = _sized(context, box, node, width: !MediaRowSlot.of(context));
 
   final ink = theme.inkOn(background);
-  if (ink == null) return box;
+  final onBox = themeOn(theme, background);
+  if (ink == null) {
+    return identical(onBox, theme)
+        ? box
+        : OpenUiThemeScope(theme: onBox, child: box);
+  }
   return DefaultTextStyle.merge(
     style: TextStyle(color: ink),
-    child: OpenUiThemeScope(theme: theme.withInk(ink), child: box),
+    child: OpenUiThemeScope(theme: onBox, child: box),
   );
 }
 
@@ -319,6 +324,7 @@ final class _Item {
 
 List<_Item> _items(OpenUiNode node, Object? value) {
   final out = <_Item>[];
+  var missing = 0;
   void visit(Object? v) {
     if (v is List) {
       for (final x in v) {
@@ -327,7 +333,12 @@ List<_Item> _items(OpenUiNode node, Object? value) {
       return;
     }
     if (v is OpenUiElement) {
-      final id = node.childId(v, out.length, slot: 'children');
+      if (isMissingPhoto(node, v)) {
+        missing++;
+        return;
+      }
+      // Counts the missing ones, so that a field keeps its name.
+      final id = node.childId(v, out.length + missing, slot: 'children');
       out.add(
         _Item(
           OpenUiElementView(key: ValueKey('openui:$id'), element: v, id: id),

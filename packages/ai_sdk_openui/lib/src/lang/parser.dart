@@ -669,7 +669,8 @@ bool _isRuntimeCall(String name, _Ctx ctx) =>
 
 Object? _resolveRef(String name, _Ctx ctx, {required bool asExpr}) {
   if (ctx.visited.contains(name) || !ctx.syms.containsKey(name)) {
-    ctx.unresolved.add(name);
+    // Models write `nil` for null, and it already acts like it.
+    if (name != 'nil') ctx.unresolved.add(name);
     return asExpr ? PlaceholderNode(name) : null;
   }
   final target = ctx.syms[name]!;

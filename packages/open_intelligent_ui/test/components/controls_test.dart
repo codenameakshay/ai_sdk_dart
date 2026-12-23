@@ -1316,4 +1316,98 @@ void main() {
       );
     });
   });
+
+  testWidgets('a word as the unit of a Slider stands apart from the number', (
+    tester,
+  ) async {
+    for (final (unit, shown) in [
+      ('nights', '4 nights'),
+      ('km', '4 km'),
+      ('km/h', '4 km/h'),
+      ('người', '4 người'),
+      (' cups', '4 cups'),
+      ('%', '4%'),
+      ('°C', '4°C'),
+      ('/5', '4/5'),
+      ('x', '4x'),
+      ('k', '4k'),
+      ('€', '€4'),
+      ('', '4'),
+    ]) {
+      await pumpProgram(
+        tester,
+        'root = Slider(4, 0, 10, 1, "How much", "$unit")',
+      );
+      expect(find.text(shown), findsOneWidget, reason: unit);
+    }
+  });
+
+  testWidgets('a value never breaks the words of a Slider label', (
+    tester,
+  ) async {
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    addTearDown(tester.view.reset);
+    tester.view
+      ..physicalSize = const Size(352, 800)
+      ..devicePixelRatio = 1;
+    for (final (scale, lines) in [(1.0, 2), (2.0, 3)]) {
+      tester.platformDispatcher.textScaleFactorTestValue = scale;
+      await pumpProgram(
+        tester,
+        'root = Slider(4, 1, 12, 1, "Number of travellers", "people")',
+      );
+      final label = tester.getRect(find.text('Number of travellers'));
+      final value = tester.getRect(find.text('4 people'));
+      // At 200% "travellers" has no room beside the value.
+      expect(value.top >= label.bottom, scale == 2, reason: '$scale');
+      expect(label.height, lessThanOrEqualTo(18 * scale * lines));
+    }
+  });
+
+  testWidgets('the label row of a Slider fits at every text size', (
+    tester,
+  ) async {
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    String value12(bool below) => below ? '12 nights a year' : '12 days';
+    for (final (scale, width, below) in [
+      (1.0, 390.0, false),
+      (2.0, 390.0, false),
+      (2.0, 180.0, true),
+      (3.0, 180.0, true),
+    ]) {
+      tester.view
+        ..physicalSize = Size(width, 800)
+        ..devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      tester.platformDispatcher.textScaleFactorTestValue = scale;
+      await pumpProgram(
+        tester,
+        'root = Slider(12, 1, 60, 1, "Stay", "${below ? 'nights a year' : 'days'}")',
+      );
+      expect(tester.takeException(), isNull, reason: '$scale $width');
+      final label = tester.getRect(find.text('Stay'));
+      final value = tester.getRect(find.text(value12(below)));
+      if (below) {
+        expect(value.top, greaterThanOrEqualTo(label.bottom));
+      } else {
+        expect(value.right, width - 16);
+        expect(value.left, greaterThan(label.left));
+        double baseline(String text) {
+          final box = tester.renderObject<RenderBox>(
+            find.descendant(
+              of: find.text(text),
+              matching: find.byType(RichText),
+            ),
+          );
+          return box.localToGlobal(Offset.zero).dy +
+              box.getDryBaseline(box.constraints, TextBaseline.alphabetic)!;
+        }
+
+        expect(
+          baseline('12 days'),
+          moreOrLessEquals(baseline('Stay'), epsilon: 0.01),
+        );
+      }
+    }
+  });
 }

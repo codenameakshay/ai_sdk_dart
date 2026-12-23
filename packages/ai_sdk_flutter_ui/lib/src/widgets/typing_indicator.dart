@@ -94,11 +94,13 @@ class _TypingIndicatorState extends State<TypingIndicator>
               ),
             if (widget.label != null) ...[
               const SizedBox(width: 9),
-              Text(
-                label,
-                style: Theme.of(
-                  context,
-                ).textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
+              Flexible(
+                child: Text(
+                  label,
+                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                    color: scheme.onSurfaceVariant,
+                  ),
+                ),
               ),
             ],
           ],

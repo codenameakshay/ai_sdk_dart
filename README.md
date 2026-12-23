@@ -300,7 +300,7 @@ final body = AiChatScaffold(
 );
 ```
 
-In production, keep the model on your server and build the instructions with [`ai_sdk_openui`](https://pub.dev/packages/ai_sdk_openui). Images and map tiles load nothing from the network until you allow it. See the [guide](https://github.com/codenameakshay/ai_sdk_dart/blob/main/packages/open_intelligent_ui/README.md), including the web view you can leave out, and the [gallery app](https://github.com/codenameakshay/ai_sdk_dart/tree/main/packages/open_intelligent_ui/example).
+In production, keep the model on your server and build the instructions with [`ai_sdk_openui`](https://pub.dev/packages/ai_sdk_openui). Images and map tiles load nothing from the network until you allow it. Models like to add photos: they show once you set a photo search and an image loader, and take no space until then. See the [guide](https://github.com/codenameakshay/ai_sdk_dart/blob/main/packages/open_intelligent_ui/README.md), including the web view you can leave out, and the [gallery app](https://github.com/codenameakshay/ai_sdk_dart/tree/main/packages/open_intelligent_ui/example).
 
 ## MCP
 

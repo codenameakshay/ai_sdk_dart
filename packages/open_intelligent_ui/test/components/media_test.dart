@@ -93,6 +93,9 @@ OpenUiServices _services(_Search search) => OpenUiServices(
   imageLoader: networkImages,
 );
 
+/// A photo search that finds nothing, so that a `SearchImage` keeps its frame.
+final _findsNothing = _services((_) async => const []);
+
 Finder get _emptyGlyph =>
     find.byWidgetPredicate((w) => w is Glyph && w.name == 'image');
 
@@ -210,13 +213,107 @@ void main() {
   });
 
   group('Photo without a search service', () {
-    testWidgets('SearchImage shows the empty image glyph and its label', (
+    testWidgets('SearchImage takes no space', (tester) async {
+      await pumpProgram(
+        tester,
+        'root = Col([Text("Above"), SearchImage("Alcatraz"), Text("Below")])',
+      );
+      final gap =
+          tester.getTopLeft(find.text('Below')).dy -
+          tester.getBottomLeft(find.text('Above')).dy;
+      await pumpProgram(tester, 'root = Col([Text("Above"), Text("Below")])');
+      expect(
+        gap,
+        tester.getTopLeft(find.text('Below')).dy -
+            tester.getBottomLeft(find.text('Above')).dy,
+      );
+      await pumpProgram(tester, 'root = SearchImage("Alcatraz")');
+      expect(find.byType(Photo), findsNothing);
+    });
+
+    testWidgets('neither does a container with only photos', (tester) async {
+      for (final photos in [
+        'Box([SearchImage("A tower")], null, null, 4, "soft", "lg", null, 96)',
+        'Card([SearchImage("A tower")])',
+        'Pressable([SearchImage("A tower")], @ToAssistant("Hi"))',
+        'Carousel([SearchImage("A tower"), SearchImage("A bridge")])',
+        'Grid([Box([SearchImage("A tower")]), Row([SearchImage("A bridge")])])',
+      ]) {
+        await pumpProgram(
+          tester,
+          'root = Row([$photos, Text("Beside")], 2, "start")',
+        );
+        final beside = tester.getRect(find.text('Beside'));
+        await pumpProgram(tester, 'root = Row([Text("Beside")], 2, "start")');
+        expect(beside, tester.getRect(find.text('Beside')), reason: photos);
+      }
+    });
+
+    testWidgets('a deep chain of containers is not searched to its end', (
       tester,
     ) async {
-      await pumpProgram(tester, 'root = Col([SearchImage("Alcatraz Island")])');
-      expect(_emptyGlyph, findsOneWidget);
-      expect(find.bySemanticsLabel('Alcatraz Island'), findsOneWidget);
-      expect(find.byType(Image), findsNothing);
+      // A photo further down than any answer nests it keeps its container,
+      // but takes no space itself.
+      final deep = '${'Col([' * 12}SearchImage("A tower")${'])' * 12}';
+      await pumpProgram(tester, 'root = Col([$deep, Text("Below")])');
+      expect(find.byType(Photo), findsNothing);
+      expect(find.text('Below'), findsOneWidget);
+      final near = '${'Col([' * 5}SearchImage("A tower")${'])' * 5}';
+      await pumpProgram(tester, 'root = Col([$near, Text("Below")])');
+      final below = tester.getTopLeft(find.text('Below')).dy;
+      await pumpProgram(tester, 'root = Col([Text("Below")])');
+      expect(tester.getTopLeft(find.text('Below')).dy, below);
+    });
+
+    testWidgets('a container keeps what else is in it', (tester) async {
+      await pumpProgram(
+        tester,
+        'root = Card([SearchImage("A tower"), Text("About the tower")])',
+      );
+      expect(find.text('About the tower'), findsOneWidget);
+      expect(find.byType(Photo), findsNothing);
+    });
+
+    testWidgets('an empty container is no missing photo', (tester) async {
+      await pumpProgram(
+        tester,
+        'root = Row([Box([], null, null, null, "ink", null, null, 40, 40), Text("Beside")])',
+      );
+      expect(tester.getTopLeft(find.text('Beside')).dx, greaterThan(40));
+    });
+
+    testWidgets('a field after a photo keeps its name', (tester) async {
+      Future<Object?> stateWith(OpenUiServices? services) async {
+        final p = await pumpProgram(
+          tester,
+          'root = Col([SearchImage("A tower"), Input("", null)])',
+          services: services,
+        );
+        await tester.enterText(find.byType(TextField), 'Hi');
+        await tester.pump(const Duration(seconds: 1));
+        return p.session.state;
+      }
+
+      expect(await stateWith(null), await stateWith(_findsNothing));
+    });
+
+    testWidgets('an app can still draw SearchImage itself', (tester) async {
+      final session = OpenUiSession(intelligentUi)
+        ..update('root = Card([SearchImage("A tower")])', streaming: false);
+      addTearDown(session.dispose);
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: OpenUiView(
+              session: session,
+              builders: (name) => name == 'SearchImage'
+                  ? (_, node) => Text('own ${node.props.string('query')}')
+                  : intelligentUiBuilders(name),
+            ),
+          ),
+        ),
+      );
+      expect(find.text('own A tower'), findsOneWidget);
     });
 
     testWidgets('Image with an http src uses that url', (tester) async {
@@ -272,6 +369,7 @@ void main() {
         await pumpProgram(
           tester,
           'root = Col([SearchImage("Alcatraz", $value)])',
+          services: _findsNothing,
         );
         return _ratio(tester);
       }
@@ -289,7 +387,11 @@ void main() {
 
     testWidgets('radius takes a name or px and defaults to lg', (tester) async {
       Future<double> radiusFor(String args) async {
-        await pumpProgram(tester, 'root = Col([SearchImage($args)])');
+        await pumpProgram(
+          tester,
+          'root = Col([SearchImage($args)])',
+          services: _findsNothing,
+        );
         final clip = tester.widget<ClipRRect>(find.byType(ClipRRect));
         return (clip.borderRadius as BorderRadius).topLeft.x;
       }
@@ -309,6 +411,7 @@ void main() {
           tester,
           'root = Col([SearchImage("Alcatraz")])',
           brightness: Brightness.dark,
+          services: _findsNothing,
         );
         final box = tester.widget<ColoredBox>(
           find
@@ -330,6 +433,7 @@ void main() {
         'root = Col([r, b])\n'
         'r = Row([Image("https://example.com/a.jpg", "Tram", 1), Text("Tram 28")])\n'
         'b = Row([Box([SearchImage("Alcatraz", 2)]), Text("Island")])',
+        services: _findsNothing,
       );
       final sizes = tester
           .widgetList<AspectRatio>(find.byType(AspectRatio))
@@ -372,7 +476,12 @@ void main() {
     );
 
     testWidgets('the empty photo icon is drawn at stroke 1.5', (tester) async {
-      await pumpProgram(tester, 'root = Col([SearchImage("Alcatraz")])');
+      await pumpProgram(
+        tester,
+        'root = Col([SearchImage("Alcatraz")])',
+        services: _findsNothing,
+      );
+      await _settle(tester);
       expect(tester.widget<Glyph>(find.byType(Glyph)).strokeWidth, 1.5);
     });
   });

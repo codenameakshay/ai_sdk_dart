@@ -15,6 +15,7 @@ import 'plan_retry.dart';
 import 'locale.dart';
 import 'queries.dart';
 import 'response_bundle.dart';
+import 'calculated_defaults.dart';
 import 'store.dart';
 
 /// What a click, a submit or a library action asks the host to do. The
@@ -219,7 +220,7 @@ final class OpenUiSession {
        ) {
     _queries = QueryManager(_tools.isEmpty ? null : _callTool);
     _cancelStore = _store.listen(_onStoreChange);
-    _cancelQueries = _queries.subscribe(_onChange);
+    _cancelQueries = _queries.subscribe(_onQueryChange);
     final schema = library.toJsonSchema();
     final fnSchemas =
         (schema['functions'] as Map?)?.cast<String, Map>() ?? const {};
@@ -324,7 +325,17 @@ final class OpenUiSession {
   /// Host-bound records by `$name`: read-only, never in [state].
   final Map<String, Object?> _bound;
   final StreamParser _parser;
-  final Store _store = Store();
+  late final Store _store = Store(calculate: _calculated.valueOf);
+  late final CalculatedDefaults _calculated = CalculatedDefaults(
+    context: () => policy.maxNodes == null
+        ? _context
+        : _context.copyWith(nodes: NodeBudget(policy.maxNodes!)),
+    expressionOf: (name) => _store.expressionOf(name),
+    revision: () => (_store.revision, _queryRevision),
+  );
+
+  /// Grows whenever a Query or Mutation can have another value.
+  int _queryRevision = 0;
   late QueryManager _queries;
   late final EvaluationContext _context;
   late final void Function() _cancelStore;
@@ -427,6 +438,7 @@ final class OpenUiSession {
         }
         _store.initialize(declarations, persisted);
         _store.restoreUntouched(_restorableState(restoredState));
+        _followExpressions(declarations, restoredState);
         _restoreActions(restoredState?[actionStateKey]);
       } finally {
         _initializing = false;
@@ -436,6 +448,82 @@ final class OpenUiSession {
     _syncQueries();
     _adoptSavedPlans();
     _onChange();
+  }
+
+  /// Lets the `$variables` that hold a saved calculated value follow their
+  /// default again. Whether a value was calculated depends on the values it
+  /// was saved with: the user may have changed one of them since.
+  void _followExpressions(
+    Map<String, Object?> declarations,
+    Map<String, Object?>? restoredState,
+  ) {
+    final saved = {
+      ..._restorableState(_initialState),
+      ..._restorableState(restoredState),
+    }..removeWhere((_, value) => holdsSavedExpression(value));
+    _store.followExpressions(
+      {
+        for (final MapEntry(:key, :value) in declarations.entries)
+          if (holdsSavedExpression(_store.get(key)) || !_isLeftOut(value))
+            key: value,
+      },
+      (expression, value) =>
+          Js.stringify(
+            _calculated.valueWith(
+              expression,
+              (name) => saved.containsKey(name)
+                  ? _unwrapField(saved[name])
+                  : _context.getState(name),
+            ),
+          ) ==
+          Js.stringify(value),
+    );
+  }
+
+  /// Whether [state] leaves out a `$variable` that has the calculated value of
+  /// [expression]: one from a host's record must not get there, and one from a
+  /// Query, a Mutation or the clock is calculated again after a restore.
+  bool _isLeftOut(Object? expression) =>
+      _readsAny(expression, (n) => _isRecordRef(n) || _changesByItself(n));
+
+  bool _isRecordRef(Ast node) =>
+      node is StateRefNode && _bound.containsKey(node.name);
+
+  static bool _changesByItself(Ast node) =>
+      node is RuntimeRefNode ||
+      node is CompNode && (node.name == 'Now' || node.name == 'Today');
+
+  /// Whether [expression] has a node that is [wanted], also through the
+  /// calculated defaults it reads.
+  bool _readsAny(Object? expression, bool Function(Ast node) wanted) {
+    final seen = <String>{};
+    final open = [expression];
+    var found = false;
+    while (open.isNotEmpty && !found) {
+      for (final node in expressionsIn(open.removeLast())) {
+        walkAst(node, (n) {
+          found = found || wanted(n);
+          if (n is StateRefNode && seen.add(n.name)) {
+            open.add(_store.expressionOf(n.name));
+          }
+        });
+      }
+    }
+    return found;
+  }
+
+  Map<String, Object?> _snapshotWithout(bool Function(Ast node) wanted) {
+    final snapshot = _store.snapshot;
+    final names = {
+      for (final name in snapshot.keys)
+        if (_readsAny(_store.expressionOf(name), wanted)) name,
+    };
+    return names.isEmpty
+        ? snapshot
+        : Map.unmodifiable({
+            for (final MapEntry(:key, :value) in snapshot.entries)
+              if (!names.contains(key)) key: value,
+          });
   }
 
   bool _initializing = false;
@@ -561,43 +649,48 @@ final class OpenUiSession {
       _bundle?.metadata ?? const ResponseMetadata();
 
   /// The `$state` and form fields, as JSON to persist and pass back as
-  /// `initialState`.
-  Map<String, Object?> get state =>
-      _actions.isEmpty && _plans.isEmpty && _recordVariables.isEmpty
-      ? _store.snapshot
-      : Map.unmodifiable({
-          ..._store.snapshot,
-          actionStateKey: {
-            for (final MapEntry(:key, value: r) in _actions.entries)
-              key: {
-                'phase': r.phase.name,
-                'attempt': r.attempt,
-                'message': ?r.message,
-                'data': ?r.data,
-                if (r.phase == ActionPhase.pending ||
-                    r.phase == ActionPhase.unknown) ...{
-                  'name': ?_calls[key]?.name,
-                  'params': ?_calls[key]?.params,
-                },
-              },
-            if (_plans.isNotEmpty)
-              _actionPlansStateKey: {
-                for (final MapEntry(:key, value: r) in _plans.entries)
-                  key: {
-                    'phase': r.phase.name,
-                    'cursor': r.cursor,
-                    'message': ?r.message,
+  /// `initialState`. A `$variable` still at a default that reads a Query, a
+  /// Mutation, a [BoundRecord] or the clock is left out: it is calculated again.
+  Map<String, Object?> get state {
+    final values = _snapshotWithout(
+      (node) => _isRecordRef(node) || _changesByItself(node),
+    );
+    return _actions.isEmpty && _plans.isEmpty && _recordVariables.isEmpty
+        ? values
+        : Map.unmodifiable({
+            ...values,
+            actionStateKey: {
+              for (final MapEntry(:key, value: r) in _actions.entries)
+                key: {
+                  'phase': r.phase.name,
+                  'attempt': r.attempt,
+                  'message': ?r.message,
+                  'data': ?r.data,
+                  if (r.phase == ActionPhase.pending ||
+                      r.phase == ActionPhase.unknown) ...{
+                    'name': ?_calls[key]?.name,
+                    'params': ?_calls[key]?.params,
                   },
-              },
-            if (_recordVariables.isNotEmpty)
-              _recordVariablesStateKey: [..._recordVariables],
-            if (_retries.isNotEmpty)
-              _planRetriesStateKey: {
-                for (final MapEntry(:key, :value) in _retries.entries)
-                  key: value.toJson(),
-              },
-          },
-        });
+                },
+              if (_plans.isNotEmpty)
+                _actionPlansStateKey: {
+                  for (final MapEntry(:key, value: r) in _plans.entries)
+                    key: {
+                      'phase': r.phase.name,
+                      'cursor': r.cursor,
+                      'message': ?r.message,
+                    },
+                },
+              if (_recordVariables.isNotEmpty)
+                _recordVariablesStateKey: [..._recordVariables],
+              if (_retries.isNotEmpty)
+                _planRetriesStateKey: {
+                  for (final MapEntry(:key, :value) in _retries.entries)
+                    key: value.toJson(),
+                },
+            },
+          });
+  }
 
   /// lang-core `OpenUIError`s of the settled answer: parse, validation, runtime and tool errors. Empty while streaming.
   List<OpenUiError> get errors {
@@ -680,6 +773,11 @@ final class OpenUiSession {
     _onChange();
   }
 
+  void _onQueryChange() {
+    _queryRevision++;
+    _onChange();
+  }
+
   void _onChange() {
     if (_disposed) return;
     _dirty = true;
@@ -747,6 +845,7 @@ final class OpenUiSession {
           toolName: Js.string(eval(m.toolAst) ?? ''),
         ),
     ]);
+    _queryRevision++;
   }
 
   void _evaluateIfDirty() {
@@ -893,7 +992,7 @@ final class OpenUiSession {
       final raw = _store.get(formName);
       if (raw is Map) return {formName: Js.normalize(raw, json: true)};
     }
-    return _store.snapshot;
+    return _snapshotWithout(_isRecordRef);
   }
 
   String _planKey(ActionPlan plan) {
@@ -967,14 +1066,23 @@ final class OpenUiSession {
   }
 
   /// The `$variables` and records that [nodes] read, also through a Query or a
-  /// Mutation they refer to.
-  Set<String> _refsOf(Iterable<Ast?> nodes) {
+  /// Mutation they refer to. A `$variable` at a calculated default counts as
+  /// what that default reads, and is itself added to [calculated].
+  Set<String> _refsOf(Iterable<Ast?> nodes, {Set<String>? calculated}) {
     final names = <String>{};
     final seen = <String>{};
     void visit(Ast? node) {
       if (node == null) return;
       walkAst(node, (n) {
-        if (n is StateRefNode) names.add(n.name);
+        if (n is StateRefNode) {
+          final expression = _store.expressionOf(n.name);
+          if (expression == null) {
+            names.add(n.name);
+          } else if (seen.add(n.name)) {
+            calculated?.add(n.name);
+            expressionsIn(expression).forEach(visit);
+          }
+        }
         if (n is! RuntimeRefNode || !seen.add(n.name)) return;
         for (final q in _result?.queryStatements ?? const []) {
           if (q.statementId != n.name) continue;
@@ -1040,10 +1148,28 @@ final class OpenUiSession {
 
   /// Reads `$variables` as they were before a stopped plan's own steps wrote
   /// them, so its retry computes what its first run did.
-  Object? Function(String) _readBefore(PlanRetry retry) =>
-      (name) => retry.before.containsKey(name)
-      ? _unwrapField(retry.before[name])
-      : _context.getState(name);
+  Object? Function(String) _readBefore(PlanRetry retry) {
+    final before = retry.before;
+    final known = <String, Object?>{};
+    Object? read(String name) {
+      if (before.containsKey(name)) return _unwrapField(before[name]);
+      if (known.containsKey(name)) return known[name];
+      final expression = _store.expressionOf(name);
+      if (before.isEmpty || expression == null) return _context.getState(name);
+      final calculated = <String>{};
+      final reads = _refsOf(
+        expressionsIn(expression),
+        calculated: calculated,
+      ).union(calculated);
+      // Null for a circle of defaults, until this one has its value.
+      known[name] = null;
+      return known[name] = reads.any(before.containsKey)
+          ? _unwrapField(_calculated.valueWith(expression, read))
+          : _context.getState(name);
+    }
+
+    return read;
+  }
 
   /// Writes `$variable` [name] for someone other than [by]'s own plan: a
   /// stopped plan that set it before now sends this value.
@@ -1604,7 +1730,9 @@ final class OpenUiSession {
   void _keepBefore(PlanRetry? retry, String name) {
     if (retry == null || retry.before.containsKey(name)) return;
     retry.before[name] = _store.get(name);
-    if (_recordVariables.contains(name)) retry.beforeFromRecord.add(name);
+    if (_fromRecord([StateRefNode(name)], null)) {
+      retry.beforeFromRecord.add(name);
+    }
   }
 
   void _setRun(String base, _Run run, {String? planKey, _PlanRun? planRun}) {
@@ -1776,7 +1904,7 @@ final class OpenUiSession {
     _cancelQueries();
     _queries.dispose();
     _queries = QueryManager(_tools.isEmpty ? null : _callTool);
-    _cancelQueries = _queries.subscribe(_onChange);
+    _cancelQueries = _queries.subscribe(_onQueryChange);
     _syncQueries();
     _onChange();
   }

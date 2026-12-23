@@ -3,6 +3,7 @@ import 'dart:async';
 import '../iui/functions/shared.dart' show OpenUiTimeZone;
 import '../lang/merge.dart';
 import '../lang/message.dart';
+import '../lang/policy.dart';
 import '../spec/bound.dart';
 import '../spec/library.dart';
 import 'response_bundle.dart';
@@ -112,6 +113,7 @@ final class OpenUiAnswers {
     this.locale,
     this.records,
     this.onSave,
+    this.policy = const ValidationPolicy(),
     this.clock,
     this.random,
     this.timeZone,
@@ -122,6 +124,9 @@ final class OpenUiAnswers {
   final String? locale;
   final List<BoundRecord> Function(String id)? records;
   final void Function(String id, String text)? onSave;
+
+  /// The policy each session runs under (see [OpenUiSession.policy]).
+  final ValidationPolicy policy;
 
   /// Each session's clock, random source and time zone (see [OpenUiSession]).
   final DateTime Function()? clock;
@@ -152,6 +157,7 @@ final class OpenUiAnswers {
         locale: locale,
         records: records?.call(id) ?? const [],
         actionScope: id,
+        policy: policy,
         clock: clock,
         random: random,
         timeZone: timeZone,

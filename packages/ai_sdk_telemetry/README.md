@@ -1,6 +1,6 @@
 # ai_sdk_telemetry
 
-Send the metrics of [AI SDK Dart](https://pub.dev/packages/ai_sdk_dart), such as latency, retries and tool counts, to an OpenTelemetry collector. It needs `dart:io`, so it does not run on the web.
+Send the metrics of [AI SDK Dart](https://pub.dev/packages/ai_sdk_dart), such as latency, retries and tool counts, to an OpenTelemetry collector. It needs `dart:io`, so it does not run on the web. It is tested with a local stand-in for a collector, but not yet with a real one or over HTTPS.
 
 ```sh
 dart pub add ai_sdk_dart ai_sdk_telemetry

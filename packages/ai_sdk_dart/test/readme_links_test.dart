@@ -30,6 +30,9 @@ void main() {
   for (final path in [
     'README.md',
     for (final name in packages) 'packages/$name/README.md',
+    for (final name in packages)
+      if (File('${root}packages/$name/example/example.md').existsSync())
+        'packages/$name/example/example.md',
   ]) {
     test('every link in $path leads somewhere', () {
       final page = File('$root$path').readAsStringSync();

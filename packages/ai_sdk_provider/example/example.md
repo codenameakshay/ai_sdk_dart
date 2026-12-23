@@ -184,7 +184,7 @@ Future<LanguageModelV4GenerateResult> doGenerate(
 
 `EmbeddingModelV2<VALUE>` implementations report two capabilities used by `embedMany`
 in `ai_sdk_dart`. See
-[`example/custom_embedding_model.dart`](custom_embedding_model.dart) in this directory
+[`example/custom_embedding_model.dart`](https://github.com/codenameakshay/ai_sdk_dart/blob/main/packages/ai_sdk_provider/example/custom_embedding_model.dart) in this directory
 for a full working implementation:
 
 ```dart

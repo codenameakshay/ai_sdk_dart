@@ -511,11 +511,13 @@ Widget buildList(BuildContext context, OpenUiNode node) {
   final numbered = marker == 'number';
   final none = marker == 'none';
   final timeline = props.boolean('timeline') ?? false;
+  bool missing(Object? item) =>
+      item is OpenUiElement && isMissingPhoto(node, item);
+  final items = _listItems(props['items']);
   final entries = [
-    for (final (index, item) in _listItems(props['items']).indexed)
-      if (item is String ||
-          item is num ||
-          item is OpenUiElement && !isMissingPhoto(node, item))
+    for (final (index, item) in items.indexed)
+      if ((item is String || item is num || item is OpenUiElement) &&
+          !missing(item))
         (index, item),
   ];
   final customs = [for (final (_, item) in entries) _itemMarker(item)];
@@ -540,6 +542,7 @@ Widget buildList(BuildContext context, OpenUiNode node) {
   final fontSize = DefaultTextStyle.of(context).style.fontSize ?? 14;
 
   final rows = <Widget>[];
+  var lines = 0;
   for (final (k, (index, item)) in entries.indexed) {
     final last = k == entries.length - 1;
     final custom = customs[k];
@@ -547,9 +550,15 @@ Widget buildList(BuildContext context, OpenUiNode node) {
     final textMarker = custom != null && !icon && !_stepMarker.hasMatch(custom);
     final rich =
         item is OpenUiElement && item.typeName == 'ListItem' && _isRich(item);
-    final id = item is OpenUiElement
-        ? node.childId(item, k, slot: 'items')
-        : '';
+    // Only the lines count for the id of a ListItem, as in earlier versions:
+    // the fields in it are saved under that id.
+    final line = item is! OpenUiElement || item.typeName == 'ListItem';
+    final id = item is! OpenUiElement
+        ? ''
+        : line
+        ? node.childId(item, lines, slot: 'items')
+        : node.childId(item, index, slot: 'other');
+    if (line) lines++;
     final body = item is OpenUiElement
         ? _ListRowScope(
             rich: rich,
@@ -569,7 +578,10 @@ Widget buildList(BuildContext context, OpenUiNode node) {
     } else if (!none && (!dots || _hasBullet(item))) {
       mark = ExcludeSemantics(
         child: numbered
-            ? _numberCircle(theme, index + 1)
+            ? _numberCircle(
+                theme,
+                index + 1 - items.take(index).where(missing).length,
+              )
             : timeline
             ? _ring(theme)
             : _dot(theme),

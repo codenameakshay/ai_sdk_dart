@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import 'demo.dart';
+import 'named_icon.dart';
 import 'trips.dart';
 
 /// The saved trips, the model and the theme: a rail on a wide window, a drawer
@@ -118,6 +119,7 @@ class TripRail extends StatelessWidget {
                     padding: const EdgeInsets.fromLTRB(20, 18, 12, 14),
                     child: Semantics(
                       header: true,
+                      headingLevel: 2,
                       child: Text(
                         'Weekender',
                         style: theme.textTheme.titleLarge?.copyWith(
@@ -155,9 +157,7 @@ class TripRail extends StatelessWidget {
                 child: Padding(
                   padding: const EdgeInsets.fromLTRB(20, 20, 20, 12),
                   child: Text(
-                    trips.storage.keepsTrips
-                        ? 'Your trips are saved here, on this device.'
-                        : 'Your trips stay here until you close the app.',
+                    'Your trips are saved here, on this device.',
                     style: theme.textTheme.bodySmall?.copyWith(color: muted),
                   ),
                 ),
@@ -231,7 +231,7 @@ class _TripTile extends StatelessWidget {
       onTap: onOpen,
       trailing: IconButton(
         tooltip: 'Delete ${trip.title}',
-        icon: const Icon(Icons.close_rounded, size: 18),
+        icon: namedIcon(Icons.close_rounded, 'Delete ${trip.title}', size: 18),
         onPressed: onDelete,
       ),
     );

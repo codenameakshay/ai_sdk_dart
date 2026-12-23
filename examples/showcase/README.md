@@ -90,6 +90,12 @@ out, and the app would say so.
 | Refused answers in all | 26 | 20 |
 | Most tries for one answer | 16 | 5 |
 
+These numbers are for the last recording. We replaced two earlier ones from the same day.
+In the first, our instructions held an example for each kind of page, and the models
+repeated its prices. In the second, one question for each model never got a good answer,
+so Claude had 20 answers and Gemini 24, and we found faults on pages that the script had
+passed. We then fixed the packages, made the script stricter and recorded everything again.
+
 Claude needed the 16 tries for the page after "Approve" on the first plan. It kept
 adding buttons that the app has no answer for, such as "Plan another weekend in
 Porto". A page may repeat at most four words in a row from the instructions, apart
@@ -99,16 +105,19 @@ for the second one, before the script allowed it.
 We also looked at every page, but we neither edited an answer nor picked one by hand.
 So the pages have flaws that a script can't see:
 
-- Gemini's page after "Deny" on the relaxed plan with food says that the stops are
-  listed there. They are not.
+- Gemini has five pages for "Deny". Three of them say that the plan is on the page too,
+  and it is not.
 - Claude's page after "Approve" on the first plan offers to change the pace "above".
   The form is on the page before it.
 - On Gemini's first cost page, the label of the total touches the price.
+- Claude's cost page for the full plan with views calls it "the Relaxed plan".
 
 "More questions" is different: a separate test asked 50 questions once each, with the
 default instructions, and nothing was asked again or left out. The files in
-`assets/live_test/raw/` are its unchanged results. The test measured when the first
-and the last word came, so the app spreads the text evenly between the two.
+`assets/live_test/raw/` are its unchanged results. Its automatic checks look for
+mistakes in the program, so a page can pass them and still be wrong. The test measured
+when the first and the last word came, so the app spreads the text evenly between the
+two.
 
 ## How it works
 
@@ -129,10 +138,11 @@ Trips -> ConversationChatController -> RemoteConversationBackend -> RemoteConver
   stops, and runs the tool only after the user has approved that exact call.
 - **Models.** With a server you can change the model in the middle of a trip. A
   recorded plan belongs to one model, so there a change starts a new trip.
-- **Saved trips.** `ConversationCodec` turns a trip into JSON. In a browser the trips
-  stay in its storage. The native apps keep them only until you close the app.
-- **Gaps in the SDK.** Search for "SDK gap" to find what this app does itself because
-  the packages don't.
+- **Saved trips.** `ConversationCodec` turns a trip into JSON. The app saves it on the
+  device: in the storage of the browser, or as a file in the app's own folder, which
+  `path_provider` finds. If saving fails, the app says so. It tries again with the next
+  change, and when you leave the app. Android and iOS can include these files in the
+  user's own backup, as they do unless an app opts out.
 
 ## The server
 

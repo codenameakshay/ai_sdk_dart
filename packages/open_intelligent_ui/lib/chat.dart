@@ -3,6 +3,10 @@
 library;
 
 export 'package:open_intelligent_ui_chat/open_intelligent_ui_chat.dart'
-    show OpenUiAnswerView, OpenUiUserMessage;
+    show
+        OpenUiAnswerView,
+        OpenUiToolCall,
+        OpenUiToolCallBuilder,
+        OpenUiUserMessage;
 
 export 'src/chat.dart' show OpenUiChat;

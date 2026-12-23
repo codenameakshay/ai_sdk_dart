@@ -28,6 +28,29 @@ class _Files extends CachingAssetBundle {
       SynchronousFuture(File('$appFolder/$key').readAsStringSync());
 }
 
+/// The app's files, with [program] as the answer to every question.
+class _OneAnswer extends _Files {
+  _OneAnswer(this.program, {this.failedChecks = const {}});
+  final String program;
+  final Map<String, List<String>> failedChecks;
+
+  @override
+  Future<String> loadString(String key, {bool cache = true}) {
+    if (key.endsWith('failed_checks.json')) {
+      return SynchronousFuture(jsonEncode(failedChecks));
+    }
+    if (!key.contains('/raw/')) return super.loadString(key, cache: cache);
+    return SynchronousFuture(
+      jsonEncode({
+        'model': 'm',
+        'text': program,
+        'firstTextMs': 1,
+        'totalMs': 1000,
+      }),
+    );
+  }
+}
+
 /// The app's files over a network that is slow, or that is down at first.
 class _Network extends _Files {
   /// Lets every waiting file arrive.
@@ -62,8 +85,6 @@ void main() {
         expect(answer.modelId, startsWith(model.name));
       }
     }
-    expect(liveTest.passed(TripModel.claude), 50);
-    expect(liveTest.passed(TripModel.gemini), 31);
   });
 
   test('spreads the text between the two measured times', () {
@@ -114,7 +135,11 @@ void main() {
     network.delay!.complete();
     await tester.settle();
     await tester.tapText('Show it now');
-    expect(find.textContaining('claude-haiku-5-5, the only try'), findsOne);
+    final answer = await liveTest.answer(
+      test.questions.first,
+      TripModel.claude,
+    );
+    expect(find.textContaining('${answer.modelId}, the only try'), findsOne);
     await tester.pumpWidget(const SizedBox());
   });
 
@@ -139,37 +164,86 @@ void main() {
     await tester.closeShowcase(trips);
   });
 
+  testWidgets('says what a page lacks here, and that it uses the date', (
+    tester,
+  ) async {
+    for (final (part, note) in [
+      ('Text("Plain")', null),
+      ('SearchImage("a cat")', 'It also has photos'),
+      ('Image("https://example.com/a.png", "A cat")', 'It also has photos'),
+      ('Math("a^2")', 'It also has formulas'),
+      ('YouTube("dQw4w9WgXcQ")', 'It also has videos'),
+      ('HtmlView("<p>Hi</p>")', 'It also has web pages'),
+      ('Text(@Today())', "It uses today's date"),
+      ('Text(@Now())', "It uses today's date"),
+    ]) {
+      final test = await LiveTest.load(_OneAnswer('root = Col([$part])'));
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: lightTheme,
+          home: TestAnswerPage(
+            key: ValueKey(part),
+            test: test,
+            question: test.questions.first,
+            model: TripModel.claude,
+          ),
+        ),
+      );
+      await tester.pump();
+      await tester.tapText('Show it now');
+      final notes = find.textContaining(RegExp('It also has|It uses'));
+      expect(notes, note == null ? findsNothing : findsOneWidget, reason: part);
+      if (note != null) expect(find.textContaining(note), findsOneWidget);
+    }
+    await tester.pumpWidget(const SizedBox());
+  });
+
   testWidgets('opens from the empty page, and plays a bad answer', (
     tester,
   ) async {
+    final semantics = tester.ensureSemantics();
     final trips = recordedTrips();
-    await tester.pumpShowcase(trips, assets: _Files());
+    final question = liveTest.questions.first;
+    await tester.pumpShowcase(
+      trips,
+      assets: _OneAnswer(
+        'root = Col([Text("Plain")])',
+        failedChecks: {
+          'gemini-${question.id}': ['Clean text'],
+        },
+      ),
+    );
+    int level(String title) => tester
+        .getSemantics(
+          find.descendant(of: find.byType(AppBar), matching: find.text(title)),
+        )
+        .headingLevel;
     await tester.tapText('More questions');
+    expect(level('More questions'), 1);
     expect(
-      find.text('Claude passed every check of the test in 50 of 50.'),
+      find.text('Claude: 50 of 50 passed the automatic checks.'),
       findsOneWidget,
     );
     await tester.tapText('Gemini');
     expect(
-      find.text('Gemini passed every check of the test in 31 of 50.'),
+      find.text('Gemini: 49 of 50 passed the automatic checks.'),
       findsOneWidget,
     );
 
-    final bad = liveTest.questions.firstWhere(
-      (question) =>
-          liveTest.failedChecks(question, TripModel.gemini).isNotEmpty,
-    );
-    await tester.scrollUntilVisible(
-      find.text(bad.text),
-      300,
-      scrollable: find.byType(Scrollable).last,
-    );
-    await tester.settle();
-    await tester.tapText(bad.text);
+    await tester.tapText(question.text);
+    expect(level('Gemini'), 1);
+    final heard = tester.countCompletePages();
     await tester.tapText('Show it now');
-    expect(find.textContaining('the only try'), findsOneWidget);
-    expect(find.textContaining('It failed: '), findsOneWidget);
+    expect(
+      find.textContaining('It failed these automatic checks: clean text.'),
+      findsOneWidget,
+    );
+    expect(heard(), 1);
+    await tester.pump(const Duration(seconds: 2));
+    await tester.peekAtProgram();
+    expect(heard(), 1);
     await tester.closeShowcase(trips);
+    semantics.dispose();
   });
 
   for (final (window, size) in [

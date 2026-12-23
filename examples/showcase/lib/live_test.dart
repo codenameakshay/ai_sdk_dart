@@ -7,9 +7,9 @@ import 'demo.dart';
 /// One question of the live test.
 typedef TestQuestion = ({String id, String text});
 
-/// The 50 free questions that each model got once on 23 December 2026, with the
-/// package's default instructions. The files in `assets/live_test/raw/` are the
-/// unchanged results: no answer was asked for again, left out or edited.
+/// The 50 free questions that each model got once, with the package's default
+/// instructions. The files in `assets/live_test/raw/` are the unchanged results:
+/// no answer was asked for again, left out or edited.
 class LiveTest {
   LiveTest._(this._bundle, this.questions, this._failedChecks);
 

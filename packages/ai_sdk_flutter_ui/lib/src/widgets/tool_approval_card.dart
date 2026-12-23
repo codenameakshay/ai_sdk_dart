@@ -37,6 +37,7 @@ class ToolApprovalCard extends StatefulWidget {
     this.title,
     this.approveLabel,
     this.denyLabel,
+    this.inputBuilder,
   });
 
   /// The approval request to render.
@@ -59,6 +60,10 @@ class ToolApprovalCard extends StatefulWidget {
 
   /// Label for the deny button.
   final String? denyLabel;
+
+  /// Builds what the card shows of the tool's input, instead of its JSON. The
+  /// user decides by what it shows, so show everything that matters.
+  final Widget Function(BuildContext context, Object input)? inputBuilder;
 
   @override
   State<ToolApprovalCard> createState() => _ToolApprovalCardState();
@@ -139,7 +144,8 @@ class _ToolApprovalCardState extends State<ToolApprovalCard> {
                 ),
               ),
               const SizedBox(height: 6),
-              CodeBlock(text: prettyJson(call.input)),
+              widget.inputBuilder?.call(context, call.input) ??
+                  CodeBlock(text: prettyJson(call.input)),
               if (widget.showReasonField) ...[
                 const SizedBox(height: 10),
                 TextField(

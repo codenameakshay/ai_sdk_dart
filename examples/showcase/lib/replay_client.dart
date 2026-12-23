@@ -21,18 +21,16 @@ class NoRecordedAnswer implements Exception {
 
 /// The answers of one model, as `server/tool/record.dart` stored them.
 class Recording {
-  Recording._(this.modelId, this._answers, this._unanswered);
+  Recording._(this._answers, this._unanswered);
 
   factory Recording.fromJson(String source) {
     final json = jsonDecode(source) as Map<String, dynamic>;
     return Recording._(
-      json['model'] as String,
       (json['answers'] as Map).cast(),
       (json['unanswered'] as Map).cast(),
     );
   }
 
-  final String modelId;
   final Map<String, Map<dynamic, dynamic>> _answers;
   final Map<String, List<dynamic>> _unanswered;
 
@@ -180,23 +178,18 @@ String? recordingKey(List<Map<String, dynamic>> messages) {
   String? key;
   for (final (index, message) in messages.indexed) {
     if (message['role'] != 'user') continue;
-    // A question without an answer has changed no plan.
-    final isAnswered =
-        index == messages.length - 1 ||
-        messages[index + 1]['role'] == 'assistant';
-    if (!isAnswered) continue;
-    final text = [
-      for (final part in message['parts'] as List)
-        if (part case {'type': 'text', 'text': final String text}) text,
-    ].join();
-    final question = parseMessage(text);
+    final answer = messages.elementAtOrNull(index + 1);
+    if (answer != null && answer['role'] != 'assistant') continue;
+    // An answer without a plan leaves the one before it.
+    final gavePlan = answer != null && showsPlan(_textOf(answer));
+    final question = parseMessage(_textOf(message));
     final words = plainQuestion(question.content);
     if (words == plainQuestion(planPrompt)) {
-      plan = 'first';
+      if (gavePlan) plan = 'first';
       key = 'plan';
     } else if (words == plainQuestion(updatePrompt)) {
       final choice = _formChoice(question.context);
-      plan = choice ?? plan;
+      if (gavePlan) plan = choice ?? plan;
       key = choice == null ? null : 'update/$choice';
     } else if (words == plainQuestion(costPrompt)) {
       key = plan == null ? null : 'cost/$plan';
@@ -213,6 +206,11 @@ String? recordingKey(List<Map<String, dynamic>> messages) {
     _ => null,
   };
 }
+
+String _textOf(Map<String, dynamic> message) => [
+  for (final part in message['parts'] as List)
+    if (part case {'type': 'text', 'text': final String text}) text,
+].join();
 
 Map<String, dynamic>? _answeredCall(Map<String, dynamic> message) {
   for (final part in message['parts'] as List) {

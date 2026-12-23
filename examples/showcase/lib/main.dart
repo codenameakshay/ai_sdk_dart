@@ -27,7 +27,7 @@ Future<void> main() async {
     ], await rootBundle.loadString('assets/fonts/OFL-Noto.txt'));
   });
   final trips = Trips(
-    storage: await TripStorage.open(),
+    storage: TripStorage.open(),
     recordings: await Recording.load(rootBundle),
     server: _serverUrl.isEmpty
         ? null

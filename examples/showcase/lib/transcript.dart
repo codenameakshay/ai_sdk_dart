@@ -3,10 +3,10 @@ import 'package:ai_sdk_flutter_ui/ai_sdk_flutter_ui.dart';
 import 'package:ai_sdk_remote/ai_sdk_remote.dart' show RemoteProtocolException;
 import 'package:material_ui/material_ui.dart';
 
-import 'calendar_card.dart';
 import 'demo.dart';
 import 'home_page.dart' show answerWidth;
 import 'live_test_page.dart';
+import 'page_complete.dart';
 import 'replay_client.dart';
 import 'trips.dart';
 
@@ -30,6 +30,9 @@ class _TranscriptState extends State<Transcript> {
   /// when the next question arrives.
   final _turns = <String, GlobalKey>{};
   late String? _lastQuestion = _questionId();
+
+  /// Whether an answer has arrived since the trip was opened.
+  var _hasNewAnswer = false;
 
   ConversationChatController get _chat => widget.trips.chat;
   List<ConversationMessage> get _messages =>
@@ -57,6 +60,7 @@ class _TranscriptState extends State<Transcript> {
   }
 
   void _showNewQuestion() {
+    _hasNewAnswer |= _chat.isLoading;
     final question = _questionId();
     if (question == _lastQuestion) return;
     _lastQuestion = question;
@@ -118,6 +122,7 @@ class _TranscriptState extends State<Transcript> {
                               trips: widget.trips,
                               messages: turn,
                               isLast: index == turns.length - 1,
+                              isNew: _hasNewAnswer && index == turns.length - 1,
                             ),
                           ),
                         ),
@@ -136,11 +141,15 @@ class _Turn extends StatelessWidget {
     required this.trips,
     required this.messages,
     required this.isLast,
+    required this.isNew,
   });
 
   final Trips trips;
   final List<ConversationMessage> messages;
   final bool isLast;
+
+  /// Whether the user has waited for this answer.
+  final bool isNew;
 
   @override
   Widget build(BuildContext context) {
@@ -153,11 +162,9 @@ class _Turn extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         for (final message in messages) ...[
-          if (message.role == ConversationRole.assistant) ...[
+          if (message.role == ConversationRole.assistant)
             const SizedBox(height: 8),
-            ..._calendarCards(message),
-          ],
-          if (answerText(message).isNotEmpty)
+          if (message.parts.isNotEmpty)
             if (entries[message.id] case final entry?)
               KeyedSubtree(
                 key: ValueKey(message.id),
@@ -169,7 +176,7 @@ class _Turn extends StatelessWidget {
               ),
           if (message.role == ConversationRole.assistant &&
               message.status == ConversationMessageStatus.complete)
-            _Source(message: message),
+            _Source(message: message, isNew: isNew),
         ],
         if (isLast)
           if (chat.isLoading)
@@ -190,34 +197,13 @@ class _Turn extends StatelessWidget {
       ],
     );
   }
-
-  /// SDK gap: `OpenUiChat` draws only the text of an answer, so its tool calls
-  /// are drawn here.
-  Iterable<Widget> _calendarCards(ConversationMessage message) sync* {
-    for (final call in message.parts.whereType<ToolCallPart>()) {
-      yield CalendarCard(
-        key: ValueKey(call.callId),
-        chat: trips.chat,
-        isRunning: message.status == ConversationMessageStatus.streaming,
-        canAnswer: trips.canAsk,
-        call: call,
-        approval: message.parts
-            .whereType<ApprovalPart>()
-            .where((part) => part.callId == call.callId)
-            .firstOrNull,
-        result: message.parts
-            .whereType<ToolResultPart>()
-            .where((part) => part.callId == call.callId)
-            .firstOrNull,
-      );
-    }
-  }
 }
 
 /// Which model wrote an answer, and when.
 class _Source extends StatelessWidget {
-  const _Source({required this.message});
+  const _Source({required this.message, required this.isNew});
   final ConversationMessage message;
+  final bool isNew;
 
   @override
   Widget build(BuildContext context) {
@@ -234,10 +220,13 @@ class _Source extends StatelessWidget {
     if (text == null) return const SizedBox.shrink();
     return Padding(
       padding: const EdgeInsets.only(top: 8),
-      child: Text(
-        text,
-        style: theme.textTheme.bodySmall?.copyWith(
-          color: theme.colorScheme.onSurfaceVariant,
+      child: PageComplete(
+        isNew: isNew,
+        child: Text(
+          text,
+          style: theme.textTheme.bodySmall?.copyWith(
+            color: theme.colorScheme.onSurfaceVariant,
+          ),
         ),
       ),
     );
@@ -413,6 +402,7 @@ class EmptyTrip extends StatelessWidget {
             children: [
               Semantics(
                 header: true,
+                headingLevel: 2,
                 child: Text(
                   'Ask for a weekend.\nGet a page you can use.',
                   style: theme.textTheme.headlineMedium?.copyWith(

@@ -514,6 +514,39 @@ void main() {
     expect(_circles(), findsNWidgets(2));
   });
 
+  testWidgets('a photo that nothing can find leaves no gap in the numbers', (
+    tester,
+  ) async {
+    await pumpProgram(
+      tester,
+      'root = List([SearchImage("A tower"), "First", SearchImage("A pier"), "Second"], "number")',
+      services: const OpenUiServices(),
+    );
+    expect(find.text('1'), findsOneWidget);
+    expect(find.text('2'), findsOneWidget);
+    expect(find.text('3'), findsNothing);
+  });
+
+  testWidgets('a field in a ListItem keeps its name beside other components', (
+    tester,
+  ) async {
+    // Earlier versions left the Checkbox and the photo out of the List.
+    Future<Iterable<String>> names(String first) async {
+      final p = await pumpProgram(
+        tester,
+        'root = List([$first ListItem("Name", null, null, [Input("", null)])])',
+        services: const OpenUiServices(),
+      );
+      await tester.enterText(find.byType(TextField), 'Ada');
+      await tester.pump(const Duration(seconds: 1));
+      return p.session.state.keys;
+    }
+
+    final alone = await names('');
+    expect(await names('Checkbox(true, "Pack"),'), containsAll(alone));
+    expect(await names('SearchImage("A tower"),'), alone);
+  });
+
   testWidgets('number circles are 24px, also around a step chip', (
     tester,
   ) async {

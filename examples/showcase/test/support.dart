@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:flutter/semantics.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:showcase/app.dart';
@@ -105,6 +106,41 @@ extension ShowcaseTester on WidgetTester {
     await enterText(find.byType(TextField), question);
     await testTextInput.receiveAction(TextInputAction.send);
     await settle();
+  }
+
+  /// How often a screen reader says that a page is complete, from now on. Like
+  /// Android and iOS, it reads a live region that is new or has a new label.
+  int Function() countCompletePages() {
+    final owner = binding.renderViews.single.owner!.semanticsOwner!;
+    var count = 0;
+    var known = <int, String>{};
+    owner.addListener(() {
+      final labels = <int, String>{};
+      bool visit(SemanticsNode node) {
+        final SemanticsData(:label, :flagsCollection) = node.getSemanticsData();
+        if (flagsCollection.isLiveRegion) {
+          labels[node.id] = label;
+          final isRead = label != known[node.id];
+          if (isRead && label.startsWith('The page is complete.')) count++;
+        }
+        node.visitChildren(visit);
+        return true;
+      }
+
+      visit(owner.rootSemanticsNode!);
+      known = labels;
+    });
+    return () => count;
+  }
+
+  /// Opens the program of the page on a phone, and closes it again.
+  Future<void> peekAtProgram() async {
+    await tap(find.byTooltip('What the model wrote'));
+    await settle();
+    expect(find.text('What the model wrote'), findsOneWidget);
+    await tapAt(const Offset(200, 20));
+    await settle();
+    expect(find.text('What the model wrote'), findsNothing);
   }
 
   /// Removes the app, so that no timer outlives the test.

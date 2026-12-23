@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'demo.dart';
+import 'named_icon.dart';
 import 'program_panel.dart';
 import 'transcript.dart';
 import 'trip_rail.dart';
@@ -131,18 +132,21 @@ class _HomePageState extends State<HomePage> {
                   46 * MediaQuery.textScalerOf(context).scale(14) / 14,
                 ),
                 titleSpacing: wide ? 24 : 0,
-                title: _Header(trips: _trips),
+                title: Semantics(
+                  headingLevel: 1,
+                  child: _Header(trips: _trips),
+                ),
                 actions: [
                   IconButton(
                     tooltip: 'What the model wrote',
                     isSelected: wide ? _showProgram : null,
-                    icon: const Icon(Icons.code_rounded),
+                    icon: namedIcon(Icons.code_rounded, 'What the model wrote'),
                     onPressed: () => _toggleProgram(wide: wide),
                   ),
                   if (!wide)
                     IconButton(
                       tooltip: 'New trip',
-                      icon: const Icon(Icons.add_rounded),
+                      icon: namedIcon(Icons.add_rounded, 'New trip'),
                       onPressed: _trips.startNew,
                     ),
                   SizedBox(width: wide ? 16 : 4),
@@ -277,8 +281,8 @@ class _TripPage extends StatelessWidget {
           children: [
             if (trips.storageError != null)
               const _Notice(
-                'This trip could not be saved. It is lost when you close the '
-                'app.',
+                'Saving does not work right now. What you change is lost when '
+                'you close the app.',
               ),
             if (!trips.canAsk)
               const _Notice(

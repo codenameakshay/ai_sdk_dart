@@ -8,6 +8,8 @@ import 'package:open_intelligent_ui_core/open_intelligent_ui_core.dart';
 import 'demo.dart';
 import 'home_page.dart' show answerWidth;
 import 'live_test.dart';
+import 'named_icon.dart';
+import 'page_complete.dart';
 import 'program_panel.dart';
 import 'trips.dart' show pageBuilders, pageServices;
 
@@ -33,7 +35,9 @@ class _LiveTestPageState extends State<LiveTestPage> {
       height: 1.5,
     );
     return Scaffold(
-      appBar: AppBar(title: const Text('More questions')),
+      appBar: AppBar(
+        title: Semantics(headingLevel: 1, child: const Text('More questions')),
+      ),
       body: SafeArea(
         child: FutureBuilder(
           future: _test,
@@ -59,8 +63,9 @@ class _LiveTestPageState extends State<LiveTestPage> {
                       'A separate test asked both models '
                       '${test.questions.length} questions, once each, with '
                       'the default instructions of the package. These are the '
-                      'answers as they came, also the bad ones. The package draws some '
-                      'of them better now than on the day of the test.',
+                      'answers as they came, also the bad ones. An '
+                      "answer can use today's date, so it can look different "
+                      'on another day.',
                       style: muted,
                     ),
                     const SizedBox(height: 16),
@@ -73,9 +78,15 @@ class _LiveTestPageState extends State<LiveTestPage> {
                     ),
                     const SizedBox(height: 12),
                     Text(
-                      '${_model.label} passed every check of the test in '
-                      '$passed of ${test.questions.length}.',
+                      '${_model.label}: $passed of ${test.questions.length} '
+                      'passed the automatic checks.',
                       style: theme.textTheme.titleSmall,
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      'The checks look for mistakes in the program that the '
+                      "model wrote. They can't tell whether an answer is right.",
+                      style: muted,
                     ),
                     const SizedBox(height: 8),
                     for (final question in test.questions) ...[
@@ -230,11 +241,11 @@ class _TestAnswerPageState extends State<TestAnswerPage>
   @override
   Widget build(BuildContext context) => Scaffold(
     appBar: AppBar(
-      title: Text(_model.label),
+      title: Semantics(headingLevel: 1, child: Text(_model.label)),
       actions: [
         IconButton(
           tooltip: 'What the model wrote',
-          icon: const Icon(Icons.code_rounded),
+          icon: namedIcon(Icons.code_rounded, 'What the model wrote'),
           onPressed: () => showProgramSheet(
             context,
             (_) => ValueListenableBuilder(
@@ -318,25 +329,41 @@ class _Facts extends StatelessWidget {
   final TripModel model;
   final TestAnswer answer;
 
+  /// What the default instructions offer and [pageBuilders] or [pageServices]
+  /// lack.
+  static final _notShown = {
+    'photos': RegExp(r'\b(Search)?Image\('),
+    'formulas': RegExp(r'\bMath\('),
+    'videos': RegExp(r'\bYouTube\('),
+    'web pages': RegExp(r'\bHtmlView\('),
+  };
+
   @override
   Widget build(BuildContext context) {
     String seconds(Duration time) =>
         (time.inMilliseconds / 1000).toStringAsFixed(1);
     final failed = page.test.failedChecks(page.question, model);
-    final photos = answer.text.contains('SearchImage(');
-    return Text(
-      [
-        '${answer.modelId}, the only try. First text after '
-            '${seconds(answer.firstText)} s, all of it after '
-            '${seconds(answer.total)} s.',
-        failed.isEmpty
-            ? 'It passed every check of the test.'
-            : 'It failed: ${failed.join(', ').toLowerCase()}.',
-        if (photos) 'It also has photos, which this demo does not load.',
-      ].join(' '),
-      style: Theme.of(context).textTheme.bodySmall?.copyWith(
-        color: Theme.of(context).colorScheme.onSurfaceVariant,
-        height: 1.5,
+    final has = answer.text.contains;
+    return PageComplete(
+      child: Text(
+        [
+          '${answer.modelId}, the only try. First text after '
+              '${seconds(answer.firstText)} s, all of it after '
+              '${seconds(answer.total)} s.',
+          failed.isEmpty
+              ? 'The automatic checks found no mistake in the program. They '
+                    "can't tell whether the answer is right."
+              : 'It failed these automatic checks: '
+                    '${failed.join(', ').toLowerCase()}.',
+          for (final MapEntry(key: name, value: part) in _notShown.entries)
+            if (has(part)) 'It also has $name, which this demo does not show.',
+          if (has(RegExp(r'@(Today|Now)\(')))
+            "It uses today's date, so it can look different on another day.",
+        ].join(' '),
+        style: Theme.of(context).textTheme.bodySmall?.copyWith(
+          color: Theme.of(context).colorScheme.onSurfaceVariant,
+          height: 1.5,
+        ),
       ),
     );
   }

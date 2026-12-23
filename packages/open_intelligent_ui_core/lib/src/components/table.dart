@@ -62,7 +62,14 @@ class IuiTable extends StatefulWidget {
 
 class _IuiTableState extends State<IuiTable> {
   final _layoutKey = GlobalKey();
+  final _sideways = ScrollController();
   int? _hovered;
+
+  @override
+  void dispose() {
+    _sideways.dispose();
+    super.dispose();
+  }
 
   void _hover(Offset position) {
     final box = _layoutKey.currentContext?.findRenderObject();
@@ -137,21 +144,32 @@ class _IuiTableState extends State<IuiTable> {
         borderRadius: BorderRadius.circular(s.radius ?? theme.radii.xl),
       ),
       child: LayoutBuilder(
-        builder: (_, constraints) => SingleChildScrollView(
-          scrollDirection: Axis.horizontal,
-          child: MouseRegion(
-            onHover: (e) => _hover(e.localPosition),
-            onExit: (_) => setState(() => _hovered = null),
-            child: _TableLayout(
-              key: _layoutKey,
-              columns: columns,
-              availableWidth: constraints.maxWidth,
-              horizontalPadding: horizontalPadding,
-              hoveredRow: _hovered,
-              header: s.background ?? theme.surface,
-              hover: theme.surface.withValues(alpha: theme.surface.a * 0.7),
-              line: theme.border,
-              children: cells,
+        // The bar shows only when columns are out of sight, and then always.
+        builder: (_, constraints) => RawScrollbar(
+          controller: _sideways,
+          thumbVisibility: true,
+          thumbColor: theme.ink.withValues(alpha: theme.ink.a * 0.35),
+          thickness: 3,
+          radius: const Radius.circular(2),
+          mainAxisMargin: 12,
+          crossAxisMargin: 2,
+          child: SingleChildScrollView(
+            controller: _sideways,
+            scrollDirection: Axis.horizontal,
+            child: MouseRegion(
+              onHover: (e) => _hover(e.localPosition),
+              onExit: (_) => setState(() => _hovered = null),
+              child: _TableLayout(
+                key: _layoutKey,
+                columns: columns,
+                availableWidth: constraints.maxWidth,
+                horizontalPadding: horizontalPadding,
+                hoveredRow: _hovered,
+                header: s.background ?? theme.surface,
+                hover: theme.surface.withValues(alpha: theme.surface.a * 0.7),
+                line: theme.border,
+                children: cells,
+              ),
             ),
           ),
         ),

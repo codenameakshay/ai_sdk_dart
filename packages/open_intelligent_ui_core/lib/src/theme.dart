@@ -180,6 +180,8 @@ final class OpenUiTheme extends ThemeExtension<OpenUiTheme> {
     required this.glassRingHover,
     required this.shadow,
     required this.shadowSmall,
+    this._accent,
+    this._onAccent,
     this._onTone,
     this._checkInk,
     this._chevron,
@@ -219,15 +221,40 @@ final class OpenUiTheme extends ThemeExtension<OpenUiTheme> {
   final Color glassRingHover;
   final List<BoxShadow> shadow;
   final List<BoxShadow> shadowSmall;
-  final Color? _onTone, _checkInk, _chevron;
+  final Color? _accent, _onAccent, _onTone, _checkInk, _chevron;
   final List<BoxShadow>? _floatShadow;
+
+  /// The color of what the user can do or has chosen: solid buttons, selected
+  /// options, checks, the thumb of a slider and the picked day of a date.
+  /// [ink] when unset, as in the reference.
+  ///
+  /// To use the app's own color:
+  ///
+  /// ```dart
+  /// final scheme = Theme.of(context).colorScheme;
+  /// final theme = OpenUiTheme.fromMaterial(Theme.of(context))
+  ///     .copyWith(accent: scheme.primary, onAccent: scheme.onPrimary);
+  /// ```
+  ///
+  /// Choose one that stands out from [canvas] by 3:1 or more. In a box that the
+  /// model painted in a color too close to it, the readable ink replaces it.
+  Color get accent => _accent ?? ink;
+
+  /// Text and icons on [accent]. When unset, [onInk] on the default accent, and
+  /// black or white on any other, whichever contrasts more: at least 4.5:1.
+  Color get onAccent =>
+      _onAccent ??
+      switch (_accent) {
+        null => onInk,
+        final accent => _blackOrWhiteOn(Color.alphaBlend(accent, canvas)),
+      };
 
   /// Text and icons on a solid `danger` or `success` button; [onInk] when
   /// unset.
   Color get onTone => _onTone ?? onInk;
 
-  /// The check on a selected Pressable's [ink] dot; [onInk] when unset.
-  Color get checkInk => _checkInk ?? onInk;
+  /// The check on a selected Pressable's [accent] dot; [onAccent] when unset.
+  Color get checkInk => _checkInk ?? onAccent;
 
   /// Select's chevron; [muted] when unset.
   Color get chevron => _chevron ?? muted;
@@ -274,6 +301,7 @@ final class OpenUiTheme extends ThemeExtension<OpenUiTheme> {
   Color get rangeTrack => _alpha(ink, 0.06);
   Color get badgeNeutralSoft => _alpha(ink, 0.06);
   Color get inkHover => mixColors(ink, 0.82, canvas, space: 'oklch');
+  Color get accentHover => mixColors(accent, 0.82, canvas, space: 'oklch');
 
   /// Selected text behind a text field's cursor.
   Color get selection => _alpha(ink, 0.2);
@@ -523,8 +551,24 @@ final class OpenUiTheme extends ThemeExtension<OpenUiTheme> {
       _token(value) != null || value == 'surface-strong' || value == 'border';
 
   /// These tokens with [ink] replaced, for content on a raw-color background.
-  OpenUiTheme withInk(Color ink) =>
-      copyWith(ink: ink, muted: _alpha(ink, 0.72), faint: _alpha(ink, 0.55));
+  /// What is drawn on the ink, such as the label of a solid button, turns black
+  /// or white where it would have less than 4.5:1.
+  OpenUiTheme withInk(Color ink) {
+    final fill = Color.alphaBlend(ink, canvas);
+    Color fit(Color color) =>
+        _contrast(color, fill) < 4.5 ? _blackOrWhiteOn(fill) : color;
+    // Without an accent, the ink is the accent.
+    final plain = _accent == null;
+    return copyWith(
+      ink: ink,
+      onInk: fit(onInk),
+      muted: _alpha(ink, 0.72),
+      faint: _alpha(ink, 0.55),
+      onAccent: plain && _onAccent != null ? fit(onAccent) : null,
+      onTone: onTone,
+      checkInk: plain ? fit(checkInk) : checkInk,
+    );
+  }
 
   /// The color of chart series [index], from 0: the first six of [chart] in
   /// turn, or fewer when it has fewer.
@@ -656,8 +700,9 @@ final class OpenUiTheme extends ThemeExtension<OpenUiTheme> {
     return space.isFinite ? space : null;
   }
 
-  /// These tokens with the given ones replaced. [onTone] and [checkInk]
-  /// follow a new [onInk], [chevron] a new [muted], and [floatShadow] a new
+  /// These tokens with the given ones replaced. [onAccent] follows a new
+  /// [accent], [onTone] a new [onInk], [checkInk] a new [onInk], [accent] or
+  /// [onAccent], [chevron] a new [muted], and [floatShadow] a new
   /// [shadowSmall], unless they are given too.
   @override
   OpenUiTheme copyWith({
@@ -679,6 +724,8 @@ final class OpenUiTheme extends ThemeExtension<OpenUiTheme> {
     Color? glassRingHover,
     List<BoxShadow>? shadow,
     List<BoxShadow>? shadowSmall,
+    Color? accent,
+    Color? onAccent,
     Color? onTone,
     Color? checkInk,
     Color? chevron,
@@ -710,8 +757,14 @@ final class OpenUiTheme extends ThemeExtension<OpenUiTheme> {
     glassRingHover: glassRingHover ?? this.glassRingHover,
     shadow: shadow ?? this.shadow,
     shadowSmall: shadowSmall ?? this.shadowSmall,
+    accent: accent ?? _accent,
+    onAccent: onAccent ?? (accent == null ? _onAccent : null),
     onTone: onTone ?? (onInk == null ? _onTone : null),
-    checkInk: checkInk ?? (onInk == null ? _checkInk : null),
+    checkInk:
+        checkInk ??
+        (onInk == null && accent == null && onAccent == null
+            ? _checkInk
+            : null),
     chevron: chevron ?? (muted == null ? _chevron : null),
     floatShadow: floatShadow ?? (shadowSmall == null ? _floatShadow : null),
     inkOnLight: inkOnLight ?? this.inkOnLight,
@@ -759,6 +812,13 @@ final class OpenUiTheme extends ThemeExtension<OpenUiTheme> {
       shadow: BoxShadow.lerpList(shadow, other.shadow, t) ?? shadow,
       shadowSmall:
           BoxShadow.lerpList(shadowSmall, other.shadowSmall, t) ?? shadowSmall,
+      accent: _accent == null && other._accent == null
+          ? null
+          : c(accent, other.accent),
+      onAccent:
+          (_accent ?? _onAccent ?? other._accent ?? other._onAccent) == null
+          ? null
+          : c(onAccent, other.onAccent),
       onTone: c(onTone, other.onTone),
       checkInk: c(checkInk, other.checkInk),
       chevron: c(chevron, other.chevron),
@@ -774,6 +834,46 @@ final class OpenUiTheme extends ThemeExtension<OpenUiTheme> {
       components: t < 0.5 ? components : other.components,
     );
   }
+}
+
+/// Black or white, whichever contrasts more with [color]: at least 4.5:1.
+Color _blackOrWhiteOn(Color color) =>
+    // The luminance at which both contrast equally.
+    color.computeLuminance() > 0.179
+    ? const Color(0xFF000000)
+    : const Color(0xFFFFFFFF);
+
+/// The WCAG contrast of two opaque colors, from 1 to 21.
+double _contrast(Color a, Color b) {
+  final (x, y) = (a.computeLuminance(), b.computeLuminance());
+  return (math.max(x, y) + 0.05) / (math.min(x, y) + 0.05);
+}
+
+/// [theme] for content on a box that the model gave [background].
+///
+/// On a raw color, content has the ink that can be read there. The app chose
+/// its accent and canvas for its own page, so two more things can change:
+///
+/// - An accent that stands out from the box by less than 3:1 becomes the ink.
+/// - Cards, fields and popups are filled with the canvas. Where the ink has
+///   less than 4.5:1 on it, they take the color of the box.
+OpenUiTheme themeOn(OpenUiTheme theme, Object? background) {
+  if (background is! String || theme._isToken(background)) return theme;
+  final color = theme.bg(background);
+  final ink = theme.inkOn(background);
+  final box = Color.alphaBlend(color ?? const Color(0x00000000), theme.canvas);
+  var onBox = theme;
+  if (theme._accent case final accent? when color != null) {
+    final found = _contrast(Color.alphaBlend(accent, box), box);
+    if (found < 3 && _contrast(ink ?? theme.ink, box) > found) {
+      onBox = theme.copyWith(accent: ink ?? theme.ink);
+    }
+  }
+  if (ink == null) return onBox;
+  onBox = onBox.withInk(ink);
+  return _contrast(ink, theme.canvas) < 4.5
+      ? onBox.copyWith(canvas: box)
+      : onBox;
 }
 
 /// Provides an [OpenUiTheme] to the views and components below it, with no

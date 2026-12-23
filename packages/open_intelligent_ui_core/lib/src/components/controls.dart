@@ -17,6 +17,7 @@ import 'package:flutter/services.dart';
 
 import '../localizations.dart';
 import '../material_host.dart';
+import '../safe_bottom.dart';
 import '../theme.dart';
 import '../view.dart';
 import 'action_gate.dart';
@@ -325,8 +326,10 @@ class IuiButton extends StatelessWidget {
                     : toneColor;
                 foreground = theme.onTone;
               } else {
-                background = hovered && !pressed ? theme.inkHover : theme.ink;
-                foreground = theme.onInk;
+                background = hovered && !pressed
+                    ? theme.accentHover
+                    : theme.accent;
+                foreground = theme.onAccent;
               }
           }
           final s = theme.styleOf('Button', variant);
@@ -460,9 +463,9 @@ Widget buildIconButton(BuildContext context, OpenUiNode node) {
                 Colors.transparent,
               ),
               'solid' => (
-                hovered && !pressed ? theme.inkHover : theme.ink,
-                theme.onInk,
-                theme.ink,
+                hovered && !pressed ? theme.accentHover : theme.accent,
+                theme.onAccent,
+                theme.accent,
               ),
               _ => (
                 Color.alphaBlend(overlay ?? Colors.transparent, theme.canvas),
@@ -562,6 +565,7 @@ Widget buildPressable(BuildContext context, OpenUiNode node) {
       );
   final background = node.props['background'];
   final on = theme.inkOn(background);
+  final onBox = themeOn(theme, background);
   final padding = theme.spaceOf(node.props.number('padding'));
   final shape = BorderRadius.circular(radius);
   final reduce = MediaQuery.maybeDisableAnimationsOf(context) ?? false;
@@ -575,12 +579,14 @@ Widget buildPressable(BuildContext context, OpenUiNode node) {
   );
   if (on != null) {
     content = OpenUiThemeScope(
-      theme: theme.withInk(on),
+      theme: onBox,
       child: DefaultTextStyle.merge(
         style: TextStyle(color: on),
         child: content,
       ),
     );
+  } else if (!identical(onBox, theme)) {
+    content = OpenUiThemeScope(theme: onBox, child: content);
   }
   final ring = selected && !hasRow;
   return ActionGate(
@@ -629,7 +635,7 @@ Widget buildPressable(BuildContext context, OpenUiNode node) {
                       borderRadius: shape,
                       border: Border.all(
                         color: ring
-                            ? theme.ink.withValues(alpha: 0.2)
+                            ? onBox.accent.withValues(alpha: 0.2)
                             : Colors.transparent,
                       ),
                     ),
@@ -656,12 +662,12 @@ Widget buildPressable(BuildContext context, OpenUiNode node) {
                         height: 18,
                         alignment: Alignment.center,
                         decoration: BoxDecoration(
-                          color: theme.ink,
+                          color: onBox.accent,
                           shape: BoxShape.circle,
                         ),
                         child: CustomPaint(
                           size: const Size.square(12),
-                          painter: _CheckMark(theme.checkInk),
+                          painter: _CheckMark(onBox.checkInk),
                         ),
                       ),
                     ),
@@ -1015,8 +1021,11 @@ Widget buildSlider(BuildContext context, OpenUiNode node) {
   final value = raw.isFinite ? raw.clamp(min, max).toDouble() : min;
   final unit = node.props.string('unit') ?? '';
   final prefix = RegExp(r'^[$€£¥₹]').hasMatch(unit);
-  String readoutOf(double v) =>
-      prefix ? '$unit${_numberText(v)}' : '${_numberText(v)}$unit';
+  // "2 people", but "20%", "3/5", "2x" and "5k".
+  final word = RegExp(r'^(?![xkKMB]$)\p{L}', unicode: true).hasMatch(unit);
+  String readoutOf(double v) => prefix
+      ? '$unit${_numberText(v)}'
+      : '${_numberText(v)}${word ? ' ' : ''}$unit';
   double snap(double v) {
     final snapped = min + ((v - min) / step).round() * step;
     return double.parse(snapped.clamp(min, max).toStringAsFixed(10));
@@ -1046,21 +1055,28 @@ Widget buildSlider(BuildContext context, OpenUiNode node) {
     mainAxisSize: MainAxisSize.min,
     children: [
       if (label != null || unit.isNotEmpty)
-        Row(
-          crossAxisAlignment: CrossAxisAlignment.baseline,
-          textBaseline: TextBaseline.alphabetic,
+        // The value goes below the label when it has no room beside it.
+        FlexRow(
+          gap: 12,
+          align: FlexAlign.baseline,
+          wrap: true,
           children: [
-            Expanded(child: Text(label ?? '', style: small)),
-            const SizedBox(width: 12),
-            Text(
-              readout,
-              softWrap: false,
-              style: _text(
-                theme,
-                size: theme.fontSizeOf('Slider.value', 12),
-                height: 1.4,
-                weight: theme.typography.medium,
-                tabular: true,
+            FlexRowItem(
+              grow: 1,
+              zeroBasis: true,
+              keepWords: true,
+              child: Text(label ?? '', style: small),
+            ),
+            FlexRowItem(
+              child: Text(
+                readout,
+                style: _text(
+                  theme,
+                  size: theme.fontSizeOf('Slider.value', 12),
+                  height: 1.4,
+                  weight: theme.typography.medium,
+                  tabular: true,
+                ),
               ),
             ),
           ],
@@ -1072,7 +1088,7 @@ Widget buildSlider(BuildContext context, OpenUiNode node) {
             trackHeight: 24,
             activeTrackColor: theme.rangeTrack,
             inactiveTrackColor: theme.rangeTrack,
-            thumbColor: theme.ink,
+            thumbColor: theme.accent,
             thumbShape: const RoundSliderThumbShape(
               enabledThumbRadius: 9,
               elevation: 0,
@@ -1235,14 +1251,14 @@ Widget buildCheckbox(BuildContext context, OpenUiNode node) {
                 height: boxSize,
                 alignment: Alignment.center,
                 decoration: BoxDecoration(
-                  color: checked ? theme.ink : Colors.transparent,
+                  color: checked ? theme.accent : Colors.transparent,
                   borderRadius: BorderRadius.circular(boxRadius),
                   border: checked
                       ? null
                       : Border.all(color: theme.muted, width: 1.5),
                 ),
                 child: checked
-                    ? Glyph('check', size: 13, color: theme.onInk)
+                    ? Glyph('check', size: 13, color: theme.onAccent)
                     : null,
               ),
               const SizedBox(width: 9),
@@ -1376,7 +1392,7 @@ Widget buildRadioGroup(BuildContext context, OpenUiNode node) {
             size: variant == 'list' ? null : theme.fontSizeOf('RadioGroup', 15),
             height: variant == 'list' ? null : 22 / 15,
             weight: variant == 'cards' ? theme.typography.medium : null,
-            color: variant == 'pills' && selected ? theme.onInk : theme.ink,
+            color: variant == 'pills' && selected ? theme.onAccent : theme.ink,
           ),
         ),
         if (o.description != null) ...[
@@ -1416,7 +1432,7 @@ Widget buildRadioGroup(BuildContext context, OpenUiNode node) {
                     alignment: Alignment.center,
                     decoration: BoxDecoration(
                       shape: BoxShape.circle,
-                      color: selected ? theme.ink : Colors.transparent,
+                      color: selected ? theme.accent : Colors.transparent,
                       border: selected
                           ? null
                           : Border.all(color: theme.muted, width: 1.5),
@@ -1424,7 +1440,7 @@ Widget buildRadioGroup(BuildContext context, OpenUiNode node) {
                     child: selected
                         ? DecoratedBox(
                             decoration: BoxDecoration(
-                              color: theme.onInk,
+                              color: theme.onAccent,
                               shape: BoxShape.circle,
                             ),
                             child: const SizedBox.square(dimension: 6),
@@ -1451,11 +1467,11 @@ Widget buildRadioGroup(BuildContext context, OpenUiNode node) {
                 : const EdgeInsets.symmetric(vertical: 9, horizontal: 16),
             decoration: BoxDecoration(
               color: selected
-                  ? (cards ? theme.pressed : theme.ink)
+                  ? (cards ? theme.pressed : theme.accent)
                   : (hovered ? theme.hover : Colors.transparent),
               borderRadius: BorderRadius.circular(cards ? theme.radii.xl : 999),
               border: Border.all(
-                color: selected ? theme.ink : theme.border,
+                color: selected ? theme.accent : theme.border,
                 width: ringWidth,
               ),
             ),
@@ -1590,15 +1606,19 @@ Widget buildDatePicker(BuildContext context, OpenUiNode node) {
           if (initial.isBefore(first)) initial = first;
           if (initial.isAfter(last)) initial = last;
           if (Theme.of(ctx).platform == TargetPlatform.iOS) {
+            final localize = localizationsOf(ctx);
             await showCupertinoModalPopup<void>(
               context: ctx,
               builder: (popup) => _cupertinoThemed(
                 theme,
+                localize,
                 Container(
                   height: 260,
                   color: theme.canvas,
+                  padding: EdgeInsets.only(bottom: safeBottom(popup)),
                   child: SafeArea(
                     top: false,
+                    bottom: false,
                     child: Column(
                       children: [
                         Align(
@@ -1675,8 +1695,8 @@ ThemeData _materialTheme(OpenUiTheme t) => ThemeData(
   fontFamily: t.fontFamily,
   colorScheme: ColorScheme(
     brightness: t.brightness,
-    primary: t.ink,
-    onPrimary: t.onInk,
+    primary: t.accent,
+    onPrimary: t.onAccent,
     secondary: t.ink,
     onSecondary: t.onInk,
     error: t.status['danger'] ?? t.ink,
@@ -1693,7 +1713,11 @@ ThemeData _materialTheme(OpenUiTheme t) => ThemeData(
 
 /// [child] with [t] as its OpenUI and Cupertino theme: a Cupertino popup
 /// takes neither from the view that opens it.
-Widget _cupertinoThemed(OpenUiTheme t, Widget child) => OpenUiThemeScope(
+Widget _cupertinoThemed(
+  OpenUiTheme t,
+  Widget Function(Widget child) localize,
+  Widget child,
+) => OpenUiThemeScope(
   theme: t,
   child: CupertinoTheme(
     data: CupertinoThemeData(
@@ -1707,10 +1731,6 @@ Widget _cupertinoThemed(OpenUiTheme t, Widget child) => OpenUiThemeScope(
             .copyWith(color: t.ink, fontFamily: t.fontFamily),
       ),
     ),
-    child: MaterialHost(
-      material: false,
-      cupertino: true,
-      builder: (_) => child,
-    ),
+    child: localize(child),
   ),
 );

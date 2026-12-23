@@ -1,5 +1,9 @@
 import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
+import 'dart:ui' show AppExitResponse;
 
+import 'package:ai_sdk_conversation/ai_sdk_conversation.dart';
 import 'package:ai_sdk_flutter_ui/ai_sdk_flutter_ui.dart' show ChatStatus;
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -222,6 +226,67 @@ void main() {
     await tester.closeShowcase(trips);
   });
 
+  testWidgets('a calendar question cannot be answered without the server of '
+      'its trip', (tester) async {
+    final trips = await _tripWithCall(tester, isRecorded: false, [
+      _approval(ApprovalStatus.pending),
+    ], ConversationMessageStatus.pendingApproval);
+    for (final answer in ['Deny', 'Approve']) {
+      final button = find.ancestor(
+        of: find.text(answer),
+        matching: find.bySubtype<ButtonStyleButton>(),
+      );
+      expect(tester.widget<ButtonStyleButton>(button).enabled, isFalse);
+    }
+    await tester.closeShowcase(trips);
+  });
+
+  testWidgets('a calendar call that failed says why', (tester) async {
+    final trips = await _tripWithCall(tester, [
+      _approval(ApprovalStatus.approved),
+      ToolResultPart(
+        id: 'result',
+        callId: 'call',
+        output: 'The approval came too late.',
+        isError: true,
+        outputKind: 'error_text',
+      ),
+    ], ConversationMessageStatus.complete);
+    expect(find.text('The events were not added'), findsOneWidget);
+    expect(find.text('The approval came too late.'), findsOneWidget);
+    await tester.closeShowcase(trips);
+  });
+
+  testWidgets('sliders and solid buttons have the green of the app', (
+    tester,
+  ) async {
+    final trips = recordedTrips();
+    await tester.pumpShowcase(trips);
+    await tester.tapText(planPrompt);
+    await tester.tapText(costPrompt);
+    final slider = tester.element(find.byType(Slider).first);
+    final green = Theme.of(slider).colorScheme.primary;
+    expect(SliderTheme.of(slider).thumbColor, green);
+    final button = find.ancestor(
+      of: find.text(updatePrompt),
+      matching: find.byType(AnimatedContainer),
+    );
+    final box = tester.widget<AnimatedContainer>(button.first).decoration;
+    expect((box! as BoxDecoration).color, green);
+    await tester.closeShowcase(trips);
+  });
+
+  testWidgets('a button with a tooltip has no second name', (tester) async {
+    final semantics = tester.ensureSemantics();
+    final trips = recordedTrips();
+    await tester.pumpShowcase(trips);
+    final button = tester.getSemantics(find.byTooltip('New trip'));
+    expect(button.tooltip, 'New trip');
+    expect(button.label, isEmpty);
+    await tester.closeShowcase(trips);
+    semantics.dispose();
+  });
+
   testWidgets('a form on an older page waits for the calendar question', (
     tester,
   ) async {
@@ -401,16 +466,108 @@ void main() {
     await tester.closeShowcase(trips);
   });
 
-  testWidgets('says how long trips are kept', (tester) async {
-    final kept = recordedTrips(storage: _KeepingStorage());
-    await tester.pumpShowcase(kept, size: const Size(1280, 800));
-    expect(find.textContaining('saved here, on this device'), findsOneWidget);
-    await tester.closeShowcase(kept);
+  testWidgets('dark mode is still on after a restart', (tester) async {
+    Brightness brightness() =>
+        Theme.of(tester.element(find.byType(TextField))).brightness;
+    final storage = MemoryTripStorage();
+    final before = recordedTrips(storage: storage);
+    await tester.pumpShowcase(before, size: const Size(1280, 800));
+    expect(brightness(), Brightness.light);
+    await tester.tapText('Dark mode');
+    expect(brightness(), Brightness.dark);
+    await tester.closeShowcase(before);
 
-    final lost = recordedTrips();
-    await tester.pumpShowcase(lost, size: const Size(1280, 800));
-    expect(find.textContaining('until you close the app'), findsOneWidget);
-    await tester.closeShowcase(lost);
+    final after = recordedTrips(storage: storage);
+    await after.loadSaved();
+    await tester.pumpShowcase(after, size: const Size(1280, 800));
+    expect(brightness(), Brightness.dark);
+    await tester.closeShowcase(after);
+  });
+
+  testWidgets('saves the last change when the app is hidden', (tester) async {
+    final storage = MemoryTripStorage();
+    final trips = recordedTrips(storage: storage);
+    await tester.pumpShowcase(trips);
+    unawaited(trips.chat.sendText(planPrompt));
+    // The timer that saves has not run out yet.
+    for (var i = 0; i < 20 && trips.chat.status != ChatStatus.ready; i++) {
+      await tester.runAsync(() => Future<void>.delayed(Duration.zero));
+      await tester.pump(const Duration(milliseconds: 5));
+    }
+    expect(trips.chat.status, ChatStatus.ready);
+    expect(storage.texts, isEmpty);
+    for (final state in [
+      AppLifecycleState.inactive,
+      AppLifecycleState.hidden,
+    ]) {
+      tester.binding.handleAppLifecycleStateChanged(state);
+    }
+    await tester.pump();
+    expect(storage.texts, hasLength(1));
+    for (final state in [
+      AppLifecycleState.inactive,
+      AppLifecycleState.resumed,
+    ]) {
+      tester.binding.handleAppLifecycleStateChanged(state);
+    }
+    await tester.closeShowcase(trips);
+  });
+
+  testWidgets('closing the app during an answer keeps the question', (
+    tester,
+  ) async {
+    final storage = MemoryTripStorage();
+    final trips = recordedTrips(storage: storage, speed: 5);
+    await tester.pumpShowcase(trips);
+    unawaited(trips.chat.sendText(planPrompt));
+    for (var i = 0; i < 500 && trips.chat.status != ChatStatus.streaming; i++) {
+      await tester.runAsync(() => Future<void>.delayed(Duration.zero));
+      await tester.pump(const Duration(milliseconds: 5));
+    }
+    expect(trips.chat.status, ChatStatus.streaming);
+    expect(await tester.binding.handleRequestAppExit(), AppExitResponse.exit);
+    // Saving does not stop the answer: the app is also hidden without closing.
+    expect(trips.chat.status, ChatStatus.streaming);
+
+    final after = recordedTrips(storage: storage);
+    await after.loadSaved();
+    expect(after.chat.chatMessages, isNotEmpty);
+    expect(storage.texts.values.single, isNot(contains('"streaming"')));
+    unawaited(after.askAgain());
+    await tester.settle();
+    expect(after.chat.status, ChatStatus.ready);
+    expect(after.chat.chatMessages, hasLength(2));
+    after.dispose();
+    await tester.closeShowcase(trips);
+  });
+
+  testWidgets('closing the app waits for a change that is being saved', (
+    tester,
+  ) async {
+    final storage = _SlowThemeStorage();
+    final trips = recordedTrips(storage: storage);
+    await tester.pumpShowcase(trips);
+    unawaited(trips.useDarkMode(true));
+    AppExitResponse? answer;
+    unawaited(
+      tester.binding.handleRequestAppExit().then((value) => answer = value),
+    );
+    await tester.pump(const Duration(milliseconds: 10));
+    expect(answer, isNull);
+    await tester.pump(const Duration(milliseconds: 10));
+    expect(answer, AppExitResponse.exit);
+    expect(storage.theme, 'dark');
+    await tester.closeShowcase(trips);
+  });
+
+  testWidgets('says that saving does not work', (tester) async {
+    final trips = recordedTrips(storage: _FullStorage());
+    await tester.pumpShowcase(trips);
+    await tester.tapText(planPrompt);
+    await tester.settle();
+    expect(find.textContaining('Saving does not work'), findsOneWidget);
+    expect(find.text(recordedTitle(TripModel.claude, 'plan')), findsWidgets);
+    await tester.closeShowcase(trips);
   });
 
   testWidgets('Escape stops an answer, and it can be asked for again', (
@@ -425,7 +582,91 @@ void main() {
     await tester.settle();
     expect(find.text('You stopped this answer.'), findsOneWidget);
     expect(find.text('Ask again'), findsOneWidget);
+    // There is no plan yet that could cost anything.
+    expect(find.text(costPrompt), findsNothing);
+    expect(find.text(calendarPrompt), findsNothing);
     await tester.closeShowcase(trips);
+  });
+
+  testWidgets('a stopped update leaves the questions about the plan before', (
+    tester,
+  ) async {
+    final trips = recordedTrips(speed: 20);
+    await tester.pumpShowcase(trips);
+    await tester.tapText(planPrompt);
+    await tester.settle();
+    await tester.tapText(costPrompt);
+    await tester.settle();
+    await tester.choose('Food');
+    await tester.ensureVisible(find.text(updatePrompt));
+    await tester.tap(find.text(updatePrompt));
+    ConversationMessage last() =>
+        trips.chat.conversationController.conversation.messages.last;
+    while (last().role == ConversationRole.user || answerText(last()).isEmpty) {
+      await tester.runAsync(() => Future<void>.delayed(Duration.zero));
+      await tester.pump(const Duration(milliseconds: 10));
+    }
+    unawaited(trips.chat.stop());
+    await tester.settle();
+    expect(find.text('You stopped this answer.'), findsOneWidget);
+    // The plan before has its costs already.
+    expect(find.widgetWithText(QuestionButton, costPrompt), findsNothing);
+    expect(find.widgetWithText(QuestionButton, calendarPrompt), findsOneWidget);
+    await tester.closeShowcase(trips);
+  });
+
+  testWidgets('a screen reader hears once that a page is complete', (
+    tester,
+  ) async {
+    final semantics = tester.ensureSemantics();
+    final trips = recordedTrips();
+    await tester.pumpShowcase(trips);
+    final heard = tester.countCompletePages();
+    await tester.tapText(planPrompt);
+    expect(heard(), 1);
+
+    // Not again when the page comes back from behind a sheet.
+    await tester.pump(const Duration(seconds: 2));
+    await tester.peekAtProgram();
+    expect(heard(), 1);
+
+    // Nor when the trip is opened later.
+    final trip = trips.current;
+    trips.startNew();
+    await tester.settle();
+    trips.open(trip);
+    await tester.settle();
+    expect(find.textContaining('Recorded from'), findsOneWidget);
+    expect(heard(), 1);
+
+    await tester.tapText(costPrompt);
+    expect(heard(), 2);
+
+    // A calendar question is not a page yet.
+    await tester.tapText(calendarPrompt);
+    expect(heard(), 2);
+    await tester.tapText('Approve');
+    expect(heard(), 3);
+    await tester.closeShowcase(trips);
+    semantics.dispose();
+  });
+
+  testWidgets('titles have a level, or Android and iOS see no heading', (
+    tester,
+  ) async {
+    final semantics = tester.ensureSemantics();
+    final trips = recordedTrips();
+    await tester.pumpShowcase(trips, size: const Size(1440, 900));
+    int level(Finder title) => tester.getSemantics(title).headingLevel;
+    expect(level(find.text('Weekender')), 2);
+    expect(level(find.textContaining('Ask for a weekend')), 2);
+    // The title of the bar.
+    expect(level(find.textContaining('recorded answers')), 1);
+    await tester.tap(find.byTooltip('What the model wrote'));
+    await tester.settle();
+    expect(level(find.text('What the model wrote')), 2);
+    await tester.closeShowcase(trips);
+    semantics.dispose();
   });
 
   testWidgets(
@@ -508,7 +749,65 @@ void main() {
   });
 }
 
-class _KeepingStorage extends MemoryTripStorage {
+ApprovalPart _approval(ApprovalStatus status) =>
+    ApprovalPart(id: 'approval', callId: 'call', status: status);
+
+/// Shows a saved trip whose last answer has a calendar call, then [parts].
+Future<Trips> _tripWithCall(
+  WidgetTester tester,
+  List<ConversationPart> parts,
+  ConversationMessageStatus status, {
+  bool isRecorded = true,
+}) async {
+  final trip = Trip(
+    id: 'trip',
+    model: TripModel.claude,
+    isRecorded: isRecorded,
+    updatedAt: DateTime(2026),
+    conversation: Conversation(
+      id: 'trip',
+      messages: [
+        ConversationMessage(
+          id: 'question',
+          role: ConversationRole.user,
+          parts: [TextPart(id: 'text', text: calendarPrompt)],
+        ),
+        ConversationMessage(
+          id: 'answer',
+          role: ConversationRole.assistant,
+          status: status,
+          parts: [
+            ToolCallPart(
+              id: 'tool',
+              callId: 'call',
+              name: 'add_to_calendar',
+              arguments: const {'events': <Object>[]},
+            ),
+            ...parts,
+          ],
+        ),
+      ],
+    ),
+  );
+  final storage = MemoryTripStorage();
+  await storage.write(trip.id, jsonEncode(trip.toJson()));
+  final trips = recordedTrips(storage: storage);
+  await trips.loadSaved();
+  await tester.pumpShowcase(trips);
+  return trips;
+}
+
+class _FullStorage extends MemoryTripStorage {
   @override
-  bool get keepsTrips => true;
+  Future<void> write(String id, String text) async =>
+      throw const FileSystemException('disk full');
+}
+
+/// Storage that takes a moment to write the theme.
+class _SlowThemeStorage extends MemoryTripStorage {
+  @override
+  Future<void> writeTheme(String theme) async {
+    await Future<void>.delayed(const Duration(milliseconds: 20));
+    await super.writeTheme(theme);
+  }
 }

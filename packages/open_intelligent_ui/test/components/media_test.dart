@@ -249,6 +249,22 @@ void main() {
       }
     });
 
+    testWidgets('a deep chain of containers is not searched to its end', (
+      tester,
+    ) async {
+      // A photo further down than any answer nests it keeps its container,
+      // but takes no space itself.
+      final deep = '${'Col([' * 12}SearchImage("A tower")${'])' * 12}';
+      await pumpProgram(tester, 'root = Col([$deep, Text("Below")])');
+      expect(find.byType(Photo), findsNothing);
+      expect(find.text('Below'), findsOneWidget);
+      final near = '${'Col([' * 5}SearchImage("A tower")${'])' * 5}';
+      await pumpProgram(tester, 'root = Col([$near, Text("Below")])');
+      final below = tester.getTopLeft(find.text('Below')).dy;
+      await pumpProgram(tester, 'root = Col([Text("Below")])');
+      expect(tester.getTopLeft(find.text('Below')).dy, below);
+    });
+
     testWidgets('a container keeps what else is in it', (tester) async {
       await pumpProgram(
         tester,

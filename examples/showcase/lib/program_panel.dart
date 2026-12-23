@@ -90,6 +90,7 @@ class _ProgramViewState extends State<ProgramView> {
         children: [
           Semantics(
             header: true,
+            headingLevel: 2,
             child: Text(
               'What the model wrote',
               style: theme.textTheme.titleSmall?.copyWith(

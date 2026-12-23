@@ -3,6 +3,7 @@ import 'package:flutter/gestures.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:open_intelligent_ui/open_intelligent_ui.dart' show OpenUiTheme;
 import 'package:open_intelligent_ui_core/src/components/table.dart';
 
 import '../support/pump.dart';
@@ -209,5 +210,34 @@ void main() {
     expect(cell.role, SemanticsRole.cell);
     expect(cell.parent!.indexInParent, 1);
     handle.dispose();
+  });
+
+  testWidgets('a bar shows that a wide table scrolls sideways', (tester) async {
+    Future<ScrollPosition> table(int columns) async {
+      await pumpProgram(
+        tester,
+        'root = Table([${[for (var i = 0; i < columns; i++) '"Column $i"'].join(', ')}], '
+        '[[${[for (var i = 0; i < columns; i++) '"A longer value $i"'].join(', ')}]])',
+      );
+      await tester.pumpAndSettle();
+      final bar = tester.widget<RawScrollbar>(find.byType(RawScrollbar));
+      expect(bar.thumbVisibility, isTrue);
+      return bar.controller!.position;
+    }
+
+    final wide = await table(12);
+    expect(wide.maxScrollExtent, greaterThan(0));
+    expect(
+      find.byType(RawScrollbar),
+      paints..rrect(color: OpenUiTheme.light.ink.withValues(alpha: 0.35)),
+    );
+    final narrow = await table(2);
+    expect(narrow.maxScrollExtent, 0);
+    expect(
+      find.byType(RawScrollbar),
+      isNot(
+        paints..rrect(color: OpenUiTheme.light.ink.withValues(alpha: 0.35)),
+      ),
+    );
   });
 }

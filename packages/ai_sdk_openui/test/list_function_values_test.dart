@@ -50,6 +50,17 @@ void main() {
     }
   });
 
+  test('a list that is not there yet has no items, whatever follows it', () {
+    // The second argument is one too many: lang-core ignores it.
+    for (final (call, shown) in [
+      ('@Count(rows, "done")', '0'),
+      ('@First(rows, "done")', ''),
+      ('@Last(rows, "done")', ''),
+    ]) {
+      expect(_shown(call, 'rows = Query("rows", {})'), shown, reason: call);
+    }
+  });
+
   test('works in a loop and in an action', () async {
     final session = OpenUiSession(intelligentUi)
       ..update(

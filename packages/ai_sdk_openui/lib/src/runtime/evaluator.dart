@@ -414,6 +414,8 @@ Map<String, Object?> _builtinArgs(CompNode node, EvaluationContext ctx) {
   final list = _listBuiltins[node.name];
   if (list == null || args[list] is List) return args;
   final first = args[list];
+  // A Query that is still loading: a list, and not the first of the items.
+  if (first == null && list == 'array') return args;
   if (node.args.length < 2 && !(first is num && list == 'numbers')) return args;
   return {
     list: [

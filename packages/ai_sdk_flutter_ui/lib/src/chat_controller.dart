@@ -239,22 +239,26 @@ class ChatController extends StreamingControllerBase {
   ToolApprovalReplay? _pendingApprovalReplay;
   ToolLoopAgent? _approvalAgent;
 
-  // What the running turn has added up to its latest step, and the message
+  // What the running turn has added up to its latest step, and the entry
   // that it answers.
   List<ModelMessage> _turnMessages = const [];
-  String? _turnEntryId;
+  ChatMessage? _turnEntry;
 
-  // The tool messages of turns that did not finish, by [_turnEntryId]. They go
+  // The tool messages of turns that did not finish, by [_turnEntry]. They go
   // to the model but not into [messages]. Without them, the model would not
   // know that a tool has run, and could ask for it again.
-  final _unfinishedTurns = <String, List<ModelMessage>>{};
+  final _unfinishedTurns = Map<ChatMessage, List<ModelMessage>>.identity();
 
   void _keepToolMessages() {
     final turn = _turnMessages;
-    final id = _turnEntryId;
+    final entry = _turnEntry;
     _turnMessages = const [];
-    if (id == null || !turn.any((m) => m.role == ModelMessageRole.tool)) return;
-    final kept = _unfinishedTurns[id] = [...?_unfinishedTurns[id], ...turn];
+    if (entry == null) return;
+    if (turn.any((m) => m.role == ModelMessageRole.tool)) {
+      _unfinishedTurns[entry] = [...?_unfinishedTurns[entry], ...turn];
+    }
+    final kept = _unfinishedTurns[entry];
+    if (kept == null) return;
     final parts = kept.expand((m) => m.parts!);
     _lastToolCalls = [...parts.whereType<LanguageModelV4ToolCallPart>()];
     _lastToolResults = _inCallOrder([
@@ -349,7 +353,7 @@ class ChatController extends StreamingControllerBase {
     final index = _entries.indexWhere((entry) => entry.id == id);
     if (index == -1) return false;
     final entry = _entries[index];
-    _entries[index] = ChatMessage(
+    final updated = ChatMessage(
       id: id,
       message: message,
       status: entry.status,
@@ -357,6 +361,11 @@ class ChatController extends StreamingControllerBase {
       modelId: entry.modelId,
       finishReason: entry.finishReason,
     );
+    _entries[index] = updated;
+    if (_unfinishedTurns.remove(entry) case final kept?) {
+      _unfinishedTurns[updated] = kept;
+    }
+    if (identical(_turnEntry, entry)) _turnEntry = updated;
     notifyListenersSafely(immediate: true, content: true);
     return true;
   }
@@ -381,7 +390,12 @@ class ChatController extends StreamingControllerBase {
     // Remove trailing assistant message to allow regeneration.
     if (_entries.isNotEmpty &&
         _entries.last.message.role == ModelMessageRole.assistant) {
-      _entries.removeLast();
+      final removed = _entries.removeLast();
+      final kept = _unfinishedTurns.remove(removed);
+      if (kept != null && _entries.isNotEmpty) {
+        final target = _entries.last;
+        _unfinishedTurns[target] = [...?_unfinishedTurns[target], ...kept];
+      }
       notifyListenersSafely(immediate: true, content: true);
     }
 
@@ -487,13 +501,13 @@ class ChatController extends StreamingControllerBase {
       _lastSources = const [];
       _lastToolCalls = const [];
       _lastToolResults = const [];
+      _turnMessages = const [];
+      _turnEntry = _entries.lastOrNull;
     }
     _status = ChatStatus.submitted;
     _error = null;
-    _turnMessages = const [];
-    _turnEntryId = _entries.lastOrNull?.id;
     final history = [
-      for (final e in _entries) ...[e.message, ...?_unfinishedTurns[e.id]],
+      for (final e in _entries) ...[e.message, ...?_unfinishedTurns[e]],
     ];
     void onStepStart(GenerateTextExperimentalStepStartEvent event) {
       if (!isCurrentRequest(requestId)) return;
@@ -720,6 +734,7 @@ class ChatController extends StreamingControllerBase {
     }
 
     _turnMessages = const [];
+    _turnEntry = null;
     final assistantMessage = ModelMessage(
       role: ModelMessageRole.assistant,
       content: _streamBuffer.toString(),
@@ -839,6 +854,7 @@ class ChatController extends StreamingControllerBase {
       ..clear()
       ..addAll(restored);
     _turnMessages = const [];
+    _turnEntry = null;
     _unfinishedTurns.clear();
     _reasoningText = '';
     _lastUsage = null;
@@ -856,6 +872,9 @@ class ChatController extends StreamingControllerBase {
   void dispose() {
     nextRequestId++;
     isDisposed = true;
+    _turnMessages = const [];
+    _turnEntry = null;
+    _unfinishedTurns.clear();
     _cancelActiveRequestSync();
     super.dispose();
   }

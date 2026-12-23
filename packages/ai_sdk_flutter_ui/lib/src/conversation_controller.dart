@@ -1477,6 +1477,7 @@ class LocalConversationBackend
             event.messages.skip(history.length),
             responseHistoryInsertionIndex,
           );
+          _publishLive(ConversationMessageStatus.streaming);
         },
       );
       await for (final event in result.stream) {

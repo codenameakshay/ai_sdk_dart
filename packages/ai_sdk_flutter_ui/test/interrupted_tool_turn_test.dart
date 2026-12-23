@@ -193,4 +193,380 @@ void main() {
       }
     });
   }
+
+  group('interrupted tool turn edge cases', () {
+    test(
+      'stopping while a second approved tool runs keeps the first tool result',
+      () async {
+        final chat = ChatController();
+        addTearDown(chat.dispose);
+        final secondStarted = Completer<void>();
+        var firstRuns = 0;
+        final model = MockLanguageModelV4(
+          responses: [
+            [mockToolCall(toolName: 'first', toolCallId: 'a', input: const {})],
+            [
+              mockToolCall(
+                toolName: 'second',
+                toolCallId: 'b',
+                input: const {},
+              ),
+            ],
+            [mockText('Booked.')],
+          ],
+        );
+        final agent = ToolLoopAgent(
+          model: model,
+          maxSteps: 5,
+          tools: {
+            'first': tool(
+              inputSchema: jsonSchema({'type': 'object'}),
+              approvalPolicy: ToolApprovalPolicy.always,
+              execute: (_, _) async => 'first ${++firstRuns}',
+            ),
+            'second': tool(
+              inputSchema: jsonSchema({'type': 'object'}),
+              approvalPolicy: ToolApprovalPolicy.always,
+              execute: (_, options) async {
+                if (!secondStarted.isCompleted) secondStarted.complete();
+                await options.abortSignal!.onCancelled;
+                return 'never';
+              },
+            ),
+          },
+        );
+
+        await chat.sendMessage(agent: agent, text: 'book both');
+        await pumpUntil(() => chat.status == ChatStatus.awaitingApproval);
+        chat.addToolApprovalResponse(
+          approvalId: chat.pendingApprovalRequests.single.approvalId,
+          approved: true,
+        );
+        await pumpUntil(
+          () =>
+              chat.status == ChatStatus.awaitingApproval &&
+              chat.pendingApprovalRequests.single.toolCall.toolCallId == 'b',
+        );
+        chat.addToolApprovalResponse(
+          approvalId: chat.pendingApprovalRequests.single.approvalId,
+          approved: true,
+        );
+        await secondStarted.future;
+        await chat.stop();
+
+        await chat.reload();
+        await pumpUntil(() => chat.status == ChatStatus.ready);
+        expect(firstRuns, 1);
+        final parts = [
+          for (final m in model.streamCalls.last.prompt.messages)
+            for (final p in m.content)
+              switch (p) {
+                LanguageModelV4ToolCallPart(:final toolCallId) =>
+                  'call $toolCallId',
+                LanguageModelV4ToolResultPart(:final toolCallId) =>
+                  'result $toolCallId',
+                _ => null,
+              },
+        ].whereType<String>().toList();
+        expect(parts, ['call a', 'result a']);
+      },
+    );
+
+    test(
+      'a colliding custom generateId does not duplicate kept tool turns',
+      () async {
+        final chat = ChatController(generateId: () => 'same');
+        addTearDown(chat.dispose);
+        final model = _CutModel(fails: false);
+        final agent = ToolLoopAgent(
+          model: model,
+          maxSteps: 5,
+          tools: {
+            'book': tool(
+              inputSchema: jsonSchema({'type': 'object'}),
+              approvalPolicy: ToolApprovalPolicy.never,
+              execute: (_, _) async => 'booking 1',
+            ),
+          },
+        );
+        await chat.sendMessage(agent: agent, text: 'book it');
+        await pumpUntil(() => chat.streamingContent == 'Boo');
+        await chat.stop();
+
+        await chat.sendMessage(agent: agent, text: 'thanks');
+        await pumpUntil(() => chat.status == ChatStatus.ready);
+        expect(model.lastRequest, [...ran, 'assistant: Boo', 'user: thanks']);
+      },
+    );
+
+    test(
+      'updateMessage keeps tool messages attached to the edited entry',
+      () async {
+        final chat = ChatController();
+        addTearDown(chat.dispose);
+        final model = _CutModel(fails: false);
+        final agent = ToolLoopAgent(
+          model: model,
+          maxSteps: 5,
+          tools: {
+            'book': tool(
+              inputSchema: jsonSchema({'type': 'object'}),
+              approvalPolicy: ToolApprovalPolicy.never,
+              execute: (_, _) async => 'booking 1',
+            ),
+          },
+        );
+        await chat.sendMessage(agent: agent, text: 'book it');
+        await pumpUntil(() => chat.streamingContent == 'Boo');
+        // Editing the entry while streaming updates the in-flight turn owner.
+        expect(
+          chat.updateMessage(
+            chat.chatMessages.first.id,
+            const ModelMessage(role: ModelMessageRole.user, content: 'book 1'),
+          ),
+          isTrue,
+        );
+        await chat.stop();
+
+        // Editing it again after stop migrates the kept tool messages too.
+        expect(
+          chat.updateMessage(
+            chat.chatMessages.first.id,
+            const ModelMessage(role: ModelMessageRole.user, content: 'book 2'),
+          ),
+          isTrue,
+        );
+        await chat.reload();
+        await pumpUntil(() => chat.status == ChatStatus.ready);
+        expect(model.lastRequest, [
+          'user: book 2',
+          'reasoning',
+          'call a',
+          'result a',
+        ]);
+      },
+    );
+
+    test(
+      'reload keeps tool results even when a host-appended assistant message is popped',
+      () async {
+        final chat = ChatController();
+        addTearDown(chat.dispose);
+        final model = _SecondToolErrorModel();
+        final agent = ToolLoopAgent(
+          model: model,
+          maxSteps: 5,
+          tools: {
+            'book': tool(
+              inputSchema: jsonSchema({'type': 'object'}),
+              approvalPolicy: ToolApprovalPolicy.never,
+              execute: (_, options) async => 'ran ${options.toolCallId}',
+            ),
+          },
+        );
+        await chat.sendMessage(agent: agent, text: 'book it');
+        await pumpUntil(() => chat.streamingContent == 'Boo');
+        await chat.stop();
+
+        // Host appends an extra assistant message before reload.
+        chat.append(
+          const ModelMessage(
+            role: ModelMessageRole.assistant,
+            content: 'host note',
+          ),
+        );
+        // First reload pops 'host note', runs tool 'b', then fails.
+        await chat.reload();
+        await pumpUntil(() => chat.status == ChatStatus.error);
+        // Second reload pops 'Boo' (to which tool 'b' was attached).
+        await chat.reload();
+        await pumpUntil(() => chat.status == ChatStatus.ready);
+        expect(model.lastRequest, [
+          'user: book it',
+          'call a',
+          'result a',
+          'call b',
+          'result b',
+        ]);
+      },
+    );
+
+    test(
+      'stop, reload, stop again keeps lastToolCalls and lastToolResults',
+      () async {
+        final chat = ChatController();
+        addTearDown(chat.dispose);
+        final model = _CutModel(fails: false, cuts: 2);
+        final agent = ToolLoopAgent(
+          model: model,
+          maxSteps: 5,
+          tools: {
+            'book': tool(
+              inputSchema: jsonSchema({'type': 'object'}),
+              approvalPolicy: ToolApprovalPolicy.never,
+              execute: (_, _) async => 'booking 1',
+            ),
+          },
+        );
+        await chat.sendMessage(agent: agent, text: 'book it');
+        await pumpUntil(() => chat.streamingContent == 'Boo');
+        await chat.stop();
+        await chat.reload();
+        await pumpUntil(() => chat.streamingContent == 'Boo');
+        await chat.stop();
+
+        expect(chat.lastToolCalls.single.toolCallId, 'a');
+        expect(chat.lastToolResults.single.toolCallId, 'a');
+
+        await chat.reload();
+        await pumpUntil(() => chat.status == ChatStatus.ready);
+        expect(model.lastRequest, ran);
+      },
+    );
+
+    test(
+      'LocalConversationBackend publishes approved tool results before the first resumed token',
+      () async {
+        final secondCallEntered = Completer<void>();
+        final releaseSecondCall = Completer<void>();
+        final model = _HoldingResumeModel(
+          secondCallEntered: secondCallEntered,
+          releaseSecondCall: releaseSecondCall,
+        );
+        final backend = LocalConversationBackend(
+          agent: ToolLoopAgent(
+            model: model,
+            maxSteps: 5,
+            tools: {
+              'book': tool(
+                inputSchema: jsonSchema({'type': 'object'}),
+                approvalPolicy: ToolApprovalPolicy.always,
+                execute: (_, _) async => 'booking 1',
+              ),
+            },
+          ),
+          initial: Conversation(id: 'chat', messages: const []),
+        );
+        addTearDown(() async {
+          if (!releaseSecondCall.isCompleted) releaseSecondCall.complete();
+          await backend.dispose();
+        });
+
+        unawaited(backend.send('book it'));
+        await pumpUntil(
+          () =>
+              backend.conversation.messages.lastOrNull?.status ==
+              ConversationMessageStatus.pendingApproval,
+        );
+        final approval = backend.conversation.messages.last.parts
+            .whereType<ApprovalPart>()
+            .single;
+        await backend.respondToApproval(
+          approvalId: approval.approvalId!,
+          approved: true,
+        );
+        await secondCallEntered.future;
+
+        // Before the model streams any token (and before stop/error), the
+        // approved tool result is already in the published conversation.
+        final results = backend.conversation.messages.last.parts
+            .whereType<ToolResultPart>()
+            .toList();
+        expect(results.map((r) => r.callId), ['a']);
+
+        releaseSecondCall.complete();
+        await pumpUntil(
+          () =>
+              backend.conversation.messages.last.status ==
+              ConversationMessageStatus.complete,
+        );
+      },
+    );
+  });
+}
+
+class _SecondToolErrorModel extends _CutModel {
+  _SecondToolErrorModel() : super(fails: false);
+
+  @override
+  Future<LanguageModelV4StreamResult> doStream(
+    LanguageModelV4CallOptions options,
+  ) async {
+    streamCalls.add(options);
+    final call = streamCalls.length;
+    if (call == 1) {
+      return LanguageModelV4StreamResult(
+        stream: Stream.fromIterable([
+          StreamPartToolCall(
+            toolCall: mockToolCall(
+              toolName: 'book',
+              toolCallId: 'a',
+              input: const {},
+            ),
+          ),
+          const StreamPartFinish(
+            finishReason: LanguageModelV4FinishReason.toolCalls,
+          ),
+        ]),
+      );
+    }
+    if (call == 2) {
+      return LanguageModelV4StreamResult(stream: _cut(options));
+    }
+    if (call == 3) {
+      return LanguageModelV4StreamResult(
+        stream: Stream.fromIterable([
+          StreamPartToolCall(
+            toolCall: mockToolCall(
+              toolName: 'book',
+              toolCallId: 'b',
+              input: const {},
+            ),
+          ),
+          const StreamPartFinish(
+            finishReason: LanguageModelV4FinishReason.toolCalls,
+          ),
+        ]),
+      );
+    }
+    if (call == 4) {
+      return LanguageModelV4StreamResult(
+        stream: Stream<LanguageModelV4StreamPart>.error(StateError('boom')),
+      );
+    }
+    return LanguageModelV4StreamResult(
+      stream: Stream.fromIterable([
+        const StreamPartTextStart(id: 't'),
+        const StreamPartTextDelta(id: 't', delta: 'Booked.'),
+        const StreamPartTextEnd(id: 't'),
+        const StreamPartFinish(finishReason: LanguageModelV4FinishReason.stop),
+      ]),
+    );
+  }
+}
+
+class _HoldingResumeModel extends MockLanguageModelV4 {
+  _HoldingResumeModel({
+    required this.secondCallEntered,
+    required this.releaseSecondCall,
+  }) : super(
+         responses: [
+           [mockToolCall(toolName: 'book', toolCallId: 'a', input: const {})],
+           [mockText('Booked.')],
+         ],
+       );
+
+  final Completer<void> secondCallEntered;
+  final Completer<void> releaseSecondCall;
+
+  @override
+  Future<LanguageModelV4StreamResult> doStream(
+    LanguageModelV4CallOptions options,
+  ) async {
+    if (streamCalls.length == 1) {
+      if (!secondCallEntered.isCompleted) secondCallEntered.complete();
+      await releaseSecondCall.future;
+    }
+    return super.doStream(options);
+  }
 }

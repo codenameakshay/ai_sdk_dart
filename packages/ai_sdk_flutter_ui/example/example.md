@@ -407,9 +407,9 @@ AiSdkUiStringsScope(
 `example/recipes` has runnable patterns for wiring a `ConversationBackend`
 into common state-management setups:
 
-- [`conversation_scaffold.dart`](../example/recipes/conversation_scaffold.dart) — the minimal, keyless recipe above: a `LocalConversationBackend` with a mock model wired straight into `AiChatScaffold.conversation`.
-- [`bloc_conversation.dart`](../example/recipes/bloc_conversation.dart) — a `ConversationCubit` that owns the backend's change subscription and can dispose an injected backend on replacement or close.
-- [`riverpod_conversation.dart`](../example/recipes/riverpod_conversation.dart) — `autoDispose` providers that own a backend, its `ConversationController`, and a `StreamProvider` of snapshots for `ref.watch`.
+- [`conversation_scaffold.dart`](https://github.com/codenameakshay/ai_sdk_dart/blob/main/packages/ai_sdk_flutter_ui/example/recipes/conversation_scaffold.dart) — the minimal, keyless recipe above: a `LocalConversationBackend` with a mock model wired straight into `AiChatScaffold.conversation`.
+- [`bloc_conversation.dart`](https://github.com/codenameakshay/ai_sdk_dart/blob/main/packages/ai_sdk_flutter_ui/example/recipes/bloc_conversation.dart) — a `ConversationCubit` that owns the backend's change subscription and can dispose an injected backend on replacement or close.
+- [`riverpod_conversation.dart`](https://github.com/codenameakshay/ai_sdk_dart/blob/main/packages/ai_sdk_flutter_ui/example/recipes/riverpod_conversation.dart) — `autoDispose` providers that own a backend, its `ConversationController`, and a `StreamProvider` of snapshots for `ref.watch`.
 
 ---
 

@@ -27,8 +27,8 @@ Demonstrates:
 
 For a keyless, offline walk-through of the same contracts — useful when you
 just want to read compiling code without a provider key — see
-[`example/migration/v3_contracts.dart`](migration/v3_contracts.dart) and
-[`example/migration/v3_generation.dart`](migration/v3_generation.dart), which
+[`example/migration/v3_contracts.dart`](https://github.com/codenameakshay/ai_sdk_dart/blob/main/packages/ai_sdk_dart/example/migration/v3_contracts.dart) and
+[`example/migration/v3_generation.dart`](https://github.com/codenameakshay/ai_sdk_dart/blob/main/packages/ai_sdk_dart/example/migration/v3_generation.dart), which
 run against `MockLanguageModelV4` and are covered by
 `test/v3_contracts_example_test.dart` and `test/migration_examples_test.dart`.
 

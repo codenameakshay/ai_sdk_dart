@@ -140,6 +140,11 @@ Messages that retain the same identity and occurrence keep their ids; new entrie
 `reload({agent})` / `regenerate({agent})`, `stop()`, `clear()`, `clearError()`,
 `addToolApprovalResponse({approvalId, approved, reason})` (for tools with `needsApproval`).
 
+A tool that ran before a stop or an error is not forgotten: the next request, also from `reload()`,
+has the call and its result, so the model does not need to ask for it again. The controller keeps
+them in memory. They are not in `messages`, so they are lost if you save and restore that list. Use
+a [conversation backend](#conversation-backends) to keep them.
+
 If a stream fails mid-answer, the text that came through moves to `errorPartialContent`. It is not
 added to `messages`, so `reload()` retries the same user turn. The next request, `clearError()`,
 `stop()`, and `clear()` discard it.

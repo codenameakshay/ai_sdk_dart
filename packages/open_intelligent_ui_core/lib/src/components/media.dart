@@ -16,13 +16,19 @@ Widget buildIcon(BuildContext context, OpenUiNode node) => Glyph(
   color: node.theme.fg(node.props['color']),
 );
 
+/// Whether a `SearchImage` has a way to find a photo.
+bool canSearchPhotos(OpenUiServices services) => services.searchImages != null;
+
 /// `SearchImage(query, aspectRatio?, radius?, fit?)`.
-Widget buildSearchImage(BuildContext context, OpenUiNode node) => Photo(
-  query: node.props.string('query') ?? '',
-  aspectRatio: node.props.number('aspectRatio'),
-  radius: node.props['radius'],
-  fit: node.props.string('fit'),
-);
+Widget buildSearchImage(BuildContext context, OpenUiNode node) =>
+    canSearchPhotos(node.services)
+    ? Photo(
+        query: node.props.string('query') ?? '',
+        aspectRatio: node.props.number('aspectRatio'),
+        radius: node.props['radius'],
+        fit: node.props.string('fit'),
+      )
+    : const SizedBox.shrink();
 
 /// `Image(src, alt, aspectRatio?, radius?, fit?)`.
 Widget buildImage(BuildContext context, OpenUiNode node) => Photo(

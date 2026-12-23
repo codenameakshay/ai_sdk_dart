@@ -42,7 +42,7 @@ OpenUiScope(
 
 Nothing reaches the network until you allow it. Without `imageLoader` every image shows its
 placeholder, and without `mapTiles` a `Map` draws no tiles. Without `searchImages` a `SearchImage`
-shows an empty photo, and without `streetRoute` a map route draws straight segments. `@OpenUrl`
+takes no space, and without `streetRoute` a map route draws straight segments. `@OpenUrl`
 opens only http(s) URLs. The [Network](#network) section lists every place that can reach the network.
 
 ## Network

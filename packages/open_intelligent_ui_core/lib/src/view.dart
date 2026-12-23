@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 
 import 'form_validation.dart';
 import 'localizations.dart';
+import 'components/media.dart' show buildSearchImage, canSearchPhotos;
 import 'material_host.dart';
 import 'services.dart';
 import 'theme.dart';
@@ -520,6 +521,36 @@ class _OpenUiElementViewState extends State<OpenUiElementView> {
   }
 }
 
+/// Containers that draw nothing themselves worth keeping without a child.
+const _photoFrames = {
+  'Box',
+  'Card',
+  'Row',
+  'Col',
+  'Grid',
+  'Carousel',
+  'Pressable',
+};
+
+/// Whether [element], a child of [parent], is only a photo that nothing can find: a
+/// `SearchImage` when the services have no photo search, or a container with
+/// nothing else in it. Such an element takes no space. A `SearchImage`
+/// that the app draws with its own builder always counts as something.
+bool isMissingPhoto(OpenUiNode parent, OpenUiElement element) {
+  if (canSearchPhotos(parent.services)) return false;
+  final builders = _RuntimeScope.of(parent._context).builders;
+  bool onlyPhotos(Object? value) => switch (value) {
+    OpenUiElement(typeName: 'SearchImage') =>
+      builders('SearchImage') == buildSearchImage,
+    OpenUiElement(:final typeName, :final props)
+        when _photoFrames.contains(typeName) =>
+      onlyPhotos(props['children']),
+    List() => value.isNotEmpty && value.every(onlyPhotos),
+    _ => false,
+  };
+  return onlyPhotos(element);
+}
+
 /// What a component builder reads: its props, the theme, services, and the
 /// runtime operations (render children, bind fields, run actions).
 final class OpenUiNode {
@@ -600,6 +631,7 @@ final class OpenUiNode {
     for (var i = 0; i < flat.length; i++) {
       final v = flat[i];
       if (v is OpenUiElement) {
+        if (isMissingPhoto(this, v)) continue;
         final id = childId(v, i, slot: slot);
         out.add(
           OpenUiElementView(key: ValueKey('openui:$id'), element: v, id: id),

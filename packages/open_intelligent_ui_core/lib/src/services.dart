@@ -73,7 +73,7 @@ final class OpenUiServices {
   final Future<void> Function(String text)? _copyText;
 
   /// Photo URLs for a query such as "Belém Tower Lisbon", best first. Without
-  /// it, `SearchImage` shows an empty photo.
+  /// it, `SearchImage` takes no space.
   final Future<List<Uri>> Function(String query)? searchImages;
 
   /// The street path through [stops] in order, or null when routing fails.

@@ -562,14 +562,14 @@ final _stepNames = {
 /// restricted slot. A restricted slot is a step shape (an object whose `type`
 /// property is a const, as `Steps` and `S.actionRef` emit) or a union of them,
 /// optionally with null.
-Set<String>? _slotSteps(Object? schema) {
+Set<String>? slotSteps(Object? schema) {
   if (schema is! Map) return null;
   final options = schema['anyOf'] ?? schema['oneOf'];
   if (options is List) {
     final names = <String>{};
     for (final o in options) {
       if (o is Map && o['type'] == 'null') continue;
-      final steps = _slotSteps(o);
+      final steps = slotSteps(o);
       if (steps == null) return null;
       names.addAll(steps);
     }
@@ -581,11 +581,13 @@ Set<String>? _slotSteps(Object? schema) {
   return value is String ? {_stepNames[value] ?? value} : null;
 }
 
-/// The `@` steps [node] runs: itself, each step in `Action([...])`, and those
-/// of both branches of a ternary.
+/// The `@` steps written out in [node]: itself, each step in `Action([...])`,
+/// and those of both branches of a ternary. A session checks the steps of a
+/// value that is computed or data.
 List<String> _steps(Object? node, _Ctx ctx) => switch (node) {
-  CompNode(name: 'Action', :final args) when args.firstOrNull is ArrNode => [
-    for (final e in (args.first as ArrNode).elements) ..._steps(e, ctx),
+  CompNode(name: 'Action', :final args) => [
+    if (args.firstOrNull case ArrNode(:final elements))
+      for (final e in elements) ..._steps(e, ctx),
   ],
   CompNode(:final name) when ctx.schema.calls[name]?.kind == CallKind.action =>
     [name],
@@ -604,7 +606,7 @@ bool _violatesSlot(
   String path,
   _Ctx ctx,
 ) {
-  final allowed = _slotSteps(schema);
+  final allowed = slotSteps(schema);
   if (allowed == null) return false;
   final outside = {
     for (final step in _steps(arg, ctx))

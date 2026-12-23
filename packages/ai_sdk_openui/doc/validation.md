@@ -195,10 +195,24 @@ into `$defs` for each step a slot lists. The const names the step:
 | any other value | the library action of that name, such as `@Copy` |
 
 A param whose schema is a step shape, or a union of step shapes (a `{"type": "null"}` option is
-ignored), is a restricted slot. Each step given to it must be one it lists: the step itself, every step
-in `Action([...])`, and the steps of both branches of a ternary. Otherwise it is a `type-mismatch` error at
-the param's path, and the prop is dropped. The generic `ActionExpression` slot (`actionSchema`) takes any
-step.
+ignored), is a restricted slot. Each step given to it must be one it lists. The generic `ActionExpression`
+slot (`actionSchema`) takes any step.
+
+A validator reports the steps that are written out: the step itself, every step in `Action([...])`, and the
+steps of both branches of a ternary. One that is not in the list is a `type-mismatch` error at the param's
+path, and the prop is dropped.
+
+It does not report a step that it cannot be sure of, or does not see:
+
+- in a value that the program computes: a `$variable`, a field such as `row.action`, a function call, `a && b`, or an
+  `Action(...)` whose argument is not a list that is written out;
+- in an action that is written as data, such as `{type: "open_url", url: "..."}`;
+- in a slot inside an object or a list, such as the `action` of each of a param's `items`.
+
+The Dart `OpenUiSession` checks each step again when it runs, in all of these places. A step that the slot does not list
+does not run, nor does the rest of its plan, and the errors of the session have a `runtime-error` that names the step
+and the list. Another client needs a check of its own at that place. This needs no policy; with `allowedActions`, a step
+has to be in both lists.
 
 ## 5. The report
 

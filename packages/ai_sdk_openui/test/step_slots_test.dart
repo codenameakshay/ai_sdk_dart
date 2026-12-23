@@ -78,6 +78,16 @@ void main() {
     ]);
   });
 
+  test('a plan whose steps are computed is not reported', () {
+    for (final plan in [
+      r'$steps',
+      'true && [@Copy("t")]',
+      '[{a: 1}][0].steps',
+    ]) {
+      expect(_issues('Chip("x", Action($plan))'), isEmpty, reason: plan);
+    }
+  });
+
   test('an unrestricted action slot takes any step', () {
     expect(
       _issues(r'Any("x", Action([@Set($a, 1), @OpenUrl("https://a.b")]))'),

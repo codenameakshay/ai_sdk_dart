@@ -2199,6 +2199,53 @@
           "statements": 1
         }
       }
+    },
+    {
+      "id": "report-slot-computed",
+      "program": "root = Out([Chip(\"a\", $go), Chip(\"b\", Action($steps)), Chip(\"c\", true && @Reset($go))])\n$go = null\n$steps = []",
+      "expectReport": {
+        "ok": true,
+        "issues": [],
+        "stats": {
+          "nodes": 4,
+          "depth": 2,
+          "statements": 3
+        }
+      }
+    },
+    {
+      "id": "report-slot-data",
+      "program": "root = Out(Chip(\"a\", {type: \"open_url\", url: \"https://example.com\"}))",
+      "expectReport": {
+        "ok": true,
+        "issues": [],
+        "stats": {
+          "nodes": 2,
+          "depth": 2,
+          "statements": 1
+        }
+      }
+    },
+    {
+      "id": "report-slot-written-out",
+      "program": "root = Out(Chip(\"a\", Action([@Set($go, 1), @Reset($go)])))\n$go = null",
+      "expectReport": {
+        "ok": false,
+        "issues": [
+          {
+            "code": "type-mismatch",
+            "severity": "error",
+            "statementId": "root",
+            "component": "Chip",
+            "path": "/action"
+          }
+        ],
+        "stats": {
+          "nodes": 2,
+          "depth": 2,
+          "statements": 2
+        }
+      }
     }
   ]
 }

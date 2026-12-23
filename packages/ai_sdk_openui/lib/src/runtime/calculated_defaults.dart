@@ -42,9 +42,10 @@ final class _TooLarge implements Exception {
     this.problem =
         'defaults that read each other add more than '
         '${CalculatedDefaults.maxAdded} items',
-    this.isKnown = false,
-  ]);
-  _TooLarge.of(BuildBudget budget) : this(budget.problem!, budget.isKnown);
+  ]) : isKnown = false;
+  _TooLarge.of(BuildBudget budget)
+    : problem = budget.problem!,
+      isKnown = budget.isKnown;
   final String problem;
 
   /// Whether the problem is that of another default or statement it reads.

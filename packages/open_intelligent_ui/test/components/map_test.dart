@@ -3,7 +3,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_map/flutter_map.dart' as fm;
@@ -111,7 +111,7 @@ List<fm.Polyline> _lines(WidgetTester tester) => tester
     .expand((l) => l.polylines)
     .toList();
 
-Finder _button(String tooltip) => find.byTooltip(tooltip);
+Finder _button(String tooltip) => findTooltip(tooltip);
 
 /// Any of flutter_map's own attribution widgets. Matched by name, because
 /// 8.4.0 deprecates `RichAttributionWidget` and `SimpleAttributionWidget` for
@@ -879,7 +879,7 @@ void main() {
       expect(style.fontFamily, 'Arial');
       expect(style.fontFamilyFallback, ['Helvetica']);
       expect(style.fontWeight, OpenUiTheme.weightSemibold);
-      expect(find.byTooltip('Coit Tower'), findsOneWidget);
+      expect(findTooltip('Coit Tower'), findsOneWidget);
     });
   });
 
@@ -1077,8 +1077,8 @@ void main() {
             'Golden Gate Bridge',
           ])
             node(find.text(label)),
-          node(find.byTooltip('Zoom in')),
-          node(find.byTooltip('Zoom out')),
+          node(findTooltip('Zoom in')),
+          node(findTooltip('Zoom out')),
           isA<FocusNode>().having(
             (n) => n.debugLabel,
             'debugLabel',
@@ -1136,7 +1136,7 @@ void main() {
       );
       expect(
         find.ancestor(
-          of: find.byTooltip('Zoom in'),
+          of: findTooltip('Zoom in'),
           matching: find.byType(BackdropFilter),
         ),
         findsOneWidget,

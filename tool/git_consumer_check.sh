@@ -21,7 +21,7 @@ cat > pubspec.yaml <<EOF
 name: git_consumer
 publish_to: none
 environment:
-  sdk: ^3.11.1
+  sdk: ^3.12.0
 dependencies:
   flutter: {sdk: flutter}
   ai_sdk_openui:

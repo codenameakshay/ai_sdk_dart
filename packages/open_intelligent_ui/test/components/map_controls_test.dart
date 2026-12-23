@@ -2,7 +2,7 @@
 import 'dart:async';
 
 import 'package:flutter/gestures.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_map/flutter_map.dart' as fm;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:open_intelligent_ui/open_intelligent_ui.dart';
@@ -324,7 +324,7 @@ void main() {
         tester.element(find.byType(fm.MarkerLayer)),
       )!;
       final before = camera.camera.zoom;
-      await tester.tap(find.byTooltip('Zoom in'));
+      await tester.tap(findTooltip('Zoom in'));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 250));
       expect(camera.camera.zoom, greaterThan(before));
@@ -341,7 +341,7 @@ void main() {
       camera.move(const ll.LatLng(20, 0), 1);
       await tester.pump();
       await tester.pump();
-      await tester.tap(find.byTooltip('Zoom out'));
+      await tester.tap(findTooltip('Zoom out'));
       await tester.pump(const Duration(milliseconds: 600));
       expect(camera.camera.zoom, 1);
       final handle = tester.ensureSemantics();
@@ -360,7 +360,7 @@ void main() {
             .widget<AnimatedOpacity>(
               find
                   .ancestor(
-                    of: find.byTooltip('Zoom in'),
+                    of: findTooltip('Zoom in'),
                     matching: find.byType(AnimatedOpacity),
                   )
                   .first,

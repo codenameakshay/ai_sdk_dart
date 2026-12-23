@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:open_intelligent_ui/open_intelligent_ui.dart';
 
@@ -74,3 +74,8 @@ Future<Pumped> pumpProgram(
   await tester.pump();
   return Pumped(session, events, copied, opened);
 }
+
+/// Finds a [Tooltip] by its message. `find.byTooltip` misses the ones of
+/// `material_ui` that are hidden from screen readers, as the map's are.
+Finder findTooltip(String message) =>
+    find.byWidgetPredicate((w) => w is Tooltip && w.message == message);

@@ -6,7 +6,7 @@ Vercel AI SDK React hooks (`useChat`, `useCompletion`, `useObject`).
 ## Installation
 
 ```sh
-dart pub add ai_sdk_dart ai_sdk_openai ai_sdk_flutter_ui
+flutter pub add ai_sdk_dart ai_sdk_openai ai_sdk_flutter_ui material_ui
 ```
 
 In Flutter apps, resolve your provider key from a compile-time define like
@@ -24,7 +24,7 @@ implements `Listenable` for use with `ListenableBuilder`.
 import 'package:ai_sdk_dart/ai_sdk_dart.dart';
 import 'package:ai_sdk_flutter_ui/ai_sdk_flutter_ui.dart';
 import 'package:ai_sdk_openai/ai_sdk_openai.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 class ChatPage extends StatefulWidget {
   const ChatPage({super.key});
@@ -127,7 +127,7 @@ class _ChatPageState extends State<ChatPage> {
 import 'package:ai_sdk_flutter_ui/ai_sdk_flutter_ui.dart';
 import 'package:ai_sdk_dart/ai_sdk_dart.dart';
 import 'package:ai_sdk_openai/ai_sdk_openai.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 class CompletionPage extends StatefulWidget {
   const CompletionPage({super.key});
@@ -188,7 +188,7 @@ class _CompletionPageState extends State<CompletionPage> {
 import 'package:ai_sdk_dart/ai_sdk_dart.dart';
 import 'package:ai_sdk_flutter_ui/ai_sdk_flutter_ui.dart';
 import 'package:ai_sdk_openai/ai_sdk_openai.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 class ObjectStreamPage extends StatefulWidget {
   const ObjectStreamPage({super.key});
@@ -275,7 +275,7 @@ import 'package:ai_sdk_conversation/ai_sdk_conversation.dart';
 import 'package:ai_sdk_dart/ai_sdk_dart.dart';
 import 'package:ai_sdk_flutter_ui/ai_sdk_flutter_ui.dart';
 import 'package:ai_sdk_openai/ai_sdk_openai.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 class ConversationPage extends StatefulWidget {
   const ConversationPage({super.key});

@@ -1,7 +1,7 @@
 import 'dart:math' as math;
 
 import 'package:ai_sdk_openui/ai_sdk_openui.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:path_parsing/path_parsing.dart';
 
 import '../theme.dart';

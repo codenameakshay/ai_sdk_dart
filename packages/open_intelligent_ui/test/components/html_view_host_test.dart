@@ -2,7 +2,7 @@
 // platform from it is how a test supplies a web view.
 import 'dart:async';
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:open_intelligent_ui/open_intelligent_ui.dart';
 import 'package:webview_flutter_platform_interface/webview_flutter_platform_interface.dart';

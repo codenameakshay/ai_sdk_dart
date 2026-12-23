@@ -1,23 +1,23 @@
-import 'package:flutter/cupertino.dart'
+import 'package:cupertino_ui/cupertino_ui.dart'
     show
         CupertinoLocalizations,
         DefaultCupertinoLocalizations,
         InheritedCupertinoTheme;
 import 'package:flutter/foundation.dart'
     show SynchronousFuture, defaultTargetPlatform;
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/rendering.dart'
     show ContainerRenderObjectMixin, StackParentData;
 
-/// Builds [builder] with what widgets of `package:flutter/material.dart` need
-/// above them, and adds only what is missing.
+/// Builds [builder] with what widgets of the `material_ui` package need above
+/// them, and adds only what is missing.
 ///
-/// An app that uses that library has it all, so there this only calls
-/// [builder]. An app that uses the `material_ui` package has a theme,
-/// localizations and a [Material] of other types, which these widgets can't
-/// find. Such an app gets a transparent [Material], and without
-/// `MaterialUiCompatibilityBridge` also English [MaterialLocalizations] and
-/// Flutter's default theme, dark if the app's text is light.
+/// An app that uses that package has it all, so there this only calls
+/// [builder]. An app that still uses `package:flutter/material.dart` has a
+/// theme, localizations and a [Material] of other types, which these widgets
+/// can't find. Such an app gets a transparent [Material], English
+/// [MaterialLocalizations] and Flutter's default theme, dark if the app's text
+/// is light. `docs/material-ui.md` has a wrapper that passes on its own.
 ///
 /// open_intelligent_ui_core has a copy, so change both.
 class MaterialHost extends StatelessWidget {
@@ -62,7 +62,8 @@ class MaterialHost extends StatelessWidget {
                   CupertinoLocalizations,
                 ) ==
                 null);
-    // The old MaterialApp, CupertinoApp and Theme all provide this one.
+    // The MaterialApp, CupertinoApp and Theme of the new packages all provide
+    // this one.
     final addTheme =
         context.getInheritedWidgetOfExactType<InheritedCupertinoTheme>() ==
         null;

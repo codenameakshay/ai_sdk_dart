@@ -25,8 +25,14 @@
 - **Fixed: an answer whose `$variable` contains itself could freeze the app**, again each time a
   saved chat with it was opened. This affects every app that shows OpenUI answers, with or without
   a policy. You only need to update. The rest of the page now shows, and `errors` names the
-  variable. Variables that show each other again and again stop after 10,000 repeated components.
+  variable. Variables that show each other again and again stop at a limit.
 - Fixed: many components inside each other in an `@Each` template took far too long.
+- **Fixed: text and lists that a program builds could use up the memory of the app.** A text of
+  `+`, `@Replace` or `@Join` now has at most 1,000,000 characters. Each page also has a limit for
+  all that it builds. A table of 10,000 rows with 12 texts each needs less than a third of it. A
+  value over a limit is empty, and one error names what built it.
+- A `@Set` step that would let the state grow far too large now fails. The variable keeps its
+  value, and `errors` names it.
 - Added `OpenUiAnswers.policy`, the policy for the sessions of all answers.
 - `doc/validation.md` says that only `maxNodes` limits `@Each` loops inside each other.
 

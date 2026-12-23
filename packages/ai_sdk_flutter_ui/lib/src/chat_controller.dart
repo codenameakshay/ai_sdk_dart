@@ -607,6 +607,20 @@ class ChatController extends StreamingControllerBase {
       sources = await streamResult.sources;
       toolCalls = await streamResult.toolCalls;
       toolResults = await streamResult.toolResults;
+      if (mergeMetadata) {
+        // `toolResults` covers only the new steps. The results of the calls
+        // that the user approved or denied are only in the messages, which
+        // hold what this run added and never the history.
+        final response = await streamResult.response;
+        toolResults = _mergeById(
+          [
+            for (final message in response.messages)
+              ...message.content.whereType<LanguageModelV4ToolResultPart>(),
+          ],
+          toolResults,
+          (r) => r.toolCallId,
+        );
+      }
       reasoningText = await streamResult.reasoningText;
     } catch (_) {
       // Metadata is best-effort; a late stream error must not break finalize.
@@ -634,7 +648,9 @@ class ChatController extends StreamingControllerBase {
         ? _mergeById(_lastToolCalls, toolCalls, (c) => c.toolCallId)
         : toolCalls;
     _lastToolResults = mergeMetadata
-        ? _mergeById(_lastToolResults, toolResults, (r) => r.toolCallId)
+        ? _inCallOrder(
+            _mergeById(_lastToolResults, toolResults, (r) => r.toolCallId),
+          )
         : toolResults;
     if (reasoningText.isNotEmpty || !mergeMetadata) {
       _reasoningText = reasoningText;
@@ -698,6 +714,18 @@ class ChatController extends StreamingControllerBase {
       merged[keyOf(item)] = item;
     }
     return merged.values.toList(growable: false);
+  }
+
+  /// Sorts [results] like [_lastToolCalls]. An approved call runs after the
+  /// other calls of its step, so its result arrives late.
+  List<LanguageModelV4ToolResultPart> _inCallOrder(
+    List<LanguageModelV4ToolResultPart> results,
+  ) {
+    final byId = {for (final result in results) result.toolCallId: result};
+    return [
+      for (final call in _lastToolCalls) ?byId.remove(call.toolCallId),
+      ...byId.values,
+    ];
   }
 
   void _handleError(Object err, int requestId) {

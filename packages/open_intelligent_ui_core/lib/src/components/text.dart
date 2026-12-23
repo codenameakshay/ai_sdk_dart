@@ -105,10 +105,12 @@ List<InlineSpan> _textSpans(
           alignment: PlaceholderAlignment.middle,
           child: Padding(
             padding: const EdgeInsets.symmetric(horizontal: 1),
-            child: OpenUiElementView(
-              key: ValueKey('openui:$id'),
-              element: part,
-              id: id,
+            child: InlineRoom(
+              child: OpenUiElementView(
+                key: ValueKey('openui:$id'),
+                element: part,
+                id: id,
+              ),
             ),
           ),
         ),

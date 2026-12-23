@@ -165,6 +165,25 @@ double minContentWidth(RenderBox child) {
 /// double the work. Null in release builds, where Flutter remembers them.
 Map<Object, Object>? _measured;
 
+/// Around a component in a text. A column that a row measures asks for the
+/// height of the text at an endless width, and a component that fills it would
+/// be endless too, which a text cannot hold. So it is as wide as its content.
+class InlineRoom extends SingleChildRenderObjectWidget {
+  const InlineRoom({super.key, required Widget super.child});
+
+  @override
+  RenderObject createRenderObject(BuildContext context) => _RenderInlineRoom();
+}
+
+class _RenderInlineRoom extends RenderProxyBox {
+  @override
+  Size computeDryLayout(BoxConstraints constraints) => super.computeDryLayout(
+    constraints.hasBoundedWidth
+        ? constraints
+        : constraints.copyWith(maxWidth: getMaxIntrinsicWidth(double.infinity)),
+  );
+}
+
 /// Around a horizontal scroll view: it fits into any width, so its min-content
 /// width is 0, as CSS has it for `overflow-x: auto`. Flutter gives the width
 /// of the content.
@@ -391,6 +410,9 @@ class RenderFlexRow extends RenderBox
           ? 0
           : _data(c).fixed != null && available.isFinite
           ? _data(c).fixed!(available)
+          : dry && !available.isFinite
+          // Not a dry layout: a child that fills the width would be endless.
+          ? c.getMaxIntrinsicWidth(available)
           : dry
           ? c.getDryLayout(BoxConstraints(maxWidth: available)).width
           : (c..layout(

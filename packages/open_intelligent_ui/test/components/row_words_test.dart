@@ -299,4 +299,18 @@ void main() {
     expect(row.getDryLayout(const BoxConstraints(maxWidth: 300)), row.size);
     expect(tester.getRect(find.text('€640')).right, closeTo(300, 0.5));
   });
+
+  for (final (name, inner) in [
+    (
+      'a tile in a row in another tile',
+      'Pressable([Row([Pressable([Caption("A")]), Caption("B")])])',
+    ),
+    ('a column in a text', 'Col([Text(["A", Col([Caption("B")])])])'),
+  ]) {
+    testWidgets('a row measures $name', (tester) async {
+      await _pump(tester, 'Row([$inner, Text("$_long")])');
+      expect(find.text('B'), findsOneWidget);
+      expect(tester.getSize(find.text('B')).width, greaterThan(0));
+    });
+  }
 }

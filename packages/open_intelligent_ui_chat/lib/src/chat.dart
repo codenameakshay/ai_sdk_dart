@@ -108,12 +108,10 @@ base class OpenUiChat {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         mainAxisSize: MainAxisSize.min,
         children: [
-          for (final call in toolCallsOf(controller, message))
+          // Not by the call's id: some providers use one again in a later step.
+          for (final (i, call) in toolCallsOf(controller, message).indexed)
             if (builder(context, message, call) case final child?)
-              KeyedSubtree(
-                key: ValueKey(('tool', call.call.toolCallId)),
-                child: child,
-              ),
+              KeyedSubtree(key: ValueKey(('tool', i)), child: child),
           if (text == null)
             _withoutTools(message)
           else

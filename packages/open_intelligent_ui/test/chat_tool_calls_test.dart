@@ -18,6 +18,7 @@ ConversationMessage _user(String id, String text) => ConversationMessage(
 ConversationMessage _answer({
   String id = 'a',
   ApprovalStatus? approval,
+  String? approvalId = 'ask',
   Object? result,
   String? text,
 }) => ConversationMessage(
@@ -37,7 +38,7 @@ ConversationMessage _answer({
       ApprovalPart(
         id: '$id-approval',
         callId: '$id-1',
-        approvalId: '$id-ask',
+        approvalId: approvalId == null ? null : '$id-$approvalId',
         status: approval,
       ),
     if (result != null)
@@ -184,6 +185,23 @@ void main() {
     expect(find.text('add_to_calendar rejected open'), findsOneWidget);
   });
 
+  testWidgets('an approval that was saved without its own id can be answered', (
+    tester,
+  ) async {
+    final controller = await _pump(tester, [
+      _user('u', 'Add it'),
+      _answer(approval: ApprovalStatus.pending, approvalId: null),
+    ]);
+    final backend = controller.conversationController.backend;
+    final answered = backend.changes.first;
+    await tester.tap(find.text('add_to_calendar pending open'));
+    expect(tester.takeException(), isNull);
+    final approval = (await answered).messages.last.parts
+        .whereType<ApprovalPart>()
+        .single;
+    expect(approval.status, ApprovalStatus.rejected);
+  });
+
   testWidgets('without the builder a page shows alone, as before', (
     tester,
   ) async {
@@ -193,6 +211,108 @@ void main() {
     ], withBuilder: false);
     expect(find.text('Before you go'), findsOneWidget);
     expect(find.textContaining('add_to_calendar'), findsNothing);
+  });
+
+  group('a provider that uses one id again', () {
+    Future<void> pump(
+      WidgetTester tester,
+      ChatController controller,
+      ToolLoopAgent agent,
+    ) async {
+      final chat = OpenUiChat(
+        controller: controller,
+        agent: agent,
+        toolCallBuilder: (context, message, call) {
+          final output = call.result?.output as ToolResultOutputText?;
+          return Text('${call.call.input} ${output?.text}');
+        },
+      );
+      addTearDown(() {
+        chat.dispose();
+        controller.dispose();
+      });
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: ChatMessageList(
+              controller: controller,
+              chatMessageBuilder: chat.buildMessage,
+            ),
+          ),
+        ),
+      );
+      await tester.pump(const Duration(seconds: 1));
+    }
+
+    ToolLoopAgent agentOf(List<List<LanguageModelV4ContentPart>> responses) =>
+        ToolLoopAgent(
+          model: MockLanguageModelV4(responses: responses),
+          tools: {
+            'weather': tool(
+              description: 'Weather.',
+              inputSchema: jsonSchema(const {'type': 'object'}),
+              execute: (input, _) async =>
+                  (input as Map)['city'] == 'Porto' ? 'rain' : 'sun',
+            ),
+          },
+          maxSteps: 3,
+        );
+
+    LanguageModelV4ToolCallPart call(String city) => mockToolCall(
+      toolName: 'weather',
+      toolCallId: 'call_0',
+      input: {'city': city},
+    );
+
+    testWidgets('in one answer shows each call with its own result', (
+      tester,
+    ) async {
+      final agent = agentOf([
+        [call('Porto')],
+        [call('Lisbon')],
+        [mockText(_page)],
+      ]);
+      final controller = ChatController();
+      await pump(tester, controller, agent);
+      await tester.runAsync(
+        () => controller.sendMessage(agent: agent, text: 'Weather?'),
+      );
+      await _until(tester, () => controller.status == ChatStatus.ready);
+      await tester.pump(const Duration(seconds: 1));
+      expect(tester.takeException(), isNull);
+      expect(find.text('{city: Porto} rain'), findsOneWidget);
+      expect(find.text('{city: Lisbon} sun'), findsOneWidget);
+    });
+
+    testWidgets('in a history of the app does the same', (tester) async {
+      ModelMessage result(String text) => ModelMessage.parts(
+        role: ModelMessageRole.tool,
+        parts: [
+          LanguageModelV4ToolResultPart(
+            toolCallId: 'call_0',
+            toolName: 'weather',
+            output: ToolResultOutputText(text),
+          ),
+        ],
+      );
+      ModelMessage ask(String city) => ModelMessage.parts(
+        role: ModelMessageRole.assistant,
+        parts: [call(city)],
+      );
+      final controller = ChatController(
+        initialMessages: [
+          const ModelMessage(role: ModelMessageRole.user, content: 'One'),
+          ask('Porto'),
+          result('rain'),
+          const ModelMessage(role: ModelMessageRole.user, content: 'Two'),
+          ask('Lisbon'),
+          result('sun'),
+        ],
+      );
+      await pump(tester, controller, agentOf([[]]));
+      expect(find.text('{city: Porto} rain'), findsOneWidget);
+      expect(find.text('{city: Lisbon} sun'), findsOneWidget);
+    });
   });
 
   testWidgets('a plain controller has the calls of its last answer', (

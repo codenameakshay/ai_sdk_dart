@@ -61,8 +61,8 @@ final chat = OpenUiChat(
 
 `call.approvalStatus` is pending, approved or rejected, and null for a call that needed no approval.
 Answer with `controller.addToolApprovalResponse(approvalId: call.approvalId!, approved: true)`. A
-`ConversationChatController` knows the calls of every message, and a plain `ChatController` only those
-of its last answer.
+`ConversationChatController` knows the calls of every message. A plain `ChatController` knows those of
+its last answer, and of older messages only the calls that your app put into them.
 
 ## Custom transport
 

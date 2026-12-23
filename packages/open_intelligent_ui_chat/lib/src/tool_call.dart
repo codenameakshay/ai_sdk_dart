@@ -14,6 +14,11 @@ typedef OpenUiToolCallBuilder =
     );
 
 /// A tool call of an answer, with what is known about it so far.
+///
+/// A [ConversationChatController] has the calls of every message. A plain
+/// [ChatController] has those of its last answer, and none while that waits for
+/// approval: it adds the answer when the turn is complete. Of older messages it
+/// has only the calls that the app put into them.
 @immutable
 final class OpenUiToolCall {
   const OpenUiToolCall(
@@ -23,6 +28,7 @@ final class OpenUiToolCall {
     this.approvalStatus,
   });
 
+  /// The tool's name and input, as the model sent them.
   final LanguageModelV4ToolCallPart call;
 
   /// Null while the tool runs, waits for approval or was stopped.
@@ -37,54 +43,77 @@ final class OpenUiToolCall {
   final ApprovalStatus? approvalStatus;
 }
 
-/// The tool calls of [message], in order.
-///
-/// A [ConversationChatController] has them for every message. A plain
-/// [ChatController] keeps only those of its last answer, and none while that
-/// waits for approval: it adds the answer when the turn is complete.
+/// The tool calls of [message] that [controller] knows, in order.
 List<OpenUiToolCall> toolCallsOf(
   ChatController controller,
   ChatMessage message,
 ) {
-  if (controller is! ConversationChatController) {
-    if (controller.isLoading ||
+  final calls = [
+    ...?message.message.parts?.whereType<LanguageModelV4ToolCallPart>(),
+  ];
+  if (calls.isEmpty) {
+    if (controller is ConversationChatController ||
+        controller.isLoading ||
         controller.chatMessages.lastOrNull?.id != message.id) {
       return const [];
     }
-    final results = {
-      for (final result in controller.lastToolResults)
-        result.toolCallId: result,
-    };
-    return [
-      for (final call in controller.lastToolCalls)
-        OpenUiToolCall(call, result: results[call.toolCallId]),
-    ];
+    return _answered(controller.lastToolCalls, controller.lastToolResults);
   }
-  final calls =
-      message.message.parts?.whereType<LanguageModelV4ToolCallPart>() ??
-      const [];
-  if (calls.isEmpty) return const [];
-  // The result can be in a tool message after this one.
-  final later = controller.messages.skip(
-    controller.chatMessages.indexWhere((entry) => entry.id == message.id),
-  );
-  final results = {
-    for (final entry in later)
-      for (final part in entry.parts ?? const <LanguageModelV4ContentPart>[])
-        if (part is LanguageModelV4ToolResultPart) part.toolCallId: part,
-  };
-  final approvals = {
-    for (final entry in controller.conversationController.conversation.messages)
-      for (final part in entry.parts)
-        if (part is ApprovalPart) part.callId: part,
-  };
+  // A result can be in a tool message after this one. Some providers use the
+  // ids again, so a later call with the same id has the results after it.
+  final open = {for (final call in calls) call.toolCallId};
+  final results = <LanguageModelV4ToolResultPart>[];
+  final from = controller.chatMessages.indexWhere((e) => e.id == message.id);
+  for (final (i, entry) in controller.messages.skip(from).indexed) {
+    final parts = entry.parts ?? const <LanguageModelV4ContentPart>[];
+    if (i > 0) {
+      for (final part in parts.whereType<LanguageModelV4ToolCallPart>()) {
+        open.remove(part.toolCallId);
+      }
+    }
+    results.addAll(
+      parts.whereType<LanguageModelV4ToolResultPart>().where(
+        (part) => open.contains(part.toolCallId),
+      ),
+    );
+  }
+  return _answered(calls, results, {
+    if (controller is ConversationChatController)
+      for (final entry
+          in controller.conversationController.conversation.messages)
+        for (final part in entry.parts)
+          if (part is ApprovalPart) part.callId: part,
+  });
+}
+
+/// [calls] with their [results]. The second call with an id has the second
+/// result with it.
+List<OpenUiToolCall> _answered(
+  List<LanguageModelV4ToolCallPart> calls,
+  List<LanguageModelV4ToolResultPart> results, [
+  Map<String, ApprovalPart> approvals = const {},
+]) {
+  final byId = <String, List<LanguageModelV4ToolResultPart>>{};
+  for (final result in results) {
+    final known = byId[result.toolCallId] ??= [];
+    if (known.lastOrNull?.preliminary ?? false) known.removeLast();
+    known.add(result);
+  }
+  final seen = <String, int>{};
   return [
     for (final call in calls)
-      OpenUiToolCall(
-        call,
-        result: results[call.toolCallId],
-        approvalId: approvals[call.toolCallId]?.approvalId,
-        approvalStatus: approvals[call.toolCallId]?.status,
-      ),
+      () {
+        final id = call.toolCallId;
+        final nth = seen[id] = (seen[id] ?? -1) + 1;
+        final approval = approvals[id];
+        return OpenUiToolCall(
+          call,
+          result: byId[id]?.elementAtOrNull(nth),
+          approvalId: approval == null
+              ? null
+              : approval.approvalId ?? approval.id,
+          approvalStatus: approval?.status,
+        );
+      }(),
   ];
 }

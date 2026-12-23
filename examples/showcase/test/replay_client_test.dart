@@ -108,6 +108,38 @@ void main() {
     });
   });
 
+  test('any answer with a plan opens the questions about it', () {
+    List<String> after(List<(String, String)> turns) {
+      var chat = _empty;
+      for (final (question, page) in turns) {
+        chat = _ask(chat, question);
+        chat = Conversation(
+          id: chat.id,
+          messages: [
+            ...chat.messages,
+            ConversationMessage(
+              id: 'answer-${chat.messages.length}',
+              role: ConversationRole.assistant,
+              parts: [TextPart(id: 'page-${chat.messages.length}', text: page)],
+            ),
+          ],
+        );
+      }
+      return nextQuestions(chat);
+    }
+
+    const plan = 'root = Map([])';
+    const kyoto = 'Plan a weekend in Kyoto';
+    expect(after([(kyoto, plan)]), [costPrompt, calendarPrompt]);
+    expect(after([(kyoto, 'root = Text("Sorry")')]), isEmpty);
+    // The page after a No can show the plan again.
+    expect(after([(kyoto, plan), (calendarPrompt, plan)]), [costPrompt]);
+    expect(after([(kyoto, plan), (costPrompt, ''), ('And in May?', plan)]), [
+      costPrompt,
+      calendarPrompt,
+    ]);
+  });
+
   test('the same answer twice in a chat gets new ids', () async {
     final transport = _transport();
     addTearDown(transport.dispose);

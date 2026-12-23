@@ -41,17 +41,16 @@ List<String> nextQuestions(Conversation conversation) {
     if (answer?.role != ConversationRole.assistant) continue;
     final text = message.parts.whereType<TextPart>().firstOrNull?.text ?? '';
     final question = plainQuestion(parseMessage(text).content);
-    if (question == plainQuestion(planPrompt) ||
-        question == plainQuestion(updatePrompt)) {
-      // An answer without a plan leaves the one before it.
-      if (!answer!.parts.whereType<TextPart>().any((p) => showsPlan(p.text))) {
-        continue;
-      }
+    if (question == plainQuestion(costPrompt) ||
+        question == plainQuestion(calendarPrompt)) {
+      // The page after it can show the old plan again.
+      open.removeWhere((other) => plainQuestion(other) == question);
+    } else if (answer!.parts.whereType<TextPart>().any(
+      (part) => showsPlan(part.text),
+    )) {
       open
         ..clear()
         ..addAll([costPrompt, calendarPrompt]);
-    } else {
-      open.removeWhere((other) => plainQuestion(other) == question);
     }
   }
   return open;

@@ -1,5 +1,5 @@
 ---
-name: ai_sdk_dart-basics
+name: ai-sdk-dart-basics
 description: >-
   Rules for calling AI models with ai_sdk_dart: API keys, model ids, tools,
   maxSteps, approval, ToolLoopAgent and tests with a mock model. Use when you

@@ -27,7 +27,7 @@ void main() {
     ).listSync().whereType<Directory>())
       if (Directory('${package.path}/skills') case final skills
           when skills.existsSync())
-        for (final skill in skills.listSync())
+        for (final skill in skills.listSync().whereType<Directory>())
           '${skill.path}/SKILL.md'.substring(root.path.length + 1),
     // The other example pages show members without their class.
     for (final name in ['anthropic', 'google', 'mcp', 'openai'])

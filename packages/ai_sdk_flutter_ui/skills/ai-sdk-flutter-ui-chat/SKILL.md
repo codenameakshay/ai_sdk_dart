@@ -1,5 +1,5 @@
 ---
-name: ai_sdk_flutter_ui-chat
+name: ai-sdk-flutter-ui-chat
 description: >-
   Rules for an AI chat in a Flutter app with ai_sdk_flutter_ui: where the model
   and the API key live, AiChatScaffold, ConversationController, tools that change

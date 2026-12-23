@@ -12,7 +12,7 @@ void main() {
     ).listSync().whereType<Directory>())
       if (Directory('${package.path}/skills') case final folder
           when folder.existsSync())
-        for (final skill in folder.listSync())
+        for (final skill in folder.listSync().whereType<Directory>())
           (
             package: _name(package.uri),
             name: _name(skill.uri),
@@ -27,14 +27,15 @@ void main() {
       final text = skill.file.readAsStringSync();
 
       test('is named so that the skills tool installs it', () {
-        // The tool skips a skill whose folder does not start with the package.
-        expect(skill.name, startsWith('${skill.package}-'));
+        // The tool skips a skill whose folder does not start with the package,
+        // and agentskills.io allows no underscore.
+        expect(skill.name, startsWith(skill.package.replaceAll('_', '-')));
+        expect(skill.name, matches(r'^[a-z0-9]+(-[a-z0-9]+)+$'));
         final frontmatter = RegExp(
           r'^---\nname: (.+)\ndescription: >-\n((?:  .+\n)+)---\n',
         ).firstMatch(text);
         expect(frontmatter, isNotNull, reason: 'name and description first');
         expect(frontmatter![1], skill.name);
-        // The limits of agentskills.io.
         expect(skill.name.length, lessThanOrEqualTo(64));
         expect(frontmatter[2]!.length, lessThanOrEqualTo(1024));
       });

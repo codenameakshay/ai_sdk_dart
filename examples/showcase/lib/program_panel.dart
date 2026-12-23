@@ -108,7 +108,12 @@ class _ProgramViewState extends State<ProgramView> {
             program.isEmpty ? 'Ask something to see it here.' : program,
             style: TextStyle(
               fontFamily: 'monospace',
-              fontFamilyFallback: const ['Menlo', 'Courier New'],
+              fontFamilyFallback: [
+                'Menlo',
+                'Courier New',
+                // On the web, the app's own fonts for symbols.
+                ...?theme.textTheme.bodySmall?.fontFamilyFallback,
+              ],
               fontSize: 12,
               height: 1.6,
               color: program.isEmpty ? muted : null,

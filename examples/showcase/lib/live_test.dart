@@ -16,17 +16,17 @@ class LiveTest {
   static const _folder = 'assets/live_test';
 
   static Future<LiveTest> load(AssetBundle bundle) async {
-    final questions = jsonDecode(
-      await bundle.loadString('$_folder/questions.json'),
-    );
-    final failed = jsonDecode(
-      await bundle.loadString('$_folder/failed_checks.json'),
-    );
+    final questions = await _read(bundle, 'questions.json');
+    final failed = await _read(bundle, 'failed_checks.json');
     return LiveTest._(bundle, [
       for (final question in questions as List)
         (id: question['id'] as String, text: question['text'] as String),
     ], (failed as Map).cast());
   }
+
+  /// Without the cache of [bundle], which would also keep a failed download.
+  static Future<Object?> _read(AssetBundle bundle, String file) async =>
+      jsonDecode(await bundle.loadString('$_folder/$file', cache: false));
 
   final AssetBundle _bundle;
   final List<TestQuestion> questions;
@@ -41,16 +41,13 @@ class LiveTest {
 
   Future<TestAnswer> answer(TestQuestion question, TripModel model) async =>
       TestAnswer.fromJson(
-        await _bundle.loadString(
-          '$_folder/raw/${model.name}-${question.id}.json',
-        ),
+        await _read(_bundle, 'raw/${model.name}-${question.id}.json') as Map,
       );
 }
 
 /// What a model wrote, and when the first and the last word came.
 class TestAnswer {
-  TestAnswer.fromJson(String source) : this._(jsonDecode(source) as Map);
-  TestAnswer._(Map<dynamic, dynamic> json)
+  TestAnswer.fromJson(Map<dynamic, dynamic> json)
     : modelId = json['model'] as String,
       text = json['text'] as String,
       firstText = Duration(milliseconds: json['firstTextMs'] as int),
@@ -71,6 +68,9 @@ class TestAnswer {
     final share =
         (elapsed - firstText).inMilliseconds /
         (total - firstText).inMilliseconds;
-    return text.substring(0, (text.length * share).floor());
+    final end = (text.length * share).floor();
+    // Flutter can't draw the first half of an emoji.
+    final isHalf = end > 0 && text.codeUnitAt(end - 1) & 0xfc00 == 0xd800;
+    return text.substring(0, isHalf ? end - 1 : end);
   }
 }

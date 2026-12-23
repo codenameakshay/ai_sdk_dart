@@ -20,10 +20,10 @@ class LiveTestPage extends StatefulWidget {
 }
 
 class _LiveTestPageState extends State<LiveTestPage> {
-  late final Future<LiveTest> _test = LiveTest.load(
-    DefaultAssetBundle.of(context),
-  );
+  late Future<LiveTest> _test = _load();
   var _model = TripModel.claude;
+
+  Future<LiveTest> _load() => LiveTest.load(DefaultAssetBundle.of(context));
 
   @override
   Widget build(BuildContext context) {
@@ -38,6 +38,14 @@ class _LiveTestPageState extends State<LiveTestPage> {
         child: FutureBuilder(
           future: _test,
           builder: (context, snapshot) {
+            if (snapshot.error case final error?) {
+              return _NotLoaded(
+                error: error,
+                onRetry: () => setState(() {
+                  _test = _load();
+                }),
+              );
+            }
             final test = snapshot.data;
             if (test == null) return const SizedBox.shrink();
             final passed = test.passed(_model);
@@ -100,6 +108,20 @@ class _LiveTestPageState extends State<LiveTestPage> {
   }
 }
 
+/// On the web, the files of the test come over the network.
+class _NotLoaded extends StatelessWidget {
+  const _NotLoaded({required this.error, required this.onRetry});
+  final Object error;
+  final VoidCallback onRetry;
+
+  @override
+  Widget build(BuildContext context) => ChatErrorView(
+    error: error,
+    message: 'This part of the app did not load. Check your connection.',
+    onRetry: onRetry,
+  );
+}
+
 class _ModelSwitch extends StatelessWidget {
   const _ModelSwitch({required this.model, required this.onChanged});
   final TripModel model;
@@ -141,7 +163,11 @@ class _TestAnswerPageState extends State<TestAnswerPage>
   final _shown = ValueNotifier('');
   OpenUiAnswers? _answers;
   TestAnswer? _answer;
+  Object? _error;
   var _isDone = false;
+
+  /// Counts the runs, so that an answer that loads too late is not played.
+  var _run = 0;
 
   @override
   void initState() {
@@ -151,17 +177,25 @@ class _TestAnswerPageState extends State<TestAnswerPage>
 
   Future<void> _play() async {
     _ticker.stop();
-    final model = _model;
-    final answer = await widget.test.answer(widget.question, model);
-    if (!mounted || model != _model) return;
+    _answer = _error = null;
+    final run = ++_run;
+    TestAnswer? answer;
+    Object? failure;
+    try {
+      answer = await widget.test.answer(widget.question, _model);
+    } catch (error) {
+      failure = error;
+    }
+    if (!mounted || run != _run) return;
     _answers?.dispose();
     setState(() {
       _answer = answer;
+      _error = failure;
       _answers = OpenUiAnswers(library: intelligentUi);
       _isDone = false;
       _shown.value = '';
     });
-    unawaited(_ticker.start());
+    if (answer != null) unawaited(_ticker.start());
   }
 
   void _onTick(Duration elapsed) {
@@ -237,6 +271,8 @@ class _TestAnswerPageState extends State<TestAnswerPage>
                     ),
                   ),
                 const SizedBox(height: 12),
+                if (_error case final error?)
+                  _NotLoaded(error: error, onRetry: _play),
                 if (_answer != null)
                   _isDone
                       ? _Facts(page: widget, model: _model, answer: _answer!)
@@ -246,10 +282,10 @@ class _TestAnswerPageState extends State<TestAnswerPage>
                   alignment: AlignmentDirectional.centerStart,
                   child: _ModelSwitch(
                     model: _model,
-                    onChanged: (model) {
-                      setState(() => _model = model);
+                    onChanged: (model) => setState(() {
+                      _model = model;
                       unawaited(_play());
-                    },
+                    }),
                   ),
                 ),
               ],

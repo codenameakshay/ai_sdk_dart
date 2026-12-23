@@ -186,12 +186,7 @@ class _Turn extends StatelessWidget {
               child: TypingIndicator(label: 'Writing the page'),
             )
           else if (chat.error case final error?)
-            _Problem(
-              chat: chat,
-              error: error,
-              failed: last,
-              canRetry: trips.canAsk,
-            )
+            _Problem(trips: trips, error: error, failed: last)
           else if ((unanswered || stopped) && trips.canAsk)
             _Stopped(
               // A saved question does not say why it has no answer.
@@ -320,6 +315,9 @@ class _Source extends StatelessWidget {
 String _ordinal(Object? attempts) => switch (attempts) {
   2 => 'second',
   3 => 'third',
+  final int n when n > 20 && n % 10 == 1 => '${n}st',
+  final int n when n > 20 && n % 10 == 2 => '${n}nd',
+  final int n when n > 20 && n % 10 == 3 => '${n}rd',
   final int n when n > 3 => '${n}th',
   _ => 'first',
 };
@@ -353,20 +351,18 @@ class _Stopped extends StatelessWidget {
 
 class _Problem extends StatelessWidget {
   const _Problem({
-    required this.chat,
+    required this.trips,
     required this.error,
     required this.failed,
-    required this.canRetry,
   });
-  final ConversationChatController chat;
+  final Trips trips;
   final Object error;
   final ConversationMessage failed;
-  final bool canRetry;
 
   @override
   Widget build(BuildContext context) {
     if (error case NoRecordedAnswer(:final failedAttempts)) {
-      return _NotRecorded(chat: chat, failedAttempts: failedAttempts);
+      return _NotRecorded(trips: trips, failedAttempts: failedAttempts);
     }
     final reason = failed.metadata['error'];
     return Padding(
@@ -381,7 +377,7 @@ class _Problem extends StatelessWidget {
                   'this model, and that the app has its token.'
             : 'The answer did not arrive. Check that the server is running, '
                   'then try again.',
-        onRetry: canRetry ? chat.reload : null,
+        onRetry: trips.canAsk ? trips.chat.reload : null,
       ),
     );
   }
@@ -389,15 +385,18 @@ class _Problem extends StatelessWidget {
 
 /// Says that a question has no recorded answer, and offers those that have.
 class _NotRecorded extends StatelessWidget {
-  const _NotRecorded({required this.chat, required this.failedAttempts});
-  final ConversationChatController chat;
+  const _NotRecorded({required this.trips, required this.failedAttempts});
+  final Trips trips;
   final int failedAttempts;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final chat = trips.chat;
     final questions = {
-      ...nextQuestions(chat.conversationController.conversation),
+      ...nextQuestions(
+        chat.conversationController.conversation,
+      ).where(trips.hasRecordedAnswer),
       planPrompt,
     };
     return Semantics(

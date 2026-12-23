@@ -132,6 +132,23 @@ class Trips extends ChangeNotifier {
   String? _lastSaved;
   var _model = TripModel.claude;
 
+  /// Whether the recording answers [question] as the next one of the open trip.
+  bool hasRecordedAnswer(String question) {
+    Map<String, dynamic> message(String role, String text) => {
+      'role': role,
+      'parts': [
+        {'type': 'text', 'text': text},
+      ],
+    };
+    final key = recordingKey([
+      for (final old in _chat.conversationController.conversation.messages)
+        // A stopped answer can be empty, and then the client never sees it.
+        if (old.parts.isNotEmpty) message(old.role.name, answerText(old)),
+      message('user', question),
+    ]);
+    return recordings[_current.model]!.eventsOf(key) != null;
+  }
+
   /// Whether the open trip can get more answers.
   bool get canAsk => _current.isRecorded || server != null;
 

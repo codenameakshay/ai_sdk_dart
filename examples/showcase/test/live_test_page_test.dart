@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -9,6 +10,7 @@ import 'package:open_intelligent_ui_chat/open_intelligent_ui_chat.dart';
 import 'package:open_intelligent_ui_core/open_intelligent_ui_core.dart';
 import 'package:showcase/demo.dart';
 import 'package:showcase/live_test.dart';
+import 'package:showcase/live_test_page.dart';
 import 'package:showcase/theme.dart';
 import 'package:showcase/trips.dart';
 
@@ -24,6 +26,27 @@ class _Files extends CachingAssetBundle {
   @override
   Future<String> loadString(String key, {bool cache = true}) =>
       SynchronousFuture(File('$appFolder/$key').readAsStringSync());
+}
+
+/// The app's files over a network that is slow, or that is down at first.
+class _Network extends _Files {
+  /// Lets every waiting file arrive.
+  Completer<void>? delay;
+  var isDown = false;
+
+  @override
+  Future<ByteData> load(String key) async {
+    await delay?.future;
+    if (isDown) throw FlutterError('$key did not load');
+    return super.load(key);
+  }
+
+  // The cache of the app's own bundle, which also keeps failures.
+  @override
+  Future<String> loadString(String key, {bool cache = true}) => cache
+      ? _cache.putIfAbsent(key, () => loadString(key, cache: false))
+      : load(key).then((data) => utf8.decode(Uint8List.sublistView(data)));
+  final _cache = <String, Future<String>>{};
 }
 
 void main() {
@@ -44,17 +67,76 @@ void main() {
   });
 
   test('spreads the text between the two measured times', () {
-    final answer = TestAnswer.fromJson(
-      jsonEncode({
-        'model': 'm',
-        'text': '0123456789',
-        'firstTextMs': 1000,
-        'totalMs': 2000,
-      }),
-    );
+    final answer = TestAnswer.fromJson(const {
+      'model': 'm',
+      'text': '0123456789',
+      'firstTextMs': 1000,
+      'totalMs': 2000,
+    });
     expect(answer.at(const Duration(milliseconds: 999)), '');
     expect(answer.at(const Duration(milliseconds: 1500)), '01234');
     expect(answer.at(const Duration(milliseconds: 2000)), '0123456789');
+  });
+
+  test('never shows half an emoji', () {
+    final answer = TestAnswer.fromJson(const {
+      'model': 'm',
+      'text': 'a🎉b',
+      'firstTextMs': 0,
+      'totalMs': 4,
+    });
+    expect(
+      [for (var ms = 0; ms <= 4; ms++) answer.at(Duration(milliseconds: ms))],
+      ['', 'a', 'a', 'a🎉', 'a🎉b'],
+    );
+  });
+
+  testWidgets('a model that is chosen again while it loads plays once', (
+    tester,
+  ) async {
+    final network = _Network();
+    final test = (await tester.runAsync(() => LiveTest.load(network)))!;
+    network.delay = Completer();
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: lightTheme,
+        home: TestAnswerPage(
+          test: test,
+          question: test.questions.first,
+          model: TripModel.claude,
+        ),
+      ),
+    );
+    await tester.tap(find.text('Gemini'));
+    await tester.pump();
+    await tester.tap(find.text('Claude').last);
+    await tester.pump();
+    network.delay!.complete();
+    await tester.settle();
+    await tester.tapText('Show it now');
+    expect(find.textContaining('claude-haiku-5-5, the only try'), findsOne);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('files that do not load can be loaded again', (tester) async {
+    final network = _Network()..isDown = true;
+    final trips = recordedTrips();
+    await tester.pumpShowcase(trips, assets: network);
+    await tester.tapText('More questions');
+    expect(find.textContaining('did not load'), findsOneWidget);
+    network.isDown = false;
+    await tester.tapText('Try again');
+    expect(find.textContaining('did not load'), findsNothing);
+
+    network.isDown = true;
+    await tester.tapText(liveTest.questions.first.text);
+    expect(find.textContaining('did not load'), findsOneWidget);
+    network.isDown = false;
+    await tester.tapText('Try again');
+    expect(find.textContaining('did not load'), findsNothing);
+    await tester.tapText('Show it now');
+    expect(find.textContaining('the only try'), findsOneWidget);
+    await tester.closeShowcase(trips);
   });
 
   testWidgets('opens from the empty page, and plays a bad answer', (

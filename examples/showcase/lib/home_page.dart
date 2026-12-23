@@ -51,8 +51,10 @@ class _HomePageState extends State<HomePage> {
     if (event is! KeyDownEvent ||
         event.logicalKey != LogicalKeyboardKey.escape ||
         !_trips.chat.isLoading ||
-        // Escape is for the drawer while it is open.
-        _scaffold.currentState?.isDrawerOpen == true ||
+        // Escape is for the drawer while it is open. One that was open when the
+        // window became wide still counts as open.
+        (_scaffold.currentState!.hasDrawer &&
+            _scaffold.currentState!.isDrawerOpen) ||
         ModalRoute.of(context)?.isCurrent != true) {
       return false;
     }
@@ -78,6 +80,8 @@ class _HomePageState extends State<HomePage> {
       ..showSnackBar(
         SnackBar(
           content: Text('Deleted “${trip.title}”'),
+          // It covers the question field, so it must not stay.
+          persist: false,
           action: SnackBarAction(
             label: 'Undo',
             onPressed: () => _trips.undoDelete(trip),

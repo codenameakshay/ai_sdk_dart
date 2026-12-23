@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
@@ -20,6 +21,21 @@ final recordings = {
   for (final model in TripModel.values)
     model: Recording.fromJson(recordingText(model)),
 };
+
+/// Trips that play Claude's recording after [change] has changed its JSON.
+Trips changedTrips(void Function(Map<String, dynamic> recording) change) {
+  final recording =
+      jsonDecode(recordingText(TripModel.claude)) as Map<String, dynamic>;
+  change(recording);
+  return Trips(
+    storage: MemoryTripStorage(),
+    recordings: {
+      ...recordings,
+      TripModel.claude: Recording.fromJson(jsonEncode(recording)),
+    },
+    replaySpeed: double.infinity,
+  );
+}
 
 /// The program that [model] wrote for [key].
 String recordedText(TripModel model, String key) => [

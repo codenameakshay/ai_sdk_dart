@@ -47,7 +47,7 @@ The keys stay in the server. The app knows only the token.
 | "What will it cost?", then drag a slider | The total and its parts follow. No model call |
 | "Add it to my calendar" | The app lists the events and waits for Approve or Deny |
 | The `<>` button | Shows the program that the model wrote, as it arrives |
-| "More questions" on the first page | 50 other questions with the answers of both models, also the bad ones |
+| "More questions" on the first page, without a server | 50 other questions with the answers of both models, also the bad ones |
 
 The prices are guesses of the model. The calendar is a sample in the memory of the
 server.
@@ -140,7 +140,9 @@ GOOGLE_API_KEY=... dart run tool/record.dart gemini
 ```
 
 This asks each model 25 questions, up to three times each, and prints the reason for
-each refusal and the cost. To ask for less:
+each refusal and the cost. A calendar question can come more often: each approval
+counts once, so a bad answer after it needs a new question. The file is written after
+every answer. If the recorder stops halfway, go on with `missing`. To ask for less:
 
 | Command | What it records |
 | --- | --- |

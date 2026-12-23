@@ -2,6 +2,8 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:showcase/program_panel.dart';
 
 import 'support.dart';
 
@@ -44,6 +46,19 @@ Set<int> _characters(File font) {
 }
 
 void main() {
+  testWidgets('a program uses the symbol fonts of the theme', (tester) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: ThemeData(fontFamilyFallback: const ['Symbols']),
+        home: const Material(
+          child: ProgramView(program: 'root = Text("≈")', isStreaming: false),
+        ),
+      ),
+    );
+    final text = tester.widget<SelectableText>(find.byType(SelectableText));
+    expect(text.style!.fontFamilyFallback, contains('Symbols'));
+  });
+
   // The web app has no other fonts: it would load them from Google, or show a
   // box where it can't.
   test('the bundled fonts have every character of the stored answers', () {

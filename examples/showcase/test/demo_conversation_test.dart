@@ -110,6 +110,31 @@ void main() {
     await tester.closeShowcase(trips);
   });
 
+  testWidgets('offers only questions that have a recorded answer', (
+    tester,
+  ) async {
+    final trips = changedTrips((recording) {
+      for (final key in ['cost/first', 'calendar/first']) {
+        (recording['answers'] as Map).remove(key);
+        (recording['unanswered'] as Map)[key] = ['bad', 'bad', 'bad'];
+      }
+    });
+    await tester.pumpShowcase(trips);
+    await tester.tapText(planPrompt);
+    await tester.tapText(costPrompt);
+    expect(find.textContaining('was asked 3 times'), findsOneWidget);
+    expect(
+      [
+        for (final button in tester.widgetList<QuestionButton>(
+          find.byType(QuestionButton),
+        ))
+          button.question,
+      ],
+      [planPrompt],
+    );
+    await tester.closeShowcase(trips);
+  });
+
   testWidgets('dragging a slider changes the total without a new answer, and '
       'the trip remembers it', (tester) async {
     final trips = recordedTrips();
@@ -308,6 +333,17 @@ void main() {
     await tester.closeShowcase(trips);
   });
 
+  testWidgets('counts more than twenty tries', (tester) async {
+    final trips = changedTrips((recording) {
+      final plan = (recording['answers'] as Map)['plan'] as Map;
+      plan['refused'] = List.filled(20, 'bad');
+    });
+    await tester.pumpShowcase(trips);
+    await tester.tapText(planPrompt);
+    expect(find.textContaining(', 21st try'), findsOneWidget);
+    await tester.closeShowcase(trips);
+  });
+
   testWidgets('says how long trips are kept', (tester) async {
     final kept = recordedTrips(storage: _KeepingStorage());
     await tester.pumpShowcase(kept, size: const Size(1280, 800));
@@ -334,6 +370,26 @@ void main() {
     expect(find.text('Ask again'), findsOneWidget);
     await tester.closeShowcase(trips);
   });
+
+  testWidgets(
+    'Escape stops an answer after the window became wide with an open '
+    'drawer',
+    (tester) async {
+      final trips = recordedTrips(speed: 1);
+      await tester.pumpShowcase(trips, size: const Size(900, 800));
+      await tester.tap(find.byTooltip('Open navigation menu'));
+      await tester.settle();
+      tester.view.physicalSize = const Size(1300, 800);
+      await tester.settle();
+      await tester.tap(find.text(planPrompt));
+      await tester.settle();
+      expect(trips.chat.isLoading, isTrue);
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await tester.settle();
+      expect(find.text('You stopped this answer.'), findsOneWidget);
+      await tester.closeShowcase(trips);
+    },
+  );
 
   testWidgets('map tiles wait until the map has come to rest', (tester) async {
     final trips = recordedTrips();
@@ -387,6 +443,24 @@ void main() {
     await tester.tap(find.text('Undo'));
     await tester.settle();
     expect(trips.saved, hasLength(1));
+    await tester.closeShowcase(trips);
+  });
+
+  testWidgets('the offer to undo leaves the question field after a while', (
+    tester,
+  ) async {
+    final trips = recordedTrips();
+    await tester.pumpShowcase(trips);
+    await tester.tapText(planPrompt);
+    await tester.settle();
+    await tester.tap(find.byTooltip('Open navigation menu'));
+    await tester.settle();
+    await tester.tap(find.byTooltip(RegExp('^Delete ')));
+    await tester.settle();
+    expect(find.text('Undo'), findsOneWidget);
+    await tester.pump(const Duration(seconds: 5));
+    await tester.settle();
+    expect(find.text('Undo'), findsNothing);
     await tester.closeShowcase(trips);
   });
 

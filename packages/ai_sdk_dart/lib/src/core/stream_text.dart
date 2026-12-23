@@ -45,6 +45,17 @@ export 'streaming/stream_text_types.dart';
 ///   print(chunk);
 /// }
 /// ```
+///
+/// [stopOnToolWithoutExecute] says what to do when the model calls a tool that
+/// has no `execute`. With false, the default, the call gets the error result
+/// "Tool has no executor." and the loop goes on. With true, the run stops
+/// after the step, whatever [stopWhen] and [maxSteps] say, so that the app
+/// can run the tool: the call is in `toolCalls` and has no result, and the
+/// other tools of the step still run. To go on, call again with the messages
+/// so far, `responseMessages`, and a tool message with the result of each such
+/// call. The approval policy of a tool without `execute` is then ignored,
+/// because the app decides when to run it. Not for the chats of
+/// `ai_sdk_server`, which refuses results that a client adds.
 Future<StreamTextResult<TOutput>> streamText<TOutput>({
   required LanguageModelV4 model,
   String? instructions,
@@ -64,6 +75,7 @@ Future<StreamTextResult<TOutput>> streamText<TOutput>({
   LanguageModelV4ToolChoice? toolChoice,
   int maxSteps = 1,
   int maxToolConcurrency = 1,
+  bool stopOnToolWithoutExecute = false,
   List<StopCondition> stopConditions = const [],
   Object? stopWhen, // StopCondition | List<StopCondition>
   List<LanguageModelV4ToolApprovalResponse> toolApprovalResponses = const [],
@@ -465,6 +477,7 @@ Future<StreamTextResult<TOutput>> streamText<TOutput>({
         final localToolResults = <LanguageModelV4ToolResultPart>[];
         final stepApprovalRequests = <LanguageModelV4ToolApprovalRequestPart>[];
         final stepContent = <LanguageModelV4ContentPart>[];
+        var leftToApp = false;
         final textRunsById = <String, List<({int index, StringBuffer text})>>{};
         final toolInputBuffers = <String, StringBuffer>{};
         final toolInputNames = <String, String>{};
@@ -882,6 +895,34 @@ Future<StreamTextResult<TOutput>> streamText<TOutput>({
               calls: executableCalls,
               maxConcurrency: maxToolConcurrency,
               abortSignal: scope.signal,
+              onResult: (index, execution) {
+                // The run may have ended while this call was still settling.
+                if (isTerminal) return;
+                if (execution.toolResult case final toolResult?) {
+                  fullController.add(
+                    StreamTextToolResultEvent(
+                      toolResult: toolResult,
+                      preliminary: false,
+                    ),
+                  );
+                  onChunk?.call(
+                    StreamTextToolResultChunk(
+                      toolResult: toolResult,
+                      preliminary: false,
+                    ),
+                  );
+                }
+                if (execution.toolError case final error?) {
+                  final call = executableCalls[index];
+                  fullController.add(
+                    StreamTextToolErrorEvent(
+                      toolCallId: call.toolCallId,
+                      toolName: call.toolName,
+                      error: error,
+                    ),
+                  );
+                }
+              },
               execute: (call) => executeToolCall(
                 tools: toolSelection.exposedTools,
                 call: call,
@@ -902,6 +943,7 @@ Future<StreamTextResult<TOutput>> streamText<TOutput>({
                 generationContext: generationContext ?? runtimeContext,
                 runtimeContext: runtimeContext,
                 requireExactApprovalBinding: true,
+                leaveToAppWithoutExecutor: stopOnToolWithoutExecute,
                 onToolCallStart:
                     onToolExecutionStart ?? experimentalOnToolCallStart,
                 onToolCallFinish:
@@ -930,13 +972,8 @@ Future<StreamTextResult<TOutput>> streamText<TOutput>({
               ),
             ),
           );
-          for (
-            var executionIndex = 0;
-            executionIndex < executions.length;
-            executionIndex++
-          ) {
-            final call = executableCalls[executionIndex];
-            final execution = executions[executionIndex];
+          for (final execution in executions) {
+            leftToApp |= execution.isLeftToApp;
             if (execution.approvalRequest != null) {
               stepApprovalRequests.add(execution.approvalRequest!);
               stepContent.add(execution.approvalRequest!);
@@ -944,27 +981,6 @@ Future<StreamTextResult<TOutput>> streamText<TOutput>({
             if (execution.toolResult != null) {
               stepToolResults.add(execution.toolResult!);
               localToolResults.add(execution.toolResult!);
-              fullController.add(
-                StreamTextToolResultEvent(
-                  toolResult: execution.toolResult!,
-                  preliminary: false,
-                ),
-              );
-              onChunk?.call(
-                StreamTextToolResultChunk(
-                  toolResult: execution.toolResult!,
-                  preliminary: false,
-                ),
-              );
-            }
-            if (execution.toolError != null) {
-              fullController.add(
-                StreamTextToolErrorEvent(
-                  toolCallId: call.toolCallId,
-                  toolName: call.toolName,
-                  error: execution.toolError!,
-                ),
-              );
             }
           }
         }
@@ -1046,7 +1062,7 @@ Future<StreamTextResult<TOutput>> streamText<TOutput>({
           ),
           conditions: allStopConditions,
         );
-        if (shouldStop) {
+        if (shouldStop || leftToApp) {
           break;
         }
       }

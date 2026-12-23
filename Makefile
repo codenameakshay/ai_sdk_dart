@@ -31,6 +31,7 @@ DART_APP     := examples/basic
 DART_EXAMPLES := examples/remote_backend examples/showcase/server
 SHOWCASE_APP := examples/showcase
 GALLERY_APP  := packages/open_intelligent_ui/example
+SITE_BUILD   := $(CURDIR)/build/site
 
 # Pure-Dart packages (test/analyze order). Publish order is separate below
 # since publish order matters (dependencies before dependents).
@@ -73,7 +74,7 @@ endif
 .PHONY: all get run run-web run-advanced run-advanced-web run-basic run-mcp \
         test test-web test-examples analyze format format-check dry-run publish help \
         coverage coverage-check benchmark catalog-check test-mcp-reference \
-        test-openui-conformance
+        test-openui-conformance site site-pictures
 
 all: help
 
@@ -124,7 +125,7 @@ test:
 	TZ=UTC $(DART) test $(foreach p,$(DART_PKGS),packages/$(p)/test/)
 	$(FLUTTER) test $(foreach p,$(FLUTTER_PKGS),packages/$(p)/)
 	$(DART) --enable-asserts run $(DART_APP)/test/client_lifetime_test.dart
-	$(FLUTTER) test $(FLUTTER_APP)/test/ $(ADVANCED_APP)/test/ $(GALLERY_APP)/test/ $(SHOWCASE_APP)/test/
+	$(FLUTTER) test $(FLUTTER_APP)/test/ $(ADVANCED_APP)/test/ $(GALLERY_APP)/test/ $(SHOWCASE_APP)/test/ site/test/
 	$(FLUTTER) test --dart-define=OPENAI_API_KEY=fixture --dart-define=ANTHROPIC_API_KEY=fixture --dart-define=GOOGLE_API_KEY=fixture $(ADVANCED_APP)/test/provider_lifecycle_test.dart $(ADVANCED_APP)/test/media_page_lifetime_test.dart $(ADVANCED_APP)/test/media_picker_lifetime_test.dart
 	$(DART) test $(foreach p,$(DART_EXAMPLES),$(p)/test/)
 
@@ -140,7 +141,7 @@ test-openui-conformance:
 ## Run the example tests only (CI pairs this with coverage-check)
 test-examples:
 	$(DART) --enable-asserts run $(DART_APP)/test/client_lifetime_test.dart
-	$(FLUTTER) test $(FLUTTER_APP)/test/ $(ADVANCED_APP)/test/ $(GALLERY_APP)/test/ $(SHOWCASE_APP)/test/
+	$(FLUTTER) test $(FLUTTER_APP)/test/ $(ADVANCED_APP)/test/ $(GALLERY_APP)/test/ $(SHOWCASE_APP)/test/ site/test/
 	$(FLUTTER) test --dart-define=OPENAI_API_KEY=fixture --dart-define=ANTHROPIC_API_KEY=fixture --dart-define=GOOGLE_API_KEY=fixture $(ADVANCED_APP)/test/provider_lifecycle_test.dart $(ADVANCED_APP)/test/media_page_lifetime_test.dart $(ADVANCED_APP)/test/media_picker_lifetime_test.dart
 	$(DART) test $(foreach p,$(DART_EXAMPLES),$(p)/test/)
 
@@ -171,11 +172,23 @@ coverage-check:
 
 ## Format all Dart source files
 format:
-	$(DART) format packages/ examples/ tool/
+	$(DART) format packages/ examples/ tool/ site/
 
 ## Verify formatting without writing changes
 format-check:
-	$(DART) format --output=none --set-exit-if-changed packages/ examples/ tool/
+	$(DART) format --output=none --set-exit-if-changed packages/ examples/ tool/ site/
+
+# ── Demo site ─────────────────────────────────────────────────────────────────
+
+## Build the demo site in build/site and check its links and what it loads
+site:
+	rm -rf "$(SITE_BUILD)"
+	cd $(SHOWCASE_APP) && $(FLUTTER) build web --wasm --no-web-resources-cdn --base-href /ai_sdk_dart/demo/ --output "$(SITE_BUILD)/demo"
+	$(DART) tool/site.dart
+
+## Take the site's pictures and icons again from build/site (needs Chrome)
+site-pictures:
+	$(DART) tool/site_pictures.dart
 
 # ── Publish ───────────────────────────────────────────────────────────────────
 
@@ -218,6 +231,8 @@ help:
 	@echo "  make format-check      Verify Dart formatting without writing changes"
 	@echo "  make dry-run           pub publish --dry-run for all packages"
 	@echo "  make publish           pub publish for all packages (run dry-run first)"
+	@echo "  make site              Build the demo site in build/site and check it"
+	@echo "  make site-pictures     Take the demo site's pictures again (needs Chrome)"
 	@echo "  make benchmark         Run the structured-stream benchmark"
 	@echo ""
 	@echo "  Required env vars (set before running):"

@@ -1,0 +1,361 @@
+/* The colours are those of examples/showcase/lib/theme.dart. */
+:root {
+  color-scheme: light dark;
+  --paper: #f8faf6;
+  --low: #f1f5ee;
+  --ink: #17201a;
+  --muted: #4b574e;
+  --line: #d2dace;
+  --accent: #1b6145;
+  --on-accent: #ffffff;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --paper: #111612;
+    --low: #171d18;
+    --ink: #e6ebe4;
+    --muted: #aeb9b0;
+    --line: #343e36;
+    --accent: #8fd3ae;
+    --on-accent: #06301d;
+  }
+}
+
+@font-face {
+  font-family: Figtree;
+  src: url("demo/assets/assets/fonts/Figtree.ttf") format("truetype");
+  font-weight: 300 900;
+  font-display: swap;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html {
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+}
+
+body {
+  max-width: 77.5rem;
+  margin: 0 auto;
+  padding: 0 clamp(1rem, 4vw, 2.5rem);
+  background: var(--paper);
+  color: var(--ink);
+  font: 1.0625rem/1.55 Figtree, system-ui, sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+
+h1,
+h2,
+h3,
+p,
+pre,
+dl,
+dd,
+ul,
+figure {
+  margin: 0;
+}
+
+h1,
+h2,
+h3 {
+  letter-spacing: -0.02em;
+  line-height: 1.15;
+  text-wrap: balance;
+}
+
+h1 {
+  font-size: clamp(2.25rem, 1.5rem + 3vw, 3.5rem);
+  font-weight: 700;
+}
+
+h2 {
+  font-size: 1.75rem;
+  font-weight: 700;
+}
+
+h3 {
+  font-size: 1.1875rem;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+
+p,
+dd {
+  max-width: 65ch;
+  text-wrap: pretty;
+}
+
+a {
+  color: var(--accent);
+  text-underline-offset: 0.2em;
+  text-decoration-thickness: 1px;
+}
+
+a:hover {
+  text-decoration-thickness: 2px;
+}
+
+:focus-visible {
+  outline: 3px solid var(--accent);
+  outline-offset: 3px;
+  border-radius: 4px;
+}
+
+.skip {
+  position: absolute;
+  left: -100vw;
+}
+
+.skip:focus {
+  left: 1rem;
+  top: 1rem;
+  padding: 0.75rem 1rem;
+  background: var(--paper);
+}
+
+.bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  column-gap: 1.5rem;
+  padding: 0.75rem 0;
+}
+
+.bar a {
+  display: inline-block;
+  padding: 0.6rem 0;
+  color: var(--ink);
+  text-decoration: none;
+}
+
+.bar a:hover {
+  text-decoration: underline;
+}
+
+.bar .name {
+  font-weight: 700;
+}
+
+.bar nav {
+  display: flex;
+  flex-wrap: wrap;
+  column-gap: 1.5rem;
+}
+
+section {
+  padding: clamp(2.5rem, 6vw, 4.5rem) 0;
+  border-top: 1px solid var(--line);
+}
+
+.hero {
+  display: grid;
+  gap: 2.5rem;
+  padding-top: clamp(1.5rem, 4vw, 3.5rem);
+  border-top: 0;
+}
+
+.pitch {
+  display: grid;
+  gap: 1.5rem;
+  align-content: start;
+}
+
+.lead {
+  color: var(--muted);
+  font-size: 1.1875rem;
+}
+
+.try {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.75rem 1.125rem;
+}
+
+.try span {
+  color: var(--muted);
+  font-size: 1rem;
+}
+
+.button {
+  padding: 0.75rem 1.5rem;
+  border-radius: 2rem;
+  background: var(--accent);
+  color: var(--on-accent);
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.button:hover {
+  text-decoration: underline;
+}
+
+.button:focus-visible {
+  border-radius: 2rem;
+}
+
+figure picture {
+  display: block;
+}
+
+figure img {
+  display: block;
+  width: 100%;
+  height: auto;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+}
+
+figcaption,
+.note {
+  color: var(--muted);
+  font-size: 0.9375rem;
+}
+
+figcaption {
+  margin-top: 0.75rem;
+}
+
+strong {
+  color: var(--ink);
+  font-weight: 600;
+}
+
+code {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 0.9em;
+}
+
+pre {
+  overflow-x: auto;
+  padding: 1rem 1.125rem;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--low);
+  line-height: 1.55;
+}
+
+pre code {
+  font-size: 0.8125rem;
+}
+
+/* Commands wrap, so that a phone shows all of them. */
+.command {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.install code {
+  font-size: 0.875rem;
+  user-select: all;
+}
+
+.samples,
+.pair {
+  display: grid;
+  gap: 2.5rem;
+  margin-top: 1.75rem;
+}
+
+/* A long line of code scrolls in its box, not the page. */
+.samples > div,
+.pitch,
+.pitch > *,
+figure {
+  min-width: 0;
+}
+
+.samples > div {
+  display: grid;
+  gap: 0.875rem;
+  align-content: start;
+}
+
+.box,
+.questions {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 24rem), 1fr));
+  column-gap: 3rem;
+  margin-top: 1rem;
+}
+
+.box div {
+  padding: 1.125rem 0;
+  border-bottom: 1px solid var(--line);
+}
+
+.box dt {
+  font-weight: 600;
+}
+
+.box dd {
+  color: var(--muted);
+}
+
+.questions {
+  row-gap: 1.75rem;
+  margin-top: 1.75rem;
+}
+
+.questions p {
+  margin-top: 0.375rem;
+}
+
+footer {
+  padding: 1.25rem 0 2.5rem;
+  border-top: 1px solid var(--line);
+}
+
+footer ul {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 1.75rem;
+  padding: 0;
+  list-style: none;
+}
+
+footer a {
+  display: inline-block;
+  padding: 0.6rem 0;
+}
+
+.missing {
+  display: grid;
+  gap: 1.25rem;
+  justify-items: start;
+  align-content: center;
+  min-height: 80vh;
+}
+
+@media (min-width: 60rem) {
+  .hero {
+    grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
+    gap: 3.5rem;
+  }
+
+  .samples {
+    grid-template-columns: minmax(0, 7fr) minmax(0, 5fr);
+    gap: 3rem;
+  }
+
+  .pair {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 3rem;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .button {
+    transition: scale 120ms ease-out;
+  }
+
+  .button:active {
+    scale: 0.97;
+  }
+}

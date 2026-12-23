@@ -54,8 +54,8 @@ typedef MarkdownFenceBuilder =
 @immutable
 final class OpenUiServices {
   const OpenUiServices({
-    Future<void> Function(Uri url)? openUrl,
-    Future<void> Function(String text)? copyText,
+    this._openUrl,
+    this._copyText,
     this.searchImages,
     this.streetRoute,
     this.mapTiles,
@@ -64,8 +64,7 @@ final class OpenUiServices {
     this.icons,
     this.fontFamily,
     this.markdownFences,
-  }) : _openUrl = openUrl,
-       _copyText = copyText;
+  });
 
   /// The Referer native YouTube embeds send, such as https://com.example.app.
   final String? embedReferrer;

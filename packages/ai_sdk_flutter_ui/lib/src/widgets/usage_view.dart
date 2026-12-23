@@ -1,5 +1,5 @@
 import 'package:ai_sdk_provider/ai_sdk_provider.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import 'material_host.dart';
 

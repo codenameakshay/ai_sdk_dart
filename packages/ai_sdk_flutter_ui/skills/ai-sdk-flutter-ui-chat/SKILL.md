@@ -65,13 +65,16 @@ class MyApp extends StatelessWidget {
 - `AiChatScaffold.conversation` disposes its controller when it leaves the
   tree. With tabs, keep it in an `IndexedStack`, or pass
   `disposeConversationController: false` and dispose it yourself.
-- In an app that imports `material_ui`, the chat uses Flutter's default colors
-  and English labels until you add this to `MaterialApp`:
-  `builder: (context, child) => MaterialUiCompatibilityBridge(child: child!)`
-  (marked deprecated because it is temporary; add
-  `// ignore: deprecated_member_use`). In an app that imports
-  `package:flutter/material.dart` (including older Flutter), use that import in
-  the snippets instead and skip the bridge.
+- The chat uses the colors and the language of an app that imports
+  `material_ui`. Add no wrapper. If the app has a `MaterialUiCompatibilityBridge`
+  only for this chat, remove it.
+- An app that still imports `package:flutter/material.dart` can keep that import.
+  There the chat works with Flutter's default colors and English labels. To use
+  the app's own, copy the `MaterialUiWrapper` from
+  https://github.com/codenameakshay/ai_sdk_dart/blob/main/docs/material-ui.md
+  into the app.
+- The chat needs Flutter 3.44 or later. If the app has no `material_ui` yet, the
+  snippets here need `flutter pub add material_ui`.
 
 ## A tool that changes something in the app
 
@@ -168,5 +171,6 @@ void main() {
 
 - Send and wait inside `tester.runAsync`. This works for both kinds of chat.
   With a `ChatController`, `pumpAndSettle` times out without it.
-- Look for `EditableText`. In a `material_ui` app, `find.byType(TextField)`
-  does not find the chat's field, because that is another `TextField` class.
+- Look for `EditableText`. In a test that imports
+  `package:flutter/material.dart`, `find.byType(TextField)` does not find the
+  chat's field, because that is another `TextField` class.

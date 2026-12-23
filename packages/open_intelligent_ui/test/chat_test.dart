@@ -11,7 +11,7 @@ import 'package:ai_sdk_openui/ai_sdk_openui.dart'
         OpenUiMessageDone,
         buildActionUserMessage;
 import 'package:ai_sdk_provider/ai_sdk_provider.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:open_intelligent_ui_core/open_intelligent_ui_core.dart' as core;
 import 'package:open_intelligent_ui/chat.dart';

@@ -17,6 +17,8 @@ dev_dependencies:
     path: packages/ai_sdk_openai
   ai_sdk_provider:
     path: packages/ai_sdk_provider
+  # Its ink shader, for widget tests that run from this directory.
+  material_ui: ^1.0.0
 
 workspace:
   - packages/ai_sdk_provider

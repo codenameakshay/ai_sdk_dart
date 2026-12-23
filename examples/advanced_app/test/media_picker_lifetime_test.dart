@@ -4,7 +4,7 @@ import 'dart:io';
 import 'package:advanced_app/config.dart';
 import 'package:advanced_app/pages/multimodal_page.dart';
 import 'package:advanced_app/pages/stt_page.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 

@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ai_sdk_flutter_ui/ai_sdk_flutter_ui.dart' show ChatController;
 import 'package:open_intelligent_ui/chat.dart';

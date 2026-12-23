@@ -18,12 +18,14 @@ screenshots:
 resolution: workspace
 
 environment:
-  sdk: ^3.11.1
-  flutter: ">=3.41.3"
+  sdk: ^3.12.0
+  flutter: ">=3.44.0"
 
 dependencies:
   flutter:
     sdk: flutter
+  cupertino_ui: ^1.0.0
+  material_ui: ^1.0.0
   ai_sdk_dart:
     # ignore: invalid_dependency
     path: ../ai_sdk_dart

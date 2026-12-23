@@ -70,7 +70,7 @@ ifdef GOOGLE_API_KEY
 endif
 
 .PHONY: all get run run-web run-advanced run-advanced-web run-basic run-mcp \
-        test test-web test-examples analyze format format-check dry-run publish help \
+        test test-dart test-web test-examples analyze format format-check dry-run publish help \
         coverage coverage-check benchmark catalog-check test-mcp-reference \
         test-openui-conformance
 
@@ -136,6 +136,11 @@ test-openui-conformance:
 	npm ci --ignore-scripts --prefix packages/ai_sdk_openui/tool/conformance
 	cd packages/ai_sdk_openui && node tool/conformance/run.mjs test/fixtures/spec.json conformance/vectors.json
 
+## Analyze and test the pure Dart packages only (CI runs it on their lowest Dart)
+test-dart:
+	$(DART) analyze --fatal-infos $(foreach p,$(DART_PKGS),packages/$(p)/lib)
+	TZ=UTC $(DART) test $(foreach p,$(DART_PKGS),packages/$(p)/test/)
+
 ## Run the example tests only (CI pairs this with coverage-check)
 test-examples:
 	$(DART) --enable-asserts run $(DART_APP)/test/client_lifetime_test.dart
@@ -145,7 +150,7 @@ test-examples:
 
 ## Run one analyzer over the whole workspace (packages, examples, tool)
 analyze:
-	$(DART) tool/analyze.dart
+	$(DART) analyze --fatal-infos
 
 ## Run the structured-stream benchmark and print JSON results
 benchmark:
@@ -211,6 +216,7 @@ help:
 	@echo "  make run-mcp           Run the MCP CLI demo (works without a key)"
 	@echo "  make test              Run all package tests"
 	@echo "  make test-web          Run the OpenUI engine tests on dart2js (Node)"
+	@echo "  make test-dart         Analyze and test the pure Dart packages only"
 	@echo "  make test-examples     Run the example app tests only"
 	@echo "  make analyze           Run dart analyze across all packages"
 	@echo "  make format            Format all Dart source files"

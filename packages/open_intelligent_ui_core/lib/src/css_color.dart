@@ -4,7 +4,7 @@ import 'dart:ui' as ui;
 import 'dart:ui';
 
 import 'package:flutter/foundation.dart' show listEquals;
-import 'package:flutter/material.dart' show Colors;
+import 'package:material_ui/material_ui.dart' show Colors;
 import 'package:flutter/painting.dart' show Gradient;
 
 /// Parses a CSS color: hex (`#rgb`, `#rgba`, `#rrggbb`, `#rrggbbaa`),
@@ -569,9 +569,8 @@ final class CssGradient extends Gradient {
     required this.repeating,
     this.angle,
     this.corner = Offset.zero,
-    _Radial? radial,
-  }) : _radial = radial,
-       super(colors: [for (final s in _stops) s.color]);
+    this._radial,
+  }) : super(colors: [for (final s in _stops) s.color]);
 
   final List<_Stop> _stops;
   final bool repeating;

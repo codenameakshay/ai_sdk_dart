@@ -4,18 +4,19 @@ import 'package:ai_sdk_dart/ai_sdk_dart.dart';
 import 'package:ai_sdk_flutter_ui/ai_sdk_flutter_ui.dart';
 import 'package:ai_sdk_flutter_ui/src/widgets/material_host.dart';
 import 'package:ai_sdk_provider/ai_sdk_provider.dart';
-import 'package:flutter/cupertino.dart'
+import 'package:cupertino_ui/cupertino_ui.dart'
     show CupertinoApp, CupertinoThemeData, DefaultCupertinoLocalizations;
 import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
-import 'package:flutter/material.dart';
+// An app that has not moved to material_ui yet.
+// ignore: deprecated_member_use
+import 'package:flutter/material.dart' as old;
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../helpers.dart';
 
-/// An app without the theme, localizations and Material of
-/// package:flutter/material.dart, as an app that uses material_ui is to our
-/// widgets.
+/// An app without the theme, localizations and Material of material_ui.
 Widget _bareApp(
   Widget child, {
   Locale locale = const Locale('en'),
@@ -33,6 +34,13 @@ Widget _bareApp(
   ),
 );
 
+/// An app that still uses package:flutter/material.dart.
+Widget _oldApp(Widget child, {Brightness brightness = Brightness.light}) =>
+    old.MaterialApp(
+      theme: old.ThemeData(brightness: brightness),
+      home: old.Scaffold(body: Center(child: child)),
+    );
+
 Widget _materialApp(Widget child) => MaterialApp(
   home: Scaffold(body: Center(child: child)),
 );
@@ -48,13 +56,15 @@ ModelMessage _assistant(List<LanguageModelV4ContentPart> parts) =>
 
 /// Opens the text menu as the platform does, and expects it to show.
 Future<void> _openMenu(WidgetTester tester, Finder text) async {
+  // On the first letter: next to the text, some versions of Flutter select
+  // nothing and open no menu.
+  final letter = tester.getTopLeft(text) + const Offset(6, 6);
   if (defaultTargetPlatform == TargetPlatform.android ||
       defaultTargetPlatform == TargetPlatform.iOS) {
-    // On the first letter: a press on empty space selects nothing.
-    await tester.longPressAt(tester.getTopLeft(text) + const Offset(6, 6));
+    await tester.longPressAt(letter);
   } else {
     final mouse = await tester.startGesture(
-      tester.getCenter(text),
+      letter,
       kind: PointerDeviceKind.mouse,
       buttons: kSecondaryButton,
     );
@@ -189,7 +199,7 @@ void main() {
   _families.forEach((name, family) {
     final (build, use) = family;
 
-    testWidgets('$name works in an app without the old Material library', (
+    testWidgets('$name works in an app without any Material library', (
       tester,
     ) async {
       await tester.pumpWidget(_bareApp(build()));
@@ -198,7 +208,22 @@ void main() {
       expect(tester.takeException(), isNull);
     });
 
-    testWidgets('$name is unchanged in an app that uses it', (tester) async {
+    for (final brightness in Brightness.values) {
+      testWidgets('$name works in a ${brightness.name} app on the old Material '
+          'library', (tester) async {
+        await tester.pumpWidget(_oldApp(build(), brightness: brightness));
+        final host = find.byType(MaterialHost).first;
+        final inside = find.descendant(of: host, matching: find.byType(Theme));
+        expect(tester.widget<Theme>(inside.first).data.brightness, brightness);
+        await use(tester);
+        await tester.pumpAndSettle();
+        expect(tester.takeException(), isNull);
+      }, variant: TargetPlatformVariant.all());
+    }
+
+    testWidgets('$name is unchanged in an app that uses material_ui', (
+      tester,
+    ) async {
       await tester.pumpWidget(_materialApp(build()));
       final hosts = find.byType(MaterialHost).evaluate();
       expect(hosts, isNotEmpty);
@@ -219,7 +244,7 @@ void main() {
     });
   });
 
-  testWidgets('a chat works in an app without the old Material library', (
+  testWidgets('a chat works in an app without any Material library', (
     tester,
   ) async {
     final chat = ChatController();
@@ -478,7 +503,7 @@ void main() {
     );
   });
 
-  group('without an old theme', () {
+  group('without a theme', () {
     final page = Column(
       children: [
         const AssistantMessageView(
@@ -677,7 +702,7 @@ void main() {
     );
   });
 
-  group('an old theme stays, and only what is missing is added', () {
+  group('a theme stays, and only what is missing is added', () {
     final theme = ThemeData(
       colorScheme: ColorScheme.fromSeed(seedColor: const Color(0xFF00695C)),
       textTheme: const TextTheme(bodyMedium: TextStyle(fontSize: 19)),
@@ -746,7 +771,7 @@ void main() {
     }
   });
 
-  testWidgets('an old CupertinoApp keeps its own theme', (tester) async {
+  testWidgets('a CupertinoApp keeps its own theme', (tester) async {
     late ThemeData inside, outside;
     await tester.pumpWidget(
       CupertinoApp(
@@ -878,7 +903,7 @@ void main() {
       reason:
           'Pass contextMenuBuilder first, with the helper from '
           'material_host.dart. Flutter opens the menu in the overlay of the '
-          'app, where a material_ui app has no MaterialLocalizations.',
+          'app, where an app on the old library has no MaterialLocalizations.',
     );
   });
 }

@@ -181,7 +181,7 @@ class MyApp extends StatelessWidget {
 
 Run it with `flutter run -d chrome`, or on any device. Send any message, and the app asks you to approve or deny `bookTable`. Approve it, and your function runs: the card shows "Booked for 2." Deny it, and the card shows that the call was refused. The mock says the same either way.
 
-**`material_ui`:** new apps use it since Flutter 3.50. Our widgets work there, and need [one wrapper](https://github.com/codenameakshay/ai_sdk_dart/blob/main/docs/material-ui.md) to use your own colors and language. With an older Flutter, from 3.41.3, import `package:flutter/material.dart` instead.
+This needs Flutter 3.44 or later. Before Flutter 3.50, `flutter create` does not add [`material_ui`](https://pub.dev/packages/material_ui), so run `flutter pub add material_ui` too. Our widgets also work in an app that still uses `package:flutter/material.dart`: see [Moving to 4.0.0 and `material_ui`](https://github.com/codenameakshay/ai_sdk_dart/blob/main/docs/material-ui.md).
 
 ## Ship it without a key in the app
 

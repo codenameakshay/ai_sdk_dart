@@ -2,7 +2,7 @@ import 'dart:ui' as ui;
 
 import 'package:ai_sdk_flutter_ui/src/widgets/source_citations.dart';
 import 'package:ai_sdk_provider/ai_sdk_provider.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 

@@ -295,6 +295,8 @@ version. A minor version can add codes; treat an unknown code with `"severity": 
 | `incomplete` | error | the program ends inside an unfinished statement |
 | `unresolved` | warning | a reference is never defined |
 | `orphaned` | warning | a statement is not reachable from the root |
+| `undeclared-state` | warning | `$name` is read, never declared and written by nothing, while `name` is a statement: `$name` is empty |
+| `unknown-operator` | warning | `**`, which is not an operator: the value is 0. `@Pow(base, exponent)` is one, where the library has it |
 | `too-many-nodes` | error | over `maxNodes`, or over the limits below |
 | `too-deep` | error | over `maxDepth`; reported once |
 | `string-too-long` | error | over `maxStringLength` |
@@ -308,6 +310,10 @@ limit, before it builds it, and reports `too-many-nodes` once for each limit. `s
 program, and `orphaned` is empty. A lang-core `StreamParser` uses the limit of 25,000 until a call gets
 `complete: true`. A lang-core `ParseResult` has these errors in `meta.leftOut` and not in `meta.errors`, because
 lang-core has no code for them; `toJson()` lists both.
+
+lang-core has no `undeclared-state` and no `unknown-operator`. They are in `ParseReport.warnings` and make
+`isClean` false, but a parse result in lang-core's form does not have them. A check that has only a JSON Schema does not know
+which props a control writes, so it does not report a `$name` that is a prop by itself.
 
 ## 6. Conformance vectors
 

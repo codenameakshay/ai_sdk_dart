@@ -225,6 +225,7 @@ final class OpenUiLibrary {
   late final Map<String, Object?> _jsonSchema = _buildJsonSchema();
   late final CompiledSchema compiled = CompiledSchema.fromJsonSchema(
     _jsonSchema,
+    isReactive: isReactive,
   );
 
   /// Whether `component.prop` is a `$binding` prop.
@@ -426,9 +427,13 @@ final class ParseReport {
     for (final e in _result.meta.errors)
       if (!e.isWarning) e.message,
   ];
+
+  /// What does not stop the page, such as `**` or a `$name` that is never
+  /// declared while `name` is a statement: the value there is 0 or empty.
   List<String> get warnings => [
     for (final e in _result.meta.errors)
       if (e.isWarning) e.message,
+    for (final w in _result.meta.warnings) w.message,
   ];
   List<String> get unresolved => List.unmodifiable(_result.meta.unresolved);
   List<String> get orphaned => List.unmodifiable(_result.meta.orphaned);
@@ -436,6 +441,7 @@ final class ParseReport {
       hasRoot &&
       _result.meta.errors.isEmpty &&
       _result.meta.leftOut.isEmpty &&
+      _result.meta.warnings.isEmpty &&
       unresolved.isEmpty &&
       orphaned.isEmpty;
 }

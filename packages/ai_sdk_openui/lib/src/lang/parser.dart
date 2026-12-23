@@ -58,12 +58,19 @@ const reservedCalls = {'Query', 'Mutation'};
 /// The library schema compiled for parsing: component params by name, and
 /// the call registry (built-ins plus library functions and actions).
 final class CompiledSchema {
-  CompiledSchema(this.components, this.calls);
+  CompiledSchema(this.components, this.calls, {this.isReactive});
   final Map<String, List<ParamDef>> components;
   final Map<String, CallDef> calls;
 
+  /// Whether a component writes back into a prop, as an `Input` does. Null when
+  /// it is not known: a JSON Schema does not say it.
+  final bool Function(String component, String prop)? isReactive;
+
   /// lang-core `compileSchema`, from a library JSON Schema document.
-  factory CompiledSchema.fromJsonSchema(JsonSchema schema) {
+  factory CompiledSchema.fromJsonSchema(
+    JsonSchema schema, {
+    bool Function(String component, String prop)? isReactive,
+  }) {
     final defsJson = (schema[r'$defs'] as Map?)?.cast<String, Object?>() ?? {};
     final componentNames = (schema['properties'] as Map?)?.keys
         .cast<String>()
@@ -114,7 +121,7 @@ final class CompiledSchema {
         _compileParams((value as Map)['params'] as Map, inline),
       );
     }
-    return CompiledSchema(components, calls);
+    return CompiledSchema(components, calls, isReactive: isReactive);
   }
 }
 
@@ -153,28 +160,31 @@ List<ParamDef> _compileParams(Map def, Map<String, Object?> defs) {
 }
 
 sealed class Statement {
-  const Statement(this.id);
+  const Statement(this.id, {this.hasPower = false});
   final String id;
+
+  /// Whether it has `**`, which is no operator: `2 ** 3` is `2 * null`.
+  final bool hasPower;
 }
 
 final class ValueStatement extends Statement {
-  const ValueStatement(super.id, this.expr);
+  const ValueStatement(super.id, this.expr, {super.hasPower});
   final Ast expr;
 }
 
 final class StateStatement extends Statement {
-  const StateStatement(super.id, this.init);
+  const StateStatement(super.id, this.init, {super.hasPower});
   final Ast init;
 }
 
 final class QueryStatement extends Statement {
-  const QueryStatement(super.id, this.expr, this.deps);
+  const QueryStatement(super.id, this.expr, this.deps, {super.hasPower});
   final CompNode expr;
   final List<String>? deps;
 }
 
 final class MutationStatement extends Statement {
-  const MutationStatement(super.id, this.expr);
+  const MutationStatement(super.id, this.expr, {super.hasPower});
   final CompNode expr;
 }
 
@@ -238,6 +248,7 @@ final class ParseMeta {
     required this.statementCount,
     required this.errors,
     this.leftOut = const [],
+    this.warnings = const [],
   });
   final bool incomplete;
   final List<String> unresolved;
@@ -250,6 +261,10 @@ final class ParseMeta {
   /// itself. They are errors, and [ParseResult.toJson] lists them with
   /// [errors].
   final List<ParseIssue> leftOut;
+
+  /// What lang-core does not report: mistakes that leave a value empty or 0.
+  /// Not in [ParseResult.toJson]. Empty until the program is complete.
+  final List<ParseIssue> warnings;
 }
 
 final class ParseResult {
@@ -322,15 +337,29 @@ List<String> _stateRefs(Ast? node) {
 }
 
 Statement classify(RawStatement raw, Ast expr) {
+  final tokens = raw.tokens;
+  final hasPower = tokens.indexed.any(
+    (t) =>
+        t.$2.t == T.star &&
+        t.$1 + 1 < tokens.length &&
+        tokens[t.$1 + 1].t == T.star,
+  );
   if (expr is CompNode && expr.name == 'Query') {
     final deps = _stateRefs(expr.args.length > 1 ? expr.args[1] : null);
-    return QueryStatement(raw.id, expr, deps.isEmpty ? null : deps);
+    return QueryStatement(
+      raw.id,
+      expr,
+      deps.isEmpty ? null : deps,
+      hasPower: hasPower,
+    );
   }
   if (expr is CompNode && expr.name == 'Mutation') {
-    return MutationStatement(raw.id, expr);
+    return MutationStatement(raw.id, expr, hasPower: hasPower);
   }
-  if (raw.idTokenType == T.stateVar) return StateStatement(raw.id, expr);
-  return ValueStatement(raw.id, expr);
+  if (raw.idTokenType == T.stateVar) {
+    return StateStatement(raw.id, expr, hasPower: hasPower);
+  }
+  return ValueStatement(raw.id, expr, hasPower: hasPower);
 }
 
 /// What one statement holds: its nodes, with one more for each
@@ -1361,6 +1390,81 @@ bool _containsComponent(Ast node) {
   return found;
 }
 
+/// Reports `**`, and each `$name` that has no value although `name` is a
+/// statement. A bound name has one, and so can one that a control or an action
+/// writes.
+List<ParseIssue> _warnings(
+  Map<String, Statement> stmtMap,
+  CompiledSchema schema,
+  Set<String> boundNames,
+) {
+  final warnings = <ParseIssue>[];
+  final reads = <String, String>{}; // The first statement that has the name.
+  final written = {...boundNames, r'$value'};
+  for (final stmt in stmtMap.values) {
+    if (stmt.hasPower) {
+      warnings.add((
+        code: 'unknown-operator',
+        message:
+            '"**" is not an operator: '
+            '${schema.calls.containsKey('Pow') ? 'use @Pow(base, exponent)' : 'multiply instead'}',
+        statementId: stmt.id,
+      ));
+    }
+    walkAst(
+      switch (stmt) {
+        StateStatement(:final init) => init,
+        ValueStatement(:final expr) => expr,
+        QueryStatement(:final expr) || MutationStatement(:final expr) => expr,
+      },
+      (node) {
+        switch (node) {
+          case StateRefNode(:final name):
+            reads.putIfAbsent(name, () => stmt.id);
+          case AssignNode(:final target):
+            written.add(target);
+          case CompNode(:final args):
+            for (final (i, arg) in args.indexed) {
+              if (arg is StateRefNode && _canWrite(node, i, schema)) {
+                written.add(arg.name);
+              }
+            }
+          default:
+        }
+      },
+    );
+  }
+  for (final MapEntry(key: name, value: id) in reads.entries) {
+    final plain = name.substring(1);
+    if (written.contains(name) ||
+        stmtMap.containsKey(name) ||
+        !stmtMap.containsKey(plain)) {
+      continue;
+    }
+    warnings.add((
+      code: 'undeclared-state',
+      message:
+          '$name is never declared, so it is empty. '
+          'The statement "$plain" is read without the \$',
+      statementId: id,
+    ));
+  }
+  return warnings;
+}
+
+/// Whether [call] can write to a variable that is its argument [index].
+bool _canWrite(CompNode call, int index, CompiledSchema schema) {
+  final params = call.isAtCall ? null : schema.components[call.name];
+  if (params != null) {
+    return index < params.length &&
+        (schema.isReactive?.call(call.name, params[index].name) ?? true);
+  }
+  final def = schema.calls[call.name];
+  return def != null &&
+      def.kind == CallKind.action &&
+      (!def.builtin || call.name == 'Set' || call.name == 'Reset');
+}
+
 ParseResult _buildResult(
   Map<String, Statement> stmtMap,
   bool wasIncomplete,
@@ -1499,6 +1603,9 @@ ParseResult _buildResult(
       statementCount: stmtCount,
       errors: ctx.errors,
       leftOut: ctx.leftOut,
+      warnings: complete && !wasIncomplete
+          ? _warnings(stmtMap, schema, ctx.boundNames)
+          : const [],
     ),
     stateDeclarations: stateDeclarations,
     queryStatements: queries,

@@ -207,6 +207,13 @@ ValidationReport _validate(
         component: e.component.isEmpty ? null : e.component,
         path: e.path.isEmpty ? null : e.path,
       ),
+    for (final w in result.meta.warnings)
+      ValidationIssue(
+        code: w.code,
+        message: w.message,
+        isWarning: true,
+        statementId: w.statementId,
+      ),
     if (result.meta.incomplete)
       const ValidationIssue(
         code: 'incomplete',

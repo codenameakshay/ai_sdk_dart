@@ -342,7 +342,16 @@ void main() {
                 id: 'assistant-1',
                 role: ConversationRole.assistant,
                 status: ConversationMessageStatus.failed,
-                parts: [TextPart(id: 'partial', text: 'partial')],
+                // The tool may have run, so the question is not asked again.
+                parts: [
+                  TextPart(id: 'partial', text: 'partial'),
+                  ToolCallPart(
+                    id: 'tool-c',
+                    callId: 'c',
+                    name: 'book',
+                    arguments: const {},
+                  ),
+                ],
               ),
             ],
           ),

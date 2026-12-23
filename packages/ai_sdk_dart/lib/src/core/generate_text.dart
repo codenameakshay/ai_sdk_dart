@@ -229,6 +229,7 @@ class GenerateTextExperimentalToolCallFinishEvent {
     required this.success,
     this.output,
     this.error,
+    this.toolResult,
   });
 
   final LanguageModelV4ToolCallPart toolCall;
@@ -236,6 +237,13 @@ class GenerateTextExperimentalToolCallFinishEvent {
   final bool success;
   final Object? output;
   final Object? error;
+
+  /// The result that the model gets for [toolCall], also when the tool failed.
+  ///
+  /// Null when the call was cancelled or timed out: the run ends without a
+  /// result, and the tool may still have done its work. Keep this value to know
+  /// which tools have run when a later part of the run fails.
+  final LanguageModelV4ToolResultPart? toolResult;
 }
 
 /// Per-step details from [generateText] multi-step execution.
@@ -387,6 +395,20 @@ class GenerateTextResult<TOutput> {
 ///   fully controls stopping.
 /// - [maxToolConcurrency] – Maximum number of tool calls admitted at once
 ///   (default: 1, preserving serial execution).
+/// - [stopOnToolWithoutExecute] – What to do when the model calls a tool that
+///   has no `execute`. With false, the default, the call gets the error result
+///   "Tool has no executor." and the loop goes on. With true, the run stops
+///   after the step, whatever [stopWhen] and [maxSteps] say, so that the app
+///   can run the tool: the call is in `toolCalls` and has no result, and the
+///   other tools of the step still run. To go on, call again with the messages
+///   so far, `responseMessages`, and a tool message with the result of each such
+///   call. The approval policy of a tool without `execute` is then ignored,
+///   because the app decides when to run it. Not for the chats of
+///   `ai_sdk_server`, which refuses results that a client adds.
+///   When the same step also waits for an approval, the run goes on after the
+///   answer, and the model reads that the app's call was interrupted. With an
+///   [output] other than text, [generateText] throws when the run stops at such
+///   a call.
 /// - [stopConditions] – Additional stop conditions merged with [stopWhen].
 /// - [prepareStep] – Per-step overrides.
 /// - [onStepFinish] – Called after each step.
@@ -418,6 +440,7 @@ Future<GenerateTextResult<TOutput>> generateText<TOutput>({
   List<LanguageModelV4ProviderDefinedTool> providerDefinedTools = const [],
   int maxSteps = 1,
   int maxToolConcurrency = 1,
+  bool stopOnToolWithoutExecute = false,
   List<StopCondition> stopConditions = const [],
   Object? stopWhen, // StopCondition | List<StopCondition>
   LanguageModelV4ToolChoice? toolChoice,
@@ -674,6 +697,7 @@ Future<GenerateTextResult<TOutput>> generateText<TOutput>({
       final toolResults = <LanguageModelV4ToolResultPart>[];
       final approvalRequests = <LanguageModelV4ToolApprovalRequestPart>[];
       final stepContent = <LanguageModelV4ContentPart>[...response.content];
+      var leftToApp = false;
 
       normalizedMessages = [
         ...stepMessages,
@@ -713,6 +737,7 @@ Future<GenerateTextResult<TOutput>> generateText<TOutput>({
               generationContext: generationContext ?? runtimeContext,
               runtimeContext: runtimeContext,
               requireExactApprovalBinding: true,
+              leaveToAppWithoutExecutor: stopOnToolWithoutExecute,
               onToolCallStart:
                   onToolExecutionStart ?? experimentalOnToolCallStart,
               onToolCallFinish:
@@ -725,6 +750,7 @@ Future<GenerateTextResult<TOutput>> generateText<TOutput>({
             approvalRequests.add(execution.approvalRequest!);
             stepContent.add(execution.approvalRequest!);
           }
+          leftToApp |= execution.isLeftToApp;
           if (execution.toolResult != null) {
             toolResults.add(execution.toolResult!);
           }
@@ -788,7 +814,7 @@ Future<GenerateTextResult<TOutput>> generateText<TOutput>({
         snapshot: snapshot,
         conditions: allStopConditions,
       );
-      if (shouldStop) {
+      if (shouldStop || leftToApp) {
         break;
       }
     }

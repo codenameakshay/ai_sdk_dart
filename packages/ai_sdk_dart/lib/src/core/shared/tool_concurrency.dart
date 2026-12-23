@@ -11,6 +11,10 @@ import '../streaming/tool_execution.dart';
 /// Calls are admitted in input order and results are returned in that same
 /// order. A cancellation or terminal execution error stops queued calls from
 /// starting while already admitted calls are allowed to settle.
+///
+/// [onResult] gets each result as soon as every earlier call has settled, so it
+/// sees them in input order. When a call ends the run, it first gets the
+/// results that were still waiting for an earlier call.
 Future<List<ToolExecutionResult>> executeToolCallsBounded({
   required List<LanguageModelV4ToolCallPart> calls,
   required int maxConcurrency,
@@ -19,6 +23,7 @@ Future<List<ToolExecutionResult>> executeToolCallsBounded({
     LanguageModelV4ToolCallPart call,
   )
   execute,
+  void Function(int index, ToolExecutionResult result)? onResult,
 }) async {
   if (maxConcurrency < 1) {
     throw ArgumentError.value(
@@ -35,12 +40,28 @@ Future<List<ToolExecutionResult>> executeToolCallsBounded({
   var nextIndex = 0;
   var active = 0;
   var completed = 0;
+  var reported = 0;
   Object? firstError;
   StackTrace? firstStack;
+
+  void report({bool skipOpen = false}) {
+    try {
+      for (; reported < calls.length; reported++) {
+        final result = results[reported];
+        if (result == null && !skipOpen) return;
+        if (result != null) onResult?.call(reported, result);
+      }
+    } catch (error, stack) {
+      reported = calls.length;
+      firstError ??= error;
+      firstStack ??= stack;
+    }
+  }
 
   void completeIfReady() {
     if (active != 0 || completer.isCompleted) return;
     if (firstError != null) {
+      report(skipOpen: true);
       completer.completeError(firstError!, firstStack ?? StackTrace.current);
       return;
     }
@@ -69,6 +90,7 @@ Future<List<ToolExecutionResult>> executeToolCallsBounded({
           results[index] = result;
           active--;
           completed++;
+          report();
           pump();
         },
         onError: (Object error, StackTrace stack) {

@@ -1607,7 +1607,21 @@ void main() {
         LanguageModelV4FinishReason.contentFilter,
       );
       expect(await resolve('OTHER'), LanguageModelV4FinishReason.other);
-      expect(await resolve('BLOCKLIST'), LanguageModelV4FinishReason.other);
+      for (final blocked in [
+        'BLOCKLIST',
+        'PROHIBITED_CONTENT',
+        'SPII',
+        'IMAGE_SAFETY',
+        'IMAGE_PROHIBITED_CONTENT',
+        'IMAGE_RECITATION',
+      ]) {
+        expect(
+          await resolve(blocked),
+          LanguageModelV4FinishReason.contentFilter,
+          reason: blocked,
+        );
+      }
+      expect(await resolve('NO_IMAGE'), LanguageModelV4FinishReason.other);
       expect(await resolve(null), LanguageModelV4FinishReason.unknown);
     });
 

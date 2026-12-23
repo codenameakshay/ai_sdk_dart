@@ -22,6 +22,9 @@ class ToolExecutionResult {
   final LanguageModelV4ToolResultPart? toolResult;
   final LanguageModelV4ToolApprovalRequestPart? approvalRequest;
   final Object? toolError;
+
+  /// Whether the app has to run the call. It then has no result.
+  bool get isLeftToApp => toolResult == null && approvalRequest == null;
 }
 
 /// Indexes approval responses without allowing ambiguous duplicate IDs.
@@ -69,6 +72,7 @@ Future<ToolExecutionResult> executeToolCall({
   Object? generationContext,
   Map<String, Object?>? runtimeContext,
   bool requireExactApprovalBinding = false,
+  bool leaveToAppWithoutExecutor = false,
   void Function(Object? value)? onPreliminaryResult,
   GenerateTextExperimentalOnToolCallStart? onToolCallStart,
   GenerateTextExperimentalOnToolCallFinish? onToolCallFinish,
@@ -97,6 +101,9 @@ Future<ToolExecutionResult> executeToolCall({
   try {
     final timeoutStopwatch = Stopwatch()..start();
     final parsedInput = parseToolInput(tool: tool, rawInput: rawInput);
+    if (leaveToAppWithoutExecutor && tool.executeDynamic == null) {
+      return const ToolExecutionResult();
+    }
     final options = ToolExecutionOptions(
       toolCallId: call.toolCallId,
       messages: messages,
@@ -205,6 +212,11 @@ Future<ToolExecutionResult> executeToolCall({
         timeoutStopwatch: timeoutStopwatch,
       );
       stopwatch.stop();
+      final toolResult = LanguageModelV4ToolResultPart(
+        toolCallId: call.toolCallId,
+        toolName: call.toolName,
+        output: ToolResultOutputText(stringifyToolOutput(finalOutput)),
+      );
       safeInvoke(
         () => onToolCallFinish?.call(
           GenerateTextExperimentalToolCallFinishEvent(
@@ -212,16 +224,11 @@ Future<ToolExecutionResult> executeToolCall({
             durationMs: stopwatch.elapsedMilliseconds,
             success: true,
             output: finalOutput,
+            toolResult: toolResult,
           ),
         ),
       );
-      return ToolExecutionResult(
-        toolResult: LanguageModelV4ToolResultPart(
-          toolCallId: call.toolCallId,
-          toolName: call.toolName,
-          output: ToolResultOutputText(stringifyToolOutput(finalOutput)),
-        ),
-      );
+      return ToolExecutionResult(toolResult: toolResult);
     } catch (error) {
       stopwatch.stop();
       safeInvoke(
@@ -231,26 +238,34 @@ Future<ToolExecutionResult> executeToolCall({
             durationMs: stopwatch.elapsedMilliseconds,
             success: false,
             error: error,
+            toolResult: _endsRun(error) ? null : _errorResult(call, error),
           ),
         ),
       );
       rethrow;
     }
   } catch (error) {
-    if (error is AiOperationCancelledError || error is TimeoutException) {
-      rethrow;
-    }
+    if (_endsRun(error)) rethrow;
     return ToolExecutionResult(
-      toolResult: LanguageModelV4ToolResultPart(
-        toolCallId: call.toolCallId,
-        toolName: call.toolName,
-        isError: true,
-        output: ToolResultOutputText(error.toString()),
-      ),
+      toolResult: _errorResult(call, error),
       toolError: error,
     );
   }
 }
+
+/// Whether a tool's [error] ends the run instead of going to the model.
+bool _endsRun(Object error) =>
+    error is AiOperationCancelledError || error is TimeoutException;
+
+LanguageModelV4ToolResultPart _errorResult(
+  LanguageModelV4ToolCallPart call,
+  Object error,
+) => LanguageModelV4ToolResultPart(
+  toolCallId: call.toolCallId,
+  toolName: call.toolName,
+  isError: true,
+  output: ToolResultOutputText(error.toString()),
+);
 
 Future<Object?> _resolveFinalToolOutput(
   Object? output, {

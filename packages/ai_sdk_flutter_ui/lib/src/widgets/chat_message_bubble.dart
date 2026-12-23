@@ -2,6 +2,7 @@ import 'package:ai_sdk_dart/ai_sdk_dart.dart';
 import 'package:flutter/material.dart';
 
 import '../theme/ai_motion.dart';
+import 'material_host.dart';
 import 'ui_strings.dart';
 import 'content_direction.dart';
 
@@ -49,7 +50,9 @@ class ChatMessageBubble extends StatelessWidget {
   bool get _isTool => message.role == ModelMessageRole.tool;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => MaterialHost(builder: _build);
+
+  Widget _build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
 
     final Color background;
@@ -105,6 +108,7 @@ class ChatMessageBubble extends StatelessWidget {
               children: [
                 Flexible(
                   child: SelectionArea(
+                    contextMenuBuilder: hostedAreaMenu,
                     child: Text(
                       text.isEmpty ? '…' : text,
                       textDirection: contentDirection(text),

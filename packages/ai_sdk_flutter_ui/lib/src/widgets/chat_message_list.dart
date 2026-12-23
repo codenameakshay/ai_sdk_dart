@@ -5,6 +5,7 @@ import '../chat_controller.dart';
 import '../theme/ai_motion.dart';
 import 'assistant_message_view.dart';
 import 'chat_message_bubble.dart';
+import 'material_host.dart';
 import 'scroll_bottom_policy.dart';
 import 'streaming_text_view.dart';
 import 'typing_indicator.dart';
@@ -182,7 +183,9 @@ class _ChatMessageListState extends State<ChatMessageList> {
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => MaterialHost(builder: _build);
+
+  Widget _build(BuildContext context) {
     return ListenableBuilder(
       listenable: widget.controller,
       builder: (context, _) {

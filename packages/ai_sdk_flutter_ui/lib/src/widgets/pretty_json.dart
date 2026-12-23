@@ -2,6 +2,8 @@ import 'dart:convert';
 
 import 'package:flutter/material.dart';
 
+import 'material_host.dart';
+
 /// Pretty-prints [value] as indented JSON, falling back to [Object.toString]
 /// when it isn't JSON-encodable.
 ///
@@ -42,6 +44,7 @@ class CodeBlock extends StatelessWidget {
         borderRadius: BorderRadius.circular(8),
       ),
       child: SelectionArea(
+        contextMenuBuilder: hostedAreaMenu,
         child: Text(
           text,
           textDirection: TextDirection.ltr,

@@ -3,14 +3,8 @@
 ## 3.3.0
 
 - No code changes.
-- Docs: a clearer README, which says what the exporter has been tested with.
-
----
-
-## 3.2.0
-
-- No code changes.
-- Documented the main public API.
+- Docs: a clearer README, which says what the exporter has been tested with, and dartdoc for the
+  main public API.
 - pub.dev page: a clearer description, search topics, and links to this package's folder
   and the issue tracker.
 

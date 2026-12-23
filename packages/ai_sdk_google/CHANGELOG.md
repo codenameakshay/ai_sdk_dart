@@ -1,12 +1,5 @@
 ## 3.3.0
 
-- No code changes.
-- Docs: a clearer README.
-
----
-
-## 3.2.0
-
 - **Security fix: the API key is no longer in the request URL.** It is now sent in the
   `x-goog-api-key` header. Every release up to 3.1.0 sent it as `?key=...`, so
   `AiApiCallError.url` also held the key. This affects you if your code reads or records that
@@ -20,25 +13,25 @@
 - **Behavior change: settings that a Gemini model ignores are dropped**, with an entry in
   `result.warnings` for each one. This covers `temperature`, `topP` and `topK` on Gemini 3.5
   and later. The penalties were never sent, and now add a warning too.
+- Fixed: tool schemas with `additionalProperties`, `$ref`, `const` or a list of types no longer
+  fail with HTTP 400.
+- Fixed: tool calls without a thought signature, for example from another provider's history, no
+  longer fail on Gemini 3 and later. They add a warning.
+- Fixed: embedding options such as `outputDimensionality` are now sent in the place where the
+  API reads them. On `gemini-embedding-2`, `taskType` is dropped with a warning.
+- Fixed: streams keep the order of thoughts, text and tool calls, finish once after the last
+  event, and report malformed stream events as `AiApiCallError`. Empty text or reasoning parts,
+  images and files keep their thought signature.
 - Added `google.speech(modelId)` for the Gemini text-to-speech models. It returns WAV by
   default, and MP3, PCM, mu-law or A-law on request.
 - `reasoning` maps to the thinking levels that each Gemini 3 and Gemini 4 model accepts, with
   a warning when the level changes.
 - `seed` is now sent.
-- Tool schemas with `additionalProperties`, `$ref`, `const` or a list of types no longer fail
-  with HTTP 400.
-- Tool calls without a thought signature, for example from another provider's history, no
-  longer fail on Gemini 3 and later. They add a warning.
-- Streams keep the order of thoughts, text and tool calls, finish once after the last event,
-  and report malformed stream events as `AiApiCallError`. Empty text or reasoning parts,
-  images and files keep their thought signature.
-- Embedding options such as `outputDimensionality` are now sent in the place where the API
-  reads them. On `gemini-embedding-2`, `taskType` is dropped with a warning.
 - An error for an unknown model links to Google's list of retired models.
 - Checked against the live API on 2026-12-22 with four Gemini models. The
   [canary results](https://github.com/codenameakshay/ai_sdk_dart/blob/main/docs/provider-canaries.md)
   list what was checked and what was not.
-- Docs: the examples use models that are still served.
+- Docs: a clearer README, and examples with models that are still served.
 - pub.dev page: a clearer description, search topics, and links to this package's folder
   and the issue tracker.
 

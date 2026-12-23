@@ -2,8 +2,9 @@
 
 - **Fixed: the widgets showed an error in new Flutter apps.** `flutter create` in Flutter 3.50
   makes an app that uses `material_ui`. There, text fields, selectable text and chips failed
-  with errors such as "No Material widget found". They work now. To use your app's colors and language too,
-  add one wrapper: see [the guide](https://github.com/codenameakshay/ai_sdk_dart/blob/main/docs/material-ui.md).
+  with errors such as "No Material widget found". They work now. To use your app's colors and
+  language too, add one wrapper: see
+  [the guide](https://github.com/codenameakshay/ai_sdk_dart/blob/main/docs/material-ui.md).
 - **Fixed: `reload()` after an error or a stop could run a tool a second time.** The model did
   not get the tool's result, so it asked for the tool again. `ChatController` now keeps the
   calls and results of the finished steps and sends them with the next request. One case is
@@ -17,14 +18,7 @@
 - Fixed: `AiChatScaffold.conversation` shows tool results in its tool cards.
 - Fixed: `ToolCallCard` prints JSON results, errors and refusals. It printed text such as
   "Instance of 'ToolResultOutputJson'".
-- Docs: a clearer README.
-
----
-
-## 3.2.0
-
-- No code changes.
-- Docs: the examples use models that are still served.
+- Docs: a clearer README, and examples with models that are still served.
 - pub.dev page: a clearer description, search topics, and links to this package's folder
   and the issue tracker.
 - Added screenshots.

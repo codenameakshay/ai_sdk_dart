@@ -1,12 +1,6 @@
 ## 3.3.0
 
 - `clientInfo` reports version 3.3.0. No other code changes.
-
----
-
-## 3.2.0
-
-- `clientInfo` reports version 3.2.0. No other code changes.
 - Docs: the examples use a model that is still served.
 - pub.dev page: a clearer description, search topics, and links to this package's folder
   and the issue tracker.

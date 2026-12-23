@@ -2,7 +2,8 @@
 
 - **Fixed: answers showed errors in new Flutter apps**, which use `material_ui`. This affected
   text fields, sliders, select menus and the date picker. To use your app's colors and
-  language too, add one wrapper: see [the guide](https://github.com/codenameakshay/ai_sdk_dart/blob/main/docs/material-ui.md).
+  language too, add one wrapper: see
+  [the guide](https://github.com/codenameakshay/ai_sdk_dart/blob/main/docs/material-ui.md).
 - Fixed: a `Box` with a percent width starts at the leading edge instead of the center. In a
   `Row` it gets the width you ask for: 50% was drawn as 25%.
 - Fixed: a `Box` with a height in px keeps it in a `Grid` cell and in a stretched `Row`.
@@ -10,12 +11,6 @@
 - Added `OpenUiTheme.chartColor(index)`. A theme with fewer than six chart colors repeats them,
   and one without any uses the defaults. Both could throw before.
 - Docs: a clearer README.
-
----
-
-## 3.2.0
-
-- No code changes.
 - pub.dev page: a clearer description, search topics, and links to this package's folder
   and the issue tracker.
 - Added an example and screenshots.

@@ -2,12 +2,6 @@
 
 - No code changes.
 - Docs: a clearer README.
-
----
-
-## 3.2.0
-
-- No code changes.
 - pub.dev page: a clearer description, search topics, and links to this package's folder
   and the issue tracker.
 - Added an example and a screenshot.

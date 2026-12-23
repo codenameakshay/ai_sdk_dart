@@ -5,12 +5,6 @@
 - Docs: a new README that starts with examples that run without a key, and guides for
   [moving from `google_generative_ai`](https://github.com/codenameakshay/ai_sdk_dart/blob/main/docs/guides/moving-from-google-generative-ai.md)
   and for [choosing a package](https://github.com/codenameakshay/ai_sdk_dart/blob/main/docs/guides/choosing-a-package.md).
-
----
-
-## 3.2.0
-
-- No code changes.
 - Docs: the examples use models that are still served, and the `rerank` example calls the right
   method, `cohere.rerank`.
 - pub.dev page: a clearer description, search topics, and links to this package's folder

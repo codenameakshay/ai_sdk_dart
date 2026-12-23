@@ -4,14 +4,7 @@
   `RemoteProtocolException`. It was a `TypeError`.
 - Fixed: `dispose()` during a running stream ends that stream without an error. A stream that
   still waits for its response ends with a `RemoteCancelledException`.
-- Docs: a clearer README.
-
----
-
-## 3.2.0
-
-- No code changes.
-- Documented the main public API.
+- Docs: a clearer README, and dartdoc for the main public API.
 - pub.dev page: a clearer description, search topics, and links to this package's folder
   and the issue tracker.
 

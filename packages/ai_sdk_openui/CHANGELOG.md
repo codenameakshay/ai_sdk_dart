@@ -16,15 +16,9 @@
   its failed step. The params of a step that reads a `BoundRecord` are left out. After a
   restore, such a step is computed again, and gets a new key if its params differ. A new
   `__records` entry has the names of the `$variables` that were filled from a record. State
-  saved by 3.1.0 and 3.2.0 still restores.
+  saved by 3.1.0 still restores.
 - Fixed: saved state with a negative or infinite cursor or attempt threw. It is ignored now.
 - Docs: a clearer README.
-
----
-
-## 3.2.0
-
-- No code changes.
 - pub.dev page: a clearer description, search topics, and links to this package's folder
   and the issue tracker.
 - Added an example.

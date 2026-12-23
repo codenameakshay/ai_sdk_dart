@@ -203,6 +203,8 @@ class ConversationChatController extends ChatController {
         _snapshotRestoreGeneration = conversationController._restoreGeneration;
         _pendingMessageEdits.clear();
         _messageEditQueues.clear();
+        // A restored conversation can hold that answer again.
+        _replacedAnswerId = null;
       }
       _snapshot = _withPendingMessageEdits(conversationController.conversation);
       _awaitingBackendSnapshot = false;
@@ -220,6 +222,9 @@ class ConversationChatController extends ChatController {
   bool _sending = false;
   int _operationGeneration = 0;
   bool _awaitingBackendSnapshot = false;
+
+  /// The answer that the message being sent replaces, if there was one.
+  String? _replacedAnswerId;
   bool _failureDismissed = false;
   final _messageEditQueues = <String, Future<void>>{};
   final _pendingMessageEdits = <String, _PendingMessageEdit>{};
@@ -456,6 +461,7 @@ class ConversationChatController extends ChatController {
     final generation = ++_operationGeneration;
     _sending = true;
     _awaitingBackendSnapshot = true;
+    _replacedAnswerId = _currentAssistant(_snapshot)?.id;
     _failureDismissed = false;
     _conversationError = null;
     _conversationStatus = ChatStatus.submitted;
@@ -565,6 +571,7 @@ class ConversationChatController extends ChatController {
     final generation = ++_operationGeneration;
     _sending = true;
     _awaitingBackendSnapshot = true;
+    _replacedAnswerId = null;
     _failureDismissed = false;
     _conversationError = null;
     _conversationStatus = ChatStatus.submitted;
@@ -586,7 +593,7 @@ class ConversationChatController extends ChatController {
 
   void _refreshFromSnapshot() {
     if (isDisposed) return;
-    final assistant = _currentAssistant(_snapshot);
+    final assistant = _shownAssistant();
     if (_conversationError != null) {
       _conversationStatus = ChatStatus.error;
     } else if (_sending && (_awaitingBackendSnapshot || assistant == null)) {
@@ -608,10 +615,18 @@ class ConversationChatController extends ChatController {
     notifyListenersSafely(immediate: true, status: true, content: true);
   }
 
+  /// The answer of the current turn, or null while a message that is being
+  /// sent replaces it. A local backend stops that answer first, and publishes
+  /// it once more before the new message.
+  ConversationMessage? _shownAssistant() {
+    final assistant = _currentAssistant(_snapshot);
+    return _sending && assistant?.id == _replacedAnswerId ? null : assistant;
+  }
+
   List<LanguageModelV4ToolApprovalRequestPart> _pendingApprovals() {
     // The question that a new message replaces can no longer be answered.
     if (_sending && _awaitingBackendSnapshot) return const [];
-    final assistant = _currentAssistant(_snapshot);
+    final assistant = _shownAssistant();
     if (assistant == null) return const [];
     final calls = {
       for (final part in assistant.parts.whereType<ToolCallPart>())

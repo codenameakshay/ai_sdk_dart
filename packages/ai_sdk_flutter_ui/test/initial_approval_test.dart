@@ -165,6 +165,31 @@ void main() {
     await backend.dispose();
   });
 
+  for (final stopped in [false, true]) {
+    test('a ${stopped ? 'stopped ' : ''}question is gone when the listeners '
+        'hear of the message that replaces it', () async {
+      final chat = chatOn(backendWith([_user('u1', 'book it'), _asks('a1')]));
+      if (stopped) await chat.stop();
+      expect(chat.pendingApprovalRequests, hasLength(1));
+      final heard = <(int, ChatStatus)>[];
+      chat.addListener(
+        () => heard.add((chat.pendingApprovalRequests.length, chat.status)),
+      );
+      await chat.sendText('never mind');
+      expect(heard, isNotEmpty);
+      expect(heard.map((state) => state.$1), everyElement(0));
+      expect(
+        heard
+            .map((state) => state.$2)
+            .takeWhile((status) => status != ChatStatus.streaming),
+        everyElement(ChatStatus.submitted),
+      );
+      await pumpUntil(() => chat.status == ChatStatus.ready);
+      expect(chat.pendingApprovalRequests, isEmpty);
+      expect(runs, 0);
+    });
+  }
+
   test('a question keeps its data and an edit when it is answered or '
       'replaced', () async {
     for (final answers in [true, false]) {

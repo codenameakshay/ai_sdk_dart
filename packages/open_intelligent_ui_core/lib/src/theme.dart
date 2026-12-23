@@ -246,11 +246,7 @@ final class OpenUiTheme extends ThemeExtension<OpenUiTheme> {
       _onAccent ??
       switch (_accent) {
         null => onInk,
-        final accent =>
-          // The luminance at which black and white contrast equally.
-          Color.alphaBlend(accent, canvas).computeLuminance() > 0.179
-              ? const Color(0xFF000000)
-              : const Color(0xFFFFFFFF),
+        final accent => _blackOrWhiteOn(Color.alphaBlend(accent, canvas)),
       };
 
   /// Text and icons on a solid `danger` or `success` button; [onInk] when
@@ -555,8 +551,24 @@ final class OpenUiTheme extends ThemeExtension<OpenUiTheme> {
       _token(value) != null || value == 'surface-strong' || value == 'border';
 
   /// These tokens with [ink] replaced, for content on a raw-color background.
-  OpenUiTheme withInk(Color ink) =>
-      copyWith(ink: ink, muted: _alpha(ink, 0.72), faint: _alpha(ink, 0.55));
+  /// What is drawn on the ink, such as the label of a solid button, turns black
+  /// or white where it would have less than 4.5:1.
+  OpenUiTheme withInk(Color ink) {
+    final fill = Color.alphaBlend(ink, canvas);
+    Color fit(Color color) =>
+        _contrast(color, fill) < 4.5 ? _blackOrWhiteOn(fill) : color;
+    // Without an accent, the ink is the accent.
+    final plain = _accent == null;
+    return copyWith(
+      ink: ink,
+      onInk: fit(onInk),
+      muted: _alpha(ink, 0.72),
+      faint: _alpha(ink, 0.55),
+      onAccent: plain && _onAccent != null ? fit(onAccent) : null,
+      onTone: onTone,
+      checkInk: plain ? fit(checkInk) : checkInk,
+    );
+  }
 
   /// The color of chart series [index], from 0: the first six of [chart] in
   /// turn, or fewer when it has fewer.
@@ -824,29 +836,44 @@ final class OpenUiTheme extends ThemeExtension<OpenUiTheme> {
   }
 }
 
+/// Black or white, whichever contrasts more with [color]: at least 4.5:1.
+Color _blackOrWhiteOn(Color color) =>
+    // The luminance at which both contrast equally.
+    color.computeLuminance() > 0.179
+    ? const Color(0xFF000000)
+    : const Color(0xFFFFFFFF);
+
+/// The WCAG contrast of two opaque colors, from 1 to 21.
+double _contrast(Color a, Color b) {
+  final (x, y) = (a.computeLuminance(), b.computeLuminance());
+  return (math.max(x, y) + 0.05) / (math.min(x, y) + 0.05);
+}
+
 /// [theme] for content on a box that the model gave [background].
 ///
-/// The app chose its accent for its own canvas. On a raw color that it does not
-/// stand out from, by 3:1, the readable ink takes its place.
-OpenUiTheme accentOn(OpenUiTheme theme, Object? background) {
-  final accent = theme._accent;
-  if (accent == null || background is! String || theme._isToken(background)) {
-    return theme;
-  }
+/// On a raw color, content has the ink that can be read there. The app chose
+/// its accent and canvas for its own page, so two more things can change:
+///
+/// - An accent that stands out from the box by less than 3:1 becomes the ink.
+/// - Cards, fields and popups are filled with the canvas. Where the ink has
+///   less than 4.5:1 on it, they take the color of the box.
+OpenUiTheme themeOn(OpenUiTheme theme, Object? background) {
+  if (background is! String || theme._isToken(background)) return theme;
   final color = theme.bg(background);
-  if (color == null) return theme;
-  final box = Color.alphaBlend(color, theme.canvas);
-  double contrast(Color color) {
-    final a = Color.alphaBlend(color, box).computeLuminance();
-    final b = box.computeLuminance();
-    return (math.max(a, b) + 0.05) / (math.min(a, b) + 0.05);
+  final ink = theme.inkOn(background);
+  final box = Color.alphaBlend(color ?? const Color(0x00000000), theme.canvas);
+  var onBox = theme;
+  if (theme._accent case final accent? when color != null) {
+    final found = _contrast(Color.alphaBlend(accent, box), box);
+    if (found < 3 && _contrast(ink ?? theme.ink, box) > found) {
+      onBox = theme.copyWith(accent: ink ?? theme.ink);
+    }
   }
-
-  final ink = theme.inkOn(background) ?? theme.ink;
-  final found = contrast(accent);
-  return found < 3 && contrast(ink) > found
-      ? theme.copyWith(accent: ink)
-      : theme;
+  if (ink == null) return onBox;
+  onBox = onBox.withInk(ink);
+  return _contrast(ink, theme.canvas) < 4.5
+      ? onBox.copyWith(canvas: box)
+      : onBox;
 }
 
 /// Provides an [OpenUiTheme] to the views and components below it, with no

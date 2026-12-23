@@ -565,7 +565,7 @@ Widget buildPressable(BuildContext context, OpenUiNode node) {
       );
   final background = node.props['background'];
   final on = theme.inkOn(background);
-  final onBox = accentOn(theme, background);
+  final onBox = themeOn(theme, background);
   final padding = theme.spaceOf(node.props.number('padding'));
   final shape = BorderRadius.circular(radius);
   final reduce = MediaQuery.maybeDisableAnimationsOf(context) ?? false;
@@ -579,7 +579,7 @@ Widget buildPressable(BuildContext context, OpenUiNode node) {
   );
   if (on != null) {
     content = OpenUiThemeScope(
-      theme: onBox.withInk(on),
+      theme: onBox,
       child: DefaultTextStyle.merge(
         style: TextStyle(color: on),
         child: content,

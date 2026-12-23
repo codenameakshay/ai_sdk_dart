@@ -72,6 +72,10 @@ void main() {
             r'Button("Sunday", @Set($day, "Sunday"))',
           ),
     ),
+    'ordinary words that the instructions have too': (
+      'plan',
+      planPage.replaceFirst('"Porto"', '"Do you want to change the plan?"'),
+    ),
     'the question about the calendar': (
       'calendar/first/denied',
       planPage.replaceFirst('"Porto"', '"Later, use Add it to my calendar"'),

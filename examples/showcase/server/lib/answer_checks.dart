@@ -75,8 +75,11 @@ List<String> pageProblems(String key, String text) {
 /// What the button of the form sends. The app has no answer to other messages.
 const _updateMessage = 'Update my plan';
 
+/// The app's own question, and words that anyone would write on such a page.
+const _allowedWords = {'add it to my calendar', 'want to change the plan'};
+
 /// Five or more words in a row that a reader sees and that the instructions have
-/// too, or null. A page may name the app's own question about the calendar.
+/// too, or null.
 String? _borrowedWords(List<String> texts) {
   const run = 5;
   List<String> words(String text) => [
@@ -91,7 +94,7 @@ String? _borrowedWords(List<String> texts) {
     final said = words(text);
     for (var i = 0; i + run <= said.length; i++) {
       final phrase = said.sublist(i, i + run).join(' ');
-      if (phrase != 'add it to my calendar' && known.contains(' $phrase ')) {
+      if (!_allowedWords.contains(phrase) && known.contains(' $phrase ')) {
         return phrase;
       }
     }

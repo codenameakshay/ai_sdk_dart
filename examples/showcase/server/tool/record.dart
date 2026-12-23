@@ -146,37 +146,47 @@ Future<int> record(
     log: stderr.writeln,
   );
   try {
-    await _walk((conversation) async {
-      final client = _RecordingClient();
-      final transport = RemoteConversationTransport(
-        endpoint: Uri.parse('http://127.0.0.1:${server.port}/chat'),
-        client: client,
-        authHeaders: () => {
-          'authorization': 'Bearer $token',
-          modelHeader: name,
-        },
-      );
-      try {
-        return (await transport.send(conversation).last, client.frames);
-      } finally {
-        transport.dispose();
-        client.close();
-      }
-    }, () => _save(file));
+    await _walk(
+      (conversation) async {
+        final client = _RecordingClient();
+        final transport = RemoteConversationTransport(
+          endpoint: Uri.parse('http://127.0.0.1:${server.port}/chat'),
+          client: client,
+          authHeaders: () => {
+            'authorization': 'Bearer $token',
+            modelHeader: name,
+          },
+        );
+        try {
+          return (await transport.send(conversation).last, client.frames);
+        } finally {
+          transport.dispose();
+          client.close();
+        }
+      },
+      () {
+        _save(file);
+        // Now and not at the end, so that a run can be stopped in time.
+        stderr.writeln('So far ${_cost(name)}');
+      },
+    );
   } finally {
     await server.close(force: true);
-    final (input, output) = _prices[name]!;
-    final cost = (_inputTokens * input + _outputTokens * output) / 1000000;
-    stderr.writeln(
-      '$_model: $_inputTokens input and $_outputTokens output tokens, '
-      'about US\$${cost.toStringAsFixed(4)}',
-    );
+    stderr.writeln('$_model: ${_cost(name)}');
   }
   stderr.writeln('Wrote ${file.path}');
   final missing = _missing();
   if (missing.isEmpty) return 0;
   stderr.writeln('NO GOOD ANSWER: ${missing.join(', ')}');
   return 1;
+}
+
+/// What the answers of this run have cost so far.
+String _cost(String model) {
+  final (input, output) = _prices[model]!;
+  final dollars = (_inputTokens * input + _outputTokens * output) / 1000000;
+  return '$_inputTokens input and $_outputTokens output tokens, '
+      'about US\$${dollars.toStringAsFixed(4)}';
 }
 
 /// The questions that were asked and have no good answer.

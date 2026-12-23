@@ -79,6 +79,8 @@ class _Request {
     _frames.add(utf8.encode('data: [DONE]\n\n'));
     unawaited(_frames.close());
   }
+
+  void fail(Object error) => _response.completeError(error);
 }
 
 ConversationMessage _user(String id, String text) => ConversationMessage(
@@ -136,6 +138,8 @@ void main() {
     expect(chat.status, status);
   }
 
+  List<String> texts() => [for (final m in chat.messages) m.text];
+
   group('an approval', () {
     test('that waits in the initial conversation can be answered', () async {
       open([_user('u', 'Delete it'), _waiting('a', 'c')]);
@@ -162,6 +166,13 @@ void main() {
       await until(ChatStatus.ready);
     });
 
+    test('of an earlier turn is no longer offered', () async {
+      open([_user('u', 'Delete it'), _waiting('a', 'c')]);
+      unawaited(chat.sendText('Never mind'));
+      await request(1);
+      expect(chat.pendingApprovalRequests, isEmpty);
+    });
+
     test('that nobody asked for becomes the error of the chat', () async {
       open([_user('u', 'Delete it'), _waiting('a', 'c')]);
       chat.addToolApprovalResponse(approvalId: 'unknown', approved: true);
@@ -184,6 +195,48 @@ void main() {
       await pumpUntil(() => false, tries: 10);
       expect(server.requests, hasLength(1));
       expect(chat.error, isNull);
+    });
+  });
+
+  group("the user's message", () {
+    test('shows before the server answers', () async {
+      open();
+      final snapshots = <int>[];
+      backend.changes.listen((value) => snapshots.add(value.messages.length));
+      unawaited(chat.sendText('Hello'));
+      final sent = await request(1);
+      expect(texts(), ['Hello']);
+      expect(chat.status, ChatStatus.submitted);
+      expect(snapshots, [1]);
+
+      sent.finish(_answer('a', 'Hi.'));
+      await until(ChatStatus.ready);
+      expect(texts(), ['Hello', 'Hi.']);
+    });
+
+    test('stays when the request fails, also after the next one', () async {
+      open();
+      unawaited(chat.sendText('Hello'));
+      (await request(1)).fail(http.ClientException('offline'));
+      await until(ChatStatus.error);
+      expect(texts(), ['Hello']);
+
+      unawaited(chat.sendText('Anyone?'));
+      final second = await request(2);
+      expect(texts(), ['Hello', 'Anyone?']);
+      expect(second.messages, ['user: Hello', 'user: Anyone?']);
+      second.finish(_answer('a', 'Yes.'));
+      await until(ChatStatus.ready);
+      expect(texts(), ['Hello', 'Anyone?', 'Yes.']);
+    });
+
+    test('stays after a stop before the server answers', () async {
+      open();
+      unawaited(chat.sendText('Hello'));
+      await request(1);
+      await chat.stop();
+      expect(chat.status, ChatStatus.ready);
+      expect(texts(), ['Hello']);
     });
   });
 }

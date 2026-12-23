@@ -1849,6 +1849,7 @@ class RemoteConversationBackend
       extra: _conversation.extra,
     );
     _clearApprovalRound();
+    _changes.add(_conversation);
     final cancellation = RemoteCancellationToken();
     _cancellation = cancellation;
     try {

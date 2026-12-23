@@ -226,7 +226,7 @@ export CHAT_SECRET=$(openssl rand -base64 32)
 dart run
 ```
 
-**The app:** in the chat above, run `flutter pub add ai_sdk_conversation ai_sdk_remote`. Then delete `agent` and `bookTable`, and replace `chat` and the `body:` of the `Scaffold`:
+**The app:** in the [Flutter chat](#build-a-flutter-chat) above, run `flutter pub add ai_sdk_conversation ai_sdk_remote`. Then delete `agent` and `bookTable`, and replace `chat` and the `body:` of the `Scaffold`:
 
 ```dart
 import 'package:ai_sdk_conversation/ai_sdk_conversation.dart';
@@ -281,7 +281,7 @@ print(result.object); // Tokyo
 
 ## Answers as widgets
 
-The model can answer in OpenUI Lang instead of prose. [`open_intelligent_ui`](https://pub.dev/packages/open_intelligent_ui) draws it as Flutter widgets as it arrives: cards, forms, charts, tables, maps. The picture above is scripted. For a local test in [Build a Flutter chat](#build-a-flutter-chat), run `flutter pub add open_intelligent_ui` and change three places (`model` is a real model):
+The model can answer in OpenUI Lang instead of prose. [`open_intelligent_ui`](https://pub.dev/packages/open_intelligent_ui) draws it as Flutter widgets while it arrives: cards, forms, charts, tables, maps. The picture at the top shows such a chat, with answers that we wrote by hand. For a local test in [Build a Flutter chat](#build-a-flutter-chat), run `flutter pub add open_intelligent_ui` and change three places (`model` is a real model):
 
 ```dart
 import 'package:open_intelligent_ui/chat.dart';
@@ -312,7 +312,7 @@ In production, keep the model on your server and build the instructions with [`a
 |---|---|---|---|---|---|
 | [`ai_sdk_anthropic`](https://pub.dev/packages/ai_sdk_anthropic) | `anthropic('claude-haiku-5-5')` | Native | No | Yes | |
 | [`ai_sdk_google`](https://pub.dev/packages/ai_sdk_google) | `google('gemini-3.5-flash-lite')` | Native | Yes | Yes | Speech |
-| [`ai_sdk_openai`](https://pub.dev/packages/ai_sdk_openai) | `openai.responses('gpt-6-luna')` | Native | Yes | Yes | Images, speech, transcription, files, batches, hosted tools |
+| [`ai_sdk_openai`](https://pub.dev/packages/ai_sdk_openai) | `openai.responses('gpt-6-luna')` | Native | Yes | Yes | Images, transcription, files, batches, hosted tools |
 | [`ai_sdk_azure`](https://pub.dev/packages/ai_sdk_azure) | your deployment | Native | Yes | With `responses` only | |
 | [`ai_sdk_mistral`](https://pub.dev/packages/ai_sdk_mistral) | `mistral('mistral-small-latest')` | Native | Yes | No | |
 | [`ai_sdk_groq`](https://pub.dev/packages/ai_sdk_groq) | `groq('openai/gpt-oss-20b')` | Native | No | No | |
@@ -355,11 +355,11 @@ Besides the providers above:
 
 All packages are released together. Keep the ones you use on the same version.
 
-**Not there yet:** resuming a stream after the connection broke, MCP Tasks, MCP over WebSocket, and widgets that pick files or record audio.
+**Not there yet:** resuming a stream after the connection broke, MCP Tasks, MCP over WebSocket, Cloudflare Workers, and widgets that pick files or record audio.
 
 ## More
 
-- **Upgrade:** [from 2.x to 3.x](https://github.com/codenameakshay/ai_sdk_dart/blob/main/docs/migration/v2-to-v3.md), [from 1.x to 2.0](https://github.com/codenameakshay/ai_sdk_dart/blob/main/docs/migration-2.0.md), and the [releases](https://github.com/codenameakshay/ai_sdk_dart/releases). Each package has its own changelog.
+- **Upgrade:** [from 2.x to 3.x](https://github.com/codenameakshay/ai_sdk_dart/blob/main/docs/migration/v2-to-v3.md), [from 1.x to 2.0](https://github.com/codenameakshay/ai_sdk_dart/blob/main/docs/migration-2.0.md) (from 1.x, do this one first), and the [releases](https://github.com/codenameakshay/ai_sdk_dart/releases). Each package has its own changelog.
 - **If you know the Vercel AI SDK:** a [feature comparison with v6](https://github.com/codenameakshay/ai_sdk_dart/blob/main/docs/v6-parity-matrix.md) and a [contract comparison with v7](https://github.com/codenameakshay/ai_sdk_dart/blob/main/docs/v3-contract-matrix.md).
 - **Examples that need no key:** the [chat backend](https://github.com/codenameakshay/ai_sdk_dart/tree/main/examples/remote_backend) and the [widget gallery](https://github.com/codenameakshay/ai_sdk_dart/tree/main/packages/open_intelligent_ui/example), which draws 45 sample answers as widgets.
 - **Examples that need an OpenAI key:** the [command line tour](https://github.com/codenameakshay/ai_sdk_dart/tree/main/examples/basic) with 15 short demos, a [Flutter chat](https://github.com/codenameakshay/ai_sdk_dart/tree/main/examples/flutter_chat), and an [advanced app](https://github.com/codenameakshay/ai_sdk_dart/tree/main/examples/advanced_app) with images, transcription and web search. Anyone who gets a build of the two Flutter apps can read your key out of it, so keep those builds to yourself.

@@ -34,6 +34,11 @@ browser.
 - **Code samples:** change the file in `samples/`, then the page. If they differ,
   `dart test tool/site_test.dart` fails.
 - **Pictures:** `make site && make site-pictures && make site` takes them again
-  from the app, in light and dark. It needs Chrome.
+  from the app, in light and dark. It needs Chrome. It loads real map images with
+  a headless browser, and the policy of OpenStreetMap is against scripted use. So
+  run it only when the pictures must change, and never in CI.
+- **Numbers about the answers:** they stand in the two paragraphs `recorded` and
+  `live-test` of `public/index.html`. `dart test tool/site_test.dart` compares them
+  with the data of the showcase app.
 - **Publish:** run the workflow "Demo site" on `main`, by hand. It needs the
   setting Pages > Source > GitHub Actions.

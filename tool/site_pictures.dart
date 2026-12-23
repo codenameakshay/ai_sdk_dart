@@ -4,7 +4,9 @@
 //   make site && make site-pictures && make site
 //
 // It drives a headless Chrome with an empty profile. Set CHROME to its path if
-// it is not in the usual place. The map loads a few images from OpenStreetMap.
+// it is not in the usual place. The map loads a few images from OpenStreetMap,
+// whose policy is against scripted use: run it only when the pictures must
+// change, and never in CI.
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
@@ -61,11 +63,16 @@ Future<void> _answer(
 Future<void> _details(_Chrome chrome, String url, {required bool dark}) async {
   final page = await chrome.open(600, 900, dark: dark);
   final suffix = dark ? '-dark' : '';
+  // The map is not in these pictures, so spare OpenStreetMap the requests.
+  await page._send('Network.enable');
+  await page._send('Network.setBlockedURLs', {
+    'urls': ['*://tile.openstreetmap.org/*'],
+  });
   await page.startDemo(url);
   await page.tap('What will it cost?', then: 'Travellers');
-  await page.save('sliders$suffix.webp', top: 205, height: 480);
+  await page.save('sliders$suffix.webp', top: 117, height: 620);
   await page.tap('Add it to my calendar', then: 'Approve');
-  await page.save('approval$suffix.webp', top: 60, height: 480);
+  await page.save('approval$suffix.webp', top: 60, height: 620);
 }
 
 /// The picture that a chat or a social network shows for a link to the site.

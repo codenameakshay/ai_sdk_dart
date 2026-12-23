@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self'; style-src 'self'; font-src 'self'; base-uri 'none'; form-action 'none'">
   <title>AI SDK Dart: AI answers as working Flutter widgets</title>
-  <meta name="description" content="Call Claude, Gemini, OpenAI and other models from Dart and Flutter through one API, and show their answers as maps, charts and forms that work.">
+  <meta name="description" content="Call Claude, Gemini, OpenAI and other models from Dart and Flutter through one API, and show their answers as maps, tables and forms that work.">
   <link rel="canonical" href="https://codenameakshay.github.io/ai_sdk_dart/">
   <link rel="icon" href="icon.svg" type="image/svg+xml">
   <link rel="icon" href="icon-192.png" type="image/png" sizes="192x192">
@@ -21,7 +21,7 @@
   <meta property="og:image" content="https://codenameakshay.github.io/ai_sdk_dart/pictures/share.png">
   <meta property="og:image:width" content="1200">
   <meta property="og:image:height" content="630">
-  <meta property="og:image:alt" content="The demo app: a weekend in Porto, as a map with six numbered stops and a table of times and places.">
+  <meta property="og:image:alt" content="The demo app: a weekend in Porto, as a map with five numbered stops and a list of times and places.">
   <meta name="twitter:card" content="summary_large_image">
   <link rel="preload" href="demo/assets/assets/fonts/Figtree.ttf" as="font" type="font/ttf" crossorigin>
   <link rel="stylesheet" href="style.css">
@@ -41,7 +41,7 @@
     <section class="hero">
       <div class="pitch">
         <h1>AI answers as working Flutter widgets</h1>
-        <p class="lead">Call Claude, Gemini, OpenAI and other models from Dart and Flutter through one API. Show an answer as text, or as a map, a chart or a form that works in your app.</p>
+        <p class="lead">Call Claude, Gemini, OpenAI and other models from Dart and Flutter through one API. Show an answer as text, or as a map, a table or a form that works in your app.</p>
         <p class="try">
           <a class="button" href="demo/">Try the demo</a>
           <span>Recorded answers. No key, no sign-up.</span>
@@ -55,7 +55,7 @@
             <source media="(max-width: 560px) and (prefers-color-scheme: dark)" srcset="pictures/demo-phone-dark.webp" width="780" height="1520">
             <source media="(max-width: 560px)" srcset="pictures/demo-phone.webp" width="780" height="1520">
             <source media="(prefers-color-scheme: dark)" srcset="pictures/demo-dark.webp" width="1760" height="1640">
-            <img id="picture" src="pictures/demo.webp" width="1760" height="1640" alt="The demo app. Someone asked “Plan a weekend in Porto”. The answer is a page with a switch for Saturday or Sunday, a map with six numbered stops, and a table of times and places." fetchpriority="high">
+            <img id="picture" src="pictures/demo.webp" width="1760" height="1640" alt="The demo app. Someone asked “Plan a weekend in Porto”. The answer is a page with a switch for Saturday or Sunday, a map with five numbered stops, and a list of times and places." fetchpriority="high">
           </picture>
         </a>
         <figcaption>The demo app, with a recorded answer from Claude. Map images © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a>.</figcaption>
@@ -67,15 +67,15 @@
       <div class="pair">
         <figure>
           <picture>
-            <source media="(prefers-color-scheme: dark)" srcset="pictures/sliders-dark.webp" width="1200" height="960">
-            <img src="pictures/sliders.webp" width="1200" height="960" loading="lazy" alt="Two sliders, for travellers and nights, above the total of €534 and a bar chart of what the room, food, transport and extras cost.">
+            <source media="(prefers-color-scheme: dark)" srcset="pictures/sliders-dark.webp" width="1200" height="1240">
+            <img src="pictures/sliders.webp" width="1200" height="1240" loading="lazy" alt="Two sliders, for travellers and nights, above an estimated total of €431 and a table of what lodging, food, transport and activities cost.">
           </picture>
-          <figcaption><strong>Drag a slider,</strong> and the total, the chart and the table follow. No model is asked again.</figcaption>
+          <figcaption><strong>Drag a slider,</strong> and the total and its parts follow. No model is asked again.</figcaption>
         </figure>
         <figure>
           <picture>
-            <source media="(prefers-color-scheme: dark)" srcset="pictures/approval-dark.webp" width="1200" height="960">
-            <img src="pictures/approval.webp" width="1200" height="960" loading="lazy" alt="A card asks “Add 6 events to the sample calendar?” and lists them by day. It says “Nothing happens until you approve”, above the buttons Deny and Approve.">
+            <source media="(prefers-color-scheme: dark)" srcset="pictures/approval-dark.webp" width="1200" height="1240">
+            <img src="pictures/approval.webp" width="1200" height="1240" loading="lazy" alt="A card asks “Add 9 events to the sample calendar?” and lists them by day. It says “Nothing happens until you approve”, above the buttons Deny and Approve.">
           </picture>
           <figcaption><strong>Approve or deny.</strong> The model wants to use a tool, and the app waits for your answer.</figcaption>
         </figure>
@@ -112,7 +112,7 @@ void main() =&gt; runApp(
   ),
 );
 </code></pre>
-          <p class="note">This is for a new app from <code>flutter create</code>. The README shows how to <a href="https://github.com/codenameakshay/ai_sdk_dart#answers-as-widgets">connect a model to it</a>.</p>
+          <p class="note">This is for a new app from <code>flutter create</code>. Before Flutter 3.50, also run <code>flutter pub add material_ui</code>. The README shows how to <a href="https://github.com/codenameakshay/ai_sdk_dart#answers-as-widgets">connect a model to it</a>.</p>
         </div>
         <div>
           <h3>Ask a model</h3>
@@ -128,9 +128,7 @@ Future&lt;void&gt; main() async {
   print(result.text);
 }
 </code></pre>
-<pre class="command"><code>dart pub add ai_sdk_dart ai_sdk_anthropic
-dart run --define=ANTHROPIC_API_KEY=your-key bin/main.dart
-</code></pre>
+<pre class="command" tabindex="0" role="group" aria-label="Commands that run it"><code><span>dart pub add ai_sdk_dart ai_sdk_anthropic</span><span>dart run <b>--define=ANTHROPIC_API_KEY=your-key</b> bin/main.dart</span></code></pre>
           <p class="note">Anyone can read a key out of an app. For an app that you ship, keep it <a href="https://github.com/codenameakshay/ai_sdk_dart#ship-it-without-a-key-in-the-app">on a server</a>.</p>
         </div>
       </div>
@@ -163,7 +161,12 @@ dart run --define=ANTHROPIC_API_KEY=your-key bin/main.dart
         </div>
         <div>
           <h3>Did the model design these pages?</h3>
-          <p>No. The <a href="https://github.com/codenameakshay/ai_sdk_dart/blob/main/examples/showcase/server/lib/prompt.dart">instructions</a> set the parts of each page, show an example of each, and list places in Porto. The model picked the stops from that list and wrote the titles and short texts. The cost page repeats the example, with its prices and formulas. A <a href="https://github.com/codenameakshay/ai_sdk_dart/blob/main/examples/showcase/server/tool/record.dart">script</a> checked each answer, and asked up to three times when one failed.</p>
+          <p>Yes, within limits. The model chose the widgets and their order, wrote the texts and guessed the prices. Our <a href="https://github.com/codenameakshay/ai_sdk_dart/blob/main/examples/showcase/server/lib/prompt.dart">instructions</a> say what each page is for. They ask for a map and a form, and fix the words of the form and the list of places.</p>
+          <p id="recorded">A script checked each answer, and asked again when one failed. In the end, each model had an answer that passed for 25 of 25 questions. Claude needed one try for 19 of them, and Gemini for 14. One answer took 16 tries. The <a href="https://github.com/codenameakshay/ai_sdk_dart/tree/main/examples/showcase#what-the-model-decides-and-what-we-decide">README of the demo</a> says what was refused, and which flaws are left.</p>
+        </div>
+        <div>
+          <h3>How often does an answer work?</h3>
+          <p id="live-test">We asked 50 other questions, one try each, and picked nothing. <code>claude-haiku-5-5</code> passed every automatic check in 50 of 50 answers, and <code>gemini-3.5-flash-lite</code> in 31 of 50. The checks find broken pages. They can’t tell whether an answer is right. The demo shows all the answers, also the bad ones, under “More questions”.</p>
         </div>
         <div>
           <h3>Which providers are tested live?</h3>

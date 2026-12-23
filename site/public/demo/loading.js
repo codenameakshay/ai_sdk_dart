@@ -24,8 +24,9 @@ const bootstrap = document.createElement('script');
 bootstrap.src = 'flutter_bootstrap.js';
 bootstrap.onload = () => _flutter.loader.load({
   config: {
-    // Flutter gets the letters that no bundled font has from Google. Here it
-    // finds nothing and draws a box instead.
+    // The app brings the symbols of its own answers. For any other letter that
+    // somebody types, Flutter would ask Google for a font. Here it finds
+    // nothing and draws a box instead.
     fontFallbackBaseUrl: 'no-other-fonts/',
     // GitHub Pages cannot send the headers that more threads need.
     forceSingleThreadedSkwasm: true,

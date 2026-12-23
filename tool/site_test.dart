@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'dart:io';
+import 'dart:math';
 
 import 'package:test/test.dart';
 
@@ -162,7 +163,71 @@ seen();
   // empty.
   test('the command with the key names a file', () {
     final page = File('site/public/index.html').readAsStringSync();
-    expect(page, contains(RegExp(r'dart run --define=\S+ bin/main\.dart\n')));
+    expect(
+      page,
+      contains(RegExp(r'dart run <b>--define=\S+</b> bin/main\.dart<')),
+    );
+  });
+
+  test('the numbers about the answers are those of the showcase app', () {
+    const assets = 'examples/showcase/assets';
+    Map<String, dynamic> read(String path) =>
+        jsonDecode(File('$assets/$path').readAsStringSync())
+            as Map<String, dynamic>;
+    final page = File('site/public/index.html').readAsStringSync();
+    String paragraph(String id) =>
+        RegExp('<p id="$id">(.*?)</p>').firstMatch(page)![1]!;
+
+    final days = <String>{};
+    // For each model, how many questions, good answers and first tries.
+    final counts = <List<int>>[];
+    var most = 0;
+    for (final model in ['claude', 'gemini']) {
+      final recording = read('recordings/$model.json');
+      final answers = (recording['answers'] as Map).values.cast<Map>();
+      final refused = [
+        for (final answer in answers) (answer['refused'] as List).length,
+      ];
+      counts.add([
+        answers.length + (recording['unanswered'] as Map).length,
+        answers.length,
+        refused.where((count) => count == 0).length,
+      ]);
+      most = [most, for (final count in refused) count + 1].reduce(max);
+      days.addAll(answers.map((answer) => answer['recordedOn'] as String));
+    }
+    final [[asked, good, claude], [geminiAsked, geminiGood, gemini]] = counts;
+    expect([geminiAsked, geminiGood], [asked, good]);
+    expect(
+      paragraph('recorded'),
+      allOf(
+        contains('passed for $good of $asked questions'),
+        contains('Claude needed one try for $claude of them'),
+        contains('Gemini for $gemini.'),
+        contains('One answer took $most tries'),
+      ),
+    );
+    // The page names one day.
+    expect(days, {'2026-12-23'});
+    expect(page, contains('gave the answers on 23 December 2026'));
+
+    final questions =
+        jsonDecode(File('$assets/live_test/questions.json').readAsStringSync())
+            as List;
+    final failed = read('live_test/failed_checks.json').keys;
+    String passed(String model) {
+      final bad = failed.where((key) => key.startsWith('$model-')).length;
+      return '${questions.length - bad} of ${questions.length}';
+    }
+
+    expect(
+      paragraph('live-test'),
+      allOf(
+        contains('${questions.length} other questions'),
+        contains('check in ${passed('claude')} answers'),
+        contains('</code> in ${passed('gemini')}.'),
+      ),
+    );
   });
 
   test('the page shows the code of the tested samples', () {

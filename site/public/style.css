@@ -248,7 +248,19 @@ pre code {
 /* Commands wrap, so that a phone shows all of them. */
 .command {
   white-space: pre-wrap;
-  overflow-wrap: anywhere;
+}
+
+/* One command each. What does not fit on the line goes on further in. */
+.command span {
+  display: block;
+  padding-left: 1.5em;
+  text-indent: -1.5em;
+}
+
+/* An option in one piece, because a browser breaks lines after a hyphen. */
+.command b {
+  font-weight: inherit;
+  white-space: nowrap;
 }
 
 .install code {

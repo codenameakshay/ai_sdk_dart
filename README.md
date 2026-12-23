@@ -325,7 +325,7 @@ All of them do text, streaming, tools and image input, as far as the model you p
 
 For your own provider, start from [`ai_sdk_openai_compatible`](https://pub.dev/packages/ai_sdk_openai_compatible) or [`ai_sdk_provider`](https://pub.dev/packages/ai_sdk_provider).
 
-**Two ways to pass a key:** create the provider yourself and pass `apiKey:`, as the starts above do. Or use the ready-made `anthropic(...)`, `google(...)` and so on. They do not read the environment. They need the key when the program is compiled: `dart run --define=ANTHROPIC_API_KEY=your-key`.
+**Two ways to pass a key:** create the provider yourself and pass `apiKey:`, as the starts above do. Or use the ready-made `anthropic(...)`, `google(...)` and so on. They do not read the environment. They need the key when the program is compiled: `dart run --define=ANTHROPIC_API_KEY=your-key bin/main.dart`. Name the file: without it, Dart ignores the key.
 
 ## Errors, deadlines and testing
 

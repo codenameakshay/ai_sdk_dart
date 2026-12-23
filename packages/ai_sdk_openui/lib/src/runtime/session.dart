@@ -931,13 +931,15 @@ final class OpenUiSession {
         _bound.containsKey(p.target) ? _bound[p.target] : _store.get(p.target),
         (value) {
           if (_bound.containsKey(p.target)) return;
+          final budget = BuildBudget();
           final next = evaluate(
             p.expr,
-            _context.copyWith(
-              extraScope: {r'$value': value},
-              budget: BuildBudget(),
-            ),
+            _context.copyWith(extraScope: {r'$value': value}, budget: budget),
           );
+          if (budget.problem case final problem?) {
+            _refuseOnce('${p.target}: $problem');
+            return;
+          }
           _write(
             p.target,
             next,
@@ -1173,21 +1175,24 @@ final class OpenUiSession {
   }
 
   /// The most that steps may let the state grow to: items, fields, and text at
-  /// four characters each. What the Queries and the host's records hold may be
-  /// in it as well.
-  static const _maxState = 100000;
+  /// four characters each.
+  static const _maxState = 500000;
 
   /// Why `$variable` [name] can't get [value]: a step that repeats a variable
-  /// doubles it with each tap. Null when it can.
+  /// doubles it with each tap. Null when it can. A value that is no larger than
+  /// the one it replaces, than a Query's result or than a record of the host
+  /// is always fine.
   String? _tooLargeFor(String name, Object? value) {
-    final given = [
+    final (:own, :others) = _store.sizes(name);
+    var most = max(max(own, 1000), _maxState - others);
+    if (sizeOf(value, most: most) <= most) return null;
+    for (final given in [
       ..._bound.values,
       for (final q in _result?.queryStatements ?? const <QueryStatementInfo>[])
         _queries.getResult(q.statementId),
-    ].fold(0, (sum, value) => sum + sizeOf(value));
-    final (:own, :others) = _store.sizes(name);
-    // A small value is always fine, and so is one that does not grow.
-    final most = max(max(own, 1000), _maxState + given - others);
+    ]) {
+      most = max(most, sizeOf(given));
+    }
     return sizeOf(value, most: most) > most ? 'the value is too large' : null;
   }
 
@@ -1753,6 +1758,7 @@ final class OpenUiSession {
                   case final problem?) {
                 return stop(index, _refuseOnce('@Set($target): $problem'));
               }
+              _refused.removeWhere((m) => m.startsWith('@Set($target): '));
               _keepBefore(retry, target);
               _write(
                 target,

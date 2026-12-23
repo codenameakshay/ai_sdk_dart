@@ -469,8 +469,10 @@ Object? evaluate(Ast node, EvaluationContext ctx, [IsReactiveProp? reactive]) {
     case RuntimeRefNode(:final name):
       return ctx.resolveRef(name);
     case ArrNode(:final elements):
+      if (!ctx._spend('A list', 1 + _itemSize * elements.length)) return null;
       return [for (final e in elements) evaluate(e, ctx)];
     case ObjNode(:final entries):
+      if (!ctx._spend('A record', 1 + _fieldSize * entries.length)) return null;
       return Js.object([
         for (final (k, v) in entries) MapEntry(k, evaluate(v, ctx)),
       ]);
@@ -560,7 +562,7 @@ Object? _sum(BinOpNode node, EvaluationContext ctx) {
       if (a == null || b == null) return null;
       final length = a.length + b.length;
       if (length > maxTextLength) return _tooLong('"+"', ctx);
-      if (!ctx._spend('"+"', textSize(length))) return null;
+      if (!ctx._spend('"+"', _textCost(length))) return null;
       sum = a + b;
     } else {
       sum = Js.toNumber(sum).toDouble() + Js.toNumber(next).toDouble();
@@ -610,6 +612,7 @@ Object? _evaluateCall(
   final mapped = node.mappedProps;
   if (mapped == null) return null;
   ctx.nodes?.spend();
+  if (!ctx._spend(node.name, _componentSize)) return null;
   final props = <String, Object?>{};
   for (final MapEntry(key: prop, :value) in mapped.entries) {
     if (value is StateRefNode && (reactive?.call(node.name, prop) ?? false)) {
@@ -717,7 +720,7 @@ Object? _callFunction(
   if (identical(args, invalid)) return null;
   final read = (args as Map).values.whereType<String>().fold(
     0,
-    (size, text) => size + textSize(text.length),
+    (size, text) => size + _textCost(text.length),
   );
   if (!ctx._spend('@$name', read)) return null;
   Object? result;
@@ -742,7 +745,7 @@ Object? _callFunction(
 }
 
 int _builtSize(Object? result) => switch (result) {
-  String() => textSize(result.length),
+  String() => _textCost(result.length),
   List() => result.length,
   _ => 1,
 };
@@ -946,9 +949,10 @@ List<Object?> _evaluateEach(
   return rows;
 }
 
-/// What one round of an `@Each` counts as next to an item of a list: about
-/// as much longer as it takes.
-const _roundSize = 20;
+/// What these count as in a [BuildBudget] next to an item that is only copied:
+/// about as much more as they take.
+const _roundSize = 20, _componentSize = 60, _itemSize = 4, _fieldSize = 8;
+int _textCost(int length) => 2 * textSize(length);
 
 /// lang-core `evaluateElementProps`: evaluates each prop, reporting a failure to [errors] instead of throwing.
 ElementNode evaluateElementProps(

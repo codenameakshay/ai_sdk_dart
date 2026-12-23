@@ -464,6 +464,59 @@ void main() {
       expect(spans.first.style!.fontWeight, OpenUiTheme.weightSemibold);
     });
 
+    for (final (source, bold, italic) in [
+      ('*The rain will **affect** it.*', 'affect', 'The rain will affect it.'),
+      ('_The rain will __affect__ it._', 'affect', 'The rain will affect it.'),
+      ('**The rain *will* fall**', 'The rain will fall', 'will'),
+      ('*It ends **here***', 'here', 'It ends here'),
+      ('**It ends *here***', 'It ends here', 'here'),
+      ('***Here** it starts*', 'Here', 'Here it starts'),
+      ('***Here* it starts**', 'Here it starts', 'Here'),
+      ('***both***', 'both', 'both'),
+      ('*one***two**', 'two', 'one'),
+      ('*one* and **two** and *three*', 'two', 'onethree'),
+    ]) {
+      testWidgets('$source shows its styles and no markers', (tester) async {
+        await pumpProgram(tester, _md(source));
+        final plain = source.replaceAll(RegExp('[*_]'), '');
+        final spans = _children(tester, plain).cast<TextSpan>();
+        String where(bool Function(TextStyle style) test) => [
+          for (final s in spans)
+            if (test(s.style!)) s.text,
+        ].join();
+        expect(where((s) => s.fontWeight == OpenUiTheme.weightSemibold), bold);
+        expect(where((s) => s.fontStyle == FontStyle.italic), italic);
+      });
+    }
+
+    for (final source in [
+      '***[the docs](https://example.com)***',
+      '**[*the docs*](https://example.com)**',
+      '*[**the docs**](https://example.com)*',
+      '*see **[the docs](https://example.com)** now*',
+    ]) {
+      testWidgets('$source is a bold and italic link', (tester) async {
+        final p = await pumpProgram(tester, _md(source));
+        final plain = source.contains('see') ? 'see the docs now' : 'the docs';
+        final link = _children(
+          tester,
+          plain,
+        ).cast<TextSpan>().singleWhere((s) => s.recognizer != null);
+        expect(link.text, 'the docs');
+        expect(link.style!.fontWeight, OpenUiTheme.weightSemibold);
+        expect(link.style!.fontStyle, FontStyle.italic);
+        await tester.tapOnText(find.textRange.ofSubstring('the docs'));
+        expect(p.opened.single.host, 'example.com');
+      });
+    }
+
+    for (final source in ['2 ** 3 * 4 * 5 ** 2', '2 * 3 and 4 * 5']) {
+      testWidgets('$source stays as text', (tester) async {
+        await pumpProgram(tester, _md(source));
+        expect(_text(source), findsOneWidget);
+      });
+    }
+
     testWidgets('an http link opens through services.openUrl when tapped', (
       tester,
     ) async {

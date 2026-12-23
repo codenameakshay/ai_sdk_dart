@@ -25,7 +25,9 @@ import 'block_slot.dart' show PressableScope;
 import 'flex_row.dart';
 import 'glyph.dart';
 
-typedef _Choice = ({String value, String label, String? description});
+/// [value] is a string or a number, and a control stores it as it is, so that
+/// a program can calculate with a number.
+typedef _Choice = ({Object value, String label, String? description});
 
 TextStyle _text(
   OpenUiTheme theme, {
@@ -76,13 +78,15 @@ Widget _labeled(OpenUiTheme theme, String? label, Widget child) {
 List<_Choice> _choices(List<Object?> raw) {
   final out = <_Choice>[];
   void add(Object? o) {
-    if (o is String) {
-      out.add((value: o, label: o, description: null));
-    } else if (o is Map && o['value'] is String) {
-      final value = o['value'] as String;
+    if (o is String || o is num) {
+      out.add((value: o!, label: jsString(o), description: null));
+    } else if (o case {
+      'value': final Object value,
+    } when value is String || value is num) {
+      final label = o['label'];
       out.add((
         value: value,
-        label: o['label'] is String ? o['label'] as String : value,
+        label: jsString(label is String || label is num ? label : value),
         description: o['description'] is String
             ? o['description'] as String
             : null,
@@ -858,7 +862,7 @@ Widget buildSelect(BuildContext context, OpenUiNode node) {
   final f = _field(node, 'value', label);
   final choices = _choices(node.props.list('options'));
   final value = _plain(f.value);
-  final selected = choices.indexWhere((o) => o.value == value);
+  final selected = choices.indexWhere((o) => _plain(o.value) == value);
   final style = _text(theme, size: theme.fontSizeOf('Select', 16), height: 1.4);
   return _labeled(
     theme,
@@ -915,7 +919,7 @@ Widget buildSegmentedControl(BuildContext context, OpenUiNode node) {
   final dark = theme.brightness == Brightness.dark;
   final compact = MediaQuery.sizeOf(context).width <= 640;
   Widget segment(_Choice o) {
-    final selected = o.value == value;
+    final selected = _plain(o.value) == value;
     return Semantics(
       container: true,
       inMutuallyExclusiveGroup: true,
@@ -1380,7 +1384,7 @@ Widget buildRadioGroup(BuildContext context, OpenUiNode node) {
   final choices = _choices(node.props.list('options'));
 
   Widget option(_Choice o, FocusNode focus) {
-    final selected = o.value == value;
+    final selected = _plain(o.value) == value;
     final text = Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       mainAxisSize: MainAxisSize.min,
@@ -1536,7 +1540,7 @@ Widget buildRadioGroup(BuildContext context, OpenUiNode node) {
         ],
         _RadioKeys(
           count: choices.length,
-          selected: choices.indexWhere((o) => o.value == value),
+          selected: choices.indexWhere((o) => _plain(o.value) == value),
           onSelect: (i) => f.set(choices[i].value),
           builder: options,
         ),

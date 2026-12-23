@@ -155,6 +155,11 @@ model text ──► OpenUiSession.update(text, streaming)
 23. **`+` joins two lists.** lang-core 1.0.0 makes a number of each side, so `gear + clothes` is 0 there, and no error is
     reported. Models write it for "all items": a real answer had an empty packing list with "0 items". Only list plus
     list is different. A list plus a number, text, an object or null is as in lang-core.
+24. **A choice can be a number.** The schema of `Select`, `SegmentedControl` and `RadioGroup` names only strings, but
+    models give `{value: 4.5, label: "Brisk"}` to a variable that they calculate with. The choice was dropped, so a
+    `Select` showed "Choose…" and a `SegmentedControl` was empty. A number is shown, and a tap stores a number.
+25. **Bold and italic nest with the same marker.** The reference reads `*so **very** nice*` as two texts and shows the
+    asterisks between them. Italic in bold, bold in italic and both around a link work here.
 
 ## Chat integration
 

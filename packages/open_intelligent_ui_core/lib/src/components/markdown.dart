@@ -17,8 +17,21 @@ import 'table.dart';
 // A fence's info string routes it to a MarkdownFenceBuilder by its first word.
 
 final _inline = RegExp(
-  r'(`[^`\n]+`)|(\*\*[^*\n]+?\*\*|__[^_\n]+?__)|(~~[^~\n]+?~~)|(\*[^*\s][^*\n]*?\*|_[^_\s][^_\n]*?_)|(\[[^\]\n]+\]\([^)\s]+\))',
+  r'(`[^`\n]+`)|'
+  '(${_bold(r'\*')}|${_bold('_')})|'
+  r'(~~[^~\n]+?~~)|'
+  '(${_italic(r'\*')}|${_italic('_')})|'
+  r'(\[[^\]\n]+\]\([^)\s]+\))',
 );
+
+/// Text between two pairs of [c], which may have italic text with one [c].
+String _bold(String c) => '$c$c(?:[^$c\\n]|$c[^$c\\s][^$c\\n]*$c)+?$c$c';
+
+/// Text between two [c], which may have bold text with a pair of them. The
+/// second form takes a text whose pairs do not match.
+String _italic(String c) =>
+    '$c(?!\\s)(?:[^$c\\n]|$c$c(?!\\s)[^$c\\n]+$c$c)+?$c(?!$c)|'
+    '$c[^$c\\s][^$c\\n]*?$c';
 
 /// The link recognizers and the hovered link of one [InlineText].
 final class InlineLinks {

@@ -18,7 +18,12 @@ const remoteUiMessageStreamVersion = 'v1';
 /// be read, or the stream ends without a `finish` or `abort` frame and
 /// `[DONE]`.
 class RemoteProtocolException implements Exception {
+  /// Creates an exception. The transport throws these; create one yourself only
+  /// in a test.
   const RemoteProtocolException(this.message);
+
+  /// What was wrong, in English, for a log. A failed request gives only its
+  /// status code, without the text that the server sent.
   final String message;
   @override
   String toString() => 'RemoteProtocolException: $message';
@@ -30,6 +35,8 @@ class RemoteProtocolException implements Exception {
 /// It arrives as an error on the stream from
 /// [RemoteConversationTransport.send].
 class RemoteCancelledException implements Exception {
+  /// Creates an exception. The transport throws these; create one yourself only
+  /// in a test.
   const RemoteCancelledException();
   @override
   String toString() => 'RemoteCancelledException';

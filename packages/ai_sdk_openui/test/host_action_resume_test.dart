@@ -137,7 +137,7 @@ void _type(OpenUiSession s, Object? value) =>
 Map<String, Object?> _saved(OpenUiSession s) =>
     (jsonDecode(jsonEncode(s.state)) as Map).cast();
 
-/// [_saved] as 3.1.0 and 3.2.0 wrote it: the same JSON without the retries.
+/// [_saved] as 3.1.0 wrote it: the same JSON without the retries.
 Map<String, Object?> _savedBefore330(OpenUiSession s) {
   final state = _saved(s);
   (state['__openui_actions']! as Map).remove('__retries');
@@ -629,7 +629,7 @@ void main() {
   });
 
   group('saved state', () {
-    // Saved by the published 3.1.0 and 3.2.0, which write the same JSON.
+    // Saved by the published 3.1.0.
     const program =
         r'$amount = 100'
         '\n'
@@ -641,7 +641,7 @@ void main() {
         '{"phase":"failed","attempt":1,"message":"Card declined"},"__plans":'
         '{"%PLAN%":{"phase":"failed","cursor":1,"message":"Card declined"}}}}';
 
-    test('of 3.1.0 and 3.2.0 resumes at the failed step', () async {
+    test('of 3.1.0 resumes at the failed step', () async {
       final log = <String>[];
       final library = OpenUiLibrary(
         root: _out,
@@ -697,7 +697,7 @@ void main() {
       expect(log.single, isNot(endsWith('a3d6be306f3df696-1')));
     });
 
-    group('of 3.1.0 and 3.2.0', () {
+    group('of 3.1.0', () {
       const program =
           r'$amount = 100'
           '\n'

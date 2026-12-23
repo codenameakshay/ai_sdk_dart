@@ -226,7 +226,7 @@ export CHAT_SECRET=$(openssl rand -base64 32)
 dart run
 ```
 
-**The app:** in the [Flutter chat](#build-a-flutter-chat) above, run `flutter pub add ai_sdk_conversation ai_sdk_remote`. Then delete `agent` and `bookTable`, and replace `chat` and the `body:` of the `Scaffold`:
+**The app:** in the [Flutter chat](#build-a-flutter-chat) above, run `flutter pub add ai_sdk_conversation ai_sdk_remote`. Then delete `agent`, `bookTable` and the two `ai_sdk_dart` imports, and replace `chat` and the `body:` of the `Scaffold`:
 
 ```dart
 import 'package:ai_sdk_conversation/ai_sdk_conversation.dart';
@@ -332,7 +332,7 @@ For your own provider, start from [`ai_sdk_openai_compatible`](https://pub.dev/p
 - **Errors:** a request that the provider refuses throws an `AiApiCallError` with its `message` and `statusCode`. A request that still fails after the retries throws an `AiRetryError`.
 - **Deadlines:** `timeout: const TimeoutConfiguration(total: Duration(seconds: 30))`. You can also limit a `step`, the wait for the `firstChunk`, the wait between two pieces (`chunk`), and each `tool`.
 - **Cancellation:** pass a `CancellationToken` as `abortSignal:` and call its `cancel()`. This stops the request too.
-- **Testing:** the mock from the starts above is in `package:ai_sdk_dart/test.dart`, so your tests need no key and no network. It records what it received in `generateCalls` and `streamCalls`. A widget test has to wait for the answer in real time, inside `tester.runAsync`.
+- **Testing:** the mock from the starts above is in `package:ai_sdk_dart/test.dart`, so your tests need no key and no network. It records what it received in `generateCalls` and `streamCalls`. In a widget test of a `ChatController` chat, tap the send button and wait for the answer inside one `tester.runAsync`.
 
 ## Packages
 
@@ -359,6 +359,8 @@ All packages are released together. Keep the ones you use on the same version.
 
 ## More
 
+- **With a coding assistant:** run `dart run skills@ get --all --agent claude` in your project, or name another assistant, such as `cursor`, `codex` or `copilot`. It installs the rules that `ai_sdk_dart`, `ai_sdk_flutter_ui` and your other packages ship for it.
+- **Coming from another package?** [Moving from google_generative_ai](https://github.com/codenameakshay/ai_sdk_dart/blob/main/docs/guides/moving-from-google-generative-ai.md) shows each call before and after. [Choosing a package](https://github.com/codenameakshay/ai_sdk_dart/blob/main/docs/guides/choosing-a-package.md) compares eight Dart AI packages and says when another one fits better.
 - **Upgrade:** [from 2.x to 3.x](https://github.com/codenameakshay/ai_sdk_dart/blob/main/docs/migration/v2-to-v3.md), [from 1.x to 2.0](https://github.com/codenameakshay/ai_sdk_dart/blob/main/docs/migration-2.0.md) (from 1.x, do this one first), and the [releases](https://github.com/codenameakshay/ai_sdk_dart/releases). Each package has its own changelog.
 - **If you know the Vercel AI SDK:** a [feature comparison with v6](https://github.com/codenameakshay/ai_sdk_dart/blob/main/docs/v6-parity-matrix.md) and a [contract comparison with v7](https://github.com/codenameakshay/ai_sdk_dart/blob/main/docs/v3-contract-matrix.md).
 - **Examples that need no key:** the [chat backend](https://github.com/codenameakshay/ai_sdk_dart/tree/main/examples/remote_backend) and the [widget gallery](https://github.com/codenameakshay/ai_sdk_dart/tree/main/packages/open_intelligent_ui/example), which draws 45 sample answers as widgets.

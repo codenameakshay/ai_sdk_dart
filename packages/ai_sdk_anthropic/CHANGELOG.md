@@ -1,4 +1,4 @@
-## 3.2.0
+## 3.3.0
 
 - **Fixed: streamed calls to tools that take no arguments.** Claude sends no argument text for
   them. In 3.1.0 the tool got an empty string as its input and never ran, and the next step
@@ -29,7 +29,9 @@
 - Checked against the live API on 2026-12-22 with Claude Haiku 5.5 and Sonnet 5.6. The
   [canary results](https://github.com/codenameakshay/ai_sdk_dart/blob/main/docs/provider-canaries.md)
   list what was checked and what was not.
-- Docs: the examples use current models and adaptive thinking.
+- Docs: a clearer README, and examples with current models and adaptive thinking.
+- Docs: the dartdoc of `apiKey` said that the key defaults to an environment variable. It does
+  not: only a key compiled in with `--define` or `--dart-define` is read.
 - pub.dev page: a clearer description, search topics, and links to this package's folder
   and the issue tracker.
 

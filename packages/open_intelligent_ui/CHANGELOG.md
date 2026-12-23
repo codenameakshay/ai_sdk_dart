@@ -1,10 +1,17 @@
-## 3.2.0
+## 3.3.0
 
+- **Fixed: answers showed errors in new Flutter apps**, which use `material_ui`. To use your app's colors and
+  language too, add one wrapper: see
+  [the guide](https://github.com/codenameakshay/ai_sdk_dart/blob/main/docs/material-ui.md).
 - **Fixed: a grid showed over the background of `Map`** with `flutter_map` 8.4.0. The fix is
-  in `open_intelligent_ui_maps` 3.2.0.
-- Fixed: the gallery example did not build for Android on Flutter 3.50.4 or 3.41.3.
-- The gallery example has the internet permission in Android release builds, so it can load
-  images, routes and map tiles.
+  in `open_intelligent_ui_maps` 3.3.0.
+- Includes the fixes for `HtmlView`, `YouTube`, `Box`, `Row` and chart colors from
+  `open_intelligent_ui_web` and `open_intelligent_ui_core` 3.3.0, and for action retries from
+  `ai_sdk_openui` 3.3.0.
+- Fixed: the gallery example did not build for Android on Flutter 3.50.4 or 3.41.3. Its Android
+  release builds now have the internet permission, so they can load images, routes and map
+  tiles.
+- Docs: a clearer README.
 - pub.dev page: a clearer description, search topics, and links to this package's folder
   and the issue tracker.
 - Added screenshots.

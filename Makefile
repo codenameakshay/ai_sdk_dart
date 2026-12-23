@@ -41,7 +41,7 @@ FLUTTER_PUBLISH := ai_sdk_flutter_ui open_intelligent_ui_core open_intelligent_u
                    open_intelligent_ui_math open_intelligent_ui_chat open_intelligent_ui
 PUBLISH_PKGS := ai_sdk_provider ai_sdk_openai_compatible ai_sdk_openai ai_sdk_anthropic \
                 ai_sdk_google ai_sdk_azure ai_sdk_cohere ai_sdk_groq ai_sdk_mistral \
-                ai_sdk_ollama ai_sdk_dart ai_sdk_json_schema ai_sdk_conversation ai_sdk_remote ai_sdk_mcp ai_sdk_telemetry ai_sdk_openui
+                ai_sdk_ollama ai_sdk_dart ai_sdk_server ai_sdk_json_schema ai_sdk_conversation ai_sdk_remote ai_sdk_mcp ai_sdk_telemetry ai_sdk_openui
 
 # Build --dart-define flags from env vars (only included when the var is set)
 DART_DEFINES :=

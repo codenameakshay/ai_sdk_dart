@@ -29,7 +29,11 @@ class GroqProvider {
        _client = client ?? _groqDio(baseUrl: baseUrl),
        _ownsClient = client == null;
 
-  /// Groq API key (defaults to `GROQ_API_KEY` env variable).
+  /// Groq API key.
+  ///
+  /// Without it, the provider uses the `GROQ_API_KEY` that was compiled in with
+  /// `--define` or `--dart-define`. It does not read environment variables, so
+  /// pass the key here in a script or on a server.
   final String? apiKey;
 
   /// Base URL — defaults to `https://api.groq.com/openai/v1`.

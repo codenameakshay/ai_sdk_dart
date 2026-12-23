@@ -30,7 +30,11 @@ class MistralProvider {
        _client = client ?? _mistralDio(baseUrl: baseUrl),
        _ownsClient = client == null;
 
-  /// Mistral API key (defaults to `MISTRAL_API_KEY` env variable).
+  /// Mistral API key.
+  ///
+  /// Without it, the provider uses the `MISTRAL_API_KEY` that was compiled in with
+  /// `--define` or `--dart-define`. It does not read environment variables, so
+  /// pass the key here in a script or on a server.
   final String? apiKey;
 
   /// Base URL — defaults to `https://api.mistral.ai/v1`.

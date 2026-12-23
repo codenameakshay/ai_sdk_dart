@@ -756,6 +756,43 @@ void main() {
       expect(find.text('next=4.5'), findsOneWidget);
     });
 
+    testWidgets('a start value over a limit is not sent, and a choice is', (
+      tester,
+    ) async {
+      final lines = [
+        for (var i = 0; i < 30; i++) 'b$i = b${i + 1} + b${i + 1}',
+        'b30 = 1',
+      ].join('\n');
+      final pumped = await pumpProgram(
+        tester,
+        'root = Col([Select(\$s, [{value: 3.5, label: "Slow"}, 5]), '
+        'Text("*so **very** nice*"), Icon("compass"), Button("Send"), '
+        'Button("Say", @ToAssistant("At " + \$s))])\n'
+        '\$s = b0\n$lines',
+      );
+      expect(
+        pumped.session.errors.map((error) => error.code),
+        contains(OpenUiErrorCode.tooManyNodes),
+      );
+      expect(find.text('Choose…'), findsOneWidget);
+      await tester.tap(find.text('Say'));
+      await tester.pump();
+      expect(pumped.events, isEmpty);
+      await tester.tap(find.text('Send'));
+      await tester.pump();
+      expect(pumped.events.single.formState, isNot(contains(r'$s')));
+
+      await tester.tap(find.byType(DropdownButton<int>));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Slow').last);
+      await tester.pumpAndSettle();
+      expect(pumped.session.state[r'$s'], 3.5);
+      await tester.tap(find.text('Say'));
+      await tester.pump();
+      expect(pumped.events.last.humanFriendlyMessage, 'At 3.5');
+      expect(pumped.events.last.formState, containsPair(r'$s', 3.5));
+    });
+
     testWidgets('a plain number is a choice with its own label', (
       tester,
     ) async {

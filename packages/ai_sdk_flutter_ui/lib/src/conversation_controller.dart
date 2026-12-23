@@ -1451,23 +1451,33 @@ class LocalConversationBackend
       if (_restoredBindingInvalid) {
         throw ToolApprovalRenewalRequiredError(requests: replay.requests);
       }
+      // The pending assistant snapshot contains client-only ApprovalParts;
+      // replay supplies the provider-facing assistant/tool messages.
+      final history = _toModelMessages(
+        Conversation(
+          id: _conversation.id,
+          messages: [
+            for (final message in _conversation.messages)
+              if (message.id != _liveMessageId) message,
+          ],
+          metadata: _conversation.metadata,
+          extra: _conversation.extra,
+        ),
+      );
       final result = await _agent.resume(
         replay: replay,
-        // The pending assistant snapshot contains client-only ApprovalParts;
-        // replay supplies the provider-facing assistant/tool messages.
-        messages: _toModelMessages(
-          Conversation(
-            id: _conversation.id,
-            messages: [
-              for (final message in _conversation.messages)
-                if (message.id != _liveMessageId) message,
-            ],
-            metadata: _conversation.metadata,
-            extra: _conversation.extra,
-          ),
-        ),
+        messages: history,
         toolApprovalResponses: _pendingApprovalResponses.values.toList(),
         abortSignal: cancellation,
+        onStepStart: (event) {
+          // The approved tools have run. Keep their results now, because a
+          // turn that stops or fails has no response to read them from.
+          if (_disposed || epoch != _epoch || event.stepNumber != 0) return;
+          _mergeResponseToolResults(
+            event.messages.skip(history.length),
+            responseHistoryInsertionIndex,
+          );
+        },
       );
       await for (final event in result.stream) {
         if (_disposed || epoch != _epoch) return;

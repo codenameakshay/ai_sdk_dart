@@ -239,6 +239,29 @@ class ChatController extends StreamingControllerBase {
   ToolApprovalReplay? _pendingApprovalReplay;
   ToolLoopAgent? _approvalAgent;
 
+  // What the running turn has added up to its latest step, and the message
+  // that it answers.
+  List<ModelMessage> _turnMessages = const [];
+  String? _turnEntryId;
+
+  // The tool messages of turns that did not finish, by [_turnEntryId]. They go
+  // to the model but not into [messages]. Without them, the model would not
+  // know that a tool has run, and could ask for it again.
+  final _unfinishedTurns = <String, List<ModelMessage>>{};
+
+  void _keepToolMessages() {
+    final turn = _turnMessages;
+    final id = _turnEntryId;
+    _turnMessages = const [];
+    if (id == null || !turn.any((m) => m.role == ModelMessageRole.tool)) return;
+    final kept = _unfinishedTurns[id] = [...?_unfinishedTurns[id], ...turn];
+    final parts = kept.expand((m) => m.parts!);
+    _lastToolCalls = [...parts.whereType<LanguageModelV4ToolCallPart>()];
+    _lastToolResults = _inCallOrder([
+      ...parts.whereType<LanguageModelV4ToolResultPart>(),
+    ]);
+  }
+
   void _cancelActiveRequestSync() {
     activeRequestId = null;
     final abortSignal = _activeAbortSignal;
@@ -304,6 +327,7 @@ class ChatController extends StreamingControllerBase {
     if (isDisposed) return;
     final requestId = ++nextRequestId;
     _lastAgent = agent;
+    _keepToolMessages();
     _discardApprovalState();
     append(ModelMessage(role: ModelMessageRole.user, content: text));
     await _runGeneration(agent, reservedRequestId: requestId);
@@ -342,12 +366,16 @@ class ChatController extends StreamingControllerBase {
   /// Removes the last assistant message (if any) so the model produces a
   /// fresh response. The new response gets a new [ChatMessage.id]. Requires a
   /// prior call to [sendMessage].
+  ///
+  /// After a stop or an error, tools that already ran are not repeated: the
+  /// model gets their results. After a finished turn, the whole turn runs again.
   /// Alias: [regenerate].
   Future<void> reload({ToolLoopAgent? agent}) async {
     if (isDisposed) return;
     final effectiveAgent = agent ?? _lastAgent;
     if (effectiveAgent == null) return;
     final requestId = ++nextRequestId;
+    _keepToolMessages();
     _discardApprovalState();
 
     // Remove trailing assistant message to allow regeneration.
@@ -462,6 +490,17 @@ class ChatController extends StreamingControllerBase {
     }
     _status = ChatStatus.submitted;
     _error = null;
+    _turnMessages = const [];
+    _turnEntryId = _entries.lastOrNull?.id;
+    final history = [
+      for (final e in _entries) ...[e.message, ...?_unfinishedTurns[e.id]],
+    ];
+    void onStepStart(GenerateTextExperimentalStepStartEvent event) {
+      if (!isCurrentRequest(requestId)) return;
+      final added = event.messages.skip(history.length);
+      _turnMessages = [...added.map(ModelMessage.fromProvider)];
+    }
+
     notifyListenersSafely(immediate: true, status: true, content: true);
     if (!isCurrentRequest(requestId)) return;
 
@@ -470,15 +509,17 @@ class ChatController extends StreamingControllerBase {
           consumeApprovals ? _consumeApprovals() : const [];
       final streamResult = approvalReplay == null
           ? await agent.stream(
-              messages: messages,
+              messages: history,
               toolApprovalResponses: approvals,
               abortSignal: abortSignal,
+              onStepStart: onStepStart,
             )
           : await agent.resume(
               replay: approvalReplay,
-              messages: messages,
+              messages: history,
               toolApprovalResponses: approvals,
               abortSignal: abortSignal,
+              onStepStart: onStepStart,
             );
       if (!isCurrentRequest(requestId)) return;
       _status = ChatStatus.streaming;
@@ -678,6 +719,7 @@ class ChatController extends StreamingControllerBase {
       return;
     }
 
+    _turnMessages = const [];
     final assistantMessage = ModelMessage(
       role: ModelMessageRole.assistant,
       content: _streamBuffer.toString(),
@@ -735,6 +777,7 @@ class ChatController extends StreamingControllerBase {
 
   void _handleError(Object err, int requestId) {
     if (!isCurrentRequest(requestId) || _status == ChatStatus.error) return;
+    _keepToolMessages();
     activeRequestId = null;
     _activeAbortSignal = null;
     _activeModel = null;
@@ -759,6 +802,7 @@ class ChatController extends StreamingControllerBase {
   Future<void> stop() async {
     if (isDisposed) return;
     final generation = ++nextRequestId;
+    _keepToolMessages();
     await _cancelActiveRequest(commitPartial: true);
     if (isDisposed || generation != nextRequestId) return;
     _discardApprovalState();
@@ -794,6 +838,8 @@ class ChatController extends StreamingControllerBase {
     _entries
       ..clear()
       ..addAll(restored);
+    _turnMessages = const [];
+    _unfinishedTurns.clear();
     _reasoningText = '';
     _lastUsage = null;
     _lastSources = const [];

@@ -1,3 +1,10 @@
+## 3.3.0
+
+- No code changes.
+- Docs: a clearer README.
+
+---
+
 ## 3.2.0
 
 - Fixed: a tool now runs when the provider sends no text for its arguments, through the fixes

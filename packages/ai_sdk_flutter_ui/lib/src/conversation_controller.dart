@@ -61,6 +61,10 @@ abstract interface class ConversationRetryBackend {
 abstract interface class ConversationMessageEditBackend {
   /// Replaces the message with [message]'s id. Throws when no message has that
   /// id.
+  ///
+  /// A restore can start while this write is still running. The restored
+  /// conversation must win: a write that finishes after
+  /// [ConversationBackend.restore] was called must not change it.
   Future<void> updateMessage(ConversationMessage message);
 }
 

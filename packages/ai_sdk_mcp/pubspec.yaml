@@ -1,6 +1,6 @@
 name: ai_sdk_mcp
 description: "Connect to Model Context Protocol (MCP) servers over HTTP or stdio, and give their tools to any model you use with AI SDK Dart."
-version: 3.2.0
+version: 3.3.0
 homepage: https://github.com/codenameakshay/ai_sdk_dart
 repository: https://github.com/codenameakshay/ai_sdk_dart/tree/main/packages/ai_sdk_mcp
 issue_tracker: https://github.com/codenameakshay/ai_sdk_dart/issues
@@ -16,7 +16,7 @@ environment:
   sdk: ^3.11.1
 
 dependencies:
-  ai_sdk_dart: ^3.2.0
+  ai_sdk_dart: ^3.3.0
   http: ^1.6.0
 
 dev_dependencies:

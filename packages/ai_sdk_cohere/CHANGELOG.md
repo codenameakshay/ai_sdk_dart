@@ -1,3 +1,10 @@
+## 3.3.0
+
+- No code changes.
+- Docs: a clearer README.
+
+---
+
 ## 3.2.0
 
 - **Fixed: tool calls without argument text.** In 3.1.0 the tool never ran when the provider

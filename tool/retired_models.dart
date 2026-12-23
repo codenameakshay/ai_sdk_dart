@@ -36,12 +36,15 @@ const _textExtensions = {
   'mjs',
   'sh',
   'ts',
+  'txt',
   'yaml',
   'yml',
 };
 
 /// Every file here is example code or a guide, so all of its lines count.
-final _examples = RegExp(r'^examples/|^packages/[^/]+/example/|^\.cursor/');
+final _examples = RegExp(
+  r'^examples/|^packages/[^/]+/example/|^\.cursor/|(^|/)skills/|(^|/)llms(-full)?\.txt$',
+);
 final _packageLibrary = RegExp(r'^packages/[^/]+/lib/.*\.dart$');
 final _exception = RegExp(r'retired-model-ok:(.*?)(?=-->|\*/|$)');
 final _commentPrefix = RegExp(r'^\s*(?:(?:///?|<!--|#|/\*+|\*)\s*)+$');

@@ -1,3 +1,9 @@
+## 3.3.0
+
+- `clientInfo` reports version 3.3.0. No other code changes.
+
+---
+
 ## 3.2.0
 
 - `clientInfo` reports version 3.2.0. No other code changes.
@@ -9,8 +15,8 @@
 
 ## 3.1.0
 
-- No changes. Released with the other AI SDK Dart packages at 3.1.0; sibling
-  constraints now require `^3.1.0`.
+- `clientInfo` reports version 3.1.0. No other code changes. Released with the other
+  AI SDK Dart packages at 3.1.0; sibling constraints now require `^3.1.0`.
 
 ---
 

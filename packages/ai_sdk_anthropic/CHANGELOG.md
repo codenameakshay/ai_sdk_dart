@@ -1,3 +1,10 @@
+## 3.3.0
+
+- No code changes.
+- Docs: a clearer README.
+
+---
+
 ## 3.2.0
 
 - **Fixed: streamed calls to tools that take no arguments.** Claude sends no argument text for

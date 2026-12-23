@@ -1,5 +1,12 @@
 # Changelog
 
+## 3.3.0
+
+- No code changes.
+- Docs: a clearer README, which says what the exporter has been tested with.
+
+---
+
 ## 3.2.0
 
 - No code changes.

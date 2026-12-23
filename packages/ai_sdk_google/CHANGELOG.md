@@ -1,3 +1,10 @@
+## 3.3.0
+
+- No code changes.
+- Docs: a clearer README.
+
+---
+
 ## 3.2.0
 
 - **Security fix: the API key is no longer in the request URL.** It is now sent in the

@@ -1,3 +1,10 @@
+## 3.3.0
+
+- No code changes.
+- Docs: a clearer README.
+
+---
+
 ## 3.2.0
 
 - **Fixed: a grid showed over the map background** with `flutter_map` 8.4.0.

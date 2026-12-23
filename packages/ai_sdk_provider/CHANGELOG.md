@@ -1,3 +1,9 @@
+## 3.3.0
+
+- No code changes. Released with the other AI SDK Dart packages at 3.3.0.
+
+---
+
 ## 3.2.0
 
 - Added `parseToolArguments`, which adapters use to read a tool call's arguments. Blank text

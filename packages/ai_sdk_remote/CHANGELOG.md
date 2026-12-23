@@ -1,3 +1,13 @@
+## 3.3.0
+
+- Fixed: a frame field of the wrong type, such as a numeric `messageId`, is now a
+  `RemoteProtocolException`. It was a `TypeError`.
+- Fixed: `dispose()` during a running stream ends that stream without an error. A stream that
+  still waits for its response ends with a `RemoteCancelledException`.
+- Docs: a clearer README.
+
+---
+
 ## 3.2.0
 
 - No code changes.

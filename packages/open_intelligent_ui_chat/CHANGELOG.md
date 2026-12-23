@@ -1,3 +1,12 @@
+## 3.3.0
+
+- **Fixed: a user turn with form values, and the text menu of a plain answer, showed errors in
+  new Flutter apps**, which use `material_ui`. To use your app's colors and language too, add
+  one wrapper: see [the guide](https://github.com/codenameakshay/ai_sdk_dart/blob/main/docs/material-ui.md).
+- Docs: a clearer README.
+
+---
+
 ## 3.2.0
 
 - No code changes.

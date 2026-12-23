@@ -1,3 +1,14 @@
+## 3.3.0
+
+- **Fixed: answers showed errors in new Flutter apps**, which use `material_ui`. To use your
+  app's colors and language too, add one wrapper: see [the guide](https://github.com/codenameakshay/ai_sdk_dart/blob/main/docs/material-ui.md).
+- Includes the fixes for `HtmlView`, `YouTube`, `Box`, `Row` and chart colors from
+  `open_intelligent_ui_web` and `open_intelligent_ui_core` 3.3.0, and for action retries from
+  `ai_sdk_openui` 3.3.0.
+- Docs: a clearer README.
+
+---
+
 ## 3.2.0
 
 - **Fixed: a grid showed over the background of `Map`** with `flutter_map` 8.4.0. The fix is

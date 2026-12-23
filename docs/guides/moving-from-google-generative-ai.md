@@ -7,7 +7,7 @@
 | You want | Look at |
 |---|---|
 | Gemini in a Flutter app, without a server of your own | [`firebase_ai`](https://pub.dev/packages/firebase_ai), made by Google. Its classes are close to the ones you use now, and Firebase has a [migration guide](https://firebase.google.com/docs/ai-logic/migrate-from-google-ai-client-sdks) with Dart code. Your Gemini key is not in the app. It needs a Firebase project, and it has no embeddings. |
-| A framework from Google for a Dart server, with flows and tracing | [`genkit`](https://pub.dev/packages/genkit), made by Google. It works with Gemini and with other models. |
+| A framework from Google for a Dart server, with flows and tracing | [`genkit`](https://pub.dev/packages/genkit), made by Google. It works with Gemini and with other models. In a Flutter app, [`genkit_firebase_ai`](https://pub.dev/packages/genkit_firebase_ai) calls Gemini through Firebase. |
 | One API for Gemini, Claude, OpenAI and others, with a Dart chat server and Flutter chat widgets | AI SDK Dart, this project. It is a community project, not made by Google. |
 
 [Choosing a package](https://github.com/codenameakshay/ai_sdk_dart/blob/main/docs/guides/choosing-a-package.md) compares more of them. The rest of this page is for the third row.
@@ -92,12 +92,14 @@ Change the packages:
 
 ```sh
 dart pub remove google_generative_ai
-dart pub add ai_sdk_dart ai_sdk_google
+dart pub add ai_sdk_dart ai_sdk_google ai_sdk_provider
 ```
 
 Before:
 
 ```dart before
+import 'dart:io';
+
 import 'package:google_generative_ai/google_generative_ai.dart';
 
 final model = GenerativeModel(
@@ -134,7 +136,7 @@ Call `gemini.dispose()` when a program is done with it.
 To keep a model, its instructions and its tools together, as `GenerativeModel` did, use a [`ToolLoopAgent`](https://pub.dev/documentation/ai_sdk_dart/latest/ai_sdk_dart/ToolLoopAgent-class.html).
 
 <!-- retired-model-ok: gemini-1.5-flash, gemini-1.5-pro, gemini-2.0-flash -->
-**Check your model id too.** Google has shut down many ids from old tutorials, such as `gemini-1.5-flash`, `gemini-1.5-pro` and `gemini-2.0-flash`. They fail with every package. Google lists the [shutdown dates and replacements](https://ai.google.dev/gemini-api/docs/deprecations).
+**Check your model id too.** Google has shut down many ids from old tutorials, such as `gemini-1.5-flash` and `gemini-1.5-pro` [in 2025](https://ai.google.dev/gemini-api/docs/changelog), and `gemini-2.0-flash` in 2026. They fail with every package. Google lists newer [shutdown dates and replacements](https://ai.google.dev/gemini-api/docs/deprecations).
 
 `temperature`, `topP` and `topK` are parameters of `generateText`. Gemini 3.5 and later ignore them, so the SDK does not send them to those models and adds a note to `result.warnings`.
 
@@ -168,7 +170,7 @@ final responses = model.generateContentStream([
   Content.text('Tell me a story.'),
 ]);
 await for (final response in responses) {
-  stdout.write(response.text);
+  stdout.write(response.text ?? '');
 }
 ```
 
@@ -228,7 +230,7 @@ final response = await model.generateContent([
 ]);
 ```
 
-After, with `dart pub add ai_sdk_provider` for the part classes:
+After, with the part classes from `ai_sdk_provider`:
 
 ```dart
 import 'package:ai_sdk_provider/ai_sdk_provider.dart';
@@ -258,7 +260,7 @@ Before, your code read the call, ran the function and sent the result back:
 
 ```dart before
 final model = GenerativeModel(
-  model: 'gemini-3.5-flash-lite',
+  model: 'gemini-2.5-flash-lite',
   apiKey: apiKey,
   tools: [
     Tool(
@@ -291,7 +293,9 @@ while (response.functionCalls.isNotEmpty) {
 print(response.text);
 ```
 
-After, the SDK does that. `maxSteps` is the highest number of model calls. Its default is 1, which stops after the tool has run and before the model reads the result:
+**This fails from Gemini 3 on.** Google [answers with status 400](https://ai.google.dev/gemini-api/docs/thought-signatures) if a function call comes back without its thought signature, and 0.4.7 does not keep the signature. AI SDK Dart keeps it.
+
+After, the SDK runs the function and sends the result. `maxSteps` is the highest number of model calls. Its default is 1, which stops after the tool has run and before the model reads the result:
 
 ```dart
 final getWeather = tool(
@@ -317,7 +321,7 @@ print(result.text);
 
 - **To ask the user first**, add `approvalPolicy: ToolApprovalPolicy.always` to the tool. The run then stops, and `result.toolApprovalRequests` has the question.
 - **To run the function yourself**, as before, leave out both `execute` and `maxSteps`, and read `result.toolCalls`. With a higher `maxSteps`, the model gets the error "Tool has no executor." instead of your result.
-- **`FunctionCallingConfig`** is now `toolChoice:`, with `ToolChoiceAuto()`, `ToolChoiceRequired()`, `ToolChoiceNone()` or `ToolChoiceSpecific(toolName: 'getWeather')`. It can name one function, not a list.
+- **`FunctionCallingConfig`** is now `toolChoice:`, with `ToolChoiceAuto()`, `ToolChoiceRequired()`, `ToolChoiceNone()` or `ToolChoiceSpecific(toolName: 'getWeather')` from `ai_sdk_provider`. It can name one function, not a list.
 
 ## Safety settings
 
@@ -335,6 +339,8 @@ final response = await model.generateContent(
 After, there are no classes for this. Options under `google` go into the request as they are, so use the names from Google's [safety settings](https://ai.google.dev/gemini-api/docs/safety-settings):
 
 ```dart
+import 'package:ai_sdk_provider/ai_sdk_provider.dart';
+
 final result = await generateText(
   model: model,
   prompt: 'How do fireworks work?',
@@ -354,7 +360,7 @@ if (result.finishReason == LanguageModelV4FinishReason.contentFilter) {
 }
 ```
 
-**A blocked answer behaves differently.** `response.text` threw a `GenerativeAIException`. `result.text` is an empty string instead, so check `finishReason`. Some reasons, such as `PROHIBITED_CONTENT` for an answer, arrive as `other`. `rawFinishReason` always has Google's own word.
+**A blocked answer behaves differently.** `response.text` threw a `GenerativeAIException`. `result.text` does not throw: it is empty, or has the text from before the block. So check `finishReason`. Some reasons, such as `PROHIBITED_CONTENT` for an answer, arrive as `other`. `rawFinishReason` always has Google's own word.
 
 ## JSON output
 
@@ -461,8 +467,8 @@ final many = await embedMany(model: embedder, values: ['Hello', 'Goodbye']);
 | Before | After |
 |---|---|
 | `GenerativeAIException` and its kinds, such as `InvalidApiKey` and `ServerException` | `AiApiCallError`, with `message` and `statusCode` |
-| No retries | `generateText` tries again up to 2 times after an error that can pass, such as status 503, and then throws an `AiRetryError`. Set `maxRetries: 0` to turn this off. `generateObject` does not retry. |
-| No timeout | `timeout: const TimeoutConfiguration(total: Duration(seconds: 30))`; none is set by default |
+| No retries | `generateText` and `streamText` try again up to 2 times after an error that can pass, such as status 503, and then throw an `AiRetryError`. Set `maxRetries: 0` to turn this off. `generateObject`, `embed` and `embedMany` do not retry. |
+| No timeout | `timeout: const TimeoutConfiguration(total: Duration(seconds: 30))` for `generateText` and `streamText`, and a plain `Duration` for `generateObject` and `embed`. None is set by default. |
 
 ## What has no counterpart here
 

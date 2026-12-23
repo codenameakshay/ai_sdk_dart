@@ -16,6 +16,25 @@ late LanguageModelV4 model;
 late Uint8List photo;
 ''';
 
+/// Not a guide: a page with mistakes that the checks below must report.
+const _brokenPage = '''
+```dart
+import 'package:ai_sdk_dart/ai_sdk_dart.dart';
+int wrongType = 'text';
+```
+```dart
+import 'package:ai_sdk_provider/ai_sdk_provider.dart';
+final imported = LanguageModelV4FinishReason.stop;
+```
+```dart
+final notImported = LanguageModelV4FinishReason.stop;
+```
+- In a list:
+  ```dart
+  int indented = 'text';
+  ```
+''';
+
 /// Analyzes the `dart` blocks of the pages in `docs/guides`.
 ///
 /// A block with the info string `dart before` shows the code of another
@@ -42,23 +61,24 @@ void main() {
           .resolveSymbolicLinksSync(),
     );
     _writePackageConfig(root, temp);
-    for (final guide in guides) {
-      final name = guide.uri.pathSegments.last.replaceAll('.md', '');
+    final pages = {
+      for (final guide in guides)
+        guide.uri.pathSegments.last.replaceAll('.md', ''): guide
+            .readAsStringSync(),
+      'broken_page': _brokenPage,
+    };
+    for (final MapEntry(key: name, value: markdown) in pages.entries) {
       final folder = Directory('${temp.path}/$name')..createSync();
       File('${folder.path}/prelude.dart').writeAsStringSync(_prelude);
-      final imports = <String>{};
-      for (final (:line, :info, :code) in _codeBlocks(
-        guide.readAsStringSync(),
-      )) {
+      final setup = <String>{};
+      for (final (:line, :info, :code) in _codeBlocks(markdown)) {
         if (info != 'dart') continue;
-        compiled++;
+        if (name != 'broken_page') compiled++;
         File(
           '${folder.path}/line_$line.dart',
-        ).writeAsStringSync(_toLibrary(code, imports));
+        ).writeAsStringSync(_toLibrary(code, setup));
       }
     }
-    // Not a guide: proves that the analyzer ran and reports errors.
-    File('${temp.path}/broken.dart').writeAsStringSync('int x = undefined;');
 
     final result = await Process.run(
       Platform.resolvedExecutable,
@@ -76,27 +96,42 @@ void main() {
 
   test('every Dart snippet in the guides compiles', () {
     expect(compiled, isPositive);
-    expect(errors.where((error) => !error.contains('broken.dart')), isEmpty);
+    expect(errors.where((error) => !error.contains('broken_page')), isEmpty);
   });
 
+  Iterable<String> errorsAt(int line) =>
+      errors.where((error) => error.contains('broken_page/line_$line.dart'));
+
   test('a snippet that does not compile is reported', () {
-    expect(
-      errors.where((error) => error.contains('broken.dart')),
-      hasLength(1),
-    );
+    expect(errorsAt(2), hasLength(1));
+  });
+
+  test('a snippet that needs the import of an unrelated one is reported', () {
+    expect(errorsAt(6), isEmpty);
+    expect(errorsAt(10), hasLength(1));
+  });
+
+  test('an indented snippet that does not compile is reported', () {
+    expect(errorsAt(14), hasLength(1));
   });
 
   test('every code block in the guides says what it is', () {
     for (final guide in guides) {
-      for (final (:line, :info, code: _) in _codeBlocks(
-        guide.readAsStringSync(),
-      )) {
+      final markdown = guide.readAsStringSync();
+      final blocks = _codeBlocks(markdown).toList();
+      for (final (:line, :info, code: _) in blocks) {
         expect(
           info,
           isIn(['dart', 'dart before', 'sh', 'text']),
           reason: '${guide.path}:$line',
         );
       }
+      // A fence that belongs to no block would leave its code unchecked.
+      expect(
+        RegExp(r'^\s*(```|~~~)', multiLine: true).allMatches(markdown),
+        hasLength(blocks.length * 2),
+        reason: guide.path,
+      );
     }
   });
 }
@@ -106,7 +141,7 @@ Iterable<({int line, String info, String code})> _codeBlocks(
   String markdown,
 ) sync* {
   final fences = RegExp(
-    r'^```([^`\n]*)\n(.*?)^```$',
+    r'^ *```([^`\n]*)\n(.*?)^ *``` *$',
     multiLine: true,
     dotAll: true,
   );
@@ -120,16 +155,20 @@ Iterable<({int line, String info, String code})> _codeBlocks(
 }
 
 /// Makes a library of a snippet. A program brings its own imports. Any other
-/// snippet may use the [imports] of the ones before it on its page, and its
-/// statements go into an async function.
-String _toLibrary(String code, Set<String> imports) {
+/// snippet has its own and the ones of its page's [setup], which are the
+/// imports of the snippets that import `ai_sdk_dart`. Its statements go into an
+/// async function.
+String _toLibrary(String code, Set<String> setup) {
   final lines = code.split('\n');
-  final own = lines.where((line) => line.startsWith('import '));
-  final rest = lines.where((line) => !line.startsWith('import ')).join('\n');
+  bool isImport(String line) => line.trimLeft().startsWith('import ');
+  final own = lines.where(isImport);
+  final rest = lines.where((line) => !isImport(line)).join('\n');
   if (rest.contains(' main() ')) return code;
-  imports.addAll(own);
+  if (own.any((line) => line.contains('package:ai_sdk_dart/'))) {
+    setup.addAll(own);
+  }
   return [
-    ...imports,
+    ...{...setup, ...own},
     "import 'prelude.dart';",
     'Future<void> snippet() async {',
     rest,

@@ -66,8 +66,11 @@ String _nested(String id, int count) => [
   '$id$count = 1',
 ].join('\n');
 
-String _rounds(String list) =>
-    '@Count(@Each($list, "i", @Each($list, "j", 1)))';
+/// A loop whose rounds each build [text] with a number after it. With the long
+/// `$text`, the first 200 rounds use up the budget of a page. A loop inside a
+/// loop does that too, but needs millions of rounds and a second for it.
+String _rounds(String text) =>
+    '@Count(@Each(\$rows, "i", @Count([$text + i])))';
 
 final _limits = <String, _Limit>{
   'a text that is too long': _Limit(
@@ -77,8 +80,8 @@ final _limits = <String, _Limit>{
     reason: (_) => '1000000 characters',
   ),
   'the budget of the page': _Limit(
-    (id) => '${id}0 = ${_rounds(r'$big')}',
-    small: (id) => '${id}0 = ${_rounds(r'$some')}',
+    (id) => '${id}0 = ${_rounds(r'$text')}',
+    small: (id) => '${id}0 = ${_rounds('"abc"')}',
     (id) => '${id}0',
     reason: (_) => _most,
   ),
@@ -87,8 +90,8 @@ final _limits = <String, _Limit>{
     small: (id) => '${id}0 = @Count(\$some)',
     (id) => '${id}0',
     before:
-        '[Out(${_rounds(r'$big')}), Out(@Each([1, 2, 3, 4], "x", '
-        'Out(x, @Pay(${_rounds(r'$big')} + x))))]',
+        '[Out(${_rounds(r'$text')}), Out(@Each([1, 2, 3, 4], "x", '
+        'Out(x, @Pay(${_rounds(r'$text')} + x))))]',
     reason: (_) => _most,
     except: {'a Mutation', 'a Query', 'a step that sets a variable'},
   ),
@@ -123,8 +126,8 @@ final _limits = <String, _Limit>{
     reason: (id) => 'Statement "${id}0" is left out',
   ),
   'a calculated default over its limit': _Limit(
-    (id) => '\$$id = ${_rounds(r'$big')}',
-    small: (id) => '\$$id = ${_rounds(r'$some')}',
+    (id) => '\$$id = ${_rounds(r'$text')}',
+    small: (id) => '\$$id = ${_rounds('"abc"')}',
     (id) => '\$$id',
     reason: (id) => 'The default of \$$id is too large',
   ),
@@ -148,7 +151,7 @@ final _limits = <String, _Limit>{
     reason: (id) => 'Statement "${id}0" is left out',
   ),
   'a Query that is not sent': _Limit(
-    (id) => '$id = Query("find", {n: ${_rounds(r'$big')}}, {n: 7})',
+    (id) => '$id = Query("find", {n: ${_rounds(r'$text')}}, {n: 7})',
     small: (id) => '$id = Query("find", {n: 1}, {n: 7})',
     (id) => '$id.n',
     reason: (_) => _most,
@@ -309,6 +312,18 @@ final _senders =
       ),
     };
 
+final _state = {
+  r'$many': [for (var i = 0; i < 3000; i++) i],
+  r'$rows': [for (var i = 0; i < 300; i++) i],
+  r'$some': [1, 2],
+  r'$text': 'x' * 600000,
+};
+
+/// Lets everything arrive that is on its way. In JavaScript each of the usual 20
+/// rounds takes a millisecond. If these were too few, the values that are
+/// complete would not go out either.
+Future<void> _settle() => pumpEventQueue(times: 3);
+
 /// Runs [program], taps its last control, and gives what was sent since.
 Future<({List<Object?> sent, List<String> issues})> _tapLast(
   String program,
@@ -338,11 +353,10 @@ Future<({List<Object?> sent, List<String> issues})> _tapLast(
           ),
       ],
     ),
+    // A session reads all of its state, so it gets only what the program uses.
     initialState: {
-      r'$big': [for (var i = 0; i < 10000; i++) i],
-      r'$many': [for (var i = 0; i < 3000; i++) i],
-      r'$some': [1, 2],
-      r'$text': 'x' * 600000,
+      for (final MapEntry(:key, :value) in _state.entries)
+        if (program.contains(key)) key: value,
     },
     tools: [
       OpenUiTool(
@@ -356,7 +370,7 @@ Future<({List<Object?> sent, List<String> issues})> _tapLast(
       OpenUiTool(name: 'wait', call: (_) => Completer<Object?>().future),
     ],
   )..update(program, streaming: false);
-  await pumpEventQueue();
+  await _settle();
   final control = session.root!.props.elements('value').last;
   // The one that has what the page shows before everything else.
   if (control.props['value'] == 'first') {
@@ -372,7 +386,7 @@ Future<({List<Object?> sent, List<String> issues})> _tapLast(
     label: 'the label',
     emit: (event) => sent.add((event.type, event.params)),
   );
-  await pumpEventQueue();
+  await _settle();
   final issues = session.issues;
   session.dispose();
   return (sent: sent, issues: issues);

@@ -1,6 +1,6 @@
 name: ai_sdk_groq
 description: "Community Groq provider for AI SDK Dart: use open models hosted on Groq for text, streaming, tools and structured output."
-version: 3.3.0
+version: 4.0.0
 homepage: https://github.com/codenameakshay/ai_sdk_dart
 repository: https://github.com/codenameakshay/ai_sdk_dart/tree/main/packages/ai_sdk_groq
 issue_tracker: https://github.com/codenameakshay/ai_sdk_dart/issues
@@ -16,8 +16,8 @@ environment:
   sdk: ^3.11.1
 
 dependencies:
-  ai_sdk_openai_compatible: ^3.3.0
-  ai_sdk_provider: ^3.3.0
+  ai_sdk_openai_compatible: ^4.0.0
+  ai_sdk_provider: ^4.0.0
   dio: ^5.9.0
 
 dev_dependencies:

@@ -1,3 +1,19 @@
+## 3.3.1
+
+- **Fixed: an approval that waits in the `initial` conversation can be answered.** After a
+  restart of the app, `RemoteConversationBackend` and `LocalConversationBackend` showed the
+  question, but an answer did nothing.
+- Fixed: in a remote chat, an approval that is answered while its stream is still open is kept,
+  and sent when the stream has ended. This also holds for several approvals.
+- Fixed: an open question of an earlier turn no longer blocks a later one, and is no longer
+  offered after a new message.
+- Fixed: after `LocalConversationBackend.restore`, an answer did nothing while an approved tool of
+  the conversation before was still running.
+- `ConversationChatController` reports an answer that no approval waits for as its `error`. It
+  was ignored before.
+
+---
+
 ## 3.3.0
 
 - **Fixed: the widgets showed an error in new Flutter apps.** `flutter create` in Flutter 3.50

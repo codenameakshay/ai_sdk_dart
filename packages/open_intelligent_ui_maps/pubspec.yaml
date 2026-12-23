@@ -1,6 +1,6 @@
 name: open_intelligent_ui_maps
 description: "Maps for Open Intelligent UI answers in Flutter: markers and routes drawn with flutter_map, and street tiles when you turn them on."
-version: 3.3.0
+version: 4.0.0
 homepage: https://github.com/codenameakshay/ai_sdk_dart
 repository: https://github.com/codenameakshay/ai_sdk_dart/tree/main/packages/open_intelligent_ui_maps
 issue_tracker: https://github.com/codenameakshay/ai_sdk_dart/issues

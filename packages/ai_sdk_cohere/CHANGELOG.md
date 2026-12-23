@@ -1,3 +1,10 @@
+## 3.3.1
+
+- No changes. Released with the other AI SDK Dart packages at 3.3.1; sibling
+  constraints now require `^3.3.1`.
+
+---
+
 ## 3.3.0
 
 - **Fixed: tool calls without argument text.** In 3.1.0 the tool never ran when the provider

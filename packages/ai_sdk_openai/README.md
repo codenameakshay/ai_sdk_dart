@@ -9,8 +9,8 @@ Its tests use fakes and recorded wire formats.
 
 ```yaml
 dependencies:
-  ai_sdk_dart: ^3.3.0
-  ai_sdk_openai: ^3.3.0
+  ai_sdk_dart: ^4.0.0
+  ai_sdk_openai: ^4.0.0
 ```
 
 ## Usage

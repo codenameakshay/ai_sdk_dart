@@ -1,3 +1,10 @@
+## 3.3.1
+
+- Fixed: a field of a form no longer stores a default that misses a part because of a limit of
+  `ai_sdk_openui` 3.3.1.
+
+---
+
 ## 3.3.0
 
 - **Fixed: answers showed errors in new Flutter apps**, which use `material_ui`. This affected

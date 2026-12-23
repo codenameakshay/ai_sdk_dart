@@ -1,3 +1,9 @@
+## 3.3.1
+
+- `clientInfo` reports version 3.3.1. No other changes.
+
+---
+
 ## 3.3.0
 
 - `clientInfo` reports version 3.3.0. No other code changes.

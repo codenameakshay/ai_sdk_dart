@@ -12,14 +12,14 @@ dependencies:
   flutter:
     sdk: flutter
   material_ui: ^1.0.0
-  ai_sdk_dart: ^3.3.0
-  ai_sdk_provider: ^3.3.0
-  ai_sdk_openai: ^3.3.0
-  ai_sdk_anthropic: ^3.3.0
-  ai_sdk_google: ^3.3.0
-  ai_sdk_flutter_ui: ^3.3.0
-  ai_sdk_conversation: ^3.3.0
-  ai_sdk_json_schema: ^3.3.0
+  ai_sdk_dart: ^4.0.0
+  ai_sdk_provider: ^4.0.0
+  ai_sdk_openai: ^4.0.0
+  ai_sdk_anthropic: ^4.0.0
+  ai_sdk_google: ^4.0.0
+  ai_sdk_flutter_ui: ^4.0.0
+  ai_sdk_conversation: ^4.0.0
+  ai_sdk_json_schema: ^4.0.0
   image_picker: ^1.0.7
   record: ^6.2.0
   audioplayers: ^6.0.0

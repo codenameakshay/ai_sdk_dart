@@ -1,3 +1,10 @@
+## 3.3.1
+
+- No changes. Released with the other AI SDK Dart packages at 3.3.1; sibling
+  constraints now require `^3.3.1`.
+
+---
+
 ## 3.3.0
 
 - **Fixed: streamed calls to tools that take no arguments.** Claude sends no argument text for

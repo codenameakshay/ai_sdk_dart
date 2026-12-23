@@ -1,3 +1,10 @@
+## 3.3.1
+
+- No changes. Released with the other AI SDK Dart packages at 3.3.1; sibling
+  constraints now require `^3.3.1`.
+
+---
+
 ## 3.3.0
 
 - **OpenAI shuts down models in January 2027.** `gpt-4o`, `gpt-4o-mini`, `gpt-4.1` and

@@ -19,7 +19,8 @@
 
   The page does not change, and `ValidationReport.ok` stays true. `ParseReport.isClean` is false for
   such a program. If you ask the model again when an answer is not clean, it now also gets these.
-- Added `ParseMeta.warnings` in `lang_core.dart`.
+- Added to `lang_core.dart`: `ParseMeta.warnings`, `CompiledSchema.isReactive`, and `calculate`,
+  `expressionOf`, `followExpressions` and `revision` of `Store`.
 - Added `Props.incompleteProps`, the names of the props in which a limit left out a value, and
   `canSet` for `OpenUiSession.field`: with false, the field stores nothing.
 - Fixed: when a program was over two limits, `errors` and `validate` could name only the first one.

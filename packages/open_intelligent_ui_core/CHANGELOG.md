@@ -7,6 +7,8 @@
   old library keeps working, with Flutter's own texts in English and without typing in the date
   picker, until you add the wrapper from
   [Moving to 4.0.0 and `material_ui`](https://github.com/codenameakshay/ai_sdk_dart/blob/main/docs/material-ui.md).
+  A test that finds a part of our components by its type, such as `TextField`, has to import that
+  type from `material_ui`.
 - **Breaking:** `OpenUiTheme.fromMaterial` and `OpenUiTheme.fromColorScheme` take the `ThemeData`
   and `ColorScheme` of `material_ui`. What to do: import them from `material_ui`.
 - **Breaking:** `OpenUiTheme` is a `ThemeExtension` of `material_ui`. What to do: put it in the
@@ -26,7 +28,7 @@
 - **Fixed: `Select`, `SegmentedControl` and `RadioGroup` dropped choices with a number as their
   value.** A tap stores a number, so a program can calculate with it.
 - **Fixed: a `List` dropped every component but text and `ListItem`**, such as a `Checkbox`.
-- **Fixed: a photo without a photo search was a large grey box.** Without `searchImages`, a
+- **Fixed: a photo without a photo search was a large gray box.** Without `searchImages`, a
   `SearchImage` takes no space, and neither does a container that holds nothing else.
 - **Fixed: an `Icon` that stands alone in a card, a box, a column or a grid cell was stretched to
   the full width.**
@@ -37,16 +39,19 @@
   of numbers and the line of a timeline grow with the text.
 - **Fixed: a card in a `Carousel`, a `Grid` or a stretched `Row` overflowed when its content grew**,
   while an answer streamed or after a tap.
-- **Fixed: pickers and menus failed when the wrapper for `material_ui` was only around a page**, and
-  not around the whole app, with "No MaterialLocalizations found". They also open in the language of
-  the page.
+- **Fixed: pickers and menus failed when a wrapper was around one page and not the whole app**, with
+  "No MaterialLocalizations found". In 3.3.1, that wrapper was `MaterialUiCompatibilityBridge`. They
+  open now, and in the language of the page.
+- Fixed: the date picker of iOS could be empty for one frame while the keyboard closed
+  ([flutter/flutter#193343](https://github.com/flutter/flutter/issues/193343)).
 - Fixed: a screen reader read the label of a `RadioGroup`, a `Checkbox` and a `Timer` twice.
 - Fixed: bold text inside italic text, and italic inside bold, showed asterisks.
-- Fixed: a very long Markdown text of `[` froze the page. The label of a link can no longer have a
-  `[`.
+- **Fixed: some very long Markdown texts could freeze the page.** This affects apps that show text
+  from a model or a user. You only need to update. The label of a link can no longer have a `[`.
 - Added `OpenUiTheme.accent` and `onAccent`: the color of buttons, selected options, checks, the
   thumb of a slider and the picked day. Without them nothing changes. On a box that the model
-  painted in a color too close to the accent, the readable ink takes its place.
+  painted in a color too close to the accent, the readable ink takes its place. `accentHover` is
+  the color under a mouse, and follows the accent.
 - Added `MapTiles.userAgent` and `MapTiles.attributionUrl`.
 - A `ListItem` marker that is exactly the name of an icon draws the icon.
 - A word as the unit of a `Slider` gets a space: "2 people". The value moves below the label when

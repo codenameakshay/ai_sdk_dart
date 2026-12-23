@@ -7,6 +7,8 @@
   `MaterialUiCompatibilityBridge` if it was only for these widgets. An app on the old library keeps
   working, with Flutter's default colors and English texts, until you add the wrapper from
   [Moving to 4.0.0 and `material_ui`](https://github.com/codenameakshay/ai_sdk_dart/blob/main/docs/material-ui.md).
+  A test that finds a part of our widgets by its type, such as `TextField`, has to import that type
+  from `material_ui`.
 - **Changed:** the user's message appears in a remote chat at once, and no longer only with the
   answer. What to do: if your app shows its own copy until then, remove it.
 - Fixed: a stop or an error no longer loses the finished tools of a step. The next request has every
@@ -15,14 +17,19 @@
 - Fixed: a tool that throws no longer ends the turn of a `LocalConversationBackend`, and its error
   is stored once.
 - Fixed: text that a stopped turn already sent to the model is not sent twice.
+- Fixed: the reason that a user gave for a refusal is stored with the approval in a
+  `LocalConversationBackend`, so the model also gets it after a stop.
 - Fixed: `ConversationChatController.reload()` does nothing while a request runs.
 - **Fixed: the chat could overflow for one frame while the iOS keyboard closed**
   ([flutter/flutter#193343](https://github.com/flutter/flutter/issues/193343)).
 - Fixed: the label of `TypingIndicator` wraps when large text needs the room.
 - Added: a chat with a `RemoteConversationBackend` can retry a question whose answer failed or was
-  stopped, unless the turn shows a tool call. `AiChatScaffold` then shows its Retry button. A tool
-  that must not run twice needs an approval, or its own check.
+  stopped, unless the turn shows a tool call. After an error, `AiChatScaffold` shows its Retry
+  button. After a stop, call `retryLastTurn()`. A tool that must not run twice needs an approval, or
+  its own check.
 - Added: `RemoteConversationBackend` saves edits made with `updateMessage`.
+- A `LocalConversationBackend` publishes the result of a tool as soon as the tool ends, and no longer
+  only after the whole step.
 - Added `ToolApprovalCard.inputBuilder`, which draws the input of the tool instead of its JSON.
 - New dependencies: `material_ui` and `cupertino_ui`.
 

@@ -10,8 +10,10 @@
   first tiles once the answer is complete and the camera has landed.
 - **Fixed: pins overflowed at large text.**
 - Fixed: a map with places on both sides of the date line failed with "Duplicate keys found".
-- **Fixed: tiles and routes could fail in a browser**, because the requests set a User-Agent, which
-  many servers refuse there.
+- **Fixed: street routes could fail in a browser**, because the requests of `OsrmStreetRoute` set a
+  User-Agent, which a server can refuse there.
+- Fixed: an expanded map could jump for one frame while the iOS keyboard closed
+  ([flutter/flutter#193343](https://github.com/flutter/flutter/issues/193343)).
 - Fixed: a screen reader read the pins of a map without their numbers and out of order, and the
   whole map as "Show every place". What to do: a test that finds a pin by its exact name for screen
   readers has to add the number, as in "2, Museum".

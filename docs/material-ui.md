@@ -119,6 +119,10 @@ Then set `builder: (context, child) => MaterialUiWrapper(child: child!)` in your
 
 `OpenUiTheme` is now an extension of the `ThemeData` of `material_ui`, so the old `ThemeData.extensions` no longer accepts it. Set it in the wrapper instead: pass `extensions: [OpenUiTheme.light]`, or your own theme, to `material_ui.ThemeData`.
 
+## Your widget tests
+
+A test that finds a part of our widgets by its type needs the type from `material_ui`. With `TextField` from `package:flutter/material.dart`, `find.byType(TextField)` no longer finds the field of a chat. `find.byType(EditableText)` works with both libraries.
+
 ## What still uses the old library
 
 These packages that ours depend on still import it, so your app still compiles parts of it. Your app does not have to do anything.

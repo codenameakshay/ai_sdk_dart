@@ -3,7 +3,8 @@
 - Added `stopOnToolWithoutExecute` to `generateText`, `streamText` and `ToolLoopAgent`. With true, a
   run stops when the model calls a tool without `execute`, so that your app can run it and send the
   result back. The default is false, and nothing changes.
-- The events of `onToolExecutionEnd` have `toolResult`, the result that the model gets.
+- The events of `onToolExecutionEnd` have `toolResult`, the result that the model gets. It is null
+  for a call that was cancelled or timed out.
 - `streamText` sends the result of a tool as soon as the earlier calls of the step are done, and no
   longer only after the whole step.
 - The major version is for the move of the Flutter packages to `material_ui`: there is no breaking

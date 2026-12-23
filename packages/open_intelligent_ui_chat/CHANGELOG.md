@@ -7,7 +7,8 @@
   old library keeps working, and needs a small wrapper only for its own colors and language: see
   [Moving to 4.0.0 and `material_ui`](https://github.com/codenameakshay/ai_sdk_dart/blob/main/docs/material-ui.md).
 - Added `OpenUiChat.toolCallBuilder`, which draws the tool calls of a message above its page, with
-  their results and the state of their approval.
+  their results and the state of their approval. Its types are `OpenUiToolCall` and
+  `OpenUiToolCallBuilder`.
 - New direct dependencies: `material_ui`, `ai_sdk_conversation` and `ai_sdk_provider`.
 
 ---

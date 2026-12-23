@@ -8,7 +8,8 @@
 - Includes the changes of `ai_sdk_openui` and of the `open_intelligent_ui` packages at 4.0.0. The
   largest: calculated `$variables` have their values, a page with many containers inside each other
   no longer takes very long to draw, amounts in rows stay whole, and `OpenUiTheme` has an `accent`.
-- Added `OpenUiChat.toolCallBuilder`, which draws the tool calls of a message above its page.
+- Added `OpenUiChat.toolCallBuilder`, which draws the tool calls of a message above its page, with
+  its types `OpenUiToolCall` and `OpenUiToolCallBuilder`.
 - **Fixed: `WikimediaImageSearch` could fail in a browser**, because its requests set a User-Agent.
 - Docs: put today's date into the instructions, because the model doesn't know it.
 

@@ -313,7 +313,7 @@ void main() {
     expect(
       Js.stringify(nested(2), argsOnce: true),
       '{"k":"Comp","name":"Abs","args":[{"k":"Comp","name":"Abs",'
-      '"args":[{"k":"Num","v":1}],"mappedProps":{}}],"mappedProps":{}}',
+      '"args":[{"k":"Num","v":1}],"mappedProps":{"n":0}}],"mappedProps":{"n":0}}',
     );
     expect(Js.stringify(nested(200), argsOnce: true).length, lessThan(20000));
     const arg = NumNode(1);

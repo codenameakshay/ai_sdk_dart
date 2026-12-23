@@ -367,7 +367,10 @@ final class OpenUiSession {
   final void Function(ParseResult? result)? onParseResult;
   Map<String, OpenUiTool> _tools;
   final Map<String, Object?> _initialState;
-  late final String _initialStateKey = Js.stringify(_initialState);
+  late final String _initialStateKey = Js.stringify(
+    _initialState,
+    argsOnce: true,
+  );
 
   /// Prefixed to every handled action's idempotency key: chat adapters pass the message id.
   final String actionScope;
@@ -471,7 +474,10 @@ final class OpenUiSession {
     required bool streaming,
     Map<String, Object?>? restoredState,
   }) {
-    final restoredStateKey = Js.stringify(restoredState ?? const {});
+    final restoredStateKey = Js.stringify(
+      restoredState ?? const {},
+      argsOnce: true,
+    );
     if (_disposed ||
         (text == _text &&
             streaming == _streaming &&
@@ -567,17 +573,19 @@ final class OpenUiSession {
               saved.containsKey(key) && !_isLeftOut(value))
             key: value,
       },
-      (expression, value) =>
-          Js.stringify(
-            _calculated.valueWith(
-              expression,
-              (name) => saved.containsKey(name)
-                  ? _unwrapField(saved[name])
-                  : _context.getState(name),
-              saved,
-            ),
-          ) ==
-          Js.stringify(value),
+      (expression, value) {
+        final calculated = _calculated.valueWith(
+          expression,
+          (name) => saved.containsKey(name)
+              ? _unwrapField(saved[name])
+              : _context.getState(name),
+          saved,
+        );
+        // Saved JSON has the full form, unless that is too large.
+        final argsOnce = Js.repeatsTooMuch([calculated, value]);
+        return Js.stringify(calculated, argsOnce: argsOnce) ==
+            Js.stringify(value, argsOnce: argsOnce);
+      },
     );
   }
 
@@ -662,7 +670,7 @@ final class OpenUiSession {
     if (saved is! Map) return;
     // A new declaration applies the same saved state again. That must not
     // bring back what a user's edit has removed from a stopped plan since.
-    final savedKey = Js.stringify(saved);
+    final savedKey = Js.stringify(saved, argsOnce: true);
     if (savedKey == _restoredActions) return;
     _restoredActions = savedKey;
     for (final MapEntry(:key, :value) in saved.entries) {

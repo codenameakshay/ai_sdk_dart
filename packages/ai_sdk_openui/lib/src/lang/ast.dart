@@ -121,6 +121,16 @@ final class CompNode extends Ast {
         mappedProps: mappedProps ?? this.mappedProps,
         isAtCall: isAtCall,
       );
+
+  /// [jsFields] with the place of the arg for each mapped prop that is one.
+  /// It says the same, and it does not double with each call inside a call.
+  Map<String, Object?> get fieldsOnce => {
+    ...jsFields,
+    'mappedProps': ?mappedProps?.map((name, prop) {
+      final place = args.indexWhere((arg) => identical(arg, prop));
+      return MapEntry(name, place < 0 ? prop : place);
+    }),
+  };
 }
 
 /// A reference to another statement, or an `@Each` loop variable.
@@ -205,6 +215,20 @@ bool isAstJson(Object? value) => value is Map && _astKinds.contains(value['k']);
 Ast astFromJson(Map<Object?, Object?> json) {
   Ast child(Object? v) => astFromJson(v! as Map);
   List<Ast> children(Object? v) => [for (final e in v! as List) child(e)];
+  CompNode call() {
+    final args = children(json['args']);
+    return CompNode(
+      json['name']! as String,
+      args,
+      // A number is the place of the arg: see [CompNode.fieldsOnce].
+      mappedProps: (json['mappedProps'] as Map?)?.map(
+        (name, prop) =>
+            MapEntry('$name', prop is int ? args[prop] : child(prop)),
+      ),
+      isAtCall: json['fn'] == true,
+    );
+  }
+
   return switch (json['k']) {
     'Str' => StrNode(json['v']! as String),
     'Num' => NumNode(json['v']! as num),
@@ -215,18 +239,7 @@ Ast astFromJson(Map<Object?, Object?> json) {
       for (final e in json['entries']! as List)
         ((e as List)[0]! as String, child(e[1])),
     ]),
-    'Comp' => CompNode(
-      json['name']! as String,
-      children(json['args']),
-      mappedProps: json['mappedProps'] == null
-          ? null
-          : {
-              for (final MapEntry(:key, :value)
-                  in (json['mappedProps']! as Map).entries)
-                '$key': child(value),
-            },
-      isAtCall: json['fn'] == true,
-    ),
+    'Comp' => call(),
     'Ref' => RefNode(json['n']! as String),
     'StateRef' => StateRefNode(json['n']! as String),
     'RuntimeRef' => RuntimeRefNode(
@@ -403,7 +416,9 @@ final class ElementNode implements JsFields {
     'statementId': ?statementId,
   };
 
-  /// lang-core's JSON of this element, as `JSON.stringify` writes it.
+  /// lang-core's JSON of this element, as `JSON.stringify` writes it. Its size
+  /// doubles with each call inside a call, and no limit of a `ValidationPolicy`
+  /// stops that: don't call it for a program that you don't trust.
   Map<String, Object?> toJson() =>
       jsonDecode(Js.stringify(this)) as Map<String, Object?>;
 

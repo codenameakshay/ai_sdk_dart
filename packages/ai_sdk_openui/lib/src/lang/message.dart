@@ -100,7 +100,9 @@ String buildMessage({
   ].join('&');
   var out = '${_prefix}content${query.isNotEmpty ? '?$query' : ''}\n$content';
   if (context != null) {
-    final body = context is String ? context : Js.stringify(context);
+    final body = context is String
+        ? context
+        : Js.stringify(context, argsOnce: Js.repeatsTooMuch(context));
     out += '\n${_prefix}context\n$body';
   }
   return end ? '$out\n${_prefix}end' : out;

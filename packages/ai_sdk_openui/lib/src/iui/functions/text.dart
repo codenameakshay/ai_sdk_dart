@@ -76,7 +76,9 @@ final List<FunctionSpec> textFunctions = [
         final v = read(item, field);
         if (v == null) continue;
         if (isTooLong(v)) throw const TextTooLong();
-        texts.add(Js.isObject(v) ? Js.stringify(v) : Js.string(v));
+        texts.add(
+          Js.isObject(v) ? Js.stringify(v, argsOnce: true) : Js.string(v),
+        );
         length += texts.last.length + (texts.length > 1 ? sep.length : 0);
         if (length > maxTextLength) throw const TextTooLong();
       }

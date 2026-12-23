@@ -247,6 +247,184 @@ void main() {
       await until(ChatStatus.ready);
     });
 
+    List<_Frame> twoQuestions() => [
+      ..._question('a', 'c').sublist(0, 3),
+      ..._question('a', 'd').sublist(1, 3),
+    ];
+
+    test(
+      'of two keeps both answers that come before the stream ends',
+      () async {
+        open();
+        unawaited(chat.sendText('Delete both'));
+        final asking = await request(1);
+        asking.start(twoQuestions());
+        await pumpUntil(() => chat.pendingApprovalRequests.length == 2);
+        chat.addToolApprovalResponse(approvalId: 'ok-c', approved: true);
+        chat.addToolApprovalResponse(approvalId: 'ok-d', approved: false);
+        asking.finish([
+          {'type': 'finish'},
+        ]);
+        final resumed = await request(2);
+        expect(
+          resumed.messages.last,
+          'assistant: approval-responded,approval-responded',
+        );
+        expect(chat.pendingApprovalRequests, isEmpty);
+        resumed.finish(_answer('a', 'Done.'));
+        await until(ChatStatus.ready);
+        expect(server.requests, hasLength(2));
+      },
+    );
+
+    test('is not given to another call that gets its id', () async {
+      open();
+      unawaited(chat.sendText('Delete it'));
+      final asking = await request(1);
+      asking.start(_question('a', 'c').sublist(0, 3));
+      await until(ChatStatus.awaitingApproval);
+      chat.addToolApprovalResponse(approvalId: 'ok-c', approved: true);
+      final other = _question('a', 'd');
+      asking.finish([
+        other[1],
+        {...other[2], 'approvalId': 'ok-c'},
+        other[3],
+      ]);
+      await until(ChatStatus.awaitingApproval);
+      await pumpUntil(() => false, tries: 10);
+      expect(server.requests, hasLength(1));
+      expect(chat.pendingApprovalRequests.single.toolCall.toolCallId, 'd');
+    });
+
+    test('that the server settles itself is not sent', () async {
+      open();
+      unawaited(chat.sendText('Delete it'));
+      final asking = await request(1);
+      asking.start(_question('a', 'c').sublist(0, 3));
+      await until(ChatStatus.awaitingApproval);
+      chat.addToolApprovalResponse(approvalId: 'ok-c', approved: true);
+      asking.finish([
+        {
+          'type': 'tool-approval-response',
+          'approvalId': 'ok-c',
+          'approved': false,
+        },
+        {'type': 'tool-output-denied', 'toolCallId': 'c'},
+        {'type': 'finish'},
+      ]);
+      await until(ChatStatus.ready);
+      await pumpUntil(() => false, tries: 10);
+      expect(server.requests, hasLength(1));
+      final approval = backend.conversation.messages.last.parts
+          .whereType<ApprovalPart>()
+          .single;
+      expect(approval.status, ApprovalStatus.rejected);
+    });
+
+    test(
+      'that is answered after a stop does not wait for the old stream',
+      () async {
+        open();
+        unawaited(chat.sendText('Delete it'));
+        // This connection stays open after the stop.
+        (await request(1)).start(_question('a', 'c').sublist(0, 3));
+        await until(ChatStatus.awaitingApproval);
+        await chat.stop();
+        chat.addToolApprovalResponse(approvalId: 'ok-c', approved: true);
+        final resumed = await request(2);
+        expect(resumed.messages.last, 'assistant: approval-responded');
+        resumed.finish(_answer('a', 'Deleted.'));
+        await until(ChatStatus.ready);
+      },
+    );
+
+    test(
+      'that is answered before a restore or a new message is not sent',
+      () async {
+        open();
+        unawaited(chat.sendText('Delete it'));
+        final asking = await request(1);
+        asking.start(_question('a', 'c').sublist(0, 3));
+        await until(ChatStatus.awaitingApproval);
+        final stored = ConversationCodec.encode(backend.conversation);
+        chat.addToolApprovalResponse(approvalId: 'ok-c', approved: true);
+        await chat.conversationController.restore(stored);
+        asking.finish(_question('a', 'c').sublist(3));
+        await pumpUntil(() => false, tries: 10);
+        expect(server.requests, hasLength(1));
+        expect(chat.pendingApprovalRequests, hasLength(1));
+
+        chat.addToolApprovalResponse(approvalId: 'ok-c', approved: true);
+        final resumed = await request(2);
+        resumed.start(_question('a', 'd').sublist(0, 3));
+        await pumpUntil(() => chat.pendingApprovalRequests.isNotEmpty);
+        chat.addToolApprovalResponse(approvalId: 'ok-d', approved: true);
+        unawaited(chat.sendText('Never mind'));
+        final next = await request(3);
+        resumed.finish(_question('a', 'd').sublist(3));
+        await pumpUntil(() => false, tries: 10);
+        expect(server.requests, hasLength(3));
+        expect(next.messages.last, 'user: Never mind');
+        expect(chat.error, isNull);
+      },
+    );
+
+    test(
+      'that is answered before the backend is disposed is not sent',
+      () async {
+        open();
+        unawaited(chat.sendText('Delete it'));
+        final asking = await request(1);
+        asking.start(_question('a', 'c').sublist(0, 3));
+        await until(ChatStatus.awaitingApproval);
+        final answered = backend.respondToApproval(
+          approvalId: 'ok-c',
+          approved: true,
+        );
+        await backend.dispose();
+        asking.finish(_question('a', 'c').sublist(3));
+        await answered;
+        await pumpUntil(() => false, tries: 10);
+        expect(server.requests, hasLength(1));
+      },
+    );
+
+    test('that is answered before its stream breaks is still sent', () async {
+      open();
+      unawaited(chat.sendText('Delete it'));
+      final asking = await request(1);
+      asking.start(_question('a', 'c').sublist(0, 3));
+      await until(ChatStatus.awaitingApproval);
+      chat.addToolApprovalResponse(approvalId: 'ok-c', approved: true);
+      asking._frames.addError(http.ClientException('lost'));
+      final resumed = await request(2);
+      expect(resumed.messages.last, 'assistant: approval-responded');
+      resumed.finish(_answer('a', 'Deleted.'));
+      await pumpUntil(
+        () =>
+            backend.conversation.messages.last.status ==
+            ConversationMessageStatus.complete,
+      );
+      expect(server.requests, hasLength(2));
+    });
+
+    test('whose answer goes to a new message that breaks leaves that one '
+        'failed', () async {
+      open([_user('u', 'Delete it'), _waiting('a', 'c')]);
+      chat.addToolApprovalResponse(approvalId: 'ok-c', approved: true);
+      final resumed = await request(1);
+      resumed.start(_answer('b', 'Dele').sublist(0, 3));
+      await pumpUntil(() => backend.conversation.messages.length == 3);
+      resumed._frames.addError(http.ClientException('lost'));
+      await until(ChatStatus.error);
+      expect(
+        backend.conversation.messages.last.status,
+        ConversationMessageStatus.failed,
+      );
+      chat.clearError();
+      expect(chat.status, ChatStatus.error);
+    });
+
     test('that is answered just before a stop sends nothing', () async {
       open();
       unawaited(chat.sendText('Delete it'));

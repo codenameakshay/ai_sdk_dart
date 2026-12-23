@@ -23,8 +23,8 @@ abstract interface class ConversationBackend {
   /// Answers the tool approval with [approvalId].
   ///
   /// The backends of this package do nothing when that approval is already
-  /// answered or no longer waits. [ConversationChatController] reports the
-  /// second case as its error.
+  /// answered or no longer waits. For them, [ConversationChatController]
+  /// reports the second case as its error.
   Future<void> respondToApproval({
     required String approvalId,
     required bool approved,
@@ -494,7 +494,12 @@ class ConversationChatController extends ChatController {
   }) {
     if (isDisposed) return;
     final generation = _operationGeneration;
-    final before = conversationController.backend.conversation;
+    final backend = conversationController.backend;
+    // A custom backend can take an answer and publish its snapshot later.
+    final answersAtOnce =
+        backend is LocalConversationBackend ||
+        backend is RemoteConversationBackend;
+    final before = backend.conversation;
     unawaited(
       conversationController
           .respondToApproval(
@@ -505,10 +510,8 @@ class ConversationChatController extends ChatController {
           .then((_) {
             // A second tap on an answered question is harmless. Any other
             // answer that changed nothing has to show, or it would look given.
-            if (identical(
-                  before,
-                  conversationController.backend.conversation,
-                ) &&
+            if (answersAtOnce &&
+                identical(before, backend.conversation) &&
                 !_isOpenOrAnswered(before, approvalId)) {
               throw StateError(
                 'No approval with the id "$approvalId" waits for an answer.',
@@ -1854,6 +1857,9 @@ class RemoteConversationBackend
     _epoch++;
     _cancellation?.cancel();
     _cancellation = null;
+    // A stopped stream can ask for nothing more, and its connection can stay
+    // open for long. An answer must not wait for it.
+    _openRequest = null;
     if (_disposed) return;
     final lastUser = _conversation.messages.lastIndexWhere(
       (message) => message.role == ConversationRole.user,
@@ -1918,6 +1924,12 @@ class RemoteConversationBackend
 
   void _accept(Conversation value) {
     if (_disposed) return;
+    // An answer is for one call. It ends when the server has settled or taken
+    // back the approval, or has given its id to another call.
+    final open = {
+      for (final part in _openApprovals(value)) _approvalId(part): part.callId,
+    };
+    _answers.removeWhere((id, answer) => open[id] != answer.callId);
     _conversation = _withAnswers(value);
     _changes.add(_conversation);
   }
@@ -1929,15 +1941,12 @@ class RemoteConversationBackend
           .whereType<ApprovalPart>()
           .where((part) => part.status == ApprovalStatus.pending);
 
-  /// Puts [_answers] into [value], except where the server has settled the
-  /// approval itself.
+  /// Puts [_answers] into the approvals of [value] that still wait.
   Conversation _withAnswers(Conversation value) {
-    if (_answers.isEmpty) return value;
-    final open = {for (final part in _openApprovals(value)) _approvalId(part)};
-    _answers.removeWhere((id, _) => !open.contains(id));
-    if (_answers.isEmpty) return value;
+    final open = _openApprovals(value).map(_approvalId).toSet();
+    if (!open.any(_answers.containsKey)) return value;
     final current = _currentAssistant(value)!;
-    final stillOpen = open.length > _answers.length;
+    final stillOpen = !open.every(_answers.containsKey);
     return Conversation(
       id: value.id,
       messages: [
@@ -1975,12 +1984,10 @@ class RemoteConversationBackend
       (message) => message.role == ConversationRole.user,
     );
     if (lastUser < 0) return;
-    final index = _conversation.messages.indexWhere(
-      (message) =>
-          message.role == ConversationRole.assistant &&
-          _conversation.messages.indexOf(message) > lastUser,
+    final index = _conversation.messages.lastIndexWhere(
+      (message) => message.role == ConversationRole.assistant,
     );
-    if (index < 0) return;
+    if (index < lastUser) return;
     final current = _conversation.messages[index];
     _setAssistantStatus(current.id, status);
   }

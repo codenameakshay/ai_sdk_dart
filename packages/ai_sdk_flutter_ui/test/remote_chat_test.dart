@@ -5,6 +5,7 @@ import 'package:ai_sdk_conversation/ai_sdk_conversation.dart';
 import 'package:ai_sdk_dart/ai_sdk_dart.dart';
 import 'package:ai_sdk_flutter_ui/ai_sdk_flutter_ui.dart';
 import 'package:ai_sdk_remote/ai_sdk_remote.dart';
+import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 
@@ -418,6 +419,55 @@ void main() {
       expect(availability(), ConversationRetryAvailability.noFailedTurn);
       open();
       expect(availability(), ConversationRetryAvailability.noFailedTurn);
+    });
+
+    testWidgets('button sends one request for two taps', (tester) async {
+      open();
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: AiChatScaffold.conversation(
+              conversationController: chat.conversationController,
+            ),
+          ),
+        ),
+      );
+      // Cancelling a stream ends on the real event loop, not on the fake one.
+      Future<void> settle() async {
+        for (var i = 0; i < 10; i++) {
+          await tester.runAsync(() => Future<void>.delayed(Duration.zero));
+          await tester.pump(const Duration(milliseconds: 50));
+        }
+      }
+
+      await tester.enterText(find.byType(TextField), 'Hello');
+      await tester.testTextInput.receiveAction(TextInputAction.send);
+      await settle();
+      expect(server.requests, hasLength(1));
+      expect(find.text('Hello'), findsOneWidget);
+      final retry = find.byKey(const ValueKey('chat-error-retry'));
+      expect(retry, findsNothing);
+      server.requests.last.refuse(401);
+      await settle();
+      expect(retry, findsOneWidget);
+
+      await tester.tap(retry);
+      await tester.tap(retry, warnIfMissed: false);
+      await settle();
+      expect(server.requests, hasLength(2));
+      expect(retry, findsNothing);
+
+      server.requests.last.refuse(401);
+      await settle();
+      expect(retry, findsOneWidget);
+      expect(server.requests, hasLength(2));
+      await tester.tap(retry);
+      await settle();
+      server.requests.last.finish(_answer('a', 'Hi there.'));
+      await settle();
+      expect(retry, findsNothing);
+      expect(find.textContaining('Hi there.'), findsOneWidget);
+      await tester.pumpWidget(const SizedBox());
     });
   });
 

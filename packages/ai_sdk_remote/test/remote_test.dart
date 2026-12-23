@@ -578,6 +578,40 @@ void main() {
     },
   );
 
+  test('the reference server answers a retried request with an id', () async {
+    final value = Platform.environment['AI_SDK_REMOTE_REFERENCE_URL'];
+    if (value == null) {
+      markTestSkipped(
+        'Set AI_SDK_REMOTE_REFERENCE_URL to run the JS reference server',
+      );
+      return;
+    }
+    final transport = RemoteConversationTransport(
+      endpoint: Uri.parse(value),
+      body: (conversation) => {'id': conversation.id, 'quality': 'fast'},
+    );
+    addTearDown(transport.dispose);
+    final question = Conversation(
+      id: 'c1',
+      messages: [
+        ConversationMessage(
+          id: 'user-1',
+          role: ConversationRole.user,
+          parts: [TextPart(id: 'text-1', text: 'Hello')],
+        ),
+      ],
+    );
+    final answers = [
+      for (var i = 0; i < 2; i++)
+        (await transport.send(question).last).messages.last,
+    ];
+    expect(answers.map((answer) => answer.status), [
+      ConversationMessageStatus.complete,
+      ConversationMessageStatus.complete,
+    ]);
+    expect(answers.first.id, isNot(answers.last.id));
+  });
+
   test(
     'sends validated UI tool and approval history to the reference server',
     () async {

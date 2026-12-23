@@ -55,10 +55,14 @@ final class ActionEvent {
 
 /// A prop's action: a step plan, or a legacy `{type, ...}` action object.
 final class OpenUiAction {
-  OpenUiAction._plan(ActionPlan this._plan) : _legacy = null;
-  OpenUiAction._legacy(Map<String, Object?> this._legacy) : _plan = null;
+  OpenUiAction._plan(ActionPlan this._plan, this._slot) : _legacy = null;
+  OpenUiAction._legacy(Map<String, Object?> this._legacy, this._slot)
+    : _plan = null;
   final ActionPlan? _plan;
   final Map<String, Object?>? _legacy;
+
+  /// The steps that the slot of this action takes; null when it takes any.
+  final Set<String>? _slot;
 
   /// A plan with no steps (an invalid step evaluates to one).
   bool get isEmpty => _plan != null && _plan.steps.isEmpty;
@@ -76,7 +80,8 @@ final class OpenUiBinding {
 /// An evaluated component instance. Its props hold JSON values, nested
 /// [OpenUiElement]s, [OpenUiAction]s and [OpenUiBinding]s; never syntax.
 final class OpenUiElement {
-  OpenUiElement._(this._node) : props = Props._(_node.props);
+  OpenUiElement._(this._node, CompiledSchema schema)
+    : props = Props._(_node.props, _node.typeName, schema);
   final ElementNode _node;
   String get typeName => _node.typeName;
   String? get statementId => _node.statementId;
@@ -86,25 +91,53 @@ final class OpenUiElement {
   final Props props;
 }
 
-Object? _public(Object? v) => switch (v) {
-  ElementNode() => OpenUiElement._(v),
-  ActionPlan() => OpenUiAction._plan(v),
-  ReactiveAssign() => OpenUiBinding._(v),
-  List() => [for (final x in v) _public(x)],
-  Map() => {for (final e in v.entries) '${e.key}': _public(e.value)},
-  _ => v,
-};
+/// [v] as a host reads it. [shape] is its JSON Schema, where a param has one:
+/// it says which steps an action slot takes.
+Object? _public(Object? v, CompiledSchema schema, [Object? shape]) =>
+    switch (v) {
+      ElementNode() => OpenUiElement._(v, schema),
+      ActionPlan() => OpenUiAction._plan(v, slotSteps(shape)),
+      ReactiveAssign() => OpenUiBinding._(v),
+      List() => [for (final x in v) _public(x, schema, _shape(shape, 'items'))],
+      Map() => {
+        for (final MapEntry(:key, :value) in v.entries)
+          '$key': _public(
+            value,
+            schema,
+            _shape(_shape(shape, 'properties'), '$key'),
+          ),
+      },
+      _ => v,
+    };
+
+/// The [key] of the JSON Schema [shape], or of its one option beside null.
+Object? _shape(Object? shape, String key) {
+  if (shape is! Map) return null;
+  final options = shape['anyOf'];
+  if (options is! List) return shape[key];
+  final kinds = options.where((o) => o is! Map || o['type'] != 'null');
+  return kinds.length == 1 ? _shape(kinds.single, key) : null;
+}
 
 /// Lenient, typed reads of an element's props. A wrong type reads as null.
 final class Props {
-  Props._(this._raw);
+  Props._(this._raw, this._typeName, this._schema);
   final Map<String, Object?> _raw;
+  final String _typeName;
+  final CompiledSchema _schema;
   final Map<String, Object?> _cache = {};
 
   bool has(String name) => _raw.containsKey(name) && _raw[name] != null;
 
-  Object? operator [](String name) =>
-      _cache.putIfAbsent(name, () => _public(_raw[name]));
+  Object? operator [](String name) => _cache.putIfAbsent(
+    name,
+    () => _public(_raw[name], _schema, _shapeOf(name)),
+  );
+
+  Object? _shapeOf(String name) => _schema.components[_typeName]
+      ?.where((param) => param.name == name)
+      .firstOrNull
+      ?.schema;
 
   String? string(String name) =>
       this[name] is String ? this[name] as String : null;
@@ -128,9 +161,14 @@ final class Props {
     if (v is OpenUiAction) return v;
     final raw = _raw[name];
     if (raw is Map && raw['steps'] is List) {
-      return OpenUiAction._plan(ActionPlan(dataSteps(raw)));
+      return OpenUiAction._plan(
+        ActionPlan(dataSteps(raw)),
+        slotSteps(_shapeOf(name)),
+      );
     }
-    if (v is Map) return OpenUiAction._legacy(v.cast());
+    if (v is Map) {
+      return OpenUiAction._legacy(v.cast(), slotSteps(_shapeOf(name)));
+    }
     return null;
   }
 
@@ -378,7 +416,7 @@ final class OpenUiSession {
   List<OpenUiError> _runtimeErrors = const [];
   List<OpenUiError> _renderErrors = [];
 
-  /// The actions that [policy] refused since the answer last settled.
+  /// Why steps were refused since the answer last settled.
   final Set<String> _refused = {};
   bool _renderReportScheduled = false;
   (String, String?, bool)? _parseKey;
@@ -751,11 +789,11 @@ final class OpenUiSession {
         library.components.keys.toList(),
       ),
       ..._runtimeErrors,
-      for (final action in _refused)
+      for (final message in _refused)
         OpenUiError(
           source: OpenUiErrorSource.runtime,
           code: OpenUiErrorCode.runtimeError,
-          message: _refusal(action),
+          message: message,
         ),
       ..._renderErrors,
       ..._queries.getSnapshot().errors,
@@ -917,7 +955,7 @@ final class OpenUiSession {
         errors,
       );
       if (max != null) NodeBudget(max).spendTree(node);
-      _root = node == null ? null : OpenUiElement._(node);
+      _root = node == null ? null : OpenUiElement._(node, library.compiled);
     } on NodeLimitExceeded {
       errors.add(
         OpenUiError(
@@ -1541,13 +1579,17 @@ final class OpenUiSession {
   bool _isAllowed(String action) =>
       policy.allowedActions?.contains(action) ?? true;
 
-  String _refusal(String action) => 'Action @$action is not allowed';
-
-  /// Whether [policy] refuses [action], which is then in [errors].
-  bool _refuses(String action) {
-    if (_isAllowed(action)) return false;
-    if (_refused.add(action)) _onChange();
-    return true;
+  /// Why [action] does not run: [policy] does not allow it, or its control
+  /// takes only the steps of [slot]. That is then in [errors]. Null when it runs.
+  String? _refuse(String action, Set<String>? slot) {
+    final message = !_isAllowed(action)
+        ? 'Action @$action is not allowed'
+        : slot != null && !slot.contains(action)
+        ? 'Action @$action is not allowed in this control, which takes '
+              '${slot.map((step) => '@$step').join(', ')}'
+        : null;
+    if (message != null && _refused.add(message)) _onChange();
+    return message;
   }
 
   /// Runs a click. A plan runs its steps in order: `@Set` evaluates at click
@@ -1555,7 +1597,8 @@ final class OpenUiSession {
   /// no action, the [label] goes to the assistant (a Button without an
   /// action). Plain text runs while it streams; an OpenUI Cloud bundle
   /// does not run until it is complete and valid. A step that [policy] does
-  /// not allow stops the plan.
+  /// not allow, or that is not one of those the control's slot takes
+  /// ([Steps], [S.actionRef]), stops the plan and is in [errors].
   Future<void> run(
     OpenUiAction? action, {
     required String label,
@@ -1584,7 +1627,7 @@ final class OpenUiSession {
           ? Js.string(legacy['type'])
           : ActionEvent.continueConversation;
       if (library.actions.any((a) => a.name == type)) return;
-      if (_refuses(_actionOfType[type] ?? type)) return;
+      if (_refuse(_actionOfType[type] ?? type, action?._slot) != null) return;
       emit(
         event(type, {
           if (legacy['params'] is Map)
@@ -1597,7 +1640,7 @@ final class OpenUiSession {
     }
     final plan = action?._plan;
     if (plan == null) {
-      if (_refuses('ToAssistant')) return;
+      if (_refuse('ToAssistant', null) != null) return;
       emit(event(ActionEvent.continueConversation, const {}, label));
       return;
     }
@@ -1664,13 +1707,13 @@ final class OpenUiSession {
       for (var index = start; index < steps.length; index++) {
         if (_disposed) return;
         final step = steps[index];
-        final action = _actionOf(step);
-        if (_refuses(action)) {
+        final refusal = _refuse(_actionOf(step), action?._slot);
+        if (refusal != null) {
           if (guarded && !_disposed) {
             _writePlan(planKey!, (
               phase: ActionPhase.failed,
               cursor: index,
-              message: _refusal(action),
+              message: refusal,
             ));
           }
           return;

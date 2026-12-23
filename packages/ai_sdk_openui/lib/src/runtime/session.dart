@@ -429,6 +429,7 @@ final class OpenUiSession {
       _storeKey = key;
     }
     _syncQueries();
+    _adoptSavedPlans();
     _onChange();
   }
 
@@ -444,12 +445,24 @@ final class OpenUiSession {
     };
   }
 
+  /// A count in saved state, which a model can write; null when it is not one.
+  static int? _count(Object? value) =>
+      value is num && value.isFinite && value >= 0 ? value.toInt() : null;
+
+  String? _restoredActions;
+
   void _restoreActions(Object? saved) {
     if (saved is! Map) return;
+    // A new declaration applies the same saved state again. That must not
+    // bring back what a user's edit has removed from a stopped plan since.
+    final savedKey = Js.stringify(saved);
+    if (savedKey == _restoredActions) return;
+    _restoredActions = savedKey;
     for (final MapEntry(:key, :value) in saved.entries) {
+      final attempt = value is Map ? _count(value['attempt']) : null;
       if (_locallyRunActions.contains('$key') ||
           value is! Map ||
-          value['attempt'] is! num) {
+          attempt == null) {
         continue;
       }
       final phase = ActionPhase.values.asNameMap()[value['phase']];
@@ -463,7 +476,7 @@ final class OpenUiSession {
             : cut
             ? ActionPhase.failed
             : phase,
-        attempt: (value['attempt'] as num).toInt(),
+        attempt: attempt,
         message: cut || value['message'] is! String
             ? null
             : value['message'] as String,
@@ -485,9 +498,10 @@ final class OpenUiSession {
     final savedPlans = saved[_actionPlansStateKey];
     if (savedPlans is! Map) return;
     for (final MapEntry(:key, :value) in savedPlans.entries) {
+      final cursor = value is Map ? _count(value['cursor']) : null;
       if (_locallyRunPlans.contains('$key') ||
           value is! Map ||
-          value['cursor'] is! num) {
+          cursor == null) {
         continue;
       }
       final phase = ActionPhase.values.asNameMap()[value['phase']];
@@ -499,7 +513,7 @@ final class OpenUiSession {
                   ? ActionPhase.failed
                   : ActionPhase.unknown
             : phase,
-        cursor: (value['cursor'] as num).toInt(),
+        cursor: cursor,
         message: cut || value['message'] is! String
             ? null
             : value['message'] as String,
@@ -797,8 +811,7 @@ final class OpenUiSession {
             p.expr,
             _context.copyWith(extraScope: {r'$value': value}),
           );
-          _changed(p.target);
-          _store.set(p.target, next);
+          _write(p.target, next);
         },
       );
     }
@@ -984,11 +997,24 @@ final class OpenUiSession {
       ? _unwrapField(retry.before[name])
       : _context.getState(name);
 
-  /// Someone other than [by]'s own plan changed `$variable` [name].
-  void _changed(String name, {PlanRetry? by}) {
+  /// Writes `$variable` [name] for someone other than [by]'s own plan: a
+  /// stopped plan that set it before now sends this value.
+  void _write(
+    String name,
+    Object? value, {
+    PlanRetry? by,
+    bool pristine = false,
+  }) {
+    var corrected = false;
     for (final retry in _retries.values) {
-      if (!identical(retry, by)) retry.before.remove(name);
+      if (identical(retry, by) || !retry.before.containsKey(name)) continue;
+      retry.before.remove(name);
+      corrected = true;
     }
+    final had = _store.get(name);
+    _store.set(name, value, pristine: pristine);
+    // The store is silent about a value it already holds.
+    if (corrected && identical(had, _store.get(name))) _notifyStateChange();
   }
 
   PlanRetry _newRetry(ActionPlan plan, String nodeId, {PlanRetry? from}) =>
@@ -1021,18 +1047,19 @@ final class OpenUiSession {
   bool _sendsBoundOnly(PlanRetry retry) =>
       hasBoundOnly(_context.actions[PlanRetry.nameOf(retry.calls[retry.at])]);
 
-  Object? _planIdsOf;
-  Set<String> _planIds = const {};
+  Object? _plansOf;
+  List<ActionPlan> _shown = const [];
+  Set<String>? _shownIds;
 
-  /// The [_planId]s of the actions the answer shows now.
-  Set<String> get _shownPlanIds {
+  /// The actions the answer shows now.
+  List<ActionPlan> get _shownPlans {
     final root = this.root;
-    if (identical(root, _planIdsOf)) return _planIds;
-    final ids = <String>{};
+    if (identical(root, _plansOf)) return _shown;
+    final plans = <ActionPlan>[];
     void visit(Object? value) {
       switch (value) {
         case ActionPlan(:final source) when source != null:
-          ids.add(_planId(value));
+          plans.add(value);
         case ElementNode(:final props):
           props.values.forEach(visit);
         case List():
@@ -1043,8 +1070,38 @@ final class OpenUiSession {
     }
 
     visit(root?._node);
-    _planIdsOf = root;
-    return _planIds = ids;
+    _plansOf = root;
+    _shownIds = null;
+    return _shown = plans;
+  }
+
+  /// The [_planId]s of [_shownPlans].
+  Set<String> get _shownPlanIds {
+    final plans = _shownPlans;
+    return _shownIds ??= {for (final plan in plans) _planId(plan)};
+  }
+
+  /// The stopped plans that [_adoptSavedPlans] gave a retry, and that no
+  /// control has asked for yet.
+  final Set<String> _unowned = {};
+
+  /// Gives each stopped plan saved by a version without retries its retry
+  /// now. After a user's edit its params would no longer name it, and it
+  /// would start again from its first step.
+  void _adoptSavedPlans() {
+    if (_streaming ||
+        !_plans.entries.any(
+          (e) =>
+              e.value.phase != ActionPhase.done && !_retries.containsKey(e.key),
+        )) {
+      return;
+    }
+    for (final plan in _shownPlans) {
+      final key = _planKey(plan);
+      if (_retries.containsKey(key) || !plan.steps.any(_isHandled)) continue;
+      _resume(plan, key, key, '');
+      if (_retries.containsKey(key)) _unowned.add(key);
+    }
   }
 
   /// The saved plan that [plan] of control [nodeId] goes on with: one with the
@@ -1094,6 +1151,9 @@ final class OpenUiSession {
         _startStep(retry, plan, i);
       }
       _retries[key] = retry;
+    }
+    if (nodeId.isNotEmpty && !plan.inEach && _unowned.remove(key)) {
+      retry.node = nodeId;
     }
     var next = plan;
     if (retry.before.isNotEmpty && plan.source != null) {
@@ -1437,16 +1497,16 @@ final class OpenUiSession {
           case SetStep(:final target, :final valueAst):
             if (!_bound.containsKey(target)) {
               final value = evaluate(valueAst, _context);
-              _planWrites(target, retry);
-              _store.set(target, value);
+              retry?.before.putIfAbsent(target, () => _store.get(target));
+              _write(target, value, by: retry);
             }
           case ResetStep(:final targets):
             final decls = _result?.stateDeclarations ?? const {};
             for (final t in targets) {
               if (_disposed) return;
               if (_bound.containsKey(t)) continue;
-              _planWrites(t, retry);
-              _store.set(t, decls[t], pristine: true);
+              retry?.before.putIfAbsent(t, () => _store.get(t));
+              _write(t, decls[t], by: retry, pristine: true);
             }
         }
         final isHandledCustom = switch (step) {
@@ -1473,12 +1533,6 @@ final class OpenUiSession {
         _onChange();
       }
     }
-  }
-
-  /// A plan's own `@Set` or `@Reset` is about to write [name].
-  void _planWrites(String name, PlanRetry? retry) {
-    _changed(name, by: retry);
-    retry?.before.putIfAbsent(name, () => _store.get(name));
   }
 
   void _setRun(String base, _Run run, {String? planKey, _PlanRun? planRun}) {

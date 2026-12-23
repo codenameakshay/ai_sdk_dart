@@ -57,7 +57,9 @@ final class PlanRetry {
 
   /// The control that ran it; null when that does not identify the plan: a
   /// control without an id, or one in an `@Each`, whose id holds its position.
-  final String? node;
+  /// A plan restored from a version without retries gets the first control
+  /// that asks for it.
+  String? node;
 
   /// Each step's name and the hash of its syntax: `Pay:<hash>`.
   final List<String> calls;

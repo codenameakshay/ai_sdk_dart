@@ -137,6 +137,13 @@ void _type(OpenUiSession s, Object? value) =>
 Map<String, Object?> _saved(OpenUiSession s) =>
     (jsonDecode(jsonEncode(s.state)) as Map).cast();
 
+/// [_saved] as 3.1.0 and 3.2.0 wrote it: the same JSON without the retries.
+Map<String, Object?> _savedBefore330(OpenUiSession s) {
+  final state = _saved(s);
+  (state['__openui_actions']! as Map).remove('__retries');
+  return state;
+}
+
 void main() {
   group('a plain retry sends the first params and key again', () {
     test('when the plan itself set the value it sends', () async {
@@ -309,6 +316,55 @@ void main() {
       expect(host.log, ['Pay{"amount":1}', 'Pay{"amount":50}']);
       expect(s.state[r'$amount'], 50, reason: '@Set does not run again');
     });
+
+    test('that the field already shows is still the user\'s, and the control '
+        'hears of it', () async {
+      final host = _Host();
+      final s = host.open(
+        r'$amount = 1'
+        '\n'
+        r'root = Out($amount, Action([@Set($amount, 50), @Pay($amount)]), $amount)',
+      );
+      await _tap(s);
+      var heard = 0;
+      s.listen(() => heard++);
+      expect(_status(s).phase, ActionPhase.failed);
+      _type(s, 50);
+      expect(
+        heard,
+        1,
+        reason: 'the store itself is silent about an equal value',
+      );
+      expect(_status(s).phase, ActionPhase.idle);
+    });
+
+    test(
+      'survives a new declaration that applies the saved state again',
+      () async {
+        final host = _Host();
+        const program =
+            r'$amount = 1'
+            '\n'
+            r'root = Out($amount, Action([@Set($amount, 50), @Pay($amount)]), $amount)';
+        final before = host.open(program);
+        await _tap(before);
+        final saved = _saved(before);
+        final s = host.open(program, state: saved)
+          ..update(program, streaming: false, restoredState: saved);
+        _type(s, 70);
+        s.update(
+          '$program\n\$note = ""',
+          streaming: false,
+          restoredState: saved,
+        );
+        await _tap(s);
+        expect(host.log, ['Pay{"amount":1}', 'Pay{"amount":70}']);
+        expect(
+          host.calls[1].idempotencyKey,
+          isNot(host.calls[0].idempotencyKey),
+        );
+      },
+    );
 
     test('wins over a pending plan that set it', () async {
       final host = _Host()..gated = true;
@@ -640,6 +696,100 @@ void main() {
       expect(log.single, startsWith('Pay {"amount":200} '));
       expect(log.single, isNot(endsWith('a3d6be306f3df696-1')));
     });
+
+    group('of 3.1.0 and 3.2.0', () {
+      const program =
+          r'$amount = 100'
+          '\n'
+          r'root = Out($amount, Action([@Order(), @Pay($amount)]), $amount)';
+
+      test('resumes at the failed step when the user corrects a value before '
+          'the control is built', () async {
+        final host = _Host();
+        final before = host.open(program);
+        await _tap(before);
+        final s = host.open(program, state: _savedBefore330(before));
+        _type(s, 200);
+        await _tap(s);
+        expect(host.log, ['Order{}', 'Pay{"amount":100}', 'Pay{"amount":200}']);
+      });
+
+      test('blocks an unknown plan when the user corrects a value before the '
+          'control is built', () async {
+        final host = _Host(failures: 0)..gated = true;
+        final before = host.open(program);
+        unawaited(_tap(before));
+        await pumpEventQueue();
+        final s = host.open(
+          program,
+          state: _savedBefore330(before),
+          resolve: (_) => Completer<ActionResult>().future,
+        );
+        host.gated = false;
+        _type(s, 200);
+        expect(_status(s).phase, ActionPhase.unknown);
+        await _tap(s);
+        expect(host.log, ['Order{}', 'Pay{"amount":100}']);
+      });
+
+      test('keeps the correction when a new declaration applies the saved '
+          'state again', () async {
+        final host = _Host();
+        final before = host.open(program);
+        await _tap(before);
+        final saved = _savedBefore330(before);
+        final s = host.open(program, state: saved)
+          ..update(program, streaming: false, restoredState: saved);
+        _type(s, 200);
+        s.update(
+          '$program\n\$note = ""',
+          streaming: false,
+          restoredState: saved,
+        );
+        await _tap(s);
+        expect(host.log, ['Order{}', 'Pay{"amount":100}', 'Pay{"amount":200}']);
+      });
+
+      test('still belongs to its control when an edited message corrects the '
+          'failed step', () async {
+        final host = _Host();
+        const first = 'root = Out(1, Action([@Order(), @Pay(100)]))';
+        final before = host.open(first);
+        await _tap(before);
+        final s = host.open(first, state: _savedBefore330(before));
+        expect(_status(s).phase, ActionPhase.failed);
+        s.update(first.replaceAll('100', '200'), streaming: false);
+        await _tap(s);
+        expect(host.log, ['Order{}', 'Pay{"amount":100}', 'Pay{"amount":200}']);
+      });
+    });
+
+    test(
+      'with a cursor or an attempt that is not a count is ignored',
+      () async {
+        final host = _Host();
+        const program = 'root = Out(1, Action([@Order(), @Pay(100)]))';
+        final before = host.open(program);
+        await _tap(before);
+        final json = jsonEncode(before.state);
+        for (final (from, to) in [
+          ('"phase":"failed","cursor":1', '"phase":"done","cursor":-1'),
+          ('"phase":"failed","cursor":1', '"phase":"pending","cursor":-1'),
+          ('"cursor":1', '"cursor":1e999'),
+          ('"attempt":1', '"attempt":1e999'),
+          ('"attempt":1', '"attempt":-1e999'),
+        ]) {
+          expect(json, contains(from));
+          final s = host.open(
+            program,
+            state: (jsonDecode(json.replaceAll(from, to)) as Map).cast(),
+            resolve: (_) => Completer<ActionResult>().future,
+          );
+          expect(() => _status(s), returnsNormally, reason: to);
+          await _tap(s);
+        }
+      },
+    );
 
     test('of a malformed retry is ignored', () async {
       final host = _Host();

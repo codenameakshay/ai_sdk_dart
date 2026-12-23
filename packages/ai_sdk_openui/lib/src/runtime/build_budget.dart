@@ -15,11 +15,11 @@ final class TextTooLong implements Exception {
 /// characters each. A short program can build thousands of long texts, or
 /// run loops inside loops, that each stay below their own limit.
 final class BuildBudget {
-  /// A table of 10,000 rows with 12 texts each needs a third of it.
+  /// A table of 10,000 rows with 12 texts each needs a quarter of it.
   BuildBudget([this._left = page]);
 
   /// The budget of a page.
-  static const page = 50000000;
+  static const page = 60000000;
 
   int get left => _left;
   int _left;

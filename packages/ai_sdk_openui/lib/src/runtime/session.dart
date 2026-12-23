@@ -536,6 +536,7 @@ final class OpenUiSession {
         }
         _store.initialize(declarations, persisted);
         _store.restoreUntouched(_restorableState(restoredState));
+        _restoredSize = max(_restoredSize, sizeOf(restoredState));
         _followExpressions(declarations, restoredState);
         _restoreActions(restoredState?[actionStateKey]);
       } finally {
@@ -1073,6 +1074,7 @@ final class OpenUiSession {
             next,
             fromRecord: _fromRecord([p.expr, ...p.eachLists], null),
           );
+          _accept(p.target);
         },
       );
     }
@@ -1329,26 +1331,43 @@ final class OpenUiSession {
     return message;
   }
 
-  /// The most that steps may let the state grow to: items, fields, and text at
-  /// four characters each.
-  static const _maxState = 500000;
+  /// The most that steps may add to the state that was saved: items, fields,
+  /// and text at four characters each.
+  static const _maxAdded = 500000;
+
+  late final int _savedSize = sizeOf(_initialState);
+  int _restoredSize = 0;
 
   /// Why `$variable` [name] can't get [value]: a step that repeats a variable
   /// doubles it with each tap. Null when it can. A value that is no larger than
-  /// the one it replaces, than a Query's result or than a record of the host
-  /// is always fine.
+  /// the one it replaces is always fine, and so is one up to twice as large as
+  /// the result of a Query or a Mutation, or a record of the host.
   String? _tooLargeFor(String name, Object? value) {
     final (:own, :others) = _store.sizes(name);
-    var most = max(max(own, 1000), _maxState - others);
+    final saved = max(_savedSize, _restoredSize);
+    var most = max(max(own, 1000), saved + _maxAdded - others);
     if (sizeOf(value, most: most) <= most) return null;
     for (final given in [
       ..._bound.values,
       for (final q in _result?.queryStatements ?? const <QueryStatementInfo>[])
         _queries.getResult(q.statementId),
+      for (final m
+          in _result?.mutationStatements ?? const <MutationStatementInfo>[])
+        _queries.getMutationResult(m.statementId),
     ]) {
-      most = max(most, sizeOf(given));
+      most = max(most, 2 * sizeOf(given));
     }
     return sizeOf(value, most: most) > most ? 'the value is too large' : null;
+  }
+
+  /// Takes the error of a value for `$variable` [name] out of [errors], which
+  /// now has one.
+  void _accept(String name) {
+    final before = _refused.length;
+    _refused.removeWhere(
+      (m) => m.startsWith('@Set($name): ') || m.startsWith('$name: '),
+    );
+    if (_refused.length != before) _onChange();
   }
 
   /// Writes `$variable` [name] for someone other than [by]'s own plan: a
@@ -1913,7 +1932,6 @@ final class OpenUiSession {
                   case final problem?) {
                 return stop(index, _refuseOnce('@Set($target): $problem'));
               }
-              _refused.removeWhere((m) => m.startsWith('@Set($target): '));
               _keepBefore(retry, target);
               _write(
                 target,
@@ -1921,6 +1939,7 @@ final class OpenUiSession {
                 by: retry,
                 fromRecord: _readsRecord(current, valueAst, null),
               );
+              _accept(target);
             }
           case ResetStep(:final targets):
             final decls = _result?.stateDeclarations ?? const {};

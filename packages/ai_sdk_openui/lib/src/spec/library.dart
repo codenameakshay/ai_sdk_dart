@@ -181,6 +181,10 @@ Map<String, Object?> _actionExpressionBody() => {
 };
 
 /// A component library: what the model may write, and how it is described.
+///
+/// Some names break action slots that take only certain steps: a component
+/// named like a built-in step (see [Steps]), and an action named like the type
+/// of one (see [S.actionRef]).
 final class OpenUiLibrary {
   OpenUiLibrary({
     required ComponentSpec root,

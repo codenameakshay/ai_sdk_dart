@@ -198,8 +198,15 @@ class ChatHandler {
         body: _Output(
           maxBufferedBytes: maxBufferedBytes,
           keepAlive: keepAlive,
-          produce: (output, signal) =>
-              _answer(output, signal, signer, chat, userTools, body),
+          produce: (output, signal) => _answer(
+            output,
+            signal,
+            signer,
+            chat,
+            userTools,
+            body,
+            request.headers,
+          ),
           onOverflow: () => _describe(
             StateError('The client reads too slowly.'),
             StackTrace.current,
@@ -221,6 +228,7 @@ class ChatHandler {
     DecodedChat chat,
     ToolSet userTools,
     Map<String, dynamic> body,
+    Map<String, String> headers,
   ) async {
     final guarded = guardTools(userTools, _describe);
     final encoder = UiMessageEncoder(
@@ -265,6 +273,7 @@ class ChatHandler {
           tools: guarded,
           abortSignal: signal,
           body: body,
+          headers: headers,
         ),
       );
       if (!signal.observed) {

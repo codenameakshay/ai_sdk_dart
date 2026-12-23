@@ -72,6 +72,41 @@ await for (final conversation in transport.send(history)) {
 
 `ai_sdk_flutter_ui` builds a chat screen on this transport.
 
+## Choose a model for each request
+
+The app can add fields to a request, and `run` reads them in `turn.body`. The
+request's headers are in `turn.headers`. **Both are untrusted:** anyone can send
+any value. Use a value only to pick from your own list, and never as a model id,
+a user id or a permission.
+
+In the app:
+
+```dart
+import 'package:ai_sdk_remote/ai_sdk_remote.dart';
+
+final transport = RemoteConversationTransport(
+  endpoint: Uri.parse('https://example.com/chat'),
+  body: (conversation) => {'quality': 'best'},
+);
+```
+
+On the server:
+
+```dart
+const models = {'fast': 'claude-haiku-5-5', 'best': 'claude-opus-5-6'};
+final claude = AnthropicProvider(
+  apiKey: Platform.environment['ANTHROPIC_API_KEY'],
+);
+
+Future<StreamTextResult<Object?>> run(ChatTurn turn) => streamText(
+  model: claude(models[turn.body['quality']] ?? models['fast']!),
+  messages: turn.messages,
+  tools: turn.tools,
+  maxSteps: 5,
+  abortSignal: turn.abortSignal,
+);
+```
+
 ## Tools and approval
 
 Write a function that returns the tools of one user, and pass it as

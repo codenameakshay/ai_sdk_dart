@@ -57,8 +57,10 @@ class ChatTurn {
     required this.tools,
     required this.abortSignal,
     required Map<String, dynamic> body,
+    Map<String, String> headers = const {},
   }) : messages = List.unmodifiable(messages),
-       body = Map.unmodifiable(body);
+       body = Map.unmodifiable(body),
+       headers = Map.unmodifiable(headers);
 
   /// The id that the `authenticate` callback returned.
   final String userId;
@@ -77,8 +79,15 @@ class ChatTurn {
 
   /// The request's JSON body, with any extra fields that the client sent.
   ///
-  /// Nothing in it is checked. Treat it as untrusted input.
+  /// Nothing in it is checked. Treat it as untrusted input: compare a value
+  /// with a list of allowed ones, and take the user from [userId] only.
   final Map<String, dynamic> body;
+
+  /// The request's headers, with lower-case names.
+  ///
+  /// They are as untrusted as [body]. They can hold the user's credentials, so
+  /// do not log them.
+  final Map<String, String> headers;
 }
 
 /// A refusal whose [message] the client may see.

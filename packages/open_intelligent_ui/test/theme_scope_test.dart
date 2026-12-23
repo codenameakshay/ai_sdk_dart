@@ -83,7 +83,10 @@ void main() {
         ),
       ),
     );
-    expect(find.byType(Theme), findsNothing);
+    expect(
+      find.ancestor(of: find.byType(OpenUiView), matching: find.byType(Theme)),
+      findsNothing,
+    );
     final text = tester.renderObject<RenderParagraph>(find.text('plain'));
     expect(text.text.style?.color, theme.ink);
   });

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../theme/ai_motion.dart';
+import 'material_host.dart';
 import 'ui_strings.dart';
 
 /// A compact row of per-message actions: copy, regenerate, and 👍/👎 feedback.
@@ -55,7 +56,9 @@ class MessageActionsBar extends StatelessWidget {
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => MaterialHost(builder: _build);
+
+  Widget _build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     final color = scheme.onSurfaceVariant;
     final copyText = this.copyText;

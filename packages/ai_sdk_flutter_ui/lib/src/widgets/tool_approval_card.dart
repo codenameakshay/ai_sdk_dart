@@ -2,6 +2,7 @@ import 'package:ai_sdk_provider/ai_sdk_provider.dart';
 import 'package:flutter/material.dart';
 
 import '../theme/ai_motion.dart';
+import 'material_host.dart';
 import 'pretty_json.dart';
 import 'ui_strings.dart';
 
@@ -89,7 +90,9 @@ class _ToolApprovalCardState extends State<ToolApprovalCard> {
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => MaterialHost(builder: _build);
+
+  Widget _build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     final textTheme = Theme.of(context).textTheme;
     final strings = AiSdkUiStringsScope.of(context);
@@ -140,6 +143,7 @@ class _ToolApprovalCardState extends State<ToolApprovalCard> {
               if (widget.showReasonField) ...[
                 const SizedBox(height: 10),
                 TextField(
+                  contextMenuBuilder: hostedFieldMenu,
                   key: const ValueKey('tool-approval-reason'),
                   controller: _reason,
                   minLines: 1,

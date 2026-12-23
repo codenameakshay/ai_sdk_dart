@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../theme/ai_motion.dart';
 import 'content_direction.dart';
+import 'material_host.dart';
 
 /// Renders text that grows as it streams in, with a soft breathing cursor shown
 /// while [isStreaming] is true.
@@ -48,13 +49,16 @@ class StreamingTextView extends StatelessWidget {
   final bool selectable;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => MaterialHost(builder: _build);
+
+  Widget _build(BuildContext context) {
     final effectiveStyle = style ?? Theme.of(context).textTheme.bodyMedium;
     final direction = contentDirection(text);
 
     if (!isStreaming) {
       return selectable
           ? SelectableText(
+              contextMenuBuilder: hostedTextMenu,
               text,
               style: effectiveStyle,
               textAlign: textAlign,

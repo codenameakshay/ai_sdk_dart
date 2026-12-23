@@ -1,6 +1,8 @@
 import 'package:ai_sdk_provider/ai_sdk_provider.dart';
 import 'package:flutter/material.dart';
 
+import 'material_host.dart';
+
 /// A compact row of token-usage stats for a generation.
 ///
 /// Renders one labelled pill per non-null token group total of [usage] —
@@ -24,7 +26,9 @@ class UsageView extends StatelessWidget {
   final double spacing;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => MaterialHost(builder: _build);
+
+  Widget _build(BuildContext context) {
     final entries = <(String, int)>[
       if (usage.inputTokens.total != null) ('Input', usage.inputTokens.total!),
       if (usage.outputTokens.total != null)

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../theme/ai_motion.dart';
+import 'material_host.dart';
 import 'scroll_bottom_policy.dart';
 import 'ui_strings.dart';
 
@@ -116,7 +117,9 @@ class _ScrollToBottomButtonState extends State<ScrollToBottomButton> {
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => MaterialHost(builder: _build);
+
+  Widget _build(BuildContext context) {
     if (!_visible) return const SizedBox.shrink();
 
     final button = Semantics(

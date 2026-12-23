@@ -8,6 +8,7 @@ import 'package:ai_sdk_provider/ai_sdk_provider.dart';
 import 'package:ai_sdk_remote/ai_sdk_remote.dart';
 
 import 'chat_controller.dart';
+import 'tool_history.dart';
 
 /// A UI-owned seam for conversation-backed chat implementations.
 ///
@@ -739,54 +740,7 @@ class LocalConversationBackend
     _pendingApprovalRequests.clear();
     _pendingApprovalResponses.clear();
     _publishLive(ConversationMessageStatus.streaming);
-    try {
-      final result = await _agent.stream(
-        messages: _toModelMessages(_conversation),
-        abortSignal: cancellation,
-      );
-      await for (final event in result.stream) {
-        if (_disposed || epoch != _epoch) return;
-        _applyLocalEvent(event, epoch);
-      }
-      if (_disposed || epoch != _epoch) return;
-      final steps = await result.steps;
-      _mergeStepToolCalls(steps);
-      final approvals = [
-        for (final step in steps) ...step.toolApprovalRequests,
-      ];
-      if (approvals.isNotEmpty) {
-        _pendingReplay = ToolApprovalReplay(
-          messages: [for (final step in steps) ..._replayMessagesForStep(step)],
-          requests: approvals,
-        );
-        _pendingApprovalRequests
-          ..clear()
-          ..addEntries(approvals.map((r) => MapEntry(r.approvalId, r)));
-        _liveParts.addAll([
-          for (final request in approvals)
-            ApprovalPart(
-              id: 'approval-${request.approvalId}',
-              approvalId: request.approvalId,
-              callId: request.toolCall.toolCallId,
-              toolName: request.toolCall.toolName,
-              argumentsFingerprint: request.argumentsFingerprint,
-              policyVersion: request.policyRevision,
-              status: ApprovalStatus.pending,
-            ),
-        ]);
-        _publishLive(ConversationMessageStatus.pendingApproval);
-        return;
-      }
-      _publishLive(ConversationMessageStatus.complete);
-      _liveMessageId = null;
-    } catch (_) {
-      if (!_disposed && epoch == _epoch) {
-        _publishLive(ConversationMessageStatus.failed);
-        _liveMessageId = null;
-      }
-    } finally {
-      if (identical(_cancellation, cancellation)) _cancellation = null;
-    }
+    await _runTurn(epoch, cancellation);
   }
 
   void _publish(Conversation value) {
@@ -826,10 +780,16 @@ class LocalConversationBackend
     _liveParts = [];
     _streamPartIds.clear();
     _liveMessageId = _freshId(_conversation, 'message');
+    await _runTurn(epoch, cancellation);
+  }
+
+  Future<void> _runTurn(int epoch, CancellationToken cancellation) async {
     try {
       final result = await _agent.stream(
         messages: _toModelMessages(_conversation),
         abortSignal: cancellation,
+        onToolExecutionStart: (event) => _toolStarted(event, epoch),
+        onToolExecutionEnd: (event) => _toolEnded(event, epoch),
       );
       await for (final event in result.stream) {
         if (_disposed || epoch != _epoch) return;
@@ -837,7 +797,7 @@ class LocalConversationBackend
       }
       if (_disposed || epoch != _epoch) return;
       final steps = await result.steps;
-      _mergeStepToolCalls(steps);
+      _mergeToolCalls(steps.expand((step) => step.toolCalls));
       final approvals = [
         for (final step in steps) ...step.toolApprovalRequests,
       ];
@@ -877,10 +837,10 @@ class LocalConversationBackend
   }
 
   /// The public stream event reports tool input separately from the provider
-  /// tool-call content. Reconcile the finished step so provider-only fields
-  /// survive in the persisted conversation and can be replayed later.
-  void _mergeStepToolCalls(Iterable<GenerateTextStep> steps) {
-    for (final call in steps.expand((step) => step.toolCalls)) {
+  /// tool-call content. Reconcile the calls so provider-only fields survive in
+  /// the persisted conversation and can be replayed later.
+  void _mergeToolCalls(Iterable<LanguageModelV4ToolCallPart> calls) {
+    for (final call in calls) {
       final index = _liveParts.indexWhere(
         (part) => part is ToolCallPart && part.callId == call.toolCallId,
       );
@@ -905,6 +865,65 @@ class LocalConversationBackend
     }
   }
 
+  /// Completes the calls of the running step before any of them has a result.
+  void _toolStarted(
+    GenerateTextExperimentalToolCallStartEvent event,
+    int epoch,
+  ) {
+    if (_disposed || epoch != _epoch) return;
+    final step = event.messages.last;
+    if (step.role != LanguageModelV4Role.assistant) return;
+    _mergeToolCalls(step.content.whereType<LanguageModelV4ToolCallPart>());
+  }
+
+  /// Stores a result at once. The rest of the step may stop or fail.
+  void _toolEnded(
+    GenerateTextExperimentalToolCallFinishEvent event,
+    int epoch,
+  ) {
+    if (_disposed || epoch != _epoch) return;
+    if (event.toolResult case final result?) {
+      _addToolResult(_toolResultPart(result, preliminary: false));
+      _publishLive(ConversationMessageStatus.streaming);
+    }
+  }
+
+  ToolResultPart _toolResultPart(
+    LanguageModelV4ToolResultPart result, {
+    required bool preliminary,
+  }) {
+    final output = result.output;
+    final denied = output is ToolResultOutputExecutionDenied ? output : null;
+    return ToolResultPart(
+      id: 'result-${result.toolCallId}-${_liveParts.length}',
+      callId: result.toolCallId,
+      output: _toolOutput(output),
+      isError: result.isError,
+      toolName: result.toolName,
+      outputKind: _toolOutputKind(output),
+      preliminary: preliminary,
+      isDynamic: result.isDynamic,
+      providerOptions: result.providerOptions ?? const {},
+      executionDeniedReason: denied?.reason,
+      executionDeniedApprovalId: denied?.approvalId,
+    );
+  }
+
+  /// Adds [result], or puts it in place of the call's preliminary one. A call
+  /// keeps its first final result: that is the one that the model has read.
+  void _addToolResult(ToolResultPart result) {
+    final previous = _liveParts.lastIndexWhere(
+      (part) =>
+          part is ToolResultPart && part.callId == result.callId ||
+          part is ToolCallPart && part.callId == result.callId,
+    );
+    if (previous < 0 || _liveParts[previous] is ToolCallPart) {
+      _liveParts.add(result);
+    } else if ((_liveParts[previous] as ToolResultPart).preliminary) {
+      _liveParts[previous] = result;
+    }
+  }
+
   void _mergeResponseToolResults(
     Iterable<LanguageModelV4Message> messages,
     int insertionIndex,
@@ -918,7 +937,14 @@ class LocalConversationBackend
       if (message.role != LanguageModelV4Role.tool) continue;
       for (final result
           in message.content.whereType<LanguageModelV4ToolResultPart>()) {
-        if (!existingCallIds.add(result.toolCallId)) continue;
+        if (!existingCallIds.add(result.toolCallId)) {
+          final index = _liveParts.lastIndexWhere(
+            (part) =>
+                part is ToolResultPart && part.callId == result.toolCallId,
+          );
+          if (index >= nextInsertionIndex) nextInsertionIndex = index + 1;
+          continue;
+        }
         final denied = result.output;
         final rejectedApproval = _liveParts
             .whereType<ApprovalPart>()
@@ -1161,40 +1187,27 @@ class LocalConversationBackend
       :final toolResult,
       :final preliminary,
     )) {
-      final denied = toolResult.output;
-      _liveParts.add(
-        ToolResultPart(
-          id: 'result-${toolResult.toolCallId}-${_liveParts.length}',
-          callId: toolResult.toolCallId,
-          output: _toolOutput(toolResult.output),
-          isError: toolResult.isError,
-          toolName: toolResult.toolName,
-          outputKind: _toolOutputKind(toolResult.output),
-          preliminary: preliminary,
-          isDynamic: toolResult.isDynamic,
-          providerOptions: toolResult.providerOptions ?? const {},
-          executionDeniedReason: denied is ToolResultOutputExecutionDenied
-              ? denied.reason
-              : null,
-          executionDeniedApprovalId: denied is ToolResultOutputExecutionDenied
-              ? denied.approvalId
-              : null,
-        ),
-      );
+      _addToolResult(_toolResultPart(toolResult, preliminary: preliminary));
     } else if (event case StreamTextToolErrorEvent(
       :final toolCallId,
       :final toolName,
       :final error,
     )) {
-      final isText = error is String;
-      _liveParts.add(
+      // The result that comes with the error has the text for the model.
+      Object? output;
+      try {
+        output = _freezeJsonValue(error);
+      } on UnsupportedError {
+        output = error.toString();
+      }
+      _addToolResult(
         ToolResultPart(
           id: 'error-$toolCallId-${_liveParts.length}',
           callId: toolCallId,
           toolName: toolName,
-          output: _freezeJsonValue(error),
+          output: output,
           isError: true,
-          outputKind: isText ? 'error_text' : 'error_json',
+          outputKind: output is String ? 'error_text' : 'error_json',
         ),
       );
     } else if (event case StreamTextSourceEvent(:final source)) {
@@ -1317,6 +1330,8 @@ class LocalConversationBackend
         extra: _conversation.extra,
       ),
     );
+    // The live parts are published again when the turn goes on or stops.
+    if (message.id == _liveMessageId) _liveParts = List.of(message.parts);
   }
 
   @override
@@ -1333,6 +1348,8 @@ class LocalConversationBackend
   }
 
   void _restorePendingApproval(Conversation restored) {
+    _liveMessageId = null;
+    _liveParts = [];
     _pendingReplay = null;
     _restoredBindingInvalid = false;
     _pendingApprovalRequests.clear();
@@ -1342,11 +1359,7 @@ class LocalConversationBackend
         if (message.status == ConversationMessageStatus.pendingApproval)
           (message, message.parts.whereType<ApprovalPart>().toList()),
     ];
-    if (pending.isEmpty) {
-      _liveMessageId = null;
-      _liveParts = [];
-      return;
-    }
+    if (pending.isEmpty) return;
     final entry = pending.last;
     final message = entry.$1;
     final approvals = entry.$2;
@@ -1427,7 +1440,7 @@ class LocalConversationBackend
       policyRevision: request.policyRevision,
     );
     _pendingApprovalResponses[approvalId] = response;
-    _setApproval(approvalId, approved);
+    _setApproval(approvalId, approved, reason);
     if (_pendingApprovalResponses.length == _pendingApprovalRequests.length) {
       final replay = _pendingReplay;
       if (replay != null && _resumeInFlight == null) {
@@ -1465,10 +1478,15 @@ class LocalConversationBackend
         ),
       );
       final result = await _agent.resume(
-        replay: replay,
+        replay: ToolApprovalReplay(
+          messages: settledReplayMessages(replay),
+          requests: replay.requests,
+        ),
         messages: history,
         toolApprovalResponses: _pendingApprovalResponses.values.toList(),
         abortSignal: cancellation,
+        onToolExecutionStart: (event) => _toolStarted(event, epoch),
+        onToolExecutionEnd: (event) => _toolEnded(event, epoch),
         onStepStart: (event) {
           // The approved tools have run. Keep their results now, because a
           // turn that stops or fails has no response to read them from.
@@ -1486,7 +1504,7 @@ class LocalConversationBackend
       }
       final resumedSteps = await result.steps;
       if (_disposed || epoch != _epoch) return;
-      _mergeStepToolCalls(resumedSteps);
+      _mergeToolCalls(resumedSteps.expand((step) => step.toolCalls));
       final responseHistory = await result.response;
       if (_disposed || epoch != _epoch) return;
       _mergeResponseToolResults(
@@ -1666,7 +1684,7 @@ class LocalConversationBackend
     }
   }
 
-  void _setApproval(String approvalId, bool approved) {
+  void _setApproval(String approvalId, bool approved, String? reason) {
     final messages = [
       for (final message in _conversation.messages)
         (() {
@@ -1685,7 +1703,7 @@ class LocalConversationBackend
                   argumentsFingerprint: approval.argumentsFingerprint,
                   policyVersion: approval.policyVersion,
                   metadata: approval.metadata,
-                  extra: approval.extra,
+                  extra: {...approval.extra, 'reason': ?reason},
                 )
               else
                 part,
@@ -2370,10 +2388,34 @@ LanguageModelV4DataContent _decodeDataContent(Object? value) {
   };
 }
 
-List<ModelMessage> _toModelMessages(Conversation value) => [
-  for (final message in value.messages)
-    ..._modelMessagesForParts(message.parts, message.role),
-];
+/// The history for the model. A call without a result, such as one that was
+/// running at a stop, gets one that says so.
+List<ModelMessage> _toModelMessages(Conversation value) {
+  final messages = <ModelMessage>[];
+  final outcomes = Map<LanguageModelV4ToolCallPart, String>.identity();
+  for (final message in value.messages) {
+    final converted = _modelMessagesForParts(message.parts, message.role);
+    messages.addAll(converted);
+    final approvals = {
+      for (final part in message.parts.whereType<ApprovalPart>())
+        part.callId: part,
+    };
+    for (final call in converted.expand(localCalls)) {
+      final approval = approvals[call.toolCallId];
+      outcomes[call] = switch (approval?.status) {
+        ApprovalStatus.pending => unansweredCallText,
+        ApprovalStatus.rejected => deniedCallText(
+          approval!.extra['reason'] as String?,
+        ),
+        ApprovalStatus.approved || null => interruptedCallText,
+      };
+    }
+  }
+  return answerOpenCalls(
+    messages,
+    (call) => failedCallResult(call, outcomes[call]!),
+  );
+}
 
 List<ModelMessage> _modelMessagesForParts(
   Iterable<ConversationPart> parts,

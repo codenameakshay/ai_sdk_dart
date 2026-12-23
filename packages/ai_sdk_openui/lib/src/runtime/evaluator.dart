@@ -281,6 +281,8 @@ Object? evaluate(Ast node, EvaluationContext ctx, [IsReactiveProp? reactive]) {
           if (l is String || r is String) {
             return Js.string(l ?? '') + Js.string(r ?? '');
           }
+          // lang-core makes a number of each side, so two lists are 0.
+          if (l is List && r is List) return [...l, ...r];
           return Js.toNumber(l).toDouble() + Js.toNumber(r).toDouble();
         case '-':
           return Js.toNumber(l).toDouble() - Js.toNumber(r).toDouble();

@@ -152,6 +152,9 @@ model text ──► OpenUiSession.update(text, streaming)
     | Solid button, chosen pill, picked day | 1.02:1, now 21:1 | 1.08:1, now 19.4:1 |
     | Outline button, field, date, card, calendar | 1.02:1, now 10.4:1 | 1.08:1, now 15.3:1 |
     | Dot of a chosen `Pressable` on its own color (a mark) | 1.99:1, now 10.4:1 | 1.22:1, now 15.3:1 |
+23. **`+` joins two lists.** lang-core 1.0.0 makes a number of each side, so `gear + clothes` is 0 there, and no error is
+    reported. Models write it for "all items": a real answer had an empty packing list with "0 items". Only list plus
+    list is different. A list plus a number, text, an object or null is as in lang-core.
 
 ## Chat integration
 

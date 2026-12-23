@@ -497,14 +497,23 @@ class ConversationChatController extends ChatController {
         backend is LocalConversationBackend ||
         backend is RemoteConversationBackend;
     final before = backend.conversation;
+    final response = conversationController.respondToApproval(
+      approvalId: approvalId,
+      approved: approved,
+      reason: reason,
+    );
+    // Like a new message, an accepted answer replaces an earlier error.
+    final isAccepted =
+        answersAtOnce && !identical(before, backend.conversation);
+    if (isAccepted) _conversationError = null;
     unawaited(
-      conversationController
-          .respondToApproval(
-            approvalId: approvalId,
-            approved: approved,
-            reason: reason,
-          )
+      response
           .then((_) {
+            if (generation != _operationGeneration || isDisposed) return;
+            if (isAccepted && _conversationError != null) {
+              _conversationError = null;
+              _refreshFromSnapshot();
+            }
             // A second tap on an answered question is harmless. Any other
             // answer that changed nothing has to show, or it would look given.
             if (answersAtOnce &&
@@ -2112,11 +2121,11 @@ class RemoteConversationBackend
             ConversationMessage(
               id: message.id,
               role: message.role,
-              status:
-                  message.status == ConversationMessageStatus.pendingApproval &&
-                      !stillOpen
-                  ? ConversationMessageStatus.streaming
-                  : message.status,
+              // With its last answer, the turn goes on, also after a stop or an
+              // error.
+              status: stillOpen
+                  ? message.status
+                  : ConversationMessageStatus.streaming,
               metadata: message.metadata,
               extra: message.extra,
               parts: [

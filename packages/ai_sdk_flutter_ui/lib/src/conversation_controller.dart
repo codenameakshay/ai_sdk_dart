@@ -202,6 +202,8 @@ class ConversationChatController extends ChatController {
         _snapshotRestoreGeneration = conversationController._restoreGeneration;
         _pendingMessageEdits.clear();
         _messageEditQueues.clear();
+        // A restored conversation can hold that answer again.
+        _replacedAnswerId = null;
       }
       _snapshot = _withPendingMessageEdits(conversationController.conversation);
       _awaitingBackendSnapshot = false;
@@ -219,6 +221,9 @@ class ConversationChatController extends ChatController {
   bool _sending = false;
   int _operationGeneration = 0;
   bool _awaitingBackendSnapshot = false;
+
+  /// The answer that the message being sent replaces, if there was one.
+  String? _replacedAnswerId;
   bool _failureDismissed = false;
   final _messageEditQueues = <String, Future<void>>{};
   final _pendingMessageEdits = <String, _PendingMessageEdit>{};
@@ -455,6 +460,7 @@ class ConversationChatController extends ChatController {
     final generation = ++_operationGeneration;
     _sending = true;
     _awaitingBackendSnapshot = true;
+    _replacedAnswerId = _currentAssistant(_snapshot)?.id;
     _failureDismissed = false;
     _conversationError = null;
     _conversationStatus = ChatStatus.submitted;
@@ -563,6 +569,7 @@ class ConversationChatController extends ChatController {
     final generation = ++_operationGeneration;
     _sending = true;
     _awaitingBackendSnapshot = true;
+    _replacedAnswerId = null;
     _failureDismissed = false;
     _conversationError = null;
     _conversationStatus = ChatStatus.submitted;
@@ -610,14 +617,17 @@ class ConversationChatController extends ChatController {
   ///
   /// A remote backend publishes a new message only with the first part of its
   /// answer. Until then the snapshot ends with the earlier turn, whose question
-  /// can no longer be answered.
+  /// can no longer be answered. A local backend stops that answer first, and
+  /// publishes it once more before the new message.
   ConversationMessage? _shownAssistant() {
     final backend = conversationController.backend;
-    return backend is RemoteConversationBackend &&
+    final assistant =
+        backend is RemoteConversationBackend &&
             (_sending && _awaitingBackendSnapshot ||
                 _currentAssistant(backend.conversation) == null)
         ? null
         : _currentAssistant(_snapshot);
+    return _sending && assistant?.id == _replacedAnswerId ? null : assistant;
   }
 
   List<LanguageModelV4ToolApprovalRequestPart> _pendingApprovals() {

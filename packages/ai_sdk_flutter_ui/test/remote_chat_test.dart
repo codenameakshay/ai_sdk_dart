@@ -195,6 +195,17 @@ void main() {
       expect(offered, everyElement(0));
     });
 
+    test('of a restored conversation is offered while the request of the '
+        'message before stays open', () async {
+      open([_user('u', 'Delete it'), _waiting('a', 'c')]);
+      final stored = ConversationCodec.encode(backend.conversation);
+      unawaited(chat.sendText('Never mind'));
+      (await request(1)).start(const []);
+      await chat.conversationController.restore(stored);
+      await until(ChatStatus.awaitingApproval);
+      expect(chat.pendingApprovalRequests, hasLength(1));
+    });
+
     test('of an earlier turn does not block a later one', () async {
       open([
         _user('u', 'Delete it'),

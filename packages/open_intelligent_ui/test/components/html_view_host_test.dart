@@ -190,6 +190,28 @@ void main() {
       );
     });
 
+    testWidgets('a card in a Grid makes room for the height of its page', (
+      tester,
+    ) async {
+      final platform = _install();
+      await pumpProgram(tester, '''
+root = Grid([a, b], 2, 0)
+a = Card([HtmlView("<p>hi</p>")])
+b = Card([Text("Other")])''');
+      double height() => tester.getSize(find.byType(OpenUiView)).height;
+      final before = height();
+      final page = tester.getSize(find.byKey(const Key('fake-web-view')));
+      platform.controllers.single.channels['IuiHeight']!(
+        const JavaScriptMessage(message: '700'),
+      );
+      await tester.pump();
+      final grown =
+          tester.getSize(find.byKey(const Key('fake-web-view'))).height -
+          page.height;
+      expect(grown, greaterThan(100));
+      expect(height(), before + grown);
+    });
+
     testWidgets('camera, microphone and other permission requests are denied', (
       tester,
     ) async {

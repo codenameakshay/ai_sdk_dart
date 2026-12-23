@@ -701,7 +701,10 @@ class LocalConversationBackend
     required ToolLoopAgent agent,
     required Conversation initial,
   }) : _agent = agent,
-       _conversation = initial;
+       _conversation = initial {
+    // Runs and sends nothing: an open question only becomes answerable.
+    _restorePendingApproval(initial);
+  }
 
   final ToolLoopAgent _agent;
   Conversation _conversation;
@@ -1373,19 +1376,16 @@ class LocalConversationBackend
     _restoredBindingInvalid = false;
     _pendingApprovalRequests.clear();
     _pendingApprovalResponses.clear();
-    final pending = [
-      for (final message in restored.messages)
-        if (message.status == ConversationMessageStatus.pendingApproval)
-          (message, message.parts.whereType<ApprovalPart>().toList()),
-    ];
-    if (pending.isEmpty) {
+    // Only the current turn can go on. An unanswered question of an older turn
+    // stays in the history as it is.
+    final message = _currentAssistant(restored);
+    if (message == null ||
+        message.status != ConversationMessageStatus.pendingApproval) {
       _liveMessageId = null;
       _liveParts = [];
       return;
     }
-    final entry = pending.last;
-    final message = entry.$1;
-    final approvals = entry.$2;
+    final approvals = message.parts.whereType<ApprovalPart>();
     final calls = {
       for (final part in message.parts.whereType<ToolCallPart>())
         part.callId: part,

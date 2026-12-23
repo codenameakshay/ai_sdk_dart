@@ -38,45 +38,28 @@ String _answer() {
   return out.toString();
 }
 
-/// How long this machine takes for fixed string work that does not touch the
-/// engine: splitting [text] into words 150 times.
-Duration _machineCost(String text) {
-  final word = RegExp(r'\w+|\S');
-  final watch = Stopwatch()..start();
-  var words = 0;
-  for (var i = 0; i < 150; i++) {
-    words += [for (final m in word.allMatches(text)) m[0]!].length;
-  }
-  expect(words, isPositive);
-  return watch.elapsed;
-}
-
 void main() {
   test(
-    'a 20 KB answer streamed one character at a time is not re-read per delta',
+    'a 20 KB answer streamed one character at a time finishes in seconds',
     () {
       final text = _answer();
       expect(text.length, greaterThan(20000));
       final answers = OpenUiAnswers(library: _library);
       addTearDown(answers.dispose);
 
-      final before = _machineCost(text);
       final watch = Stopwatch()..start();
       for (var i = 0; i < text.length; i++) {
         answers.append('m1', text[i]);
       }
       answers.finish('m1');
-      watch.stop();
-      final machine = before + _machineCost(text);
 
-      // The stream costs about 10 times the fixed work. Re-parsing and
-      // re-stringifying the whole text on every delta cost over 40 times.
-      expect(watch.elapsedMicroseconds / machine.inMicroseconds, lessThan(20));
+      // Re-parsing and re-stringifying the whole text on every delta took
+      // about 15 s here; the bound leaves room for slower CI machines.
+      expect(watch.elapsed, lessThan(const Duration(seconds: 8)));
 
       expect(answers.sessionOf('m1')!.errors, isEmpty);
       expect(answers.sessionOf('m1')!.state, {r'$filter': 'all', r'$page': 1});
     },
     testOn: 'vm',
-    timeout: const Timeout(Duration(minutes: 2)),
   );
 }

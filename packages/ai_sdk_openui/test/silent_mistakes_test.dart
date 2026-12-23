@@ -56,12 +56,53 @@ void main() {
           'root = Col([Button("Go", @Set(\$a, 1)), Text(\$a), Text(a)])\na = 2',
       'one that @Reset takes':
           'root = Col([Button("Go", @Reset(\$a)), Text(\$a), Text(a)])\na = 2',
+      'one that a control writes through a statement':
+          'root = Col([Input(field, "Name"), Text(\$a), Text(a)])\nfield = \$a\na = 2',
+      'one that @Set writes through a statement':
+          'root = Col([Button("Go", @Set(field, 1)), Text(\$a), Text(a)])\nfield = \$a\na = 2',
       r'the $value of a control':
           'root = Col([Text(value), Text("" + \$value)])\nvalue = 2',
     };
     for (final MapEntry(key: what, value: program) in fine.entries) {
       test('is not $what', () => expect(_codes(program), isEmpty));
     }
+
+    test('is one that @Set only reads', () {
+      expect(
+        _codes(
+          'root = Col([Button("Go", @Set(\$b, \$a)), Text(\$b), Text(a)])\n\$b = 1\na = 2',
+        ),
+        ['undeclared-state'],
+      );
+    });
+
+    test('is not in a list or a record that a component writes', () {
+      final library = OpenUiLibrary(
+        components: [...intelligentUi.components.values, const _Fields()],
+        root: intelligentUi.components['Col']!,
+      );
+      for (final fields in [r'[$a]', r'{x: $a}', r'[{x: $a}]', 'list']) {
+        final program =
+            'root = Col([Fields($fields, 1), Text("" + \$a + a), Text(list)])\n'
+            'list = [\$a]\na = 2';
+        expect(_codes(program, library: library), isEmpty, reason: fields);
+      }
+      expect(
+        _codes(
+          'root = Col([Fields([], [\$a]), Text(a)])\na = 2',
+          library: library,
+        ),
+        ['undeclared-state'],
+      );
+    });
+
+    test('is found in a long chain of statements that nothing uses', () {
+      final chain = [for (var i = 0; i < 50000; i++) 'c$i = c${i + 1}'];
+      final program =
+          'root = Text("" + \$a + a)\na = 2\nfield = Input(c0, "Name")\n'
+          '${chain.join('\n')}\nc50000 = \$a';
+      expect(intelligentUi.parse(program).warnings, isEmpty);
+    });
 
     test('is not a bound name', () {
       const program = 'root = Col([Text("" + \$a), Text("" + a)])\na = 2';
@@ -155,5 +196,23 @@ void main() {
       parser.set(program, complete: true).meta.warnings.single.code,
       'undeclared-state',
     );
+    expect(
+      parser.set('$program\nThat is it', complete: true).meta.warnings,
+      hasLength(1),
+    );
   });
+}
+
+/// A component that writes into the variables of its first prop.
+final class _Fields implements ComponentSpec {
+  const _Fields();
+  @override
+  String get typeName => 'Fields';
+  @override
+  String get description => '';
+  @override
+  Map<String, Schema> get props => {
+    'fields': S.any().reactive(),
+    'other': S.any(),
+  };
 }

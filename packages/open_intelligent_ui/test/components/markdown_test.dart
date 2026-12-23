@@ -4,7 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:open_intelligent_ui/open_intelligent_ui.dart';
 import 'package:open_intelligent_ui_core/src/components/markdown.dart'
-    show MarkdownBlocks;
+    show InlineLinks, InlineText, MarkdownBlocks, inlineSpans;
 import 'package:open_intelligent_ui_core/src/components/table.dart';
 
 import '../support/pump.dart';
@@ -507,6 +507,61 @@ void main() {
         expect(link.style!.fontStyle, FontStyle.italic);
         await tester.tapOnText(find.textRange.ofSubstring('the docs'));
         expect(p.opened.single.host, 'example.com');
+      });
+    }
+
+    testWidgets('a stray ** does not take the bold text after it', (
+      tester,
+    ) async {
+      await pumpProgram(tester, _md('Price** is *5* or **6**'));
+      final spans = _children(tester, 'Price** is 5 or 6').cast<TextSpan>();
+      expect(
+        [
+          for (final s in spans)
+            if (s.style!.fontWeight == OpenUiTheme.weightSemibold) s.text,
+        ],
+        ['6'],
+      );
+    });
+
+    testWidgets('a link after an open bracket is only its own label', (
+      tester,
+    ) async {
+      final p = await pumpProgram(
+        tester,
+        _md('[see [the docs](https://example.com/a[1])'),
+      );
+      final link = _children(
+        tester,
+        '[see the docs',
+      ).cast<TextSpan>().singleWhere((s) => s.recognizer != null);
+      expect(link.text, 'the docs');
+      await tester.tapOnText(find.textRange.ofSubstring('the docs'));
+      expect(p.opened.single.path, '/a%5B1%5D');
+    });
+
+    for (final unit in ['*a*', '_a_', '[', '[a](']) {
+      testWidgets('a long text of $unit does not freeze the page', (
+        tester,
+      ) async {
+        late BuildContext context;
+        late InlineLinks links;
+        await tester.pumpWidget(
+          MaterialApp(
+            home: InlineText((c, l) {
+              context = c;
+              links = l;
+              return const [];
+            }),
+          ),
+        );
+        final watch = Stopwatch()..start();
+        inlineSpans(
+          (unit * 100000).substring(0, 100000),
+          context,
+          links: links,
+        );
+        expect(watch.elapsed, lessThan(const Duration(seconds: 5)));
       });
     }
 

@@ -1393,14 +1393,12 @@ bool _containsComponent(Ast node) {
 /// Reports `**`, and each `$name` that has no value although `name` is a
 /// statement. A bound name has one, and so can one that a control or an action
 /// writes.
-List<ParseIssue> _warnings(
-  Map<String, Statement> stmtMap,
-  CompiledSchema schema,
-  Set<String> boundNames,
-) {
+List<ParseIssue> _warnings(Map<String, Statement> stmtMap, _Ctx ctx) {
+  final _Ctx(:schema, :syms, :boundNames) = ctx;
   final warnings = <ParseIssue>[];
   final reads = <String, String>{}; // The first statement that has the name.
   final written = {...boundNames, r'$value'};
+  final bindings = <Ast>[]; // What a control or an action can write to.
   for (final stmt in stmtMap.values) {
     if (stmt.hasPower) {
       warnings.add((
@@ -1411,28 +1409,34 @@ List<ParseIssue> _warnings(
         statementId: stmt.id,
       ));
     }
-    walkAst(
-      switch (stmt) {
-        StateStatement(:final init) => init,
-        ValueStatement(:final expr) => expr,
-        QueryStatement(:final expr) || MutationStatement(:final expr) => expr,
-      },
-      (node) {
-        switch (node) {
-          case StateRefNode(:final name):
-            reads.putIfAbsent(name, () => stmt.id);
-          case AssignNode(:final target):
-            written.add(target);
-          case CompNode(:final args):
-            for (final (i, arg) in args.indexed) {
-              if (arg is StateRefNode && _canWrite(node, i, schema)) {
-                written.add(arg.name);
-              }
-            }
-          default:
-        }
-      },
-    );
+    walkAst(syms[stmt.id]!, (node) {
+      switch (node) {
+        case StateRefNode(:final name):
+          reads.putIfAbsent(name, () => stmt.id);
+        case AssignNode(:final target):
+          written.add(target);
+        case CompNode(:final args):
+          for (final (i, arg) in args.indexed) {
+            if (_canWrite(node, i, schema)) bindings.add(arg);
+          }
+        default:
+      }
+    });
+  }
+  // It can be in a list or a record, or be named by a statement: `f = $name`.
+  final followed = <String>{};
+  for (var i = 0; i < bindings.length; i++) {
+    switch (bindings[i]) {
+      case StateRefNode(:final name):
+        written.add(name);
+      case ArrNode(:final elements):
+        bindings.addAll(elements);
+      case ObjNode(:final entries):
+        bindings.addAll([for (final (_, value) in entries) value]);
+      case RefNode(:final name) when followed.add(name):
+        if (syms[name] case final target?) bindings.add(target);
+      default:
+    }
   }
   for (final MapEntry(key: name, value: id) in reads.entries) {
     final plain = name.substring(1);
@@ -1454,15 +1458,17 @@ List<ParseIssue> _warnings(
 
 /// Whether [call] can write to a variable that is its argument [index].
 bool _canWrite(CompNode call, int index, CompiledSchema schema) {
-  final params = call.isAtCall ? null : schema.components[call.name];
-  if (params != null) {
-    return index < params.length &&
-        (schema.isReactive?.call(call.name, params[index].name) ?? true);
-  }
   final def = schema.calls[call.name];
-  return def != null &&
-      def.kind == CallKind.action &&
-      (!def.builtin || call.name == 'Set' || call.name == 'Reset');
+  if (def != null) {
+    return def.kind == CallKind.action &&
+        (!def.builtin ||
+            call.name == 'Reset' ||
+            call.name == 'Set' && index == 0);
+  }
+  final params = call.isAtCall ? null : schema.components[call.name];
+  return params != null &&
+      index < params.length &&
+      (schema.isReactive?.call(call.name, params[index].name) ?? true);
 }
 
 ParseResult _buildResult(
@@ -1603,9 +1609,7 @@ ParseResult _buildResult(
       statementCount: stmtCount,
       errors: ctx.errors,
       leftOut: ctx.leftOut,
-      warnings: complete && !wasIncomplete
-          ? _warnings(stmtMap, schema, ctx.boundNames)
-          : const [],
+      warnings: complete && !wasIncomplete ? _warnings(stmtMap, ctx) : const [],
     ),
     stateDeclarations: stateDeclarations,
     queryStatements: queries,

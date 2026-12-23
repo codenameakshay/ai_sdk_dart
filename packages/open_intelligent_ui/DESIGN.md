@@ -158,8 +158,11 @@ model text ──► OpenUiSession.update(text, streaming)
 24. **A choice can be a number.** The schema of `Select`, `SegmentedControl` and `RadioGroup` names only strings, but
     models give `{value: 4.5, label: "Brisk"}` to a variable that they calculate with. The choice was dropped, so a
     `Select` showed "Choose…" and a `SegmentedControl` was empty. A number is shown, and a tap stores a number.
-25. **Bold and italic nest with the same marker.** The reference reads `*so **very** nice*` as two texts and shows the
-    asterisks between them. Italic in bold, bold in italic and both around a link work here.
+25. **Bold and italic nest with the same marker.** The reference reads `*so **very** nice*` as the italic texts "so " and
+    "very", and shows the asterisks of the rest. Italic in bold, bold in italic and both around a link work here. The
+    outer text can then not start or end with a space, and it can have at most nine inner ones.
+26. **The label of a Markdown link has no `[`.** In `[see [the docs](https://example.com)` the link is "the docs", and in
+    the reference it is "see [the docs". A long text of `[` also froze the page with the reference's pattern.
 
 ## Chat integration
 

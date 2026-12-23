@@ -21,17 +21,25 @@ final _inline = RegExp(
   '(${_bold(r'\*')}|${_bold('_')})|'
   r'(~~[^~\n]+?~~)|'
   '(${_italic(r'\*')}|${_italic('_')})|'
-  r'(\[[^\]\n]+\]\([^)\s]+\))',
+  // A label stops at the next `[` and an address at the next `](`: without
+  // that, 100,000 of them freeze the page.
+  r'(\[[^\[\]\n]+\]\((?:[^)\s\]]|\](?!\())+\))',
 );
 
-/// Text between two pairs of [c], which may have italic text with one [c].
-String _bold(String c) => '$c$c(?:[^$c\\n]|$c[^$c\\s][^$c\\n]*$c)+?$c$c';
+String _bold(String c) => '${_nested(c, '$c$c', c)}|$c$c[^$c\\n]+?$c$c';
 
-/// Text between two [c], which may have bold text with a pair of them. The
-/// second form takes a text whose pairs do not match.
 String _italic(String c) =>
-    '$c(?!\\s)(?:[^$c\\n]|$c$c(?!\\s)[^$c\\n]+$c$c)+?$c(?!$c)|'
-    '$c[^$c\\s][^$c\\n]*?$c';
+    '${_nested(c, c, '$c$c')}(?!$c)|$c[^$c\\s][^$c\\n]*?$c';
+
+/// Text between two [outer] with text between two [inner] in it; both are made
+/// of [c]. No space is next to an [outer], or `5** and *one* and **two**` would
+/// be bold up to "two". At most 9 inner texts, so that `*a**a**a` without an
+/// end does not cost the square of its length.
+String _nested(String c, String outer, String inner) {
+  final text = '[^$c\\n]*';
+  final part = '$inner(?!\\s)[^$c\\n]+$inner';
+  return '$outer(?!\\s)$text(?:$part$text){0,8}$part(?:$text[^$c\\s])?$outer';
+}
 
 /// The link recognizers and the hovered link of one [InlineText].
 final class InlineLinks {

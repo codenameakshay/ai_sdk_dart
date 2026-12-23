@@ -857,6 +857,45 @@ void main() {
       handle.dispose();
     });
 
+    testWidgets('1 and "1" are two choices', (tester) async {
+      final handle = tester.ensureSemantics();
+      final pumped = await pumpProgram(
+        tester,
+        'root = SegmentedControl(\$m, [{value: "1", label: "Text"}, {value: 1, label: "Number"}])\n\$m = 1',
+      );
+      void isChosen(String label, bool chosen) => expect(
+        tester.getSemantics(find.text(label)),
+        isSemantics(isChecked: chosen),
+      );
+      isChosen('Text', false);
+      isChosen('Number', true);
+      await tester.tap(find.text('Text'));
+      await tester.pump();
+      expect(pumped.session.state[r'$m'], '1');
+      isChosen('Text', true);
+      isChosen('Number', false);
+      handle.dispose();
+    });
+
+    testWidgets(
+      'the text of a number chooses it, and NaN or infinity is no choice',
+      (tester) async {
+        final handle = tester.ensureSemantics();
+        await pumpProgram(
+          tester,
+          'root = SegmentedControl(\$m, [1.5, 1e, {value: 1e999, label: "Bad"}, {value: 2, label: 1e}])\n\$m = "1.5"',
+        );
+        expect(
+          tester.getSemantics(find.text('1.5')),
+          isSemantics(isChecked: true),
+        );
+        expect(find.text('NaN'), findsNothing);
+        expect(find.text('Bad'), findsNothing);
+        expect(find.text('2'), findsOneWidget);
+        handle.dispose();
+      },
+    );
+
     testWidgets('a segmented control is a radio group', (tester) async {
       final handle = tester.ensureSemantics();
       await pumpProgram(tester, 'root = SegmentedControl("A", ["A", "B"])');

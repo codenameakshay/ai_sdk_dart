@@ -313,7 +313,7 @@ lang-core has no code for them; `toJson()` lists both.
 
 lang-core has no `undeclared-state` and no `unknown-operator`. They are in `ParseReport.warnings` and make
 `isClean` false, but a parse result in lang-core's form does not have them. A check that has only a JSON Schema does not know
-which props a control writes, so it does not report a `$name` that is a prop by itself.
+which props a control writes, so it does not report a `$name` that is a prop by itself, or an item or a field of one.
 
 ## 6. Conformance vectors
 

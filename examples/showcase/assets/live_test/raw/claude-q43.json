@@ -1,0 +1,14 @@
+{
+ "question": "q43",
+ "model": "claude-haiku-5-5",
+ "askedAt": "2026-12-23T06:06:02.770590Z",
+ "text": "root = Col([title, intro, photo, facts, Title(\"Where to go\", \"md\"), places, Title(\"Good to know\", \"md\"), tips])\ntitle = Title(\"Japan\", \"xl\")\nintro = Text(\"Japan blends ancient temples and quiet gardens with neon cities, fast trains and some of the best food in the world. Spring cherry blossom and autumn leaves are the busiest seasons.\")\nphoto = SearchImage(\"Mount Fuji with cherry blossoms\", 2.2, \"lg\")\nfacts = Row([Badge(\"Capital: Tokyo\", \"info\", \"map-pin\"), Badge(\"Currency: yen\", \"success\"), Badge(\"Language: Japanese\", \"purple\"), Badge(\"Time zone: JST\", \"neutral\", \"clock\")], 2, null, null, true)\nplaces = Grid([p1, p2, p3], 3, 200, 3)\np1 = Card([SearchImage(\"Shibuya Crossing Tokyo\", 1.25), Title(\"Tokyo\", \"md\"), Text(\"Neon streets, food halls, and day trips to Nikko and Hakone.\", \"sm\")], \"outline\", 3, 3)\np2 = Card([SearchImage(\"Fushimi Inari Shrine Kyoto\", 1.25), Title(\"Kyoto\", \"md\"), Text(\"Temples, tea houses and old wooden streets in Gion.\", \"sm\")], \"outline\", 3, 3)\np3 = Card([SearchImage(\"Dotonbori Osaka at night\", 1.25), Title(\"Osaka\", \"md\"), Text(\"Street food, nightlife and the city known for takoyaki.\", \"sm\")], \"outline\", 3, 3)\ntips = List([\"Get a Suica or Pasmo IC card for trains, buses and convenience stores.\", \"Carry some cash, since many small restaurants and shrines still prefer it.\", \"Book popular restaurants and timed-entry attractions in advance.\", \"Stay quiet on trains and follow local queuing etiquette.\"], \"bullet\")",
+ "finish": "stop",
+ "error": null,
+ "warnings": 0,
+ "inputTokens": 14200,
+ "outputTokens": 1603,
+ "firstTextMs": 5062,
+ "totalMs": 7274,
+ "usd": 0.0022215
+}

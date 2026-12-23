@@ -1,0 +1,14 @@
+{
+ "question": "q13",
+ "model": "claude-haiku-5-5",
+ "askedAt": "2026-12-23T06:04:52.278436Z",
+ "text": "root = Col([title, intro, facts, rec])\ntitle = Title(\"Pick the 15 GB plan\", \"lg\")\nintro = Text(\"At 3 GB a week you use about **13 GB a month** (3 × 52 weeks ÷ 12). The 10 GB plan would run out during the fourth week, while 15 GB covers you with a small margin.\")\nfacts = Row([Badge(\"Monthly use ≈ 13 GB\", \"info\"), Badge(\"10 GB: too small\", \"danger\"), Badge(\"15 GB: best fit\", \"success\"), Badge(\"20 GB: extra headroom\", \"neutral\")], 2, null, null, true)\nrec = Caption(\"Choose 20 GB if your usage spikes, such as streaming on holidays or using your phone as a hotspot.\")",
+ "finish": "stop",
+ "error": null,
+ "warnings": 0,
+ "inputTokens": 14227,
+ "outputTokens": 885,
+ "firstTextMs": 3972,
+ "totalMs": 4757,
+ "usd": 0.0018652
+}

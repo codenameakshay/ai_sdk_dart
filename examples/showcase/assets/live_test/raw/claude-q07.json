@@ -1,0 +1,14 @@
+{
+ "question": "q07",
+ "model": "claude-haiku-5-5",
+ "askedAt": "2026-12-23T06:04:44.708536Z",
+ "text": "root = Col([title, intro, facts, table, pick])\ntitle = Title(\"Python or JavaScript first?\", \"xl\")\nintro = Text(\"For most beginners, **Python** is the easier first language. Its syntax reads close to plain English, so you can focus on programming ideas instead of punctuation. **JavaScript** is a strong choice if you want to build things you can see and click in a browser right away.\")\nfacts = Row([Badge(\"Python: easiest syntax\", \"success\"), Badge(\"JavaScript: runs in any browser\", \"info\"), Badge(\"Both are free\", \"neutral\")], 2, null, null, true)\ntable = Table([\"\", \"Python\", \"JavaScript\"], [[\"Readability\", \"Very clear\", \"More punctuation\"], [\"Getting started\", \"Install Python or use a web notebook\", \"Open any browser's developer console\"], [\"Best for\", \"Data, scripting, AI, learning logic\", \"Websites, interactive pages, games\"], [\"Next step\", \"Web apps or data projects\", \"React or Node.js\"]])\npick = Card([Title(\"How to choose\", \"md\"), Text(\"Pick Python if you want to learn programming fundamentals or work with data. Pick JavaScript if you want to make web pages and see results instantly. Either way, variables, loops and functions carry over to any language you learn later.\", \"sm\")])",
+ "finish": "stop",
+ "error": null,
+ "warnings": 0,
+ "inputTokens": 14207,
+ "outputTokens": 1102,
+ "firstTextMs": 4147,
+ "totalMs": 5520,
+ "usd": 0.0019717
+}

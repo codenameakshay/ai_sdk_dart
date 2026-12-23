@@ -1,0 +1,14 @@
+{
+ "question": "q42",
+ "model": "claude-haiku-5-5",
+ "askedAt": "2026-12-23T06:05:55.979242Z",
+ "text": "root = Col([title, intro, photos, facts, Title(\"Quick ideas\", \"md\"), ideas, prefs])\n$pick = \"Salad\"\ntitle = Title(\"Healthy lunch ideas\", \"xl\")\nintro = Text(\"Light, filling and quick to make. Pick a style below and I will suggest a plate for it.\")\nphotos = Carousel([SearchImage(\"Grilled chicken quinoa bowl\", 1.25), SearchImage(\"Mediterranean chickpea salad\", 1.25), SearchImage(\"Salmon poke bowl\", 1.25)], 260)\nfacts = Row([Badge(\"Under 500 kcal\", \"success\"), Badge(\"Ready in 20 min\", \"info\"), Badge(\"High protein\", \"purple\")], 2, null, null, true)\nideas = Col([\nCard([Row([Icon(\"leaf\", \"sm\", \"success\"), Title(\"Chickpea salad\", \"md\")], 2), Text(\"Chickpeas, cucumber, tomato, feta and lemon dressing over greens.\", \"sm\")], \"outline\", 3, 2),\nCard([Row([Icon(\"fish\", \"sm\", \"info\"), Title(\"Salmon poke bowl\", \"md\")], 2), Text(\"Brown rice, salmon, edamame, avocado and sesame.\", \"sm\")], \"outline\", 3, 2),\nCard([Row([Icon(\"drumstick\", \"sm\", \"warning\"), Title(\"Chicken quinoa bowl\", \"md\")], 2), Text(\"Grilled chicken, quinoa, roasted peppers and a yogurt sauce.\", \"sm\")], \"outline\", 3, 2)\n], 3)\nprefs = Card([Title(\"Make it yours\", \"sm\"), Form([RadioGroup($pick, [\"Salad\", \"Bowl\", \"Wrap\"], \"Style\", \"pills\"), Button(\"Suggest a lunch\", @ToAssistant(\"Suggest a healthy lunch in the style I picked\"))])], \"soft\")",
+ "finish": "stop",
+ "error": null,
+ "warnings": 0,
+ "inputTokens": 14201,
+ "outputTokens": 643,
+ "firstTextMs": 866,
+ "totalMs": 3352,
+ "usd": 0.0017416
+}

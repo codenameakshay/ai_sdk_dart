@@ -1,0 +1,14 @@
+{
+ "question": "q39",
+ "model": "gemini-3.5-flash-lite",
+ "askedAt": "2026-12-23T06:05:00.730931Z",
+ "text": "root = Col([header, metrics, chartRow, adviceCard])\n\n$goal = 78.0\n$targetDate = \"2026-03-31\"\n\nweights = [\n  {week: 1, date: \"Feb 02\", weight: 82.1},\n  {week: 2, date: \"Feb 09\", weight: 81.7},\n  {week: 3, date: \"Feb 16\", weight: 81.9},\n  {week: 4, date: \"Feb 23\", weight: 81.0},\n  {week: 5, date: \"Mar 02\", weight: 80.6},\n  {week: 6, date: \"Mar 09\", weight: 80.8}\n]\n\nlatestWeight = @Last(weights.weight)\nfirstWeight = @First(weights.weight)\ntotalLoss = @Round(firstWeight - latestWeight, 2)\navgRate = @Round(totalLoss / 5, 2)\nprojectedWeight = @Round(latestWeight - (avgRate * 3), 1)\nonTrack = projectedWeight <= $goal\n\nheader = Col([\n  Title(\"Weight Progress Tracker\", \"xl\"),\n  Text(\"Tracking your progress towards \" + $goal + \" kg by the end of March.\", \"md\", \"muted\")\n], 2)\n\nmetrics = Grid([\n  Card([\n    Caption(\"Current Weight\"),\n    Title(latestWeight + \" kg\", \"2xl\"),\n    Text(\"Latest reading on Mar 9\", \"xs\", \"muted\")\n  ], \"soft\"),\n  Card([\n    Caption(\"Total Loss\"),\n    Title(\"-\" + totalLoss + \" kg\", \"2xl\", \"success\"),\n    Text(\"Over 6 weeks\", \"xs\", \"muted\")\n  ], \"soft\"),\n  Card([\n    Caption(\"Projected (End of Mar)\"),\n    Title(projectedWeight + \" kg\", \"2xl\", onTrack ? \"success\" : \"warning\"),\n    Text(onTrack ? \"On track!\" : \"Slightly behind\", \"xs\", onTrack ? \"success\" : \"warning\")\n  ], \"soft\")\n], 3, 160, 3)\n\nchartRow = Card([\n  Title(\"Weight Trend (kg)\", \"md\"),\n  Chart(\"line\", weights, \"date\", [\"weight\"], \"number\", null, false, 200)\n], \"outline\", 4, 3)\n\nadviceCard = Card([\n  Title(\"Analysis & Forecast\", \"md\"),\n  Text(onTrack ? \"Great consistency! You are losing an average of **\" + avgRate + \" kg** per week. At this pace, you are well on track to reach your goal of \" + $goal + \" kg by March 31.\" : \"You've made good progress, but need a slightly faster weekly drop to hit \" + $goal + \" kg by March 31. Keep up the consistent routine!\"),\n  Row([\n    Badge(onTrack ? \"Goal Achievable\" : \"Needs Attention\", onTrack ? \"success\" : \"warning\"),\n    Badge(\"Pace: \" + avgRate + \" kg/wk\", \"info\")\n  ], 2, null, null, true),\n  Form([\n    Button(\"Get Personalized Tips\", @ToAssistant(\"Give me actionable nutrition and training tips to maintain this weight loss pace.\"))\n  ])\n], \"soft\", 4, 3)",
+ "finish": "stop",
+ "error": null,
+ "warnings": 0,
+ "inputTokens": 10712,
+ "outputTokens": 789,
+ "firstTextMs": 808,
+ "totalMs": 2596,
+ "usd": 0.005186100000000001
+}

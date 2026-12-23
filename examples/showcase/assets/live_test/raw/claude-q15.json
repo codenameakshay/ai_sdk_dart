@@ -1,0 +1,14 @@
+{
+ "question": "q15",
+ "model": "claude-haiku-5-5",
+ "askedAt": "2026-12-23T06:04:54.120155Z",
+ "text": "root = Col([title, intro, stats])\ntitle = Title(\"Fuel cost for 340 km\", \"lg\")\nlitres = 340 * 6.2 / 100\ncost = litres * 1.75\nintro = Text(\"At 6.2 L per 100 km, the trip uses \" + @Format(litres, \"number\", 2) + \" litres. At 1.75 per litre, the fuel costs \" + @Format(cost, \"number\", 2) + \" in total.\")\nstats = Row([Badge(\"Fuel used: \" + @Format(litres, \"number\", 2) + \" L\", \"info\"), Badge(\"Total cost: \" + @Format(cost, \"number\", 2), \"success\")], 2, null, null, true)",
+ "finish": "stop",
+ "error": null,
+ "warnings": 0,
+ "inputTokens": 14236,
+ "outputTokens": 742,
+ "firstTextMs": 3505,
+ "totalMs": 4194,
+ "usd": 0.0017946000000000001
+}

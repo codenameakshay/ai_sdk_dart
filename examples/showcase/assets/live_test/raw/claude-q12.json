@@ -1,0 +1,14 @@
+{
+ "question": "q12",
+ "model": "claude-haiku-5-5",
+ "askedAt": "2026-12-23T06:04:49.962040Z",
+ "text": "root = Markdown(\"At 70 kg, walking for one hour burns roughly:\\n\\n- **Leisurely (about 3 km/h):** around 165 kcal\\n- **Moderate (about 5 km/h):** around 245 kcal\\n- **Brisk (about 6.5 km/h):** around 300 kcal\\n\\nThe estimate scales with your body weight, pace, terrain and incline, so treat these as approximate. Hills and carrying a load push the number higher.\")",
+ "finish": "stop",
+ "error": null,
+ "warnings": 0,
+ "inputTokens": 14217,
+ "outputTokens": 514,
+ "firstTextMs": 2826,
+ "totalMs": 4110,
+ "usd": 0.0016787
+}

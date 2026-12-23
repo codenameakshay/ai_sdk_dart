@@ -87,6 +87,8 @@ jobs:
             grep -qx "  - $(dirname "$pubspec")" pubspec.yaml
             sed -i "\\|^  - $(dirname "$pubspec")\$|d" pubspec.yaml
           done
+          # Its server stays, and pub allows no stray pubspec above a member.
+          rm examples/showcase/pubspec.yaml
           grep -q '^  material_ui:' pubspec.yaml
           sed -i '/^  material_ui:/d' pubspec.yaml
           # The packages that stay must be the ones that `make test-dart` tests.

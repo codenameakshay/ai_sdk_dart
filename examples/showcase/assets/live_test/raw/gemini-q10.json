@@ -1,0 +1,14 @@
+{
+ "question": "q10",
+ "model": "gemini-3.5-flash-lite",
+ "askedAt": "2026-12-23T06:04:37.815327Z",
+ "text": "root = Col([head, converter, tips])\n$celsius = 180\n$cups = 2\ncelsiusInput = @Default($celsius, 0)\nfahrenheit = @Round($celsius * 9 / 5 + 32)\ngasMark = $celsius >= 240 ? 9 : $celsius >= 220 ? 7 : $celsius >= 200 ? 6 : $celsius >= 190 ? 5 : $celsius >= 180 ? 4 : $celsius >= 170 ? 3 : $celsius >= 160 ? 3 : 2\nhead = Col([Title(\"Celsius to Fahrenheit for Baking\", \"xl\"), Text(\"Easily convert oven temperatures and explore common American baking conversions so your recipes turn out perfectly.\")], 2)\nconverter = Card([Title(\"Oven Temperature Converter\", \"md\"), Row([Input($celsius, \"Celsius (°C)\", \"number\"), Text(\"=\", \"lg\", \"muted\"), Box([Title(fahrenheit + \" °F\", \"2xl\", \"primary\"), Caption(\"Gas Mark \" + gasMark)], null, 3, 3, \"surface\", \"md\", false, \"160px\")], 4, \"center\"), Slider($celsius, 100, 260, 5, \"Adjust Temperature\", \"°C\")], null, 4, 3)\nquickTable = Table([\"Celsius\", \"Fahrenheit\", \"Gas Mark\", \"Common Use\"], [[140, 275, 1, \"Meringues, slow drying\"], [160, 325, 3, \"Cakes, cookies, muffins\"], [180, 350, 4, \"Standard baking, sponges\"], [190, 375, 5, \"Bread, pastries\"], [200, 400, 6, \"Roasting vegetables, pies\"], [220, 425, 7, \"Sizzling roasts, bread crust\"]])\ntips = Col([Title(\"Common Baking Conversions\", \"lg\"), quickTable, Card([Title(\"Need more help with an American recipe?\", \"sm\"), Text(\"Tell me what you are baking (like cookies, bread, or pie) and I can convert all the measurements for you.\"), Button(\"Ask about a recipe\", @ToAssistant(\"Help me adapt an American baking recipe\"))], \"soft\")], 4)",
+ "finish": "stop",
+ "error": null,
+ "warnings": 0,
+ "inputTokens": 10671,
+ "outputTokens": 545,
+ "firstTextMs": 814,
+ "totalMs": 2468,
+ "usd": 0.004563799999999999
+}

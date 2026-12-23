@@ -1,0 +1,14 @@
+{
+ "question": "q46",
+ "model": "gemini-3.5-flash-lite",
+ "askedAt": "2026-12-23T06:04:17.513319Z",
+ "text": "root = Col([head, answer, details])\nhead = Title(\"Capital of Australia\", \"xl\")\nanswer = Card([Row([Icon(\"map-pin\", \"lg\", \"info\"), Col([Title(\"Canberra\", \"lg\"), Text(\"Canberra is the federal capital city of Australia.\", \"md\")], 2)], 4)], \"soft\")\ndetails = Markdown(\"Unlike many other countries where the largest city is also the capital, Australia's capital was purpose-built following a federation agreement between Sydney and Melbourne. Located in the Australian Capital Territory (ACT), it was designed by Walter Burley Griffin and Marion Mahony Griffin.\")",
+ "finish": "stop",
+ "error": null,
+ "warnings": 0,
+ "inputTokens": 10660,
+ "outputTokens": 133,
+ "firstTextMs": 823,
+ "totalMs": 1341,
+ "usd": 0.0035305
+}

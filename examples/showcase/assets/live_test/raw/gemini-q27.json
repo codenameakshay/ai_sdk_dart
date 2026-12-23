@@ -1,0 +1,14 @@
+{
+ "question": "q27",
+ "model": "gemini-3.5-flash-lite",
+ "askedAt": "2026-12-23T06:04:52.672929Z",
+ "text": "root = Col([head, summary, addCard, listCard])\n\n$sleeps = [\n  {date: \"2025-05-10\", hours: 7.5, quality: \"Great\", energy: 4, notes: \"Fell asleep quickly, woke up refreshed.\"},\n  {date: \"2025-05-09\", hours: 6.0, quality: \"Fair\", energy: 2, notes: \"Late night working.\"},\n  {date: \"2025-05-08\", hours: 8.0, quality: \"Great\", energy: 5, notes: \"Best rest of the week.\"}\n]\n\n$newDate = @Today()\n$newHours = 7.5\n$newQuality = \"Good\"\n$newEnergy = 3\n$newNotes = \"\"\n\nhead = Col([\n  Title(\"Sleep Journal\", \"xl\"),\n  Text(\"Track your rest every morning to spot patterns in your energy and sleep quality.\")\n], 2)\n\nsummary = Grid([\n  Card([\n    Caption(\"Avg Hours\"),\n    Spacer(),\n    Text(@Round(@Avg($sleeps.hours), 1) + \" hrs\", \"2xl\", \"primary\", \"semibold\")\n  ]),\n  Card([\n    Caption(\"Avg Energy\"),\n    Spacer(),\n    Text(@Round(@Avg($sleeps.energy), 1) + \" / 5\", \"2xl\", \"success\", \"semibold\")\n  ]),\n  Card([\n    Caption(\"Total Nights\"),\n    Spacer(),\n    Text(@Count($sleeps) + \"\", \"2xl\", \"purple\", \"semibold\")\n  ])\n], 3, 140, 2)\n\naddCard = Card([\n  Title(\"Log Tonight's Sleep\", \"md\"),\n  Form([\n    DatePicker($newDate, \"Date\"),\n    Slider($newHours, 3, 12, 0.5, \"Hours Slept\", \" hrs\"),\n    SegmentedControl($newQuality, [\"Great\", \"Good\", \"Fair\", \"Poor\"], \"Quality\"),\n    Slider($newEnergy, 1, 5, 1, \"Morning Energy\", \"/5\"),\n    TextArea($newNotes, \"Notes\", \"Dreams, waking up, caffeine...\", 2),\n    Button(\"Save Entry\", Action([\n      @Set($sleeps, @Prepend($sleeps, {date: $newDate, hours: $newHours, quality: $newQuality, energy: $newEnergy, notes: $newNotes})),\n      @Set($newNotes, \"\")\n    ]), \"solid\", \"primary\")\n  ])\n], \"soft\")\n\nlistCard = Card([\n  Title(\"Recent Logs\", \"md\"),\n  Col(@Each($sleeps, \"s\", Card([\n    Row([\n      Text([Icon(\"calendar\", \"sm\"), \" \" + @FormatDate(s.date, \"short\")], \"sm\", \"muted\"),\n      Spacer(),\n      Badge(s.quality, s.quality == \"Great\" ? \"success\" : s.quality == \"Good\" ? \"info\" : s.quality == \"Fair\" ? \"warning\" : \"danger\")\n    ], 2),\n    Row([\n      Text(s.hours + \" hrs slept\", \"lg\", null, \"semibold\"),\n      Spacer(),\n      Text(\"Energy: \" + s.energy + \"/5\", \"sm\", \"muted\")\n    ], 2),\n    s.notes != \"\" ? Text(s.notes, \"sm\") : null\n  ], \"outline\", 3, 2)), 3)\n])",
+ "finish": "stop",
+ "error": null,
+ "warnings": 0,
+ "inputTokens": 10663,
+ "outputTokens": 808,
+ "firstTextMs": 977,
+ "totalMs": 2722,
+ "usd": 0.005218899999999999
+}

@@ -1,0 +1,14 @@
+{
+ "question": "q41",
+ "model": "claude-haiku-5-5",
+ "askedAt": "2026-12-23T06:06:01.980819Z",
+ "text": "root = Col([title, intro, inputsCard, summary, status, chart, advice])\n$income = 3200\n$rent = 1200\n$groceries = 400\n$transport = 150\n$utilities = 130\n$other = 250\ntitle = Title(\"Monthly budget\", \"xl\")\nintro = Text(\"Enter your monthly take-home income and your expenses. Everything below updates as you type.\", \"md\", \"muted\")\ninc = Input($income, \"Monthly take-home income\", \"number\", \"0\")\nrent = Input($rent, \"Rent or mortgage\", \"number\", \"0\")\ngroc = Input($groceries, \"Groceries and dining\", \"number\", \"0\")\ntrans = Input($transport, \"Transport\", \"number\", \"0\")\nutl = Input($utilities, \"Utilities and phone\", \"number\", \"0\")\noth = Input($other, \"Everything else\", \"number\", \"0\")\ninputsCard = Card([Title(\"Income\", \"md\"), inc, Title(\"Monthly expenses\", \"md\"), rent, groc, trans, utl, oth], \"outline\", 4, 3)\ntotalExp = @Default($rent, 0) + @Default($groceries, 0) + @Default($transport, 0) + @Default($utilities, 0) + @Default($other, 0)\nleft = @Default($income, 0) - totalExp\nrate = @Percent(totalExp, @Default($income, 0))\nstat1 = Card([Caption(\"Total spent\"), Title(@Format(totalExp, \"currency\", 0, \"USD\"), \"lg\")], \"soft\", 3, 1)\nstat2 = Card([Caption(\"Left over\"), Title(@Format(left, \"currency\", 0, \"USD\"), \"lg\", left >= 0 ? \"success\" : \"danger\")], \"soft\", 3, 1)\nstat3 = Card([Caption(\"Share of income spent\"), Title(@Round(rate, 0) + \"%\", \"lg\")], \"soft\", 3, 1)\nsummary = Grid([stat1, stat2, stat3], 3, 150, 3)\nstatus = Text(left >= 0 ? \"You have \" + @Format(left, \"currency\", 0, \"USD\") + \" left after expenses. Consider saving at least part of it.\" : \"You are over budget by \" + @Format(-left, \"currency\", 0, \"USD\") + \" this month. The biggest lever is usually rent or groceries.\", \"md\")\nbreakdown = [{name: \"Rent\", amount: @Default($rent, 0)}, {name: \"Groceries\", amount: @Default($groceries, 0)}, {name: \"Transport\", amount: @Default($transport, 0)}, {name: \"Utilities\", amount: @Default($utilities, 0)}, {name: \"Other\", amount: @Default($other, 0)}]\nchart = Card([Title(\"Where the money goes\", \"md\"), Chart(\"bar\", breakdown, \"name\", [\"amount\"], \"currency\", \"USD\")], \"outline\", 4, 3)\nadvice = Button(\"Suggest ways to cut costs\", @ToAssistant(\"Help me find ways to cut costs in my monthly budget\"), \"outline\", null, null, \"lightbulb\")",
+ "finish": "stop",
+ "error": null,
+ "warnings": 0,
+ "inputTokens": 14197,
+ "outputTokens": 2700,
+ "firstTextMs": 8393,
+ "totalMs": 11468,
+ "usd": 0.0027697
+}

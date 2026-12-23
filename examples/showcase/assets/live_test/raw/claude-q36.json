@@ -1,0 +1,14 @@
+{
+ "question": "q36",
+ "model": "claude-haiku-5-5",
+ "askedAt": "2026-12-23T06:05:45.717918Z",
+ "text": "root = Col([title, intro, table, verdict])\ntitle = Title(\"Scores and consistency\", \"lg\")\nintro = Text(\"Chloe has the highest total, and Chloe is also the most consistent, with scores closest to her average.\")\nplayers = [{name: \"Anna\", scores: [14, 18, 11]}, {name: \"Ben\", scores: [9, 20, 16]}, {name: \"Chloe\", scores: [17, 15, 15]}]\nrows = @Each(players, \"p\", [p.name, @Sum(p.scores), @Round(@Avg(p.scores), 1), @Round(@Stats(p.scores).stdev, 2)])\ntable = Table([\"Player\", \"Total\", \"Average\", \"Spread (stdev)\"], rows)\nverdict = Row([Badge(\"Highest total: Chloe\", \"success\", \"trophy\"), Badge(\"Most consistent: Chloe\", \"info\", \"target\")], 2, null, null, true)",
+ "finish": "stop",
+ "error": null,
+ "warnings": 0,
+ "inputTokens": 14246,
+ "outputTokens": 1432,
+ "firstTextMs": 5500,
+ "totalMs": 6382,
+ "usd": 0.0021406000000000003
+}

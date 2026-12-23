@@ -1,0 +1,14 @@
+{
+ "question": "q11",
+ "model": "claude-haiku-5-5",
+ "askedAt": "2026-12-23T06:04:48.838445Z",
+ "text": "root = Col([title, figure, detail])\nmonthly = @Payment(250000, 4.5 / 12, 25 * 12)\ntitle = Title(\"Monthly mortgage payment\", \"lg\")\nfigure = Title(@Format(monthly, \"currency\", 2, \"USD\"), \"2xl\")\ndetail = Text(\"Principal and interest on $250,000 at 4.5% a year over 25 years (300 monthly payments). Property taxes and insurance are extra.\", \"sm\", \"muted\")",
+ "finish": "stop",
+ "error": null,
+ "warnings": 0,
+ "inputTokens": 14223,
+ "outputTokens": 765,
+ "firstTextMs": 3632,
+ "totalMs": 4128,
+ "usd": 0.0018048000000000003
+}

@@ -1,0 +1,14 @@
+{
+ "question": "q25",
+ "model": "claude-haiku-5-5",
+ "askedAt": "2026-12-23T06:05:21.672521Z",
+ "text": "root = Col([title, intro, form, pick])\n$genre = \"Fiction\"\n$length = \"Medium\"\n$favorite = \"\"\ntitle = Title(\"Let's find your next book\", \"xl\")\nintro = Text(\"Answer a few questions and I'll suggest a book that fits. Until then, here is a starting pick.\")\ngenreInput = RadioGroup($genre, [\"Fiction\", \"Non-fiction\", \"Mystery\", \"Science fiction\"], \"What genre do you enjoy?\", \"pills\")\nlengthInput = RadioGroup($length, [\"Short\", \"Medium\", \"Long\"], \"How long a read do you want?\", \"pills\")\nfavInput = Input($favorite, \"A book or author you loved\", \"text\", \"e.g. Ursula K. Le Guin\")\nform = Form([genreInput, lengthInput, favInput, Button(\"Suggest a book\", @ToAssistant(\"Help me choose a book\"))])\ncover = SearchImage(\"Project Hail Mary book cover\", 0.67, \"md\")\npick = Card([Title(\"A starting pick\", \"md\"), Row([Box([cover], null, null, null, null, null, null, 120), Col([Title(\"Project Hail Mary\", \"md\"), Caption(\"Andy Weir\"), Row([Badge(\"Science fiction\", \"info\"), Badge(\"Medium read\", \"success\")], 1, null, null, true), Text(\"A lone astronaut wakes up with no memory and must save Earth. Funny, tense and hard to put down.\", \"sm\")], 2)], 4, \"start\")])",
+ "finish": "stop",
+ "error": null,
+ "warnings": 0,
+ "inputTokens": 14209,
+ "outputTokens": 1746,
+ "firstTextMs": 6751,
+ "totalMs": 8141,
+ "usd": 0.0022939
+}

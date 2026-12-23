@@ -1,0 +1,14 @@
+{
+ "question": "q04",
+ "model": "claude-haiku-5-5",
+ "askedAt": "2026-12-23T06:04:40.158240Z",
+ "text": "root = Col([title, intro, comparison, verdict])\ntitle = Title(\"Cats or dogs for a small flat?\", \"xl\")\nintro = Text(\"If you work from home, a **cat** usually suits a small flat better. A dog can be great too, but only if you can give it daily walks and a quiet spot during your calls.\")\ncatCard = Card([SearchImage(\"Cat asleep on a sofa\", 1.5, \"lg\"), Col([Title(\"Cat\", \"md\"), Row([Badge(\"Quiet\", \"success\"), Badge(\"Litter tray\", \"neutral\")], 1, null, null, true)], 2), Text(\"Happy alone through the day, needs little floor space and no walks.\", \"sm\"), Col([Row([Caption(\"Space\"), Spacer(), Text(\"Low\", \"sm\")]), Row([Caption(\"Daily time\"), Spacer(), Text(\"About 1 hour\", \"sm\")]), Row([Caption(\"Calls\"), Spacer(), Text(\"Rarely a problem\", \"sm\")])], 1)])\ndogCard = Card([SearchImage(\"Dog lying on a wooden floor\", 1.5, \"lg\"), Col([Title(\"Dog\", \"md\"), Row([Badge(\"Needs walks\", \"warning\"), Badge(\"Great company\", \"info\")], 1, null, null, true)], 2), Text(\"Loyal and social, but it needs walks several times a day and may bark or fidget during calls.\", \"sm\"), Col([Row([Caption(\"Space\"), Spacer(), Text(\"Medium\", \"sm\")]), Row([Caption(\"Daily time\"), Spacer(), Text(\"2 hours or more\", \"sm\")]), Row([Caption(\"Calls\"), Spacer(), Text(\"Needs a quiet room\", \"sm\")])], 1)])\ncomparison = Grid([catCard, dogCard], 2, 260, 3)\nverdict = Quote(\"Choose a cat if your day is full of calls and you want low upkeep. Choose a dog if you can walk it at midday and it can settle on a bed away from your desk.\", \"Rule of thumb\")",
+ "finish": "stop",
+ "error": null,
+ "warnings": 0,
+ "inputTokens": 14210,
+ "outputTokens": 1929,
+ "firstTextMs": 7146,
+ "totalMs": 9395,
+ "usd": 0.0023855
+}

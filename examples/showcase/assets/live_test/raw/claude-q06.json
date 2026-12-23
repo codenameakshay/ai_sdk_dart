@@ -1,0 +1,14 @@
+{
+ "question": "q06",
+ "model": "claude-haiku-5-5",
+ "askedAt": "2026-12-23T06:04:43.133066Z",
+ "text": "root = Col([title, intro, swimCycle, runNote, advice])\ntitle = Title(\"Exercise with bad knees\", \"lg\")\nintro = Text(\"You can usually stay active. Which option suits you best depends on what's causing the pain, but **swimming and cycling** are generally the easiest on the knees.\")\nswimCycle = List([\"**Swimming:** no impact at all. Freestyle and backstroke are gentle on the knees. Breaststroke kicks can strain them, so try a pull buoy or flutter kick instead.\", \"**Cycling:** low impact, and it strengthens the muscles around the knee. Set the saddle so your knee is slightly bent at the bottom of each pedal stroke.\"], \"bullet\")\nrunNote = Text(\"**Running** is high impact, so it's harder on the knees. It can still work if your knees are only mildly sore: wear cushioned shoes, run on softer surfaces, keep the distance short, and build up slowly. Stop if the pain is sharp or the knee swells, or if the ache lasts more than a day afterward.\")\nadvice = Quote(\"Pain that is sharp, swollen, locks or gives way, or lasts after activity, should be checked by a doctor or physiotherapist before you carry on.\", \"General guidance\")",
+ "finish": "stop",
+ "error": null,
+ "warnings": 0,
+ "inputTokens": 14210,
+ "outputTokens": 1266,
+ "firstTextMs": 5296,
+ "totalMs": 6720,
+ "usd": 0.002054
+}

@@ -1,0 +1,14 @@
+{
+ "question": "q36",
+ "model": "gemini-3.5-flash-lite",
+ "askedAt": "2026-12-23T06:04:58.131600Z",
+ "text": "root = Col([head, summary, table, charts])\n\n$mode = \"total\"\n\nhead = Col([Title(\"Game Night Scoreboard\", \"xl\"), Text(\"Three rounds played by Anna, Ben, and Chloe. Who takes the crown, and who brought steady consistency?\", \"md\", \"muted\")], 2)\n\nscores = [\n  {name: \"Anna\", rounds: [14, 18, 11], color: \"chart1\"},\n  {name: \"Ben\", rounds: [9, 20, 16], color: \"chart2\"},\n  {name: \"Chloe\", rounds: [17, 15, 15], color: \"chart3\"}\n]\n\ncomputed = @Each(scores, \"s\", {\n  name: s.name,\n  r1: s.rounds[0],\n  r2: s.rounds[1],\n  r3: s.rounds[2],\n  total: @Sum(s.rounds),\n  avg: @Round(@Avg(s.rounds), 1),\n  stdev: @Round(@Stats(s.rounds).stdev, 1),\n  color: s.color\n})\n\nsortedByTotal = @Sort(computed, \"total\", \"desc\")\nsortedByStdev = @Sort(computed, \"stdev\", \"asc\")\n\nwinner = @First(sortedByTotal)\nconsistent = @First(sortedByStdev)\n\nsummary = Grid([\n  Card([\n    Row([Icon(\"trophy\", \"lg\", \"success\"), Col([Caption(\"The Winner\"), Title(winner.name, \"xl\"), Text(winner.total + \" total points (\" + winner.avg + \" avg)\", \"sm\", \"muted\")], 1)], 4)\n  ], \"soft\"),\n  Card([\n    Row([Icon(\"activity\", \"lg\", \"purple\"), Col([Caption(\"Most Consistent\"), Title(consistent.name, \"xl\"), Text(\"Stdev: \" + consistent.stdev + \" pts\", \"sm\", \"muted\")], 1)], 4)\n  ], \"soft\")\n], 2, 220, 3)\n\ntableRows = @Each(sortedByTotal, \"row\", [\n  row.name,\n  row.r1,\n  row.r2,\n  row.r3,\n  row.total,\n  row.avg,\n  row.stdev\n])\n\ntable = Card([\n  Title(\"Score Breakdown\", \"md\"),\n  Table([\"Player\", \"Round 1\", \"Round 2\", \"Round 3\", \"Total\", \"Average\", \"Std Dev\"], tableRows)\n], \"outline\", 4, 3)\n\nchartData = @Each(computed, \"c\", {\n  player: c.name,\n  \"Round 1\": c.r1,\n  \"Round 2\": c.r2,\n  \"Round 3\": c.r3\n})\n\ncharts = Card([\n  Title(\"Round-by-Round Performance\", \"md\"),\n  Chart(\"bar\", chartData, \"player\", [\"Round 1\", \"Round 2\", \"Round 3\"])\n], \"outline\", 4, 3)",
+ "finish": "stop",
+ "error": null,
+ "warnings": 0,
+ "inputTokens": 10701,
+ "outputTokens": 713,
+ "firstTextMs": 869,
+ "totalMs": 2601,
+ "usd": 0.0049927999999999995
+}

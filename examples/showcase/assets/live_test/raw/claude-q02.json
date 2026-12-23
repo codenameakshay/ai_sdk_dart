@@ -1,0 +1,14 @@
+{
+ "question": "q02",
+ "model": "claude-haiku-5-5",
+ "askedAt": "2026-12-23T06:04:36.410196Z",
+ "text": "root = Col([title, intro, table, takeaway])\ntitle = Title(\"Roth IRA vs. traditional IRA\", \"xl\")\nintro = Text(\"Both are tax-advantaged retirement accounts with the same annual contribution limit. The main difference is **when you pay tax**: now, or in retirement.\")\ntable = Table([\"Feature\", \"Traditional IRA\", \"Roth IRA\"], [[\"Contributions\", \"Often tax-deductible now\", \"Made with after-tax money, no deduction\"], [\"Growth\", \"Tax-deferred\", \"Tax-free\"], [\"Qualified withdrawals in retirement\", \"Taxed as ordinary income\", \"Tax-free\"], [\"Required minimum distributions\", \"Start at age 73\", \"None for the original owner\"], [\"Income limits to contribute\", \"None, but the deduction can phase out if you have a workplace plan\", \"Yes, contributions phase out at higher incomes\"], [\"Early withdrawals\", \"Usually a 10% penalty on earnings before age 59½\", \"Contributions can be withdrawn anytime; earnings are penalized before 59½ and five years in\"]])\ntakeaway = Quote(\"A Roth tends to suit people who expect higher tax rates later or want flexibility. A traditional IRA suits people who want a deduction now and expect a lower tax rate in retirement.\", \"General guidance; check with a tax professional for your situation\")",
+ "finish": "stop",
+ "error": null,
+ "warnings": 0,
+ "inputTokens": 14214,
+ "outputTokens": 1096,
+ "firstTextMs": 4036,
+ "totalMs": 5656,
+ "usd": 0.0019694
+}

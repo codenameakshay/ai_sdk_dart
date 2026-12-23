@@ -9,6 +9,12 @@ import 'package:test/test.dart';
 import '../tool/record.dart';
 import 'good_pages.dart';
 
+const _calendar = {
+  'events': [
+    {'day': 'Sunday', 'time': '11:00', 'title': 'Wall'},
+  ],
+};
+
 /// Gives a good answer to every question about the first plan, and a bad one to
 /// the form.
 class _FakeModel extends LanguageModelV4 {
@@ -52,11 +58,7 @@ class _FakeModel extends LanguageModelV4 {
           toolCall: LanguageModelV4ToolCallPart(
             toolCallId: 'toolu_1',
             toolName: 'add_to_calendar',
-            input: {
-              'events': [
-                {'day': 'Sunday', 'time': '11:00', 'title': 'Wall'},
-              ],
-            },
+            input: _calendar,
           ),
         ),
         StreamPartFinish(finishReason: LanguageModelV4FinishReason.toolCalls),
@@ -113,7 +115,13 @@ void main() {
             'refused': ['old'],
             'slips': <String>[],
             'events': [
-              [0, planPage],
+              if (key.startsWith('calendar') && key.split('/').length == 2)
+                [
+                  0,
+                  {'type': 'tool-input-available', 'input': _calendar},
+                ]
+              else
+                [0, planPage],
             ],
           },
       },
@@ -179,6 +187,24 @@ void main() {
       '3',
     ]);
     expect(_read(file, 'unanswered'), isEmpty);
+    // The good answer to a Yes was not asked for again.
+    expect(
+      _read(file, 'answers')['calendar/first/approved']['recordedOn'],
+      '2026-01-01',
+    );
+  });
+
+  test('asks for both answers again when the events are others', () async {
+    write(answers: all.difference({'calendar/first/denied'}));
+    file.writeAsStringSync(
+      file.readAsStringSync().replaceAll('Wall', 'Bridge'),
+    );
+    final (code, _) = await run(['missing']);
+    expect(code, 0);
+    expect(
+      _read(file, 'answers')['calendar/first/approved']['recordedOn'],
+      isNot('2026-01-01'),
+    );
   });
 
   test('a named answer leaves the others and their counts alone', () async {

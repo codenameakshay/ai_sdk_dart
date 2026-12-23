@@ -131,7 +131,7 @@ Future<int> record(
       if (_isResumed || !_wanted('$key')) {
         _refused['$key'] = [...((value as Map)['refused'] as List).cast()];
       }
-      if (_wanted('$key')) continue;
+      if (!_isResumed && _wanted('$key')) continue;
       _answers['$key'] = ((value as Map)['events'] as List).cast();
       _slips['$key'] = (value['slips'] as List).cast();
       _days['$key'] = value['recordedOn'] as String;
@@ -223,12 +223,12 @@ Future<void> _walk(
     final refused = _refused.putIfAbsent(key, () => []);
     if (problems.isEmpty) {
       final slips = _slips[key] = pageSlips(_textOf(answer));
-      stderr.writeln(
-        '$key: good, attempt ${refused.length + 1}, ${slips.length} slips',
-      );
       _answers[key] = frames;
       _days[key] = DateTime.now().toIso8601String().substring(0, 10);
       save();
+      stderr.writeln(
+        '$key: good, attempt ${refused.length + 1}, ${slips.length} slips',
+      );
       return (answered, true);
     }
     stderr.writeln('$key: REFUSED, ${problems.join('; ')}');
@@ -250,20 +250,22 @@ Future<void> _walk(
 
   Future<void> calendar(String state, Conversation plan) async {
     final key = 'calendar/$state';
+    final parts = {'$key/approved': true, '$key/denied': false};
     // An approval counts once, so a bad answer to it needs a new question.
     for (var attempt = 1; attempt <= _attempts; attempt++) {
+      final before = _eventsIn(_answers[key]);
       final asked = await ask(key, _say(plan, _calendarPrompt));
+      // A good answer stays while the question is about the same events.
+      if (asked == null || _eventsIn(_answers[key]) != before) {
+        parts.keys.forEach(_answers.remove);
+        save();
+      }
       if (asked == null) return;
-      final (_, approvedIsGood) = await once(
-        '$key/approved',
-        _answerApproval(asked, approved: true),
-      );
-      if (!approvedIsGood) continue;
-      final (_, deniedIsGood) = await once(
-        '$key/denied',
-        _answerApproval(asked, approved: false),
-      );
-      if (deniedIsGood) return;
+      for (final MapEntry(key: part, value: approved) in parts.entries) {
+        if (_answers.containsKey(part)) continue;
+        await once(part, _answerApproval(asked, approved: approved));
+      }
+      if (parts.keys.every(_answers.containsKey)) return;
     }
   }
 
@@ -367,6 +369,16 @@ Conversation _answerApproval(Conversation chat, {required bool approved}) {
     ],
   );
 }
+
+/// The events that a recorded calendar question asks to add.
+String? _eventsIn(List<Object?>? frames) => [
+  for (final frame in frames ?? const [])
+    if ((frame! as List)[1] case {
+      'type': 'tool-input-available',
+      'input': final input,
+    })
+      jsonEncode(input),
+].firstOrNull;
 
 String _textOf(ConversationMessage message) =>
     message.parts.whereType<TextPart>().map((part) => part.text).join();

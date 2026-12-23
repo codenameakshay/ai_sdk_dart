@@ -15,14 +15,8 @@ const _plans = [
 
 /// What has no recorded answer, because none passed in many attempts.
 const _leftOut = {
-  'claude': {
-    'update/relaxed-views',
-    'cost/relaxed-views',
-    'calendar/relaxed-views',
-    'calendar/relaxed-views/approved',
-    'calendar/relaxed-views/denied',
-  },
-  'gemini': <String>{},
+  'claude': {'calendar/first/approved', 'calendar/first/denied'},
+  'gemini': {'calendar/first/approved', 'calendar/first/denied'},
 };
 
 void main() {

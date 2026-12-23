@@ -1,14 +1,14 @@
 {
  "question": "q34",
  "model": "claude-haiku-5-5",
- "askedAt": "2026-12-23T06:05:44.483555Z",
- "text": "root = Col([title, intro, phases, note])\ntitle = Title(\"The phases of the moon\", \"xl\")\nintro = Text(\"The Moon takes about 29.5 days to cycle through its phases. We see different amounts of its sunlit half as it orbits Earth.\")\nphases = List([ListItem(\"New Moon\", \"The Moon sits between Earth and the Sun, so its sunlit side faces away and it is nearly invisible.\", \"🌑\"), ListItem(\"Waxing Crescent\", \"A thin sliver of light appears on the right and grows each night.\", \"🌒\"), ListItem(\"First Quarter\", \"Half of the near side is lit, about a week after new moon.\", \"🌓\"), ListItem(\"Waxing Gibbous\", \"More than half is lit, and the brightness keeps increasing.\", \"🌔\"), ListItem(\"Full Moon\", \"The whole near side is lit because Earth is between the Sun and the Moon.\", \"🌕\"), ListItem(\"Waning Gibbous\", \"The lit portion shrinks after the full moon.\", \"🌖\"), ListItem(\"Last Quarter\", \"Half is lit again, now on the left, about a week after full moon.\", \"🌗\"), ListItem(\"Waning Crescent\", \"A thin sliver remains before the next new moon.\", \"🌘\")], \"none\")\nnote = Caption(\"The phases are reversed in the Southern Hemisphere, where the waxing Moon appears lit on the left.\")",
+ "askedAt": "2026-12-23T11:42:21.984690Z",
+ "text": "root = Col([title, intro, photo, table, note])\ntitle = Title(\"The phases of the moon\", \"xl\")\nintro = Text(\"The Moon makes no light of its own. We see its sunlit side change shape over about 29.5 days as it orbits Earth.\")\nphoto = SearchImage(\"moon phases chart\", 2.5, \"lg\")\ntable = Table([\"Phase\", \"What you see\", \"Roughly\"], [[\"New Moon\", \"Dark; the sunlit side faces away from us\", \"Day 0\"], [\"Waxing Crescent\", \"A thin sliver on the right, growing\", \"Day 3–4\"], [\"First Quarter\", \"Right half lit\", \"Day 7\"], [\"Waxing Gibbous\", \"More than half lit, still growing\", \"Day 10–11\"], [\"Full Moon\", \"Whole face lit\", \"Day 14–15\"], [\"Waning Gibbous\", \"More than half lit, shrinking\", \"Day 18\"], [\"Last Quarter\", \"Left half lit\", \"Day 22\"], [\"Waning Crescent\", \"A thin sliver on the left, shrinking\", \"Day 25–26\"]])\nnote = Caption(\"Waxing means growing toward full; waning means shrinking toward new. The full cycle from one New Moon to the next takes about 29.5 days.\")",
  "finish": "stop",
  "error": null,
  "warnings": 0,
- "inputTokens": 14202,
- "outputTokens": 1693,
- "firstTextMs": 6780,
- "totalMs": 8330,
- "usd": 0.0022667
+ "inputTokens": 14215,
+ "outputTokens": 1242,
+ "firstTextMs": 4408,
+ "totalMs": 5695,
+ "usd": 0.0020425
 }

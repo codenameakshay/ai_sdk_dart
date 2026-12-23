@@ -1,14 +1,14 @@
 {
  "question": "q38",
  "model": "claude-haiku-5-5",
- "askedAt": "2026-12-23T06:05:50.507477Z",
- "text": "root = Col([title, intro, stats, chart])\ntitle = Title(\"Survey results\", \"xl\")\nintro = Text(\"**\" + @Plural(total, \"response\") + \"** in total. Most people said yes, and \" + results[2].votes + \" are still unsure.\")\nresults = [{answer: \"Yes\", votes: 34}, {answer: \"No\", votes: 12}, {answer: \"Don't know\", votes: 9}]\ntotal = @Sum(results.votes)\nstats = Row([kYes, kNo, kUnsure], 3)\nkYes = Card([Caption(\"Yes\"), Title(results[0].votes + \"\", \"2xl\", \"success\"), Caption(@Round(@Percent(results[0].votes, total)) + \"% of responses\")], \"soft\")\nkNo = Card([Caption(\"No\"), Title(results[1].votes + \"\", \"2xl\", \"danger\"), Caption(@Round(@Percent(results[1].votes, total)) + \"% of responses\")], \"soft\")\nkUnsure = Card([Caption(\"Don't know\"), Title(results[2].votes + \"\", \"2xl\", \"muted\"), Caption(@Round(@Percent(results[2].votes, total)) + \"% of responses\")], \"soft\")\nchart = Chart(\"donut\", results, \"answer\", [\"votes\"], \"number\", null, false, 260)",
+ "askedAt": "2026-12-23T11:42:26.476043Z",
+ "text": "root = Col([title, intro, chart, breakdown])\ntitle = Title(\"Survey results\", \"xl\")\nintro = Text(\"Results from \" + @Sum(data.votes) + \" responses.\", \"md\", \"muted\")\ndata = [{answer: \"Yes\", votes: 34}, {answer: \"No\", votes: 12}, {answer: \"Don't know\", votes: 9}]\nchart = Chart(\"donut\", data, \"answer\", [\"votes\"], \"number\", null, null, null, 260)\nbreakdown = Row([Badge(\"Yes: 34\", \"success\"), Badge(\"No: 12\", \"danger\"), Badge(\"Don't know: 9\", \"neutral\")], 2, null, null, true)",
  "finish": "stop",
  "error": null,
  "warnings": 0,
- "inputTokens": 14224,
- "outputTokens": 1273,
- "firstTextMs": 4820,
- "totalMs": 6019,
- "usd": 0.0020589000000000002
+ "inputTokens": 14237,
+ "outputTokens": 854,
+ "firstTextMs": 3860,
+ "totalMs": 4487,
+ "usd": 0.0018507
 }

@@ -1,14 +1,14 @@
 {
  "question": "q13",
  "model": "claude-haiku-5-5",
- "askedAt": "2026-12-23T06:04:52.278436Z",
- "text": "root = Col([title, intro, facts, rec])\ntitle = Title(\"Pick the 15 GB plan\", \"lg\")\nintro = Text(\"At 3 GB a week you use about **13 GB a month** (3 × 52 weeks ÷ 12). The 10 GB plan would run out during the fourth week, while 15 GB covers you with a small margin.\")\nfacts = Row([Badge(\"Monthly use ≈ 13 GB\", \"info\"), Badge(\"10 GB: too small\", \"danger\"), Badge(\"15 GB: best fit\", \"success\"), Badge(\"20 GB: extra headroom\", \"neutral\")], 2, null, null, true)\nrec = Caption(\"Choose 20 GB if your usage spikes, such as streaming on holidays or using your phone as a hotspot.\")",
+ "askedAt": "2026-12-23T11:41:32.033204Z",
+ "text": "root = Col([title, intro, rows, verdict])\n$weekly = 3\nmonthly = $weekly * 52 / 12\nplans = [{name: \"10 GB\", gb: 10}, {name: \"15 GB\", gb: 15}, {name: \"20 GB\", gb: 20}]\ntitle = Title(\"Which data plan fits you?\", \"lg\")\nintro = Text(\"At \" + $weekly + \" GB a week you use about \" + @Format(monthly, \"number\", 1) + \" GB a month. Here is how each plan compares.\")\nrows = Table([\"Plan\", \"Room left each month\", \"Enough?\"], @Each(plans, \"p\", [p.name, @Format(p.gb - monthly, \"number\", 1) + \" GB\", p.gb >= monthly ? \"Yes\" : \"No\"]))\nverdict = Badge(\"Recommended: 15 GB\", \"success\")",
  "finish": "stop",
  "error": null,
  "warnings": 0,
- "inputTokens": 14227,
- "outputTokens": 885,
- "firstTextMs": 3972,
- "totalMs": 4757,
- "usd": 0.0018652
+ "inputTokens": 14240,
+ "outputTokens": 1202,
+ "firstTextMs": 5223,
+ "totalMs": 6102,
+ "usd": 0.002025
 }

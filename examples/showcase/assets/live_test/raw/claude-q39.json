@@ -1,14 +1,14 @@
 {
  "question": "q39",
  "model": "claude-haiku-5-5",
- "askedAt": "2026-12-23T06:05:57.626168Z",
- "text": "root = Col([title, summary, chart, facts, caption])\ntitle = Title(\"On track for 78 kg by end of March?\", \"lg\")\ngoal = 78\nweights = [82.1, 81.7, 81.9, 81.0, 80.6, 80.8]\nstart = @First(weights)\nlatest = @Last(weights)\navgLoss = @Round((start - latest) / 5, 2)\ndeadline = @Slice(@Today(), 0, 4) + \"-03-31\"\ndaysLeft = @DaysBetween(@Today(), deadline)\nweeksLeft = @Round(daysLeft / 7, 1)\nprojected = @Round(latest - avgLoss * weeksLeft, 1)\nonTrack = projected <= goal\nverdict = onTrack ? \"Yes, at your current pace\" : \"Not quite, at your current pace\"\nsummary = Text(verdict + \". You've dropped \" + @Round(start - latest, 1) + \" kg across six Mondays, about \" + avgLoss + \" kg a week.\")\nrows = @Each(@Range(0, 6), \"i\", {week: \"W\" + (i + 1), kg: weights[i]})\nchart = Chart(\"line\", rows, \"week\", [\"kg\"], \"number\", null, false, 220)\nfacts = Row([Badge(\"Now \" + latest + \" kg\", \"info\"), Badge(\"Need \" + @Round((latest - goal) / weeksLeft, 2) + \" kg/week\", \"warning\"), Badge(\"Projected \" + projected + \" kg on 31 March\", onTrack ? \"success\" : \"warning\")], 2, null, null, true)\ncaption = Caption(\"Based on \" + weeksLeft + \" weeks left until 31 March this year.\")",
+ "askedAt": "2026-12-23T11:42:35.795499Z",
+ "text": "root = Col([title, intro, stats, chart, verdict, goal])\n$deadline = \"2026-03-31\"\nweights = [82.1, 81.7, 81.9, 81.0, 80.6, 80.8]\nchartData = [{week: \"Week 1\", kg: 82.1}, {week: \"Week 2\", kg: 81.7}, {week: \"Week 3\", kg: 81.9}, {week: \"Week 4\", kg: 81.0}, {week: \"Week 5\", kg: 80.6}, {week: \"Week 6\", kg: 80.8}]\nlatest = @Last(weights)\nrate = (@First(weights) - latest) / 5\nweeksLeft = @DaysBetween(@Today(), $deadline) / 7\nprojected = latest - rate * weeksLeft\nneeded = (latest - 78) / weeksLeft\nonTrack = projected <= 78\ntitle = Title(\"Are you on track for 78 kg?\", \"lg\")\nintro = Text(\"Over the last five weeks you've averaged a loss of **\" + @Format(rate, \"number\", 2) + \" kg a week**, from \" + @Format(@First(weights), \"number\", 1) + \" kg down to \" + @Format(latest, \"number\", 1) + \" kg.\")\nproj = Card([Caption(\"Projected at goal date\"), Title(@Format(projected, \"number\", 1) + \" kg\", \"md\")])\nneed = Card([Caption(\"Needed per week\"), Title(@Format(needed, \"number\", 2) + \" kg\", \"md\")])\npace = Card([Caption(\"Current pace per week\"), Title(@Format(rate, \"number\", 2) + \" kg\", \"md\")])\nstats = Row([proj, need, pace], 3)\nchart = Chart(\"line\", chartData, \"week\", [\"kg\"], \"number\", null, null, 200)\nverdict = Text(onTrack ? \"**Yes, you're on track.** At this pace you'd reach 78 kg by the goal date.\" : \"**Not quite.** At this pace you'd miss 78 kg by the goal date, so you'd need to lose about \" + @Format(needed, \"number\", 2) + \" kg a week.\")\ngoal = Card([Label(\"Goal date\"), DatePicker($deadline, \"Goal date\", @Today())], \"soft\")",
  "finish": "stop",
  "error": null,
  "warnings": 0,
- "inputTokens": 14253,
- "outputTokens": 2823,
- "firstTextMs": 10337,
- "totalMs": 11903,
- "usd": 0.0028368
+ "inputTokens": 14266,
+ "outputTokens": 2342,
+ "firstTextMs": 8585,
+ "totalMs": 10950,
+ "usd": 0.0025976000000000003
 }

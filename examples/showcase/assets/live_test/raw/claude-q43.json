@@ -1,14 +1,14 @@
 {
  "question": "q43",
  "model": "claude-haiku-5-5",
- "askedAt": "2026-12-23T06:06:02.770590Z",
- "text": "root = Col([title, intro, photo, facts, Title(\"Where to go\", \"md\"), places, Title(\"Good to know\", \"md\"), tips])\ntitle = Title(\"Japan\", \"xl\")\nintro = Text(\"Japan blends ancient temples and quiet gardens with neon cities, fast trains and some of the best food in the world. Spring cherry blossom and autumn leaves are the busiest seasons.\")\nphoto = SearchImage(\"Mount Fuji with cherry blossoms\", 2.2, \"lg\")\nfacts = Row([Badge(\"Capital: Tokyo\", \"info\", \"map-pin\"), Badge(\"Currency: yen\", \"success\"), Badge(\"Language: Japanese\", \"purple\"), Badge(\"Time zone: JST\", \"neutral\", \"clock\")], 2, null, null, true)\nplaces = Grid([p1, p2, p3], 3, 200, 3)\np1 = Card([SearchImage(\"Shibuya Crossing Tokyo\", 1.25), Title(\"Tokyo\", \"md\"), Text(\"Neon streets, food halls, and day trips to Nikko and Hakone.\", \"sm\")], \"outline\", 3, 3)\np2 = Card([SearchImage(\"Fushimi Inari Shrine Kyoto\", 1.25), Title(\"Kyoto\", \"md\"), Text(\"Temples, tea houses and old wooden streets in Gion.\", \"sm\")], \"outline\", 3, 3)\np3 = Card([SearchImage(\"Dotonbori Osaka at night\", 1.25), Title(\"Osaka\", \"md\"), Text(\"Street food, nightlife and the city known for takoyaki.\", \"sm\")], \"outline\", 3, 3)\ntips = List([\"Get a Suica or Pasmo IC card for trains, buses and convenience stores.\", \"Carry some cash, since many small restaurants and shrines still prefer it.\", \"Book popular restaurants and timed-entry attractions in advance.\", \"Stay quiet on trains and follow local queuing etiquette.\"], \"bullet\")",
+ "askedAt": "2026-12-23T11:42:38.854498Z",
+ "text": "root = Col([title, intro, photo, facts, Title(\"Where to go\", \"md\"), places, Title(\"Culture\", \"md\"), culture])\ntitle = Title(\"Japan\", \"xl\")\nintro = Text(\"An island nation of about 125 million people, where ultra-modern cities sit beside shrines, forests and centuries-old traditions. **Tokyo** is the capital, and **Kyoto** keeps its classical temples and gardens.\")\nphoto = Carousel([SearchImage(\"Fushimi Inari Shrine Kyoto\", 1.5), SearchImage(\"Mount Fuji Lake Kawaguchi\", 1.5), SearchImage(\"Shibuya Crossing Tokyo\", 1.5)], 260)\nfacts = Row([Badge(\"Capital: Tokyo\", \"info\", \"map-pin\"), Badge(\"Currency: yen\", \"success\"), Badge(\"Language: Japanese\", \"purple\"), Badge(\"Time zone: UTC+9\", \"warning\")], 2, null, null, true)\nplaces = Grid([cityTokyo, cityKyoto, cityOsaka], 3, 220, 3)\ncityTokyo = Card([SearchImage(\"Shibuya Crossing Tokyo\", 1.25), Title(\"Tokyo\", \"md\"), Text(\"Neon districts, world-class food and museums, from Shinjuku to Akihabara.\", \"sm\")])\ncityKyoto = Card([SearchImage(\"Kinkaku-ji Golden Pavilion Kyoto\", 1.25), Title(\"Kyoto\", \"md\"), Text(\"Temples, bamboo groves and the old streets of Gion.\", \"sm\")])\ncityOsaka = Card([SearchImage(\"Osaka Dotonbori at night\", 1.25), Title(\"Osaka\", \"md\"), Text(\"Street food capital, with a lively nightlife along the canal.\", \"sm\")])\nculture = List([\"Onsen hot springs, with bath etiquette worth learning before you visit\", \"Seasonal festivals (matsuri) and cherry blossom viewing in spring\", \"Food from sushi and ramen to konbini snacks\", \"The Shinkansen bullet train links major cities in a few hours\"], \"bullet\")",
  "finish": "stop",
  "error": null,
  "warnings": 0,
- "inputTokens": 14200,
- "outputTokens": 1603,
- "firstTextMs": 5062,
- "totalMs": 7274,
- "usd": 0.0022215
+ "inputTokens": 14213,
+ "outputTokens": 1608,
+ "firstTextMs": 5134,
+ "totalMs": 8302,
+ "usd": 0.0022253000000000004
 }

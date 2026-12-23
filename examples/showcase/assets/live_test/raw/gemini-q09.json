@@ -1,14 +1,14 @@
 {
  "question": "q09",
  "model": "gemini-3.5-flash-lite",
- "askedAt": "2026-12-23T06:04:36.305842Z",
- "text": "root = Col([head, summary, breakdown, plan])\n$goal = 10000\n$months = 24\n$startAmount = 500\n$monthlySaving = @Round(($goal - $startAmount) / $months)\n$schedule = @Range(0, $months)\nhead = Col([Title(\"Savings Plan to €10,000\", \"xl\"), Text(\"To save €10,000 in two years (24 months), you need a clear, actionable monthly breakdown. Let's crunch the numbers.\")], 2)\nsummary = Card([Row([Box([Icon(\"piggy-bank\", \"xl\", \"success\")], null, null, 4, \"success\", \"lg\"), Col([Caption(\"Monthly Target\"), Title(\"€\" + $monthlySaving, \"2xl\"), Text(\"Based on €\" + $goal + \" over \" + $months + \" months with a €\" + $startAmount + \" initial deposit.\", \"sm\", \"muted\")], 2)], 4, \"center\")], \"soft\")\nbreakdown = Col([Title(\"How the math works\", \"md\"), Table([\"Component\", \"Amount\"], [[\"Target Amount\", \"€\" + $goal], [\"Initial Savings\", \"€\" + $startAmount], [\"Remaining Needed\", \"€\" + (@Default($goal, 0) - @Default($startAmount, 0))], [\"Timeframe\", $months + \" months\"], [\"Monthly Contribution\", \"€\" + $monthlySaving]])], 3)\nmilestones = @Each([6, 12, 18, 24], \"m\", {month: \"Month \" + m, saved: $startAmount + ($monthlySaving * m)})\nplan = Col([Title(\"Savings milestones\", \"md\"), Grid(@Each(milestones, \"item\", Card([Title(item.month, \"sm\"), Title(\"€\" + item.saved, \"lg\", \"success\"), Text(\"Progress towards your €10,000 goal.\", \"sm\", \"muted\")], \"outline\", 3)), 2, 200, 3)], 3)",
+ "askedAt": "2026-12-23T11:41:11.281510Z",
+ "text": "root = Col([header, summary, chartCard, calcCard, adviceCard])\n$target = 10000\n$months = 24\n$extra = 50\nmonthlyBase = @Round($target / $months, 2)\ntotalMonthly = monthlyBase + $extra\nheader = Col([Title(\"Savings Goal Planner\", \"xl\"), Text(\"A simple plan to save \" + @Format($target, \"currency\", 0) + \" in \" + @Plural($months, \"month\") + \".\", \"md\", \"muted\")], 2)\nsummary = Row([Card([Caption(\"Monthly Base\"), Title(@Format(monthlyBase, \"currency\", 2), \"2xl\"), Text(\"Required to hit target\", \"xs\", \"muted\")], \"soft\"), Card([Caption(\"With Extra \" + @Format($extra, \"currency\", 0)), Title(@Format(totalMonthly, \"currency\", 2), \"2xl\", \"success\"), Text(\"Reaches goal early\", \"xs\", \"muted\")], \"soft\")], 2)\nschedule = @Range(0, 25)\nrows = @Each(schedule, \"m\", {month: m, amount: @Round(m * totalMonthly, 2)})\nchartCard = Card([Title(\"Projected Growth\", \"md\"), Chart(\"area\", rows, \"month\", [\"amount\"], \"currency\")], null, 4)\ncalcCard = Card([Title(\"Customize Your Plan\", \"md\"), Form([Slider($target, 1000, 50000, 500, \"Target Amount\", \"$\"), Slider($months, 6, 60, 6, \"Timeframe\", \" months\"), Slider($extra, 0, 500, 25, \"Extra Monthly Savings\", \"$\")])], null, 4)\nadviceCard = Card([Title(\"Smart Saving Tips\", \"md\"), List([ListItem(\"Automate it\", \"Set up an automatic transfer on payday.\"), ListItem(\"Cut one recurring expense\", \"Review subscriptions and cancel unused ones.\"), ListItem(\"Put windfalls here\", \"Direct tax refunds or bonuses straight to this account.\")], \"bullet\")], \"soft\")",
  "finish": "stop",
  "error": null,
  "warnings": 0,
- "inputTokens": 10675,
- "outputTokens": 466,
- "firstTextMs": 896,
- "totalMs": 2159,
- "usd": 0.0043675
+ "inputTokens": 10689,
+ "outputTokens": 471,
+ "firstTextMs": 564,
+ "totalMs": 1980,
+ "usd": 0.0043841999999999996
 }

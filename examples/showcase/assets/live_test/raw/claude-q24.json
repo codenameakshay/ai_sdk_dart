@@ -1,14 +1,14 @@
 {
  "question": "q24",
  "model": "claude-haiku-5-5",
- "askedAt": "2026-12-23T06:05:15.831369Z",
- "text": "root = Col([title, intro, form])\n$name = \"\"\n$arrival = \"19:30\"\n$allergies = \"\"\ntitle = Title(\"Dinner party guest details\", \"lg\")\nintro = Text(\"Tell me your arrival time and any allergies or dietary needs, and I'll pass them on to the host.\", \"sm\", \"muted\")\nform = Form([nameInput, arrivalSelect, allergyInput, submit])\nnameInput = Input($name, \"Your name\", \"text\", \"Full name\")\ntimes = [\"18:00\", \"18:30\", \"19:00\", \"19:30\", \"20:00\", \"20:30\", \"21:00\"]\narrivalSelect = Select($arrival, times, \"Arrival time\")\nallergyInput = TextArea($allergies, \"Allergies or dietary needs\", \"e.g. peanuts, shellfish, vegetarian\", 3)\nsubmit = Button(\"Send my details\", @ToAssistant(\"Here are my arrival time and allergies for the dinner party\"), \"solid\", \"primary\", \"md\", \"send\", false, true)",
+ "askedAt": "2026-12-23T11:41:55.504875Z",
+ "text": "root = Col([title, intro, form])\n$guest = \"\"\n$allergies = \"\"\n$arrival = \"\"\ntitle = Title(\"Dinner party RSVP\", \"lg\")\nintro = Text(\"Tell the host your name, any allergies or dietary needs, and when you expect to arrive.\", \"sm\", \"muted\")\nnameField = Input($guest, \"Your name\", \"text\", \"Full name\")\nallergyField = TextArea($allergies, \"Allergies or dietary needs\", \"e.g. peanuts, vegetarian, none\", 3)\narrivalField = Input($arrival, \"Expected arrival time\", \"text\", \"e.g. 19:30\")\nsubmit = Button(\"Send my details\", @ToAssistant(\"Add me to the dinner party guest list\"), \"solid\", \"primary\", \"md\", \"send\", false, true)\nform = Form([nameField, allergyField, arrivalField, submit])",
  "finish": "stop",
  "error": null,
  "warnings": 0,
- "inputTokens": 14216,
- "outputTokens": 1154,
- "firstTextMs": 4265,
- "totalMs": 5213,
- "usd": 0.0019986
+ "inputTokens": 14229,
+ "outputTokens": 1028,
+ "firstTextMs": 4357,
+ "totalMs": 5135,
+ "usd": 0.0019369
 }

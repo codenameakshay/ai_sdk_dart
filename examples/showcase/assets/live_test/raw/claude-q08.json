@@ -1,14 +1,14 @@
 {
  "question": "q08",
  "model": "claude-haiku-5-5",
- "askedAt": "2026-12-23T06:04:08.017679Z",
- "text": "root = Col([title, intro, inputs, result])\n$length = 4\n$width = 5\n$height = 2.5\n$openings = 3\n$coats = 2\n$ceiling = false\ntitle = Title(\"Paint for your room\", \"lg\")\nintro = Text(\"Enter the room size and number of coats. Estimate uses 12 m² per litre per coat, plus 10% spare.\", \"sm\", \"muted\")\ninputs = Card([Grid([Input($length, \"Length (m)\", \"number\"), Input($width, \"Width (m)\", \"number\"), Input($height, \"Height (m)\", \"number\"), Input($openings, \"Doors and windows (m²)\", \"number\"), Input($coats, \"Coats\", \"number\")], 2, 150, 3), Checkbox($ceiling, \"Paint the ceiling too\")], \"outline\", 4, 3)\nwallArea = 2 * ($length + $width) * $height\npaintArea = @Clamp(wallArea + ($ceiling ? $length * $width : 0) - $openings, 0, 10000)\nlitres = @Round(paintArea * $coats / 12 * 1.1, 1)\nresult = Card([Caption(\"You need about\"), Title(@Format(litres, \"number\", 1) + \" litres\", \"2xl\"), Row([Badge(@Format(paintArea, \"number\", 1) + \" m² to paint\", \"info\"), Badge(@Plural($coats, \"coat\"), \"neutral\"), Badge(\"About \" + @Ceil(litres / 5) + \" × 5 L tins\", \"success\")], 1, null, null, true)], \"soft\", 4, 2)",
+ "askedAt": "2026-12-23T11:41:25.928657Z",
+ "text": "root = Col([title, intro, inputs, results])\n$width = 4\n$length = 5\n$height = 2.5\n$coats = 2\n$openings = 0\n$ceiling = false\ntitle = Title(\"Paint for your room\", \"lg\")\nintro = Text(\"Enter the room size. Walls are (width + length) × 2 × height, minus doors and windows. Coverage is assumed to be 10 m² per litre per coat.\", \"sm\", \"muted\")\nw = @Clamp(@Default($width, 1), 0.5, 50)\nl = @Clamp(@Default($length, 1), 0.5, 50)\nh = @Clamp(@Default($height, 1), 0.5, 10)\nc = @Clamp(@Default($coats, 1), 1, 4)\no = @Clamp(@Default($openings, 0), 0, 1000)\nwallArea = @Clamp((w + l) * 2 * h - o, 0, 1000)\nceilArea = $ceiling ? w * l : 0\ntotal = wallArea + ceilArea\nlitres = @Round(total * c / 10, 1)\ncans = @Ceil(litres / 2.5)\ninputs = Card([Row([Input($width, \"Width (m)\", \"number\"), Input($length, \"Length (m)\", \"number\")], 3), Row([Input($height, \"Height (m)\", \"number\"), Input($coats, \"Coats\", \"number\")], 3), Input($openings, \"Doors and windows (m²)\", \"number\", \"0\"), Checkbox($ceiling, \"Paint the ceiling too\")])\nresults = Card([Title(litres + \" L of paint\", \"2xl\"), Row([Caption(\"Area to paint\"), Spacer(), Text(@Round(total, 1) + \" m²\", \"sm\", null, \"semibold\")], 2), Row([Caption(\"Tins of 2.5 L to buy\"), Spacer(), Text(cans + \"\", \"sm\", null, \"semibold\")], 2), Badge(\"Buy a little extra for touch-ups\", \"info\")], \"soft\")",
  "finish": "stop",
  "error": null,
  "warnings": 0,
- "inputTokens": 14223,
- "outputTokens": 1893,
- "firstTextMs": 7109,
- "totalMs": 8595,
- "usd": 0.0023688000000000003
+ "inputTokens": 14236,
+ "outputTokens": 2308,
+ "firstTextMs": 7693,
+ "totalMs": 9675,
+ "usd": 0.0025776
 }

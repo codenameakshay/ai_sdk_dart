@@ -1,14 +1,14 @@
 {
  "question": "q30",
  "model": "claude-haiku-5-5",
- "askedAt": "2026-12-23T06:05:32.345470Z",
- "text": "root = Col([title, body, sunset, facts])\ntitle = Title(\"Why the sky is blue but sunsets are red\", \"lg\")\nbody = Markdown(\"Sunlight contains every colour. As it enters the atmosphere, it hits gas molecules, mostly nitrogen and oxygen, which are much smaller than the light's wavelengths. This is **Rayleigh scattering**, and it scatters short wavelengths (blue and violet) far more strongly than long ones (red and orange). Blue light gets bounced in all directions, so the whole sky glows blue. Violet is scattered even more, but the sun emits less of it and our eyes are more sensitive to blue, so the sky looks blue.\\n\\nAt sunrise and sunset, the sun is low, so its light crosses much more atmosphere before reaching you. Along that long path, most of the blue and green is scattered out of the direct beam. What reaches your eyes is the light that survives: reds and oranges, which are scattered least. Dust and aerosols can intensify these colours.\")\nsunset = SearchImage(\"red sunset over the ocean\", 1.78, \"lg\")\nfacts = Row([Badge(\"Rayleigh scattering\", \"info\"), Badge(\"Short wavelengths scatter most\", \"success\"), Badge(\"Long path at sunset\", \"warning\")], 2, null, null, true)",
+ "askedAt": "2026-12-23T11:42:09.414405Z",
+ "text": "root = Col([title, body, photo])\ntitle = Title(\"Why the sky is blue and sunsets are red\", \"lg\")\nbody = Markdown(\"**Sunlight has every color.** White sunlight is a mix of all the colors of the rainbow, and each color has a different wavelength.\\n\\n**The sky is blue because of scattering.** Air molecules scatter short wavelengths like blue and violet much more strongly than long ones like red. That scattered blue light reaches your eyes from every direction, so the whole sky looks blue. Violet is scattered even more, but sunlight has less of it and our eyes respond better to blue, so the sky appears blue.\\n\\n**Sunsets are red for the same reason.** When the sun is low, its light crosses far more air before reaching you. Along that long path, most of the blue and green is scattered out of the beam. What's left is mostly orange and red, which is what you see. Dust and particles in the air can make the colors even more vivid.\")\nphoto = SearchImage(\"red sunset over ocean\", 1.5, \"lg\")",
  "finish": "stop",
  "error": null,
  "warnings": 0,
- "inputTokens": 14207,
- "outputTokens": 839,
- "firstTextMs": 2728,
- "totalMs": 4773,
- "usd": 0.0018402
+ "inputTokens": 14220,
+ "outputTokens": 802,
+ "firstTextMs": 3319,
+ "totalMs": 4673,
+ "usd": 0.001823
 }

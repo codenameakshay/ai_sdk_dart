@@ -1,14 +1,14 @@
 {
  "question": "q02",
  "model": "claude-haiku-5-5",
- "askedAt": "2026-12-23T06:04:36.410196Z",
- "text": "root = Col([title, intro, table, takeaway])\ntitle = Title(\"Roth IRA vs. traditional IRA\", \"xl\")\nintro = Text(\"Both are tax-advantaged retirement accounts with the same annual contribution limit. The main difference is **when you pay tax**: now, or in retirement.\")\ntable = Table([\"Feature\", \"Traditional IRA\", \"Roth IRA\"], [[\"Contributions\", \"Often tax-deductible now\", \"Made with after-tax money, no deduction\"], [\"Growth\", \"Tax-deferred\", \"Tax-free\"], [\"Qualified withdrawals in retirement\", \"Taxed as ordinary income\", \"Tax-free\"], [\"Required minimum distributions\", \"Start at age 73\", \"None for the original owner\"], [\"Income limits to contribute\", \"None, but the deduction can phase out if you have a workplace plan\", \"Yes, contributions phase out at higher incomes\"], [\"Early withdrawals\", \"Usually a 10% penalty on earnings before age 59½\", \"Contributions can be withdrawn anytime; earnings are penalized before 59½ and five years in\"]])\ntakeaway = Quote(\"A Roth tends to suit people who expect higher tax rates later or want flexibility. A traditional IRA suits people who want a deduction now and expect a lower tax rate in retirement.\", \"General guidance; check with a tax professional for your situation\")",
+ "askedAt": "2026-12-23T11:41:09.462222Z",
+ "text": "root = Col([title, body])\ntitle = Title(\"Roth IRA vs. traditional IRA\", \"lg\")\nbody = Markdown(\"**The core difference is when you pay tax.**\\n\\n- **Traditional IRA:** Contributions are often tax-deductible now, which lowers this year's taxable income. Your investments grow tax-deferred, and you pay ordinary income tax on withdrawals in retirement.\\n- **Roth IRA:** You contribute after-tax money, so there's no deduction now. Investments grow tax-free, and qualified withdrawals in retirement are tax-free.\\n\\n**Other differences**\\n\\n- **Required withdrawals:** Traditional IRAs require minimum distributions starting at age 73. Roth IRAs have no required distributions for the original owner.\\n- **Income limits:** Roth IRAs phase out at higher incomes. Traditional IRAs have no income limit for contributing, though the tax deduction may be limited if you or your spouse has a workplace retirement plan.\\n- **Early access:** You can withdraw your Roth contributions (not earnings) anytime without tax or penalty. Early traditional IRA withdrawals are generally taxed and hit with a 10% penalty before age 59½.\\n- **Contribution limit:** Both share the same annual limit, $7,000 for 2025 (plus a catch-up for people 50 and older). Check current IRS figures, since they change.\\n\\n**Which one to pick**\\n\\nA Roth usually makes more sense if you expect a higher tax rate in retirement, are early in your career, or want tax-free money and flexibility later. A traditional IRA often wins if you're in a high tax bracket now and expect a lower one in retirement. Many people split contributions between the two.\\n\\nThis is general information, not personalized tax advice. A tax professional or fiduciary advisor can help with your specific situation.\")",
  "finish": "stop",
  "error": null,
  "warnings": 0,
- "inputTokens": 14214,
- "outputTokens": 1096,
- "firstTextMs": 4036,
- "totalMs": 5656,
- "usd": 0.0019694
+ "inputTokens": 14227,
+ "outputTokens": 1162,
+ "firstTextMs": 3976,
+ "totalMs": 6610,
+ "usd": 0.0020037
 }

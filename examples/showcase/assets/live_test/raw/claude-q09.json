@@ -1,14 +1,14 @@
 {
  "question": "q09",
  "model": "claude-haiku-5-5",
- "askedAt": "2026-12-23T06:04:45.849979Z",
- "text": "root = Col([title, intro, sliders, result])\n$amount = 10000\n$years = 2\ntitle = Title(\"Saving for a goal\", \"lg\")\nintro = Text(\"Set your goal and timeframe. The monthly amount updates as you move the sliders.\", \"sm\", \"muted\")\namountSlider = Slider($amount, 1000, 50000, 500, \"Goal\", \"$\")\nyearSlider = Slider($years, 1, 10, 1, \"Years\")\nsliders = Card([amountSlider, yearSlider], \"outline\", 4, 3)\nresult = Card([Caption(\"Per month\"), Title(@Format($amount / ($years * 12), \"currency\", 2, \"USD\"), \"2xl\"), Badge(@Plural($years * 12, \"month\") + \" to save\", \"info\")], \"soft\")",
+ "askedAt": "2026-12-23T11:41:21.996669Z",
+ "text": "root = Col([title, intro, card])\n$amount = 10000\n$months = 24\ntitle = Title(\"Saving for a goal\", \"lg\")\nperMonth = @Default($amount, 0) / @Clamp(@Default($months, 1), 1, 600)\nintro = Text(\"To reach \" + @Format(@Default($amount, 0), \"currency\", 0, \"USD\") + \" in \" + @Plural(@Clamp(@Default($months, 1), 1, 600), \"month\") + \", save:\")\nfigure = Title(@Format(perMonth, \"currency\", 2, \"USD\") + \" a month\", \"2xl\")\ncard = Card([Input($amount, \"Target amount\", \"number\"), Input($months, \"Months\", \"number\"), figure, Caption(\"Saving evenly, with no interest.\")], \"soft\")",
  "finish": "stop",
  "error": null,
  "warnings": 0,
- "inputTokens": 14212,
- "outputTokens": 1183,
- "firstTextMs": 4994,
- "totalMs": 5690,
- "usd": 0.0020127
+ "inputTokens": 14225,
+ "outputTokens": 1086,
+ "firstTextMs": 4673,
+ "totalMs": 5405,
+ "usd": 0.0019655
 }

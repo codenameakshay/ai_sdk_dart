@@ -1,14 +1,14 @@
 {
  "question": "q50",
  "model": "claude-haiku-5-5",
- "askedAt": "2026-12-23T06:06:05.202455Z",
- "text": "root = Col([title, body, cover])\ntitle = Title(\"Pride and Prejudice\", \"lg\")\nbody = Text(\"*Pride and Prejudice* was written by **Jane Austen**. It was published anonymously in 1813 and is one of the most widely read novels in English.\")\ncover = SearchImage(\"Pride and Prejudice book cover\", 1.5, \"md\")",
+ "askedAt": "2026-12-23T11:42:42.334363Z",
+ "text": "root = Col([title, body])\ntitle = Title(\"Pride and Prejudice\", \"lg\")\nbody = Text(\"It was written by **Jane Austen** and published in 1813. The novel follows Elizabeth Bennet and Mr. Darcy in Regency England.\")",
  "finish": "stop",
  "error": null,
  "warnings": 0,
- "inputTokens": 14207,
- "outputTokens": 395,
- "firstTextMs": 2082,
- "totalMs": 2427,
- "usd": 0.0016182
+ "inputTokens": 14220,
+ "outputTokens": 303,
+ "firstTextMs": 2136,
+ "totalMs": 2375,
+ "usd": 0.0015735
 }

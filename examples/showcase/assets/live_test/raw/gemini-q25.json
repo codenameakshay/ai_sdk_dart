@@ -1,14 +1,14 @@
 {
  "question": "q25",
  "model": "gemini-3.5-flash-lite",
- "askedAt": "2026-12-23T06:04:50.051750Z",
- "text": "root = Col([head, formCard, suggestionSection])\n$genre = \"Sci-Fi\"\n$pace = \"Fast\"\n$mood = \"Thought-provoking\"\n$submitted = false\nhead = Col([Title(\"Find Your Next Read\", \"2xl\"), Text(\"Tell me a bit about what you're in the mood for, and I'll pick the perfect book for you.\")], 2)\nformCard = Card([Title(\"Your Reading Preferences\", \"md\"), Form([Select($genre, [\"Sci-Fi\", \"Mystery\", \"Fantasy\", \"Historical Fiction\", \"Biography\"], \"Favorite Genre\", \"Select a genre\"), SegmentedControl($pace, [\"Fast\", \"Balanced\", \"Slow\"]), RadioGroup($mood, [{value: \"Thought-provoking\", label: \"Thought-provoking\", description: \"Deep themes and philosophical questions\"}, {value: \"Escape\", label: \"Pure Escape\", description: \"Immersive world-building and adventure\"}, {value: \"Emotional\", label: \"Emotional\", description: \"Character-driven and touching\"}], \"What mood are you looking for?\", \"cards\"), Button(\"Recommend a Book\", Action([@Set($submitted, true), @ToAssistant(\"Recommend a book matching these preferences\")]), \"solid\", \"primary\")])], \"soft\")\nsuggestionSection = $submitted ? Col([Divider(), Title(\"Your Personalized Recommendation\", \"lg\"), Card([Row([Box([SearchImage(\"Project Hail Mary Andy Weir book cover\", 1.33)], null, null, null, null, null, null, 120), Col([Title(\"Project Hail Mary\", \"md\"), Caption(\"by Andy Weir\"), Row([Badge(\"Sci-Fi\", \"info\"), Badge(\"Fast-paced\", \"success\"), Badge(\"Thought-provoking\", \"purple\")], 1, null, null, true), Text(\"A lone astronaut must save the earth from an existential disaster in this incredible, witty, and heartwarming sci-fi adventure.\", \"sm\")], 2)], 4, \"start\"), Col([Row([Caption(\"Why it fits\"), Spacer(), Text(\"Fast pacing with great intellectual puzzles\", \"sm\")]), Row([Caption(\"Vibe check\"), Spacer(), Text(\"Optimistic and gripping\", \"sm\")])], 1)])], 2) : Box()",
+ "askedAt": "2026-12-23T11:41:23.500767Z",
+ "text": "root = Col([head, formCard])\n$genre = \"Fiction\"\n$pace = \"Medium\"\n$mood = \"Thoughtful\"\n$format = \"Paperback\"\nhead = Col([Title(\"Find your next read\", \"xl\"), Text(\"Tell me a little about what you are in the mood for, and I will recommend a book tailored just for you.\", \"md\", \"muted\")], 2)\nformCard = Card([Form([Select($genre, [\"Fiction\", \"Sci-Fi & Fantasy\", \"Mystery & Thriller\", \"Non-Fiction\", \"Historical\"], \"Genre\"), SegmentedControl($pace, [\"Fast\", \"Medium\", \"Slow\"], \"Pace\"), RadioGroup($mood, [\"Thoughtful\", \"Inspiring\", \"Dark & Gritty\", \"Heartwarming\"], \"Mood\", \"pills\"), Select($format, [\"Paperback\", \"Hardcover\", \"Audiobook\", \"E-book\"], \"Preferred Format\"), Button(\"Suggest a book\", @ToAssistant(\"Recommend a book based on these preferences\"))])], \"soft\")",
  "finish": "stop",
  "error": null,
  "warnings": 0,
- "inputTokens": 10666,
- "outputTokens": 482,
- "firstTextMs": 474,
- "totalMs": 1934,
- "usd": 0.0044047999999999995
+ "inputTokens": 10680,
+ "outputTokens": 225,
+ "firstTextMs": 554,
+ "totalMs": 1281,
+ "usd": 0.0037665
 }

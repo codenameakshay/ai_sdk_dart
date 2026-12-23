@@ -1,14 +1,14 @@
 {
  "question": "q22",
  "model": "claude-haiku-5-5",
- "askedAt": "2026-12-23T06:05:13.527087Z",
- "text": "root = Col([title, intro, photo, steps, safety])\ntitle = Title(\"Learning to swim at 40\", \"xl\")\nintro = Text(\"Plenty of adults learn to swim, and most become comfortable in a few months of weekly practice. Your first goal is simply to feel relaxed in water and move safely.\")\nphoto = SearchImage(\"adult beginner swimming lesson pool\", 1.6, \"lg\")\nsteps = Markdown(\"**How to start**\\n\\n1. **Book adult beginner lessons.** Search for \\\"adult learn to swim\\\" at a local pool or leisure centre. A few lessons with a patient instructor will do more than months of guessing.\\n2. **Get comfortable with your face in the water.** Blow bubbles, hold the pool wall, and practise going under for a second or two.\\n3. **Learn to float.** Try a front float and a back float, holding a kickboard or letting an instructor support you.\\n4. **Learn to breathe.** Exhale slowly underwater, then turn your head to the side to inhale while you glide.\\n5. **Add kicking and arms.** Kick with a board, then start freestyle or breaststroke with short 10 to 25 metre swims.\\n6. **Practise little and often.** Two or three sessions a week, with rest between lengths, builds skill faster than long, tiring sessions.\")\nsafety = Quote(\"Always swim where a lifeguard is on duty, and don't swim alone until you can float and move to the side of the pool. If you have a heart, ear or breathing condition, check with your doctor first.\", \"Water safety basics\")",
+ "askedAt": "2026-12-23T11:41:52.299218Z",
+ "text": "root = Col([title, intro, photo, steps, tip])\ntitle = Title(\"Learning to swim as an adult\", \"xl\")\nintro = Text(\"Lots of adults learn from scratch, and 40 is a very good age to start. With regular practice, most beginners can swim a width or two within a few weeks to a few months.\")\nphoto = SearchImage(\"adult beginner swimming lesson pool\", 1.5, \"lg\")\nsteps = Markdown(\"### Your first steps\\n1. **Find an adult beginner class.** Search for 'adult learn to swim' at a local pool or leisure centre. Small, patient classes suit adults well.\\n2. **Get comfortable in the water.** Walk across the shallow end, put your face in, blow bubbles, and practise floating on your front and back.\\n3. **Learn to breathe.** Breathe out slowly into the water, then turn your head to the side to breathe in. This is the most important skill in front crawl.\\n4. **Practise kicking.** Hold a kickboard and kick from the hips with straight legs.\\n5. **Add arms, then distance.** Combine breathing, kicking and arm strokes, then add a few metres each session.\")\ntip = Quote(\"Never practise alone while you are learning. Stay where you can stand or hold the side, and always swim near a lifeguard.\", \"Water safety basics\")",
  "finish": "stop",
  "error": null,
  "warnings": 0,
- "inputTokens": 14211,
- "outputTokens": 1279,
- "firstTextMs": 4709,
- "totalMs": 7267,
- "usd": 0.0020606000000000005
+ "inputTokens": 14224,
+ "outputTokens": 1201,
+ "firstTextMs": 4894,
+ "totalMs": 6658,
+ "usd": 0.0020229000000000002
 }

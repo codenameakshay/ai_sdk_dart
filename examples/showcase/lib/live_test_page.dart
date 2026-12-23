@@ -61,11 +61,12 @@ class _LiveTestPageState extends State<LiveTestPage> {
                   children: [
                     Text(
                       'A separate test asked both models '
-                      '${test.questions.length} questions, once each, with '
-                      'the default instructions of the package. These are the '
-                      'answers as they came, also the bad ones. An '
-                      "answer can use today's date, so it can look different "
-                      'on another day.',
+                      '${test.questions.length} questions in two runs, with '
+                      'the default instructions of the package. After the '
+                      'first run, we fixed the faults of the package that it '
+                      'had shown. These are the answers of the second run as '
+                      'they came, also the bad ones. An answer can use '
+                      "today's date, so it can look different on another day.",
                       style: muted,
                     ),
                     const SizedBox(height: 16),
@@ -79,7 +80,8 @@ class _LiveTestPageState extends State<LiveTestPage> {
                     const SizedBox(height: 12),
                     Text(
                       '${_model.label}: $passed of ${test.questions.length} '
-                      'passed the automatic checks.',
+                      'passed the automatic checks. In the first run, '
+                      '${test.passedInFirstRun(_model)} did.',
                       style: theme.textTheme.titleSmall,
                     ),
                     const SizedBox(height: 4),
@@ -347,14 +349,14 @@ class _Facts extends StatelessWidget {
     return PageComplete(
       child: Text(
         [
-          '${answer.modelId}, the only try. First text after '
+          '${answer.modelId}, the only try in this run. First text after '
               '${seconds(answer.firstText)} s, all of it after '
               '${seconds(answer.total)} s.',
           failed.isEmpty
               ? 'The automatic checks found no mistake in the program. They '
                     "can't tell whether the answer is right."
               : 'It failed these automatic checks: '
-                    '${failed.join(', ').toLowerCase()}.',
+                    '${failed.map((name) => '“$name”').join(', ')}.',
           for (final MapEntry(key: name, value: part) in _notShown.entries)
             if (has(part)) 'It also has $name, which this demo does not show.',
           if (has(RegExp(r'@(Today|Now)\(')))

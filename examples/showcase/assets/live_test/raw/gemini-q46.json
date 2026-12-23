@@ -1,14 +1,14 @@
 {
  "question": "q46",
  "model": "gemini-3.5-flash-lite",
- "askedAt": "2026-12-23T06:04:17.513319Z",
- "text": "root = Col([head, answer, details])\nhead = Title(\"Capital of Australia\", \"xl\")\nanswer = Card([Row([Icon(\"map-pin\", \"lg\", \"info\"), Col([Title(\"Canberra\", \"lg\"), Text(\"Canberra is the federal capital city of Australia.\", \"md\")], 2)], 4)], \"soft\")\ndetails = Markdown(\"Unlike many other countries where the largest city is also the capital, Australia's capital was purpose-built following a federation agreement between Sydney and Melbourne. Located in the Australian Capital Territory (ACT), it was designed by Walter Burley Griffin and Marion Mahony Griffin.\")",
+ "askedAt": "2026-12-23T11:41:40.121058Z",
+ "text": "root = Col([title, answerBox, detailsCard])\ntitle = Title(\"Capital of Australia\", \"xl\")\nanswerBox = Card([Row([Icon(\"map-pin\", \"lg\", \"info\"), Col([Title(\"Canberra\", \"lg\"), Text(\"Canberra is the capital city of Australia.\", \"md\")], 1)], 3)], \"soft\")\ndetailsCard = Card([Title(\"Quick Facts\", \"md\"), Row([Badge(\"Population: ~450,000\"), Badge(\"Founded: 1913\"), Badge(\"Territory: ACT\")], 2, null, null, true), Text(\"Unlike many countries whose largest cities are also their capitals, Canberra was purpose-built as a compromise between rivals Sydney and Melbourne.\")], 2)",
  "finish": "stop",
  "error": null,
  "warnings": 0,
- "inputTokens": 10660,
- "outputTokens": 133,
- "firstTextMs": 823,
- "totalMs": 1341,
- "usd": 0.0035305
+ "inputTokens": 10674,
+ "outputTokens": 163,
+ "firstTextMs": 940,
+ "totalMs": 1399,
+ "usd": 0.0036097
 }

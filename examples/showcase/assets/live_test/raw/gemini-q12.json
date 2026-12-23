@@ -1,14 +1,14 @@
 {
  "question": "q12",
  "model": "gemini-3.5-flash-lite",
- "askedAt": "2026-12-23T06:04:38.944879Z",
- "text": "root = Col([head, summaryCard, paceCard, breakdownCard, adviceCard])\n\n$weight = 70\n$pace = 4.8\n$hours = 1.0\n\nhead = Col([Title(\"Walking Calorie Burn Calculator\", \"xl\"), Text(\"Calorie burn depends heavily on your weight, walking speed, and duration. For a **\" + $weight + \" kg** person, here is what you can expect.\", \"md\", \"muted\")], 2)\n\nsummaryCard = Card([Row([Box([Icon(\"flame\", \"xl\", \"danger\")], null, null, 4, \"surface\", \"full\"), Col([Caption(\"Estimated Total Burn\"), Title(@Round(@Sum(@Each(paces, \"p\", @Round(p.met * 3.5 * $weight / 200 * 60 * $hours)))) + \" kcal\", \"2xl\"), Text(\"Based on \" + $hours + \" hour(s) at \" + $pace + \" km/h\", \"sm\", \"muted\")], 1)], 4, \"center\")], \"soft\", 4)\n\npaceCard = Card([Title(\"Adjust Your Walk\", \"md\"), Row([Input($weight, \"Weight (kg)\", \"number\"), Input($hours, \"Duration (hours)\", \"number\")], 4), Select($pace, [{value: 4.0, label: \"Casual / Strolling (4.0 km/h)\"}, {value: 4.8, label: \"Brisk Walking (4.8 km/h)\"}, {value: 5.6, label: \"Very Brisk / Power Walking (5.6 km/h)\"}], \"Walking Pace\")], 4, 3)\n\nbreakdownCard = Card([Title(\"Pace Comparison (for \" + $hours + \" hour)\", \"md\"), Chart(\"bar\", @Each(paces, \"p\", {pace: p.name, calories: @Round(p.met * 3.5 * $weight / 200 * 60 * $hours)}), \"pace\", [\"calories\"], \"number\")], \"outline\", 4, 3)\n\nadviceCard = Card([Title(\"Tips to Burn More Calories\", \"md\"), List([ListItem(\"Add Inclines\", \"Walking uphill or on a treadmill incline increases your MET value and muscle engagement.\"), ListItem(\"Use Walking Poles\", \"Nordic walking engages your upper body, boosting calorie burn by up to 20%.\"), ListItem(\"Intervals\", \"Alternate between 3 minutes of brisk walking and 1 minute of a slower recovery pace.\")], \"bullet\")], \"outline\", 4, 3)\n\npaces = [{name: \"Casual (4.0 km/h)\", met: 3.0}, {name: \"Brisk (4.8 km/h)\", met: 3.5}, {name: \"Very Brisk (5.6 km/h)\", met: 4.3}, {name: \"Power Walk (6.4 km/h)\", met: 5.0}]",
+ "askedAt": "2026-12-23T11:41:13.037812Z",
+ "text": "root = Col([header, calculator, tips])\n\n$weight = 70\n$hours = 1.0\n$speed = 4.5\n\nmet_values = [{speed: 3.5, label: \"Slow stroll (3.5 km/h)\", met: 2.8}, {speed: 4.5, label: \"Moderate walk (4.5 km/h)\", met: 3.5}, {speed: 5.5, label: \"Brisk walk (5.5 km/h)\", met: 4.3}, {speed: 6.5, label: \"Very brisk walk (6.5 km/h)\", met: 5.0}]\n\ncurrent_met = @Find(met_values, \"speed\", $speed)\nmet_val = current_met.met\ncalories_burned = @Round($met_val * $weight * $hours)\ncalories_per_minute = @Round(calories_burned / (@Round($hours * 60)), 1)\n\nheader = Col([Title(\"Walking Calorie Calculator\", \"xl\"), Text(\"Walking is a fantastic way to stay active. Calorie burn depends on your weight, walking speed, and duration. For your weight of **70 kg**, here is the breakdown.\")], 2)\n\ncalculator = Card([Title(\"Calculate Your Burn\", \"md\"), Form([Slider($weight, 40, 150, 1, \"Your Weight\", \"kg\"), Slider($hours, 0.25, 4.0, 0.25, \"Duration\", \" hours\"), Select($speed, [{value: 3.5, label: \"Slow (3.5 km/h)\"}, {value: 4.5, label: \"Moderate (4.5 km/h)\"}, {value: 5.5, label: \"Brisk (5.5 km/h)\"}, {value: 6.5, label: \"Very Brisk (6.5 km/h)\"}], \"Walking Speed\")]), Divider(), Row([Box([Caption(\"Total Burned\"), Title(calories_burned + \" kcal\", \"2xl\", \"primary\")], 1), Box([Caption(\"Per Minute\"), Title(calories_per_minute + \" kcal\", \"xl\", \"muted\")], 1)], 4, \"between\")], \"soft\")\n\ntips = Col([Title(\"Speed Comparison for 70 kg\", \"lg\"), Text(\"See how different paces affect your hourly calorie burn:\"), Table([\"Pace\", \"Speed\", \"MET\", \"Calories / Hour\"], @Each(met_values, \"m\", [m.label, m.speed + \" km/h\", m.met, @Round(m.met * $weight) + \" kcal\"]))], 2)",
  "finish": "stop",
  "error": null,
  "warnings": 0,
- "inputTokens": 10671,
- "outputTokens": 653,
- "firstTextMs": 816,
- "totalMs": 2638,
- "usd": 0.004833799999999999
+ "inputTokens": 10685,
+ "outputTokens": 603,
+ "firstTextMs": 759,
+ "totalMs": 2358,
+ "usd": 0.004713
 }

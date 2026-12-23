@@ -1,14 +1,14 @@
 {
  "question": "q48",
  "model": "claude-haiku-5-5",
- "askedAt": "2026-12-23T06:06:04.741283Z",
- "text": "root = Col([title, answer, note])\ntitle = Title(\"Use “affect”\", \"lg\")\nanswer = Text(\"The correct word is **affect**, a verb meaning to influence something: *The rain will affect the match.*\")\nnote = Quote(\"“Effect” is usually a noun, as in “the effect of the rain.” It is a verb only in the less common sense of “to bring about,” as in “effect change.”\")",
+ "askedAt": "2026-12-23T11:42:42.078286Z",
+ "text": "root = Col([answer, reason])\nanswer = Title(\"Use “affect”\", \"md\")\nreason = Text(\"**Affect** is a verb meaning *to influence or have an impact on something*, so: *The rain will **affect** the match.* **Effect** is usually a noun (*the effect of the rain*), so it doesn't fit this sentence.\")",
  "finish": "stop",
  "error": null,
  "warnings": 0,
- "inputTokens": 14220,
- "outputTokens": 386,
- "firstTextMs": 2334,
- "totalMs": 2754,
- "usd": 0.001615
+ "inputTokens": 14233,
+ "outputTokens": 426,
+ "firstTextMs": 2745,
+ "totalMs": 3216,
+ "usd": 0.0016363000000000003
 }

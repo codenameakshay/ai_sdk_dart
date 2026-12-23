@@ -1,14 +1,14 @@
 {
  "question": "q10",
  "model": "claude-haiku-5-5",
- "askedAt": "2026-12-23T06:04:49.922998Z",
- "text": "root = Col([title, intro, converter, table])\n$celsius = 180\ntitle = Title(\"180 °C is 356 °F\", \"lg\")\nintro = Text(\"That's a common oven setting for cakes, cookies and most American recipes.\", \"sm\", \"muted\")\ninput = Input($celsius, \"Celsius\", \"number\", \"Degrees C\")\nresult = Title(@Format(@Convert(@Default($celsius, 0), \"c\", \"f\"), \"number\", 0) + \" °F\", \"2xl\")\nconverter = Card([input, result], \"soft\")\ntemps = [150, 160, 170, 180, 190, 200, 220]\nrows = @Each(temps, \"t\", [t + \" °C\", @Format(@Convert(t, \"c\", \"f\"), \"number\", 0) + \" °F\"])\ntable = Table([\"Celsius\", \"Fahrenheit\"], rows)",
+ "askedAt": "2026-12-23T11:41:25.408755Z",
+ "text": "root = Col([title, intro, converter])\n$celsius = 180\nfahr = @Round($celsius * 9 / 5 + 32)\ntitle = Title($celsius + \" °C is \" + fahr + \" °F\", \"lg\")\nintro = Text(\"Common American oven settings: 350 °F is about 175 °C, and 375 °F is about 190 °C.\")\nfield = Input($celsius, \"Celsius\", \"number\", \"Enter °C\")\nconverter = Card([field, Caption(\"Fahrenheit\"), Text(fahr + \" °F\", \"lg\", null, \"semibold\")])",
  "finish": "stop",
  "error": null,
  "warnings": 0,
- "inputTokens": 14226,
- "outputTokens": 1336,
- "firstTextMs": 6038,
- "totalMs": 6788,
- "usd": 0.0020906
+ "inputTokens": 14239,
+ "outputTokens": 921,
+ "firstTextMs": 4190,
+ "totalMs": 4747,
+ "usd": 0.0018844
 }

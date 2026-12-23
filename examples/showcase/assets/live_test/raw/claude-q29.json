@@ -1,14 +1,14 @@
 {
  "question": "q29",
  "model": "claude-haiku-5-5",
- "askedAt": "2026-12-23T06:05:32.341104Z",
- "text": "root = Col([title, intro, diagram, steps, facts])\ntitle = Title(\"How a heat pump works\", \"xl\")\nintro = Text(\"A heat pump **moves** heat instead of making it. It takes warmth from outside air, ground or water and carries it indoors, using a refrigerant that boils at very low temperatures.\")\ndiagram = Svg([Rect(16, 40, 72, 80, \"surface\", \"ink\", 2), SvgText(\"Outdoor coil\", 52, 84, 11, \"ink\", \"middle\"), Rect(152, 40, 72, 80, \"surface\", \"ink\", 2), SvgText(\"Indoor coil\", 188, 84, 11, \"ink\", \"middle\"), Line(88, 62, 152, 62, \"danger\", 2), Polygon(\"152,62 144,57 144,67\", \"danger\"), Line(152, 98, 88, 98, \"info\", 2), Polygon(\"88,98 96,93 96,103\", \"info\"), SvgText(\"Warm refrigerant\", 120, 54, 10, \"danger\", \"middle\"), SvgText(\"Cool refrigerant\", 120, 116, 10, \"info\", \"middle\"), SvgText(\"Heat from outside air\", 52, 30, 10, \"muted\", \"middle\")], \"0 0 240 160\")\nsteps = List([\"**Evaporate:** Outdoor liquid refrigerant absorbs heat from the air and turns into a gas, even when it is freezing outside.\", \"**Compress:** A compressor squeezes the gas, which raises its temperature well above room temperature.\", \"**Condense:** The hot gas flows through the indoor coil, gives up its heat to your home and turns back into a liquid.\", \"**Expand:** The liquid passes through a valve, its pressure drops and it cools, ready to absorb heat again.\"], \"number\")\nfacts = Row([Badge(\"About 2 to 4 kWh of heat per kWh of electricity\", \"success\"), Badge(\"Cold-climate models work below -15 °C\", \"info\"), Badge(\"Runs on electricity\", \"warning\")], 2, null, null, true)",
+ "askedAt": "2026-12-23T11:42:09.291259Z",
+ "text": "root = Col([title, intro, diagram, steps, tip])\ntitle = Title(\"How a heat pump works\", \"xl\")\nintro = Text(\"A heat pump doesn't make heat. It **moves** heat from the outside air into your home, using a refrigerant that cycles between liquid and gas.\")\ndiagram = Svg([Rect(10, 40, 70, 80, \"surface\", \"ink\", 2), Rect(160, 40, 70, 80, \"surface\", \"ink\", 2), SvgText(\"Outdoor unit\", 45, 32, 11, \"muted\", \"middle\"), SvgText(\"Indoor unit\", 195, 32, 11, \"muted\", \"middle\"), Line(80, 70, 160, 70, \"chart1\", 3), Polygon(\"152,64 162,70 152,76\", \"chart1\"), SvgText(\"Warm gas\", 120, 62, 11, \"chart1\", \"middle\"), Line(160, 100, 80, 100, \"info\", 3), Polygon(\"88,94 78,100 88,106\", \"info\"), SvgText(\"Cool liquid\", 120, 118, 11, \"info\", \"middle\"), SvgText(\"Heat in\", 45, 90, 11, \"ink\", \"middle\"), SvgText(\"Heat out\", 195, 90, 11, \"ink\", \"middle\"), Circle(45, 140, 6, \"warning\"), SvgText(\"Outside air\", 45, 156, 10, \"muted\", \"middle\")], \"0 0 240 165\")\nsteps = List([ListItem(\"Evaporate\", \"Liquid refrigerant outside absorbs heat from the air and boils into gas, even when it is cold.\"), ListItem(\"Compress\", \"A compressor squeezes the gas, raising its pressure and temperature.\"), ListItem(\"Condense\", \"The hot gas releases its heat indoors through a coil and turns back into liquid.\"), ListItem(\"Expand\", \"An expansion valve drops the pressure, so the liquid gets colder and the cycle starts again.\")], \"number\")\ntip = Quote(\"A heat pump typically delivers 2 to 4 units of heat for every unit of electricity it uses. That ratio is its COP (coefficient of performance).\", \"Efficiency\")",
  "finish": "stop",
  "error": null,
  "warnings": 0,
- "inputTokens": 14201,
- "outputTokens": 1890,
- "firstTextMs": 6409,
- "totalMs": 8784,
- "usd": 0.0023651
+ "inputTokens": 14214,
+ "outputTokens": 1880,
+ "firstTextMs": 6287,
+ "totalMs": 8458,
+ "usd": 0.0023614
 }

@@ -1,14 +1,14 @@
 {
  "question": "q16",
  "model": "claude-haiku-5-5",
- "askedAt": "2026-12-23T06:04:56.823935Z",
- "text": "```\nroot = Col([title, intro, options, tip])\ntitle = Title(\"Bedtime for a 6:15 wake-up\", \"lg\")\nintro = Text(\"Most adults need 7.5 to 9 hours of sleep. Sleep runs in cycles of about 90 minutes, so waking at the end of one feels easier. Allow about 15 minutes to fall asleep.\")\nopt1 = Card([Title(\"9:30 PM\", \"md\"), Caption(\"6 full cycles, 9 hours in bed\")], \"soft\")\nopt2 = Card([Title(\"10:30 PM\", \"md\"), Caption(\"5 full cycles, 7.5 hours in bed\")], \"soft\")\nopt3 = Card([Title(\"12:00 AM\", \"md\"), Caption(\"4 full cycles, the minimum\")], \"soft\")\noptions = Grid([opt1, opt2, opt3], 3, 150, 3)\ntip = Text(\"For most people, **10:30 PM** is the best balance of rest and a full night's sleep.\", \"sm\", \"muted\")\n```",
+ "askedAt": "2026-12-23T11:41:36.782519Z",
+ "text": "root = Col([Title(\"Bedtime for a 6:15 wake-up\", \"lg\"), Markdown(\"Most adults need **7 to 9 hours** of sleep. Allow about 15 minutes to fall asleep, and aim for a bedtime that gives you full sleep cycles of roughly 90 minutes:\\n\\n- **10:30 pm**: about 7.5 hours of sleep, a good target\\n- **11:00 pm**: about 7 hours, the minimum for most adults\\n- **9:30 pm**: about 8.5 hours, if you need extra rest\\n\\nIf you wake up groggy at 6:15, try going to bed 15 minutes earlier each night until you feel rested.\")])",
  "finish": "stop",
  "error": null,
  "warnings": 0,
- "inputTokens": 14212,
- "outputTokens": 1483,
- "firstTextMs": 5745,
- "totalMs": 6859,
- "usd": 0.0021626999999999996
+ "inputTokens": 14225,
+ "outputTokens": 976,
+ "firstTextMs": 3858,
+ "totalMs": 4746,
+ "usd": 0.0019105
 }

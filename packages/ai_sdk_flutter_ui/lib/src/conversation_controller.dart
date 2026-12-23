@@ -584,7 +584,7 @@ class ConversationChatController extends ChatController {
 
   void _refreshFromSnapshot() {
     if (isDisposed) return;
-    final assistant = _currentAssistant(_snapshot);
+    final assistant = _shownAssistant();
     if (_conversationError != null) {
       _conversationStatus = ChatStatus.error;
     } else if (_sending && (_awaitingBackendSnapshot || assistant == null)) {
@@ -606,8 +606,21 @@ class ConversationChatController extends ChatController {
     notifyListenersSafely(immediate: true, status: true, content: true);
   }
 
+  /// The answer of the current turn, or null once a new message has replaced it.
+  ///
+  /// A remote backend publishes a new message only with the first part of its
+  /// answer. Until then the snapshot ends with the earlier turn, whose question
+  /// can no longer be answered.
+  ConversationMessage? _shownAssistant() {
+    final backend = conversationController.backend;
+    return backend is RemoteConversationBackend &&
+            _currentAssistant(backend.conversation) == null
+        ? null
+        : _currentAssistant(_snapshot);
+  }
+
   List<LanguageModelV4ToolApprovalRequestPart> _pendingApprovals() {
-    final assistant = _currentAssistant(_snapshot);
+    final assistant = _shownAssistant();
     if (assistant == null) return const [];
     final calls = {
       for (final part in assistant.parts.whereType<ToolCallPart>())

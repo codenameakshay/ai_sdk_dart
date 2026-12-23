@@ -166,6 +166,24 @@ void main() {
       await until(ChatStatus.ready);
     });
 
+    for (final (name, end) in <(String, Future<void> Function(_Request)?)>[
+      ('while the new message waits for its answer', null),
+      ('after a stop before the answer', (_) => chat.stop()),
+    ]) {
+      test('of an earlier turn is not offered $name', () async {
+        open([_user('u', 'Delete it'), _waiting('a', 'c')]);
+        unawaited(chat.sendText('Never mind'));
+        final sent = await request(1);
+        await end?.call(sent);
+        expect(chat.pendingApprovalRequests, isEmpty);
+        expect(
+          chat.status,
+          end == null ? ChatStatus.submitted : ChatStatus.ready,
+        );
+        expect(chat.error, isNull);
+      });
+    }
+
     test('of an earlier turn does not block a later one', () async {
       open([
         _user('u', 'Delete it'),

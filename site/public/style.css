@@ -335,6 +335,7 @@ footer ul {
 
 footer a {
   display: inline-block;
+  overflow-wrap: anywhere;
   padding: 0.6rem 0;
 }
 

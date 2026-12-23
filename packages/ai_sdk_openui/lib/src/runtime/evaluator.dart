@@ -35,7 +35,7 @@ final class ActionPlan implements JsFields {
     this.steps, {
     this.source,
     this.calls = const [],
-    this.inEach = false,
+    this.eachLists = const [],
   });
   final List<ActionStep> steps;
 
@@ -45,8 +45,11 @@ final class ActionPlan implements JsFields {
   /// The call behind each of [steps]; null for a step read from data.
   final List<Ast?> calls;
 
+  /// The lists of the `@Each` loops around the plan's control.
+  final List<Ast> eachLists;
+
   /// Whether an `@Each` around the plan's control repeats it.
-  final bool inEach;
+  bool get inEach => eachLists.isNotEmpty;
   static const empty = ActionPlan([]);
 
   @override
@@ -187,7 +190,7 @@ final class EvaluationContext {
     this.reportError,
     this.locale,
     this.nodes,
-    this.inEach = false,
+    this.eachLists = const [],
   });
 
   final Object? Function(String name) getState;
@@ -205,8 +208,8 @@ final class EvaluationContext {
   /// Caps the components this evaluation builds; null for no cap.
   final NodeBudget? nodes;
 
-  /// Whether this evaluates an `@Each` template.
-  final bool inEach;
+  /// The lists of the `@Each` loops whose template this evaluates.
+  final List<Ast> eachLists;
 
   EvaluationContext copyWith({
     Object? Function(String name)? getState,
@@ -214,7 +217,7 @@ final class EvaluationContext {
     Map<String, Object?>? extraScope,
     void Function(String message)? reportError,
     NodeBudget? nodes,
-    bool? inEach,
+    List<Ast>? eachLists,
   }) => EvaluationContext(
     getState: getState ?? this.getState,
     resolveRef: resolveRef ?? this.resolveRef,
@@ -224,7 +227,7 @@ final class EvaluationContext {
     reportError: reportError ?? this.reportError,
     locale: locale,
     nodes: nodes ?? this.nodes,
-    inEach: inEach ?? this.inEach,
+    eachLists: eachLists ?? this.eachLists,
   );
 }
 
@@ -497,11 +500,16 @@ ActionPlan _flatten(
           : List.filled(own.length, null),
     );
   }
-  return ActionPlan(steps, source: source, calls: calls, inEach: ctx.inEach);
+  return ActionPlan(
+    steps,
+    source: source,
+    calls: calls,
+    eachLists: ctx.eachLists,
+  );
 }
 
 ActionPlan _single(ActionStep step, CompNode call, EvaluationContext ctx) =>
-    ActionPlan([step], source: call, calls: [call], inEach: ctx.inEach);
+    ActionPlan([step], source: call, calls: [call], eachLists: ctx.eachLists);
 
 /// [step] with [params] in place of its own, or null when the action's schema
 /// does not accept them.
@@ -642,7 +650,7 @@ List<Object?> _evaluateEach(
         final before = ctx.nodes?.spent;
         final childCtx = ctx.copyWith(
           resolveRef: (ref) => ref == varName ? item : ctx.resolveRef(ref),
-          inEach: true,
+          eachLists: [...ctx.eachLists, args[0]],
         );
         final result = evaluate(
           substituteRef(args[2], varName, item),

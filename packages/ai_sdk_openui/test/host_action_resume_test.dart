@@ -842,6 +842,135 @@ void main() {
       }
     });
 
+    group('of a failed plan has no value from a host record', () {
+      final records = [
+        BoundRecord('bill', {
+          'total': 424242,
+          'items': [
+            {'id': 'r1', 'amount': 424242},
+          ],
+        }),
+      ];
+      // Fills $t from the record, as a control the user tapped earlier.
+      const fill =
+          r'$t = 0'
+          '\n'
+          'root = Out([a, b])\n'
+          r'a = Out(1, Action([@Set($t, $bill.total)]))'
+          '\n';
+      final programs = {
+        'read directly':
+            r'root = Out(1, Action([@Order(), @Pay($bill.total)]))',
+        'read through a statement':
+            r't = $bill.total'
+            '\n'
+            r'root = Out(1, Action([@Order(), @Pay(t)]))',
+        'read through a Query argument':
+            r'q = Query("echo", {v: $bill.total}, {v: 0})'
+            '\n'
+            r'root = Out(1, Action([@Order(), @Pay(q.v)]))',
+        'looped over around the control':
+            r'root = Out(@Each($bill.items, "i", Out(i.id, Action([@Order(), @Pay(i.amount)]))))',
+        'looped over inside the action':
+            r'root = Out(1, Action(@Each($bill.items, "i", @Pay(i.amount))))',
+        'read through a \$variable the plan clears':
+            '${fill}b = Out(2, Action([@Order(), @Set(\$t, 0), @Pay(\$t)]))',
+      };
+      programs.forEach((name, program) {
+        test(name, () async {
+          final host = _Host(failures: 9);
+          final tools = [
+            OpenUiTool(name: 'echo', call: (args) async => {'v': args['v']}),
+          ];
+          final s = host.open(program, records: records, tools: tools);
+          await pumpEventQueue();
+          final filled = program.startsWith(fill);
+          final orders = program.contains('@Order') ? 1 : 0;
+          final index = filled
+              ? 2
+              : name == 'looped over around the control'
+              ? 1
+              : 0;
+          if (filled) await _tap(s, index: 1, node: 'a');
+          await _tap(s, index: index);
+          final first = host.named('Pay').single;
+          expect(first.params, {'amount': 424242});
+          expect(_status(s, index: index).phase, ActionPhase.failed);
+          expect(jsonEncode(s.state), isNot(contains('424242')));
+
+          await _tap(s, index: index);
+          expect(host.named('Order'), hasLength(orders));
+          expect(host.named('Pay').last.params, first.params);
+          expect(host.named('Pay').last.idempotencyKey, first.idempotencyKey);
+
+          if (filled) return;
+          final restored = host.open(
+            program,
+            state: _saved(s),
+            records: records,
+            tools: tools,
+          );
+          await pumpEventQueue();
+          expect(_status(restored, index: index).phase, ActionPhase.failed);
+          await _tap(restored, index: index);
+          expect(host.named('Order'), hasLength(orders));
+          expect(host.named('Pay').last.params, first.params);
+          expect(host.named('Pay').last.idempotencyKey, first.idempotencyKey);
+          expect(jsonEncode(restored.state), isNot(contains('424242')));
+        });
+      });
+    });
+
+    test('of a step that reads a record and the clock gives a new write after '
+        'a restore', () async {
+      var now = DateTime.utc(2026, 12, 23, 10);
+      final host = _Host(failures: 9);
+      const program =
+          r'root = Out(1, Action([@Order(), @Pay($bill.total, @Now())]))';
+      final records = [
+        BoundRecord('bill', {'total': 5}),
+      ];
+      final s = host.open(program, records: records, clock: () => now);
+      await _tap(s);
+      now = now.add(const Duration(minutes: 3));
+      s.update('$program\n', streaming: false);
+      await _tap(s);
+      final [first, second] = host.named('Pay').toList();
+      expect(second.params, first.params);
+      expect(second.idempotencyKey, first.idempotencyKey);
+
+      final restored = host.open(
+        program,
+        state: _saved(s),
+        records: records,
+        clock: () => now,
+      );
+      final status = _status(restored);
+      expect(status.phase, ActionPhase.idle);
+      await _tap(restored);
+      final last = host.named('Pay').last;
+      expect(host.named('Order'), hasLength(1));
+      expect(last.params['at'], isNot(first.params['at']));
+      expect(last.idempotencyKey, status.idempotencyKey);
+      expect(last.idempotencyKey, isNot(first.idempotencyKey));
+    });
+
+    test('cannot give a param read from a record another value', () async {
+      final host = _Host(failures: 9);
+      const program = r'root = Out(1, Action([@Pay($bill.total)]))';
+      final records = [
+        BoundRecord('bill', {'total': 100}),
+      ];
+      final before = host.open(program, records: records);
+      await _tap(before);
+      final forged = _saved(before);
+      final retries = (forged['__openui_actions']! as Map)['__retries'] as Map;
+      (retries.values.single as Map)['params'] = {'amount': 1};
+      final s = host.open(program, records: records, state: forged);
+      await _tap(s);
+      expect(host.calls.last.params, {'amount': 100});
+    });
+
     test('cannot give a bound-only param another value', () async {
       final host = _Host();
       const program = r'root = Out(1, Action([@PayBound($bill.total)]))';

@@ -528,7 +528,6 @@ final class OpenUiSession {
         // A model can write a message's saved state, so it must not stand in
         // for a host's record.
         retry.before.removeWhere((name, _) => _bound.containsKey(name));
-        if (_sendsBoundOnly(retry)) retry.params = null;
         _retries['$key'] = retry;
       }
     }
@@ -584,11 +583,7 @@ final class OpenUiSession {
             if (_retries.isNotEmpty)
               _planRetriesStateKey: {
                 for (final MapEntry(:key, :value) in _retries.entries)
-                  key: {
-                    for (final e in value.toJson().entries)
-                      if (e.key != 'params' || !_sendsBoundOnly(value))
-                        e.key: e.value,
-                  },
+                  key: value.toJson(),
               },
           },
         });
@@ -956,21 +951,15 @@ final class OpenUiSession {
     return '${_nameOf(step)}:$hash';
   }
 
-  /// The hash of each `$variable` step [i] reads, also through a Query or a
-  /// Mutation it refers to.
-  Map<String, String> _inputsOf(
-    ActionPlan plan,
-    int i,
-    Object? Function(String name) read,
-  ) {
-    final inputs = <String, String>{};
+  /// The `$variables` and records that [nodes] read, also through a Query or a
+  /// Mutation they refer to.
+  Set<String> _refsOf(Iterable<Ast?> nodes) {
+    final names = <String>{};
     final seen = <String>{};
     void visit(Ast? node) {
       if (node == null) return;
       walkAst(node, (n) {
-        if (n is StateRefNode) {
-          inputs[n.name] = actionBaseKey('', n.name, {'value': read(n.name)});
-        }
+        if (n is StateRefNode) names.add(n.name);
         if (n is! RuntimeRefNode || !seen.add(n.name)) return;
         for (final q in _result?.queryStatements ?? const []) {
           if (q.statementId != n.name) continue;
@@ -986,8 +975,41 @@ final class OpenUiSession {
       });
     }
 
-    visit(i < plan.calls.length ? plan.calls[i] : null);
-    return inputs;
+    nodes.forEach(visit);
+    return names;
+  }
+
+  /// The hash of each `$variable` step [i] reads.
+  Map<String, String> _inputsOf(
+    ActionPlan plan,
+    int i,
+    Object? Function(String name) read,
+  ) => {
+    for (final name in _refsOf([plan.calls.elementAtOrNull(i)]))
+      name: actionBaseKey('', name, {'value': read(name)}),
+  };
+
+  /// The `$variables` a `@Set` filled from a host's record.
+  final Set<String> _recordVariables = {};
+
+  /// Whether [node] of [plan] can hold a value from a host's record. A loop
+  /// variable is a literal by now, so the plan's `@Each` lists count too.
+  bool _readsRecord(ActionPlan plan, Ast? node, PlanRetry? retry) {
+    if (_bound.isEmpty) return false;
+    final lists = <Ast>[...plan.eachLists];
+    if (plan.source case final source?) {
+      walkAst(source, (n) {
+        if (n is CompNode && n.name == 'Each' && n.args.isNotEmpty) {
+          lists.add(n.args.first);
+        }
+      });
+    }
+    return _refsOf([node, ...lists]).any(
+      (name) =>
+          _bound.containsKey(name) ||
+          _recordVariables.contains(name) ||
+          (retry?.beforeFromRecord.contains(name) ?? false),
+    );
   }
 
   /// Reads `$variables` as they were before a stopped plan's own steps wrote
@@ -1004,12 +1026,19 @@ final class OpenUiSession {
     Object? value, {
     PlanRetry? by,
     bool pristine = false,
+    bool fromRecord = false,
   }) {
     var corrected = false;
     for (final retry in _retries.values) {
       if (identical(retry, by) || !retry.before.containsKey(name)) continue;
       retry.before.remove(name);
+      retry.beforeFromRecord.remove(name);
       corrected = true;
+    }
+    if (fromRecord) {
+      _recordVariables.add(name);
+    } else {
+      _recordVariables.remove(name);
     }
     final had = _store.get(name);
     _store.set(name, value, pristine: pristine);
@@ -1029,7 +1058,7 @@ final class OpenUiSession {
                   i < from.bases.length ? from.bases[i] : null,
               ],
         before: from?.before,
-      );
+      )..beforeFromRecord.addAll(from?.beforeFromRecord ?? const {});
 
   /// Notes that step [i] of [plan] starts, and with what.
   void _startStep(PlanRetry retry, ActionPlan plan, int i) {
@@ -1040,12 +1069,10 @@ final class OpenUiSession {
           ? Js.normalize((step as CustomStep).params, json: true)!
                 as Map<String, Object?>
           : null
-      ..inputs = _inputsOf(plan, i, _readBefore(retry));
+      ..inputs = _inputsOf(plan, i, _readBefore(retry))
+      ..readsRecord = _readsRecord(plan, plan.calls.elementAtOrNull(i), retry);
     retry.bases[i] = _isHandled(step) ? _stepBase(step as CustomStep) : null;
   }
-
-  bool _sendsBoundOnly(PlanRetry retry) =>
-      hasBoundOnly(_context.actions[PlanRetry.nameOf(retry.calls[retry.at])]);
 
   Object? _plansOf;
   List<ActionPlan> _shown = const [];
@@ -1178,31 +1205,36 @@ final class OpenUiSession {
     final step = next.steps[cursor];
     final call = _callOf(next, cursor);
     if (_nameOf(step) != PlanRetry.nameOf(retry.calls[cursor])) return null;
-    final sent = retry.at == cursor ? retry.params : null;
-    if (sent == null || step is! CustomStep) {
-      return (key: key, run: run, plan: next, corrected: false);
-    }
-    final same =
-        call == retry.calls[cursor] &&
-        Js.stringify(retry.inputs) ==
-            Js.stringify(_inputsOf(next, cursor, _readBefore(retry)));
-    final again = same ? withParams(step, sent, _context) : null;
-    if (again != null) {
-      next = ActionPlan(
-        [...next.steps]..[cursor] = again,
-        source: next.source,
-        calls: next.calls,
-        inEach: next.inEach,
+    if (step is CustomStep && retry.at == cursor) {
+      final sent = retry.params;
+      // A model can write saved state, so it cannot say what a record holds.
+      final again =
+          sent != null &&
+              call == retry.calls[cursor] &&
+              Js.stringify(retry.inputs) ==
+                  Js.stringify(_inputsOf(next, cursor, _readBefore(retry))) &&
+              !(retry.restored &&
+                  (hasBoundOnly(_context.actions[step.name]) ||
+                      _readsRecord(next, next.calls[cursor], retry)))
+          ? withParams(step, sent, _context)
+          : null;
+      if (again != null) {
+        next = ActionPlan(
+          [...next.steps]..[cursor] = again,
+          source: next.source,
+          calls: next.calls,
+          eachLists: next.eachLists,
+        );
+      }
+      final base = retry.bases[cursor];
+      return (
+        key: key,
+        run: run,
+        plan: next,
+        corrected: base != null && _stepBase(again ?? step) != base,
       );
     }
-    return (
-      key: key,
-      run: run,
-      plan: next,
-      corrected:
-          again == null &&
-          _stepBase(step) != actionBaseKey(actionScope, step.name, sent),
-    );
+    return (key: key, run: run, plan: next, corrected: false);
   }
 
   void _notifyStateChange() {
@@ -1499,15 +1531,20 @@ final class OpenUiSession {
           case SetStep(:final target, :final valueAst):
             if (!_bound.containsKey(target)) {
               final value = evaluate(valueAst, _context);
-              retry?.before.putIfAbsent(target, () => _store.get(target));
-              _write(target, value, by: retry);
+              _keepBefore(retry, target);
+              _write(
+                target,
+                value,
+                by: retry,
+                fromRecord: _readsRecord(current, valueAst, null),
+              );
             }
           case ResetStep(:final targets):
             final decls = _result?.stateDeclarations ?? const {};
             for (final t in targets) {
               if (_disposed) return;
               if (_bound.containsKey(t)) continue;
-              retry?.before.putIfAbsent(t, () => _store.get(t));
+              _keepBefore(retry, t);
               _write(t, decls[t], by: retry, pristine: true);
             }
         }
@@ -1535,6 +1572,13 @@ final class OpenUiSession {
         _onChange();
       }
     }
+  }
+
+  /// A plan's own `@Set` or `@Reset` is about to write [name].
+  void _keepBefore(PlanRetry? retry, String name) {
+    if (retry == null || retry.before.containsKey(name)) return;
+    retry.before[name] = _store.get(name);
+    if (_recordVariables.contains(name)) retry.beforeFromRecord.add(name);
   }
 
   void _setRun(String base, _Run run, {String? planKey, _PlanRun? planRun}) {

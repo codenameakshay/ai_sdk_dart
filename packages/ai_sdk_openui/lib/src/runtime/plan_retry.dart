@@ -15,6 +15,7 @@ final class PlanRetry {
     this.at = 0,
     this.params,
     this.inputs = const {},
+    this.restored = false,
   }) : bases = bases ?? List.filled(calls.length, null),
        before = before ?? {};
 
@@ -49,6 +50,7 @@ final class PlanRetry {
           for (final MapEntry(:key, :value) in inputs.entries) '$key': '$value',
       },
       before: before is Map ? _json(before) : null,
+      restored: true,
     );
   }
 
@@ -70,9 +72,13 @@ final class PlanRetry {
   /// The step that [params] and [inputs] belong to: the last one started.
   int at;
 
-  /// What the handled step [at] was sent. Null after a restore when the action
-  /// takes bound-only params: those come only from the host's records.
+  /// What the handled step [at] was sent.
   Map<String, Object?>? params;
+
+  /// Whether step [at] reads a host's record. Its [params] and [inputs] are
+  /// then never saved: the state travels in the message text, which goes back
+  /// to the model.
+  bool readsRecord = false;
 
   /// The hash of each `$variable` that step [at] was computed from.
   Map<String, String> inputs;
@@ -80,6 +86,13 @@ final class PlanRetry {
   /// The values, before the plan ran, of the `$variables` its own `@Set` and
   /// `@Reset` steps wrote and nobody has changed since.
   final Map<String, Object?> before;
+
+  /// The names in [before] whose value came from a host's record, not saved
+  /// either.
+  final Set<String> beforeFromRecord = {};
+
+  /// Read from saved state, which a model can write.
+  final bool restored;
 
   /// The name in one of [calls].
   static String nameOf(String call) => call.substring(0, call.lastIndexOf(':'));
@@ -90,9 +103,13 @@ final class PlanRetry {
     'calls': calls,
     'bases': bases,
     'at': at,
-    'params': ?params,
-    if (inputs.isNotEmpty) 'inputs': inputs,
-    if (before.isNotEmpty) 'before': _json(before),
+    if (!readsRecord) 'params': ?params,
+    if (!readsRecord && inputs.isNotEmpty) 'inputs': inputs,
+    if (before.keys.any((name) => !beforeFromRecord.contains(name)))
+      'before': _json({
+        for (final MapEntry(:key, :value) in before.entries)
+          if (!beforeFromRecord.contains(key)) key: value,
+      }),
   };
 }
 

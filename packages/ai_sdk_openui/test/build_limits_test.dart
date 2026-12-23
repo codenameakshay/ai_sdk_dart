@@ -434,6 +434,15 @@ void main() {
         }
       });
       expect(session.issues, [r'$a: the value is too large']);
+
+      // What the user gives has no limit of its own.
+      final plain = OpenUiSession(_boundLibrary)
+        ..update('root = Field(\$a)\n\$a = ""', streaming: false);
+      addTearDown(plain.dispose);
+      final pasted = 'x' * 2400000;
+      plain.field('input', plain.root!.props['input']).set(pasted);
+      expect(plain.state[r'$a'], pasted);
+      expect(plain.issues, isEmpty);
       expect(jsonEncode(session.state).length, lessThan(20000000));
     });
 

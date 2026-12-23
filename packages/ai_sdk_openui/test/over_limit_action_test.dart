@@ -159,10 +159,7 @@ void main() {
       expect(after.message, contains('too many items'));
       expect(changes, greaterThan(0));
       expect(page.sent, isEmpty);
-      expect(
-        page.session.issues.single,
-        startsWith('Action @Refund did not run: '),
-      );
+      expect(page.session.issues.single, startsWith('Action did not run: '));
     });
 
     test('also in a list of items, where the others still work', () async {
@@ -199,6 +196,56 @@ void main() {
       }
       expect(page.sent, everyElement(('Pay', 1)));
     });
+  });
+
+  group('a control does not take a missing action for none', () {
+    for (final (name, action, expected) in [
+      ('from a condition', '$_over > 5 ? @Pay(1) : null', 0),
+      ('from a list', '[@Pay(1), @Pay(2)][$_over]', 0),
+      ('but has none when there is none', 'null', 1),
+    ]) {
+      test('$name, however a host reads it', () async {
+        final page = _Page(
+          'root = Out([Out(1, $action)], null, '
+          '[{label: "a", action: $action}, {label: "b"}])',
+        );
+        await page.run(page.child(0).props['action'] as OpenUiAction?);
+        final items = page.session.root!.props.list('items');
+        await page.run((items.first! as Map)['action'] as OpenUiAction?);
+        expect(page.sent, hasLength(expected * 2));
+      });
+    }
+
+    test('and does not send a part of its label', () async {
+      for (final (control, expected) in [
+        ('Out("Buy " + a)', <Object?>[]),
+        ('Out(a, {type: "continue_conversation"})', <Object?>[]),
+        ('Out(a, @Pay(1))', [('Pay', 1)]),
+      ]) {
+        final page = _Page('root = Out([$control, Out("Buy")])\n$_longText');
+        await page.tap(0);
+        expect(page.sent, expected, reason: control);
+        expect(page.session.issues, hasLength(1));
+        await page.tap(1);
+        expect(page.sent.last, (ActionEvent.continueConversation, 'the label'));
+      }
+    });
+  });
+
+  test('the error of an action goes when it runs', () async {
+    final page = _Page(
+      'root = Out([Out(1, @Pay($_over + 5)), Out(1, @Ship($_over + 5)), '
+      r'Out(1, @Set($big, [1, 2]))])',
+    );
+    await page.tap(0);
+    await page.tap(1);
+    expect(page.session.issues, hasLength(1));
+    await page.tap(2);
+    await page.tap(0);
+    expect(page.session.issues, hasLength(1));
+    await page.tap(1);
+    expect(page.session.issues, isEmpty);
+    expect(page.sent, [('Pay', 7), ('Ship', 7)]);
   });
 
   group('an action that uses a statement that is left out', () {
@@ -262,7 +309,6 @@ void main() {
         await page.tap(i);
       }
       expect(page.sent, [
-        (ActionEvent.continueConversation, 'the label'),
         ('Pay', 305),
         ('Pay', 1),
         (ActionEvent.continueConversation, 'Pay 300'),
@@ -302,6 +348,20 @@ void main() {
       expect(page.sent, [('Pay', 1)]);
       // About a second here; one whole budget for each would take an hour.
       expect(watch.elapsed, lessThan(const Duration(seconds: 30)));
+    });
+
+    test('runs the actions of a table that need much together', () async {
+      final page = _Page(
+        'root = Out(@Each(\$rows, "r", Out(r, '
+        '@Pay(@Count(@Each(\$some, "x", 1)) + r))))',
+        state: {
+          r'$rows': [for (var i = 0; i < 1200; i++) i],
+          r'$some': [for (var i = 0; i < 1000; i++) i],
+        },
+      );
+      await page.tap(1199);
+      expect(page.sent, [('Pay', 2199)]);
+      expect(page.session.issues, isEmpty);
     });
 
     test('keeps every row of a list that fits', () async {
@@ -405,6 +465,43 @@ void main() {
       expect(page.session.issues.single, contains('too many items'));
     });
 
+    test('makes incomplete what reads it', () async {
+      final page = _Page(
+        'root = Out([Out(1, @Pay(q.saved + 5)), Out(1, @Run(m)), Out(r), '
+        'Out(q), Out(1, @Set(\$list, [1, 2]))])\n'
+        'r = Query("save", {amount: q.saved + 1}, {saved: "none"})\n'
+        r'q = Query("save", {amount: @Count(@Each($list, "i", '
+        r'@Each($list, "j", 1))) + 5}, {saved: 100})'
+        '\n'
+        'm = Mutation("save", {amount: q.saved + 5})\n'
+        r'$list = $big',
+        state: {
+          r'$list': [for (var i = 0; i < 10000; i++) i],
+        },
+      );
+      await pumpEventQueue();
+      await page.tap(0);
+      await page.tap(1);
+      expect(page.sent, isEmpty);
+      expect(page.child(2).props['value'], {'saved': 'none'});
+      expect(page.child(3).props['value'], {'saved': 100});
+      expect(page.session.issues, hasLength(1));
+
+      await page.tap(4);
+      await pumpEventQueue();
+      // It read the defaults of `q`, which was still loading.
+      expect(page.child(2).props['value'], {'saved': 101});
+      await page.tap(0);
+      await page.tap(1);
+      expect(page.sent, [
+        // In the order of the statements.
+        ('save', '{amount: 101}'),
+        ('save', '{amount: 7}'),
+        ('Pay', 12),
+        ('save', '{amount: 12}'),
+      ]);
+    });
+
     test('keeps the result of its last args, and is sent again', () async {
       final page = _Page(
         program.replaceFirst(
@@ -424,5 +521,15 @@ void main() {
       expect(page.child(0).props['value'], {'saved': 6});
       expect(page.sent.last, ('save', '{amount: 6}'));
     });
+  });
+
+  test('a Mutation whose tool a limit decides is not sent', () async {
+    final page = _Page(
+      'root = Out([Out(1, @Run(m))])\n'
+      'm = Mutation($_over > 5 ? "other" : "save", {amount: 1})',
+    );
+    await page.tap(0);
+    expect(page.sent, isEmpty);
+    expect(page.session.issues, isNotEmpty);
   });
 }

@@ -5,6 +5,7 @@ import 'dart:ui' show AppExitResponse;
 
 import 'package:ai_sdk_conversation/ai_sdk_conversation.dart';
 import 'package:ai_sdk_flutter_ui/ai_sdk_flutter_ui.dart' show ChatStatus;
+import 'package:flutter/semantics.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
@@ -582,7 +583,65 @@ void main() {
     await tester.settle();
     expect(find.text('You stopped this answer.'), findsOneWidget);
     expect(find.text('Ask again'), findsOneWidget);
+    // There is no plan yet that could cost anything.
+    expect(find.text(costPrompt), findsNothing);
+    expect(find.text(calendarPrompt), findsNothing);
     await tester.closeShowcase(trips);
+  });
+
+  testWidgets('a stopped update leaves the questions about the plan before', (
+    tester,
+  ) async {
+    final trips = recordedTrips(speed: 20);
+    await tester.pumpShowcase(trips);
+    await tester.tapText(planPrompt);
+    await tester.settle();
+    unawaited(trips.chat.sendText(updatePrompt));
+    await tester.pump(const Duration(milliseconds: 1));
+    unawaited(trips.chat.stop());
+    await tester.settle();
+    expect(find.text(costPrompt), findsOneWidget);
+    await tester.closeShowcase(trips);
+  });
+
+  testWidgets('a screen reader hears that a page is complete', (tester) async {
+    final semantics = tester.ensureSemantics();
+    final trips = recordedTrips();
+    await tester.pumpShowcase(trips);
+    await tester.tapText(planPrompt);
+    SemanticsNode source() =>
+        tester.getSemantics(find.textContaining('Recorded from'));
+    expect(source().label, startsWith('The page is complete.'));
+    expect(source().getSemanticsData().flagsCollection.isLiveRegion, isTrue);
+
+    // Not again when the trip is opened later.
+    final trip = trips.current;
+    trips.startNew();
+    await tester.settle();
+    trips.open(trip);
+    await tester.settle();
+    expect(source().label, startsWith('Recorded from'));
+    expect(source().getSemanticsData().flagsCollection.isLiveRegion, isFalse);
+    await tester.closeShowcase(trips);
+    semantics.dispose();
+  });
+
+  testWidgets('titles have a level, or Android and iOS see no heading', (
+    tester,
+  ) async {
+    final semantics = tester.ensureSemantics();
+    final trips = recordedTrips();
+    await tester.pumpShowcase(trips, size: const Size(1440, 900));
+    int level(Finder title) => tester.getSemantics(title).headingLevel;
+    expect(level(find.text('Weekender')), 2);
+    expect(level(find.textContaining('Ask for a weekend')), 2);
+    // The title of the bar.
+    expect(level(find.textContaining('recorded answers')), 1);
+    await tester.tap(find.byTooltip('What the model wrote'));
+    await tester.settle();
+    expect(level(find.text('What the model wrote')), 2);
+    await tester.closeShowcase(trips);
+    semantics.dispose();
   });
 
   testWidgets(

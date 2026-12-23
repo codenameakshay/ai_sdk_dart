@@ -28,21 +28,25 @@ String plainQuestion(String text) => text
     .replaceAll(RegExp(r'[^\p{L}\p{N}]+', unicode: true), ' ')
     .trim();
 
+/// Whether [page] shows a plan. A stopped answer can end before its map.
+bool showsPlan(String page) => page.contains('Map(');
+
 /// The follow-up questions that the latest plan in [conversation] still lacks.
 List<String> nextQuestions(Conversation conversation) {
   final open = <String>[];
   final messages = conversation.messages;
   for (final (index, message) in messages.indexed) {
     if (message.role != ConversationRole.user) continue;
-    // A question without an answer has changed no plan.
-    if (messages.elementAtOrNull(index + 1)?.role !=
-        ConversationRole.assistant) {
-      continue;
-    }
+    final answer = messages.elementAtOrNull(index + 1);
+    if (answer?.role != ConversationRole.assistant) continue;
     final text = message.parts.whereType<TextPart>().firstOrNull?.text ?? '';
     final question = plainQuestion(parseMessage(text).content);
     if (question == plainQuestion(planPrompt) ||
         question == plainQuestion(updatePrompt)) {
+      // An answer without a plan leaves the one before it.
+      if (!answer!.parts.whereType<TextPart>().any((p) => showsPlan(p.text))) {
+        continue;
+      }
       open
         ..clear()
         ..addAll([costPrompt, calendarPrompt]);

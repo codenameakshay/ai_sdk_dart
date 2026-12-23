@@ -67,7 +67,7 @@ class Trip {
     for (final message in conversation.messages.reversed) {
       if (message.role != ConversationRole.assistant) continue;
       final program = answerText(message);
-      if (!program.contains('Map(')) continue;
+      if (!showsPlan(program)) continue;
       if (_firstTitle.firstMatch(program)?[1] case final title?) {
         return title.replaceAll(r'\"', '"');
       }

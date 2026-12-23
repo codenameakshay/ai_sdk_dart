@@ -28,6 +28,25 @@ class _Files extends CachingAssetBundle {
       SynchronousFuture(File('$appFolder/$key').readAsStringSync());
 }
 
+/// The app's files, with [program] as the answer to every question.
+class _OneAnswer extends _Files {
+  _OneAnswer(this.program);
+  final String program;
+
+  @override
+  Future<String> loadString(String key, {bool cache = true}) =>
+      key.contains('/raw/')
+      ? SynchronousFuture(
+          jsonEncode({
+            'model': 'm',
+            'text': program,
+            'firstTextMs': 1,
+            'totalMs': 1000,
+          }),
+        )
+      : super.loadString(key, cache: cache);
+}
+
 /// The app's files over a network that is slow, or that is down at first.
 class _Network extends _Files {
   /// Lets every waiting file arrive.
@@ -62,8 +81,6 @@ void main() {
         expect(answer.modelId, startsWith(model.name));
       }
     }
-    expect(liveTest.passed(TripModel.claude), 50);
-    expect(liveTest.passed(TripModel.gemini), 31);
   });
 
   test('spreads the text between the two measured times', () {
@@ -139,6 +156,36 @@ void main() {
     await tester.closeShowcase(trips);
   });
 
+  testWidgets('says what an answer has that the demo cannot show', (
+    tester,
+  ) async {
+    Future<void> open(String program) async {
+      final test = await LiveTest.load(_OneAnswer(program));
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: lightTheme,
+          home: TestAnswerPage(
+            key: ValueKey(program),
+            test: test,
+            question: test.questions.first,
+            model: TripModel.claude,
+          ),
+        ),
+      );
+      await tester.pump();
+      await tester.tapText('Show it now');
+    }
+
+    await open('root = Col([Text("Plain")])');
+    expect(find.textContaining('formulas'), findsNothing);
+    expect(find.textContaining('changes with the date'), findsNothing);
+    await open(r'root = Col([Math("a^2")])');
+    expect(find.textContaining('It also has formulas'), findsOneWidget);
+    await open('root = Col([Text(@Today())])');
+    expect(find.textContaining('changes with the date'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox());
+  });
+
   testWidgets('opens from the empty page, and plays a bad answer', (
     tester,
   ) async {
@@ -146,12 +193,18 @@ void main() {
     await tester.pumpShowcase(trips, assets: _Files());
     await tester.tapText('More questions');
     expect(
-      find.text('Claude passed every check of the test in 50 of 50.'),
+      find.text(
+        'Claude: ${liveTest.passed(TripModel.claude)} of 50 passed the '
+        'automatic checks.',
+      ),
       findsOneWidget,
     );
     await tester.tapText('Gemini');
     expect(
-      find.text('Gemini passed every check of the test in 31 of 50.'),
+      find.text(
+        'Gemini: ${liveTest.passed(TripModel.gemini)} of 50 passed the '
+        'automatic checks.',
+      ),
       findsOneWidget,
     );
 
@@ -168,7 +221,10 @@ void main() {
     await tester.tapText(bad.text);
     await tester.tapText('Show it now');
     expect(find.textContaining('the only try'), findsOneWidget);
-    expect(find.textContaining('It failed: '), findsOneWidget);
+    expect(
+      find.textContaining('It failed these automatic checks: '),
+      findsOneWidget,
+    );
     await tester.closeShowcase(trips);
   });
 

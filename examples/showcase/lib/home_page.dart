@@ -132,7 +132,10 @@ class _HomePageState extends State<HomePage> {
                   46 * MediaQuery.textScalerOf(context).scale(14) / 14,
                 ),
                 titleSpacing: wide ? 24 : 0,
-                title: _Header(trips: _trips),
+                title: Semantics(
+                  headingLevel: 1,
+                  child: _Header(trips: _trips),
+                ),
                 actions: [
                   IconButton(
                     tooltip: 'What the model wrote',

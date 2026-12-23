@@ -15,8 +15,18 @@ Map<String, dynamic> _user(String text) => {
   ],
 };
 
-/// Any answer: only answered questions change the plan.
-const _answer = {'role': 'assistant', 'parts': <Object>[]};
+Map<String, dynamic> _said(String page) => {
+  'role': 'assistant',
+  'parts': [
+    {'type': 'text', 'text': page},
+  ],
+};
+
+/// An answer with a plan.
+final _answer = _said('root = Col([map])\nmap = Map([])');
+
+/// The start of one that was stopped too early.
+final _stopped = _said('root = Col([map])');
 
 String _submit(String pace, String focus) =>
     ']]>openui:content\nUpdate my plan\n]]>openui:context\n'
@@ -61,6 +71,12 @@ void main() {
         recordingKey([plan, _answer, update, _answer, _user(calendarPrompt)]),
         'calendar/full-food',
       );
+      // The update was stopped before its plan, so the first one still counts.
+      expect(
+        recordingKey([plan, _answer, update, _stopped, _user(costPrompt)]),
+        'cost/first',
+      );
+      expect(recordingKey([plan, _stopped, _user(costPrompt)]), isNull);
       // The update got no answer, so the first plan still counts.
       expect(
         recordingKey([plan, _answer, update, _user(costPrompt)]),

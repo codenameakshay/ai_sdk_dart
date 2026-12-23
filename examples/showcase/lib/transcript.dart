@@ -30,6 +30,9 @@ class _TranscriptState extends State<Transcript> {
   final _turns = <String, GlobalKey>{};
   late String? _lastQuestion = _questionId();
 
+  /// Whether an answer has arrived since the trip was opened.
+  var _hasNewAnswer = false;
+
   ConversationChatController get _chat => widget.trips.chat;
   List<ConversationMessage> get _messages =>
       _chat.conversationController.conversation.messages;
@@ -56,6 +59,7 @@ class _TranscriptState extends State<Transcript> {
   }
 
   void _showNewQuestion() {
+    _hasNewAnswer |= _chat.isLoading;
     final question = _questionId();
     if (question == _lastQuestion) return;
     _lastQuestion = question;
@@ -117,6 +121,7 @@ class _TranscriptState extends State<Transcript> {
                               trips: widget.trips,
                               messages: turn,
                               isLast: index == turns.length - 1,
+                              isNew: _hasNewAnswer && index == turns.length - 1,
                             ),
                           ),
                         ),
@@ -135,11 +140,15 @@ class _Turn extends StatelessWidget {
     required this.trips,
     required this.messages,
     required this.isLast,
+    required this.isNew,
   });
 
   final Trips trips;
   final List<ConversationMessage> messages;
   final bool isLast;
+
+  /// Whether the user has waited for this answer.
+  final bool isNew;
 
   @override
   Widget build(BuildContext context) {
@@ -166,7 +175,7 @@ class _Turn extends StatelessWidget {
               ),
           if (message.role == ConversationRole.assistant &&
               message.status == ConversationMessageStatus.complete)
-            _Source(message: message),
+            _Source(message: message, isNew: isNew),
         ],
         if (isLast)
           if (chat.isLoading)
@@ -191,8 +200,9 @@ class _Turn extends StatelessWidget {
 
 /// Which model wrote an answer, and when.
 class _Source extends StatelessWidget {
-  const _Source({required this.message});
+  const _Source({required this.message, required this.isNew});
   final ConversationMessage message;
+  final bool isNew;
 
   @override
   Widget build(BuildContext context) {
@@ -209,10 +219,16 @@ class _Source extends StatelessWidget {
     if (text == null) return const SizedBox.shrink();
     return Padding(
       padding: const EdgeInsets.only(top: 8),
-      child: Text(
-        text,
-        style: theme.textTheme.bodySmall?.copyWith(
-          color: theme.colorScheme.onSurfaceVariant,
+      // Ends what "Writing the page" began, for people who can't see it.
+      child: Semantics(
+        container: true,
+        liveRegion: isNew,
+        label: isNew ? 'The page is complete.' : null,
+        child: Text(
+          text,
+          style: theme.textTheme.bodySmall?.copyWith(
+            color: theme.colorScheme.onSurfaceVariant,
+          ),
         ),
       ),
     );
@@ -388,6 +404,7 @@ class EmptyTrip extends StatelessWidget {
             children: [
               Semantics(
                 header: true,
+                headingLevel: 2,
                 child: Text(
                   'Ask for a weekend.\nGet a page you can use.',
                   style: theme.textTheme.headlineMedium?.copyWith(

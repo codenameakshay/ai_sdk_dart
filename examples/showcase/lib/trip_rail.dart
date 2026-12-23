@@ -119,6 +119,7 @@ class TripRail extends StatelessWidget {
                     padding: const EdgeInsets.fromLTRB(20, 18, 12, 14),
                     child: Semantics(
                       header: true,
+                      headingLevel: 2,
                       child: Text(
                         'Weekender',
                         style: theme.textTheme.titleLarge?.copyWith(

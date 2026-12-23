@@ -110,11 +110,14 @@ So the pages have flaws that a script can't see:
 - Claude's page after "Approve" on the first plan offers to change the pace "above".
   The form is on the page before it.
 - On Gemini's first cost page, the label of the total touches the price.
+- Claude's cost page for the full plan with views calls it "the Relaxed plan".
 
 "More questions" is different: a separate test asked 50 questions once each, with the
 default instructions, and nothing was asked again or left out. The files in
-`assets/live_test/raw/` are its unchanged results. The test measured when the first
-and the last word came, so the app spreads the text evenly between the two.
+`assets/live_test/raw/` are its unchanged results. Its automatic checks look for
+mistakes in the program, so a page can pass them and still be wrong. The test measured
+when the first and the last word came, so the app spreads the text evenly between the
+two.
 
 ## How it works
 

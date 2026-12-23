@@ -118,6 +118,11 @@ List<String> checkSite(Directory out) {
         check(path, link, loads: true);
       }
     }
+    if (content.contains(RegExp(r'\s(href|src|srcset)=[^"]'))) {
+      problems.add(
+        '$path has a link without double quotes, which is unchecked',
+      );
+    }
     final policy = RegExp(
       'http-equiv="Content-Security-Policy" content="([^"]*)"',
     ).firstMatch(content)?[1];

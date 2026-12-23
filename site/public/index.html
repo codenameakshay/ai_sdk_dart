@@ -50,12 +50,12 @@
         <p class="note">The widgets need Flutter 3.44 or later. Everything else runs on Dart 3.11.1 or later, without Flutter.</p>
       </div>
       <figure>
-        <a href="demo/" aria-label="Open the demo">
+        <a href="demo/" aria-label="Open the demo" aria-describedby="picture">
           <picture>
             <source media="(max-width: 560px) and (prefers-color-scheme: dark)" srcset="pictures/demo-phone-dark.webp" width="780" height="1520">
             <source media="(max-width: 560px)" srcset="pictures/demo-phone.webp" width="780" height="1520">
             <source media="(prefers-color-scheme: dark)" srcset="pictures/demo-dark.webp" width="1760" height="1640">
-            <img src="pictures/demo.webp" width="1760" height="1640" alt="The demo app. Someone asked “Plan a weekend in Porto”. The answer is a page with a switch for Saturday or Sunday, a map with six numbered stops, and a table of times and places." fetchpriority="high">
+            <img id="picture" src="pictures/demo.webp" width="1760" height="1640" alt="The demo app. Someone asked “Plan a weekend in Porto”. The answer is a page with a switch for Saturday or Sunday, a map with six numbered stops, and a table of times and places." fetchpriority="high">
           </picture>
         </a>
         <figcaption>The demo app, with a recorded answer from Claude. Map images © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a>.</figcaption>
@@ -88,7 +88,7 @@
         <div>
           <h3>Draw an answer</h3>
           <p>The model writes a short program, and the app draws it while it arrives. Here the program is fixed, so this <code>lib/main.dart</code> runs without a key. Drag the slider, and the bars follow.</p>
-<pre tabindex="0" aria-label="Code that draws an answer" data-sample="draw_answer"><code>import 'package:material_ui/material_ui.dart';
+<pre tabindex="0" role="group" aria-label="Code that draws an answer" data-sample="draw_answer"><code>import 'package:material_ui/material_ui.dart';
 import 'package:open_intelligent_ui/open_intelligent_ui.dart';
 
 const answer = r'''
@@ -116,8 +116,8 @@ void main() =&gt; runApp(
         </div>
         <div>
           <h3>Ask a model</h3>
-          <p>This works in any Dart program. For another provider, change the package and the model.</p>
-<pre tabindex="0" aria-label="Code that asks a model" data-sample="ask_model"><code>import 'package:ai_sdk_anthropic/ai_sdk_anthropic.dart';
+          <p>This works in any Dart program. Save it as <code>bin/main.dart</code>. For another provider, change the package, the model and the name of the key.</p>
+<pre tabindex="0" role="group" aria-label="Code that asks a model" data-sample="ask_model"><code>import 'package:ai_sdk_anthropic/ai_sdk_anthropic.dart';
 import 'package:ai_sdk_dart/ai_sdk_dart.dart';
 
 Future&lt;void&gt; main() async {
@@ -129,7 +129,7 @@ Future&lt;void&gt; main() async {
 }
 </code></pre>
 <pre class="command"><code>dart pub add ai_sdk_dart ai_sdk_anthropic
-dart run --define=ANTHROPIC_API_KEY=your-key
+dart run --define=ANTHROPIC_API_KEY=your-key bin/main.dart
 </code></pre>
           <p class="note">Anyone can read a key out of an app. For an app that you ship, keep it <a href="https://github.com/codenameakshay/ai_sdk_dart#ship-it-without-a-key-in-the-app">on a server</a>.</p>
         </div>

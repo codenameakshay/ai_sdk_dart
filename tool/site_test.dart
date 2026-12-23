@@ -65,6 +65,7 @@ void main() {
           '/ai_sdk_dart/share.png">',
       'share.png, which does not exist',
     ),
+    ('a link in single quotes', "<a href='gone/'>", 'without double quotes'),
     ('a changed Referer', '<meta name="referrer" content="origin">', 'Referer'),
   ]) {
     test('finds $name', () {
@@ -120,6 +121,49 @@ void main() {
       expect(() => withoutStartCall(bootstrap), throwsFormatException);
     });
   }
+
+  test('the demo says that it failed, until its first frame is there', () {
+    final result = Process.runSync('node', [
+      '-e',
+      '''
+let found = {
+  bar: {remove: () => delete found.bar},
+  status: {textContent: 'Loading'},
+  loading: {remove: () => found = {}},
+};
+const on = {};
+globalThis.addEventListener = (name, listener) => on[name] = listener;
+globalThis.document = {
+  getElementById: (id) => found[id] ?? null,
+  createElement: () => ({}),
+  head: {append() {}},
+};
+console.error = () => {};
+${File('site/public/demo/loading.js').readAsStringSync()}
+const seen = () => console.log(Object.keys(found) + ': ' + found.status?.textContent.slice(0, 24));
+seen();
+on.error({error: 'one'});
+on.unhandledrejection({reason: 'two'});
+seen();
+on['flutter-first-frame']();
+on.error({error: 'three'});
+seen();
+''',
+    ]);
+    expect(result.stderr, isEmpty);
+    expect('${result.stdout}'.trim().split('\n'), [
+      'bar,status,loading: Loading',
+      'status,loading: The demo could not start',
+      ': undefined',
+    ]);
+  });
+
+  // Without the name of a file, `dart run` ignores --define, and the key is
+  // empty.
+  test('the command with the key names a file', () {
+    final page = File('site/public/index.html').readAsStringSync();
+    expect(page, contains(RegExp(r'dart run --define=\S+ bin/main\.dart\n')));
+  });
 
   test('the page shows the code of the tested samples', () {
     final page = File('site/public/index.html').readAsStringSync();

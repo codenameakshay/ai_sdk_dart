@@ -7,10 +7,10 @@ let started = false;
 function failed(error) {
   if (started) return;
   console.error(error);
-  document.getElementById('bar').remove();
+  document.getElementById('bar')?.remove();
   document.getElementById('status').textContent =
     'The demo could not start. Check your connection and reload the page. ' +
-    'It needs a browser with WebAssembly and WebGL.';
+    'It needs a browser with WebAssembly.';
 }
 
 addEventListener('error', (event) => failed(event.error ?? event), true);

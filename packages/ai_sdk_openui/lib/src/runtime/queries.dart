@@ -203,7 +203,6 @@ final class QueryManager {
     return true;
   }
 
-  /// The data a Query statement shows: its cached result, else the previous key's, else its defaults.
   /// Whether [getResult] gives data, and not the defaults.
   bool hasData(String statementId) {
     final q = _queries[statementId];
@@ -215,6 +214,7 @@ final class QueryManager {
     return q != null && (has(q.cacheKey) || has(q.prevCacheKey));
   }
 
+  /// The data a Query statement shows: its cached result, else the previous key's, else its defaults.
   Object? getResult(String statementId) {
     final q = _queries[statementId];
     if (q == null) return null;

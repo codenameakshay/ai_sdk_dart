@@ -508,21 +508,23 @@ Object? _evaluate(Ast node, EvaluationContext ctx, IsReactiveProp? reactive) {
       return ctx.resolveRef(name);
     case ArrNode(:final elements):
       if (!ctx._spend('A list', 1 + _itemSize * elements.length)) return null;
+      final misses = ctx.budget?.misses;
       final problems = <Object, String>{};
       final list = [
         for (final (i, e) in elements.indexed)
           _evaluatePart(e, ctx, i, problems),
       ];
-      if (problems.isNotEmpty) _incompleteIn[list] = problems;
+      if (ctx.budget?.misses != misses) _incompleteIn[list] = problems;
       return list;
     case ObjNode(:final entries):
       if (!ctx._spend('A record', 1 + _fieldSize * entries.length)) return null;
+      final misses = ctx.budget?.misses;
       final problems = <Object, String>{};
       final record = Js.object([
         for (final (k, v) in entries)
           MapEntry(k, _evaluatePart(v, ctx, k, problems)),
       ]);
-      if (problems.isNotEmpty) _incompleteIn[record] = problems;
+      if (ctx.budget?.misses != misses) _incompleteIn[record] = problems;
       return record;
     case CompNode():
       return _evaluateCall(node, ctx, reactive);
@@ -609,7 +611,8 @@ final class _Incomplete implements JsFields {
 }
 
 /// The items of a list and the fields of a record that miss a value, and why.
-/// A loop reads them after the expression that built them.
+/// A loop reads them after the expression that built them. A list or a record
+/// that is written out in another one has its own, and none there.
 final Expando<Map<Object, String>> _incompleteIn = Expando();
 
 /// The value of [part], which is noted in [problems] under [key] when a value
@@ -623,9 +626,12 @@ Object? _evaluatePart(
   final budget = ctx.budget;
   final misses = budget?.misses;
   final value = evaluate(part, ctx);
-  if (budget != null && budget.misses != misses) {
-    problems[key] = budget.lastProblem!;
-  }
+  if (budget == null || budget.misses == misses) return value;
+  final saysIt =
+      (part is ArrNode || part is ObjNode) &&
+      value != null &&
+      _incompleteIn[value] != null;
+  if (!saysIt) problems[key] = budget.lastProblem!;
   return value;
 }
 
@@ -633,16 +639,10 @@ Object? _evaluatePart(
 /// and field that is not complete.
 Ast _literalWithProblems(Object? value) {
   final problems = value is List || value is Map ? _incompleteIn[value!] : null;
-  Ast part(Object key, Object? value) {
-    final literal = _literalWithProblems(value);
-    final problem = problems?[key];
-    // A list or a record can say itself which part of it is missing.
-    final saysIt =
-        (value is List || value is Map) && _incompleteIn[value!] != null;
-    return problem == null || saysIt
-        ? literal
-        : ValueNode(_Incomplete(value, problem));
-  }
+  Ast part(Object key, Object? value) => switch (problems?[key]) {
+    null => _literalWithProblems(value),
+    final problem => ValueNode(_Incomplete(value, problem)),
+  };
 
   return switch (value) {
     List() => ArrNode([for (final (i, v) in value.indexed) part(i, v)]),
@@ -658,13 +658,13 @@ Ast _literalWithProblems(Object? value) {
 /// because of [problem].
 Ast _incompleteItem(List<Object?> list, int index, String problem) {
   final item = list[index];
-  final inList = _incompleteIn[list];
-  final isContainer = item is List || item is Map;
-  // A function made the list, so only its records can say what is missing.
-  final own = isContainer ? _incompleteIn[item!] : null;
-  if (own != null) return _literalWithProblems(item);
-  if (inList != null && inList[index] == null) return literalAst(item);
-  return ValueNode(_Incomplete(item, inList?[index] ?? problem));
+  final problems = _incompleteIn[list];
+  // A function can have picked or sorted its items by what is missing.
+  if (problems == null) return ValueNode(_Incomplete(item, problem));
+  return switch (problems[index]) {
+    null => _literalWithProblems(item),
+    final problem => ValueNode(_Incomplete(item, problem)),
+  };
 }
 
 /// `a + b + c`, from left to right. Null when it is too long: a part of a text

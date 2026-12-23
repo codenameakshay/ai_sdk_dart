@@ -437,5 +437,38 @@ void main() {
       expect(server.requests, hasLength(1));
       expect(chat.status, ChatStatus.ready);
     });
+
+    test('that is accepted clears an earlier error', () async {
+      open();
+      unawaited(chat.sendText('Delete it'));
+      final asking = await request(1);
+      asking.start(_question('a', 'c').sublist(0, 3));
+      await until(ChatStatus.awaitingApproval);
+      chat.addToolApprovalResponse(approvalId: 'unknown', approved: true);
+      asking._frames.addError(http.ClientException('broken'));
+      unawaited(asking._frames.close());
+      await until(ChatStatus.error);
+
+      chat.addToolApprovalResponse(approvalId: 'ok-c', approved: true);
+      final resumed = await request(2);
+      expect(chat.error, isNull);
+      resumed.finish(_answer('a', 'Deleted.'));
+      await until(ChatStatus.ready);
+      expect(chat.error, isNull);
+    });
+
+    test('that is sent although its stream broke ends without error', () async {
+      open();
+      unawaited(chat.sendText('Delete it'));
+      final asking = await request(1);
+      asking.start(_question('a', 'c').sublist(0, 3));
+      await until(ChatStatus.awaitingApproval);
+      chat.addToolApprovalResponse(approvalId: 'ok-c', approved: true);
+      asking._frames.addError(http.ClientException('broken'));
+      unawaited(asking._frames.close());
+      (await request(2)).finish(_answer('a', 'Deleted.'));
+      await until(ChatStatus.ready);
+      expect(chat.error, isNull);
+    });
   });
 }

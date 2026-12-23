@@ -54,7 +54,7 @@ void main() {
     expect(find.byKey(const ValueKey('chat-composer-field')), findsOneWidget);
   });
 
-  testWidgets('remote conversation error offers dismiss but no retry', (
+  testWidgets('remote conversation error offers dismiss and retry', (
     tester,
   ) async {
     await tester.pumpWidget(const MaterialApp(home: RemoteConversationPage()));
@@ -71,7 +71,7 @@ void main() {
 
     expect(find.byType(ChatErrorView), findsOneWidget);
     expect(find.byKey(const ValueKey('chat-error-dismiss')), findsOneWidget);
-    expect(find.byKey(const ValueKey('chat-error-retry')), findsNothing);
+    expect(find.byKey(const ValueKey('chat-error-retry')), findsOneWidget);
   });
 
   testWidgets('completion page streams text and stop cancels offline', (

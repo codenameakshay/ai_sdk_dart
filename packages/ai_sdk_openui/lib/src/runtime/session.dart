@@ -98,7 +98,12 @@ Object? _public(Object? v, CompiledSchema schema, [Object? shape]) =>
       ElementNode() => OpenUiElement._(v, schema),
       ActionPlan() => OpenUiAction._plan(v, slotSteps(shape)),
       ReactiveAssign() => OpenUiBinding._(v),
-      List() => [for (final x in v) _public(x, schema, _shape(shape, null))],
+      List() => switch (_shape(shape, null)) {
+        // `@Each` in a list gives a list in it, which hosts flatten.
+        final item => [
+          for (final x in v) _public(x, schema, item == false ? shape : item),
+        ],
+      },
       Map() => {
         for (final MapEntry(:key, :value) in v.entries)
           '$key': _public(value, schema, _shape(shape, '$key')),

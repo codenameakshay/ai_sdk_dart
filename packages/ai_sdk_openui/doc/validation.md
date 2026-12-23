@@ -225,6 +225,8 @@ The session finds the slot of an action from the schema of its param:
 
 - An item of a list has the schema in `items`. A field of an object has the one in `properties`, or else the one in
   `additionalProperties`.
+- A list where the schema takes no list, as `@Each` inside a list gives, is read as its items: each has the schema of
+  that place.
 - In a union (`anyOf` or `oneOf`), each option that can hold the value gives a schema: an option of another JSON type, a
   component, or an object that has no such field gives none. Two or more make a union, so a slot in it takes the steps
   of all of them. When one of them can be anything, the action is in no restricted slot.

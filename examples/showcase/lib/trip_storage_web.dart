@@ -2,15 +2,13 @@ import 'package:web/web.dart';
 
 import 'trip_store.dart';
 
-Future<TripStorage> openTripStorage() async => LocalStorageTripStorage();
+TripStorage openTripStorage() => LocalStorageTripStorage();
 
 /// Saves trips in the browser, under a prefix of their own: a static host can
 /// serve several apps from one origin.
 class LocalStorageTripStorage implements TripStorage {
   static const _prefix = 'weekender.trip.';
-
-  @override
-  bool get keepsTrips => true;
+  static const _theme = 'weekender.theme';
 
   @override
   Future<List<String>> readAll() async => [
@@ -27,4 +25,11 @@ class LocalStorageTripStorage implements TripStorage {
   @override
   Future<void> delete(String id) async =>
       window.localStorage.removeItem('$_prefix$id');
+
+  @override
+  Future<String?> readTheme() async => window.localStorage.getItem(_theme);
+
+  @override
+  Future<void> writeTheme(String theme) async =>
+      window.localStorage.setItem(_theme, theme);
 }

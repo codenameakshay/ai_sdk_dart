@@ -124,7 +124,11 @@ class Trips extends ChangeNotifier {
   late OpenUiChat _answers;
   OpenUiChat get answers => _answers;
 
-  /// Set when a trip could not be saved.
+  /// Whether the user chose dark mode. Null follows the system.
+  bool? get isDark => _isDark;
+  bool? _isDark;
+
+  /// Set while the storage does not have the latest trips.
   Object? storageError;
 
   Timer? _saveTimer;
@@ -155,6 +159,11 @@ class Trips extends ChangeNotifier {
     var texts = const <String>[];
     try {
       texts = await storage.readAll();
+      _isDark = switch (await storage.readTheme()) {
+        'dark' => true,
+        'light' => false,
+        _ => null,
+      };
     } catch (error) {
       // The browser can block storage. The app has to start all the same.
       storageError = error;
@@ -208,14 +217,24 @@ class Trips extends ChangeNotifier {
       _open(_newTrip(), saveOld: false);
     }
     notifyListeners();
-    await _store(() => storage.delete(trip.id));
+    await _store(trip.id);
   }
 
   /// Puts a deleted trip back.
   Future<void> undoDelete(Trip trip) async {
     _saved[trip.id] = trip;
     notifyListeners();
-    await _store(() => storage.write(trip.id, jsonEncode(trip.toJson())));
+    await _store(trip.id);
+  }
+
+  Future<void> useDarkMode(bool isDark) {
+    _isDark = isDark;
+    return _store(_theme);
+  }
+
+  /// Saves what waits for the timer, but no half answer.
+  Future<void> saveChanges() async {
+    if (!_chat.isLoading) await save();
   }
 
   /// Writes the open trip now if it has changed.
@@ -223,7 +242,8 @@ class Trips extends ChangeNotifier {
     _saveTimer?.cancel();
     final conversation = _chat.conversationController.backend.conversation;
     final encoded = _encoded(conversation);
-    if (conversation.messages.isEmpty || encoded == _lastSaved) {
+    if (conversation.messages.isEmpty ||
+        encoded == _lastSaved && !_unsaved.contains(_current.id)) {
       return;
     }
     _lastSaved = encoded;
@@ -232,25 +252,45 @@ class Trips extends ChangeNotifier {
       ..updatedAt = DateTime.now();
     _saved[trip.id] = trip;
     notifyListeners();
-    await _store(() => storage.write(trip.id, jsonEncode(trip.toJson())));
+    await _store(trip.id);
   }
 
-  /// Makes one change after the other, so that a slow write cannot bring back
-  /// a trip that was deleted after it.
-  Future<void> _store(Future<void> Function() change) =>
-      _lastChange = _lastChange.then((_) async {
-        final before = storageError;
+  /// What the storage does not have yet: ids of trips, and [_theme].
+  final _unsaved = <String>{};
+  static const _theme = 'theme';
+
+  /// Brings the storage up to date with [id], and with what failed before.
+  ///
+  /// It makes one change after the other and writes the latest state, so a slow
+  /// write cannot bring back an older trip or a deleted one.
+  Future<void> _store(String id) {
+    _unsaved.add(id);
+    return _lastChange = _lastChange.then((_) async {
+      Object? failure;
+      for (final id in [..._unsaved]) {
+        _unsaved.remove(id);
         try {
-          await change();
-          storageError = null;
+          await switch (_saved[id]) {
+            _ when id == _theme => storage.writeTheme(
+              _isDark! ? 'dark' : 'light',
+            ),
+            null => storage.delete(id),
+            final trip => storage.write(id, jsonEncode(trip.toJson())),
+          };
         } catch (error) {
-          // The browser's storage can be full or blocked.
-          storageError = error;
-          _lastSaved = null;
+          // The disk or the browser's storage can be full.
+          failure = error;
+          _unsaved.add(id);
         }
-        if (storageError != before) notifyListeners();
-      });
+      }
+      if (failure == storageError || _isDisposed) return;
+      storageError = failure;
+      notifyListeners();
+    });
+  }
+
   Future<void> _lastChange = Future.value();
+  var _isDisposed = false;
 
   static String _encoded(Conversation conversation) =>
       jsonEncode(ConversationCodec.encode(conversation));
@@ -356,6 +396,7 @@ class Trips extends ChangeNotifier {
 
   @override
   void dispose() {
+    _isDisposed = true;
     _close();
     super.dispose();
   }

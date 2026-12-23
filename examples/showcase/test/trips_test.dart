@@ -46,6 +46,17 @@ class _BlockedStorage extends MemoryTripStorage {
   Future<List<String>> readAll() => throw UnsupportedError('blocked');
 }
 
+/// Storage that has no room for one trip.
+class _PickyStorage extends MemoryTripStorage {
+  String? refused;
+
+  @override
+  Future<void> write(String id, String text) async {
+    if (id == refused) throw const FileSystemException('disk full');
+    await super.write(id, text);
+  }
+}
+
 /// Storage whose writes take a moment.
 class _SlowStorage extends MemoryTripStorage {
   @override
@@ -158,6 +169,46 @@ void main() {
     await trips.chat.sendText(planPrompt);
     await trips.save();
     expect(trips.storageError, isNotNull);
+  });
+
+  test('the warning stays until the trip that failed is saved', () async {
+    final storage = _PickyStorage();
+    final trips = recordedTrips(storage: storage);
+    addTearDown(trips.dispose);
+    await trips.chat.sendText(planPrompt);
+    storage.refused = trips.current.id;
+    await trips.save();
+    final first = trips.saved.single;
+    expect(trips.storageError, isNotNull);
+    expect(trips.chat.chatMessages, hasLength(2));
+
+    trips.startNew();
+    await trips.chat.sendText(planPrompt);
+    await trips.save();
+    expect(storage.texts, hasLength(1));
+    expect(trips.storageError, isNotNull);
+    expect(trips.saved, contains(first));
+
+    // There is room again, and the next change saves both.
+    storage.refused = null;
+    await trips.chat.sendText(costPrompt);
+    await trips.save();
+    expect(storage.texts, hasLength(2));
+    expect(trips.storageError, isNull);
+  });
+
+  test('a trip without the folder of the app goes on, and says so', () async {
+    final trips = recordedTrips(
+      storage: FileTripStorage(() => throw UnsupportedError('no folder')),
+    );
+    addTearDown(trips.dispose);
+    await trips.loadSaved();
+    expect(trips.storageError, isNotNull);
+    await trips.chat.sendText(planPrompt);
+    await trips.save();
+    expect(trips.storageError, isNotNull);
+    expect(trips.saved, hasLength(1));
+    expect(trips.chat.chatMessages, hasLength(2));
   });
 
   test('the app starts when it may not read the storage', () async {
@@ -309,19 +360,89 @@ void main() {
     expect(online.chat.chatMessages, hasLength(4));
   });
 
-  test('files hold one trip each', () async {
-    final folder = Directory.systemTemp.createTempSync('trips');
-    addTearDown(() => folder.deleteSync(recursive: true));
-    final storage = FileTripStorage(Directory('${folder.path}/new'));
-    expect(await storage.readAll(), isEmpty);
-    await storage.write('a', 'one');
-    await storage.write('b', 'two');
-    await storage.write('a', 'three');
-    expect(await storage.readAll(), unorderedEquals(['three', 'two']));
-    await storage.delete('a');
-    expect(await storage.readAll(), ['two']);
-    // Not UTF-8.
-    File('${folder.path}/new/bad.json').writeAsBytesSync([0xff, 0xfe, 0x22]);
-    expect(await storage.readAll(), ['two']);
+  group('files', () {
+    late Directory folder;
+    late FileTripStorage storage;
+    setUp(() {
+      final parent = Directory.systemTemp.createTempSync('trips');
+      addTearDown(() => parent.deleteSync(recursive: true));
+      // Like the app's folder at the first start, it does not exist yet.
+      folder = Directory('${parent.path}/new');
+      storage = FileTripStorage(() async => folder);
+    });
+    List<String> names() => [
+      for (final file in folder.listSync())
+        file.path.split(Platform.pathSeparator).last,
+    ];
+
+    test('hold one trip each', () async {
+      expect(await storage.readAll(), isEmpty);
+      await storage.write('a', 'one');
+      await storage.write('b', 'two');
+      await storage.write('a', 'three');
+      expect(await storage.readAll(), unorderedEquals(['three', 'two']));
+      await storage.delete('a');
+      expect(await storage.readAll(), ['two']);
+      // Not UTF-8.
+      File('${folder.path}/bad.json').writeAsBytesSync([0xff, 0xfe, 0x22]);
+      expect(await storage.readAll(), ['two']);
+    });
+
+    test('keep the old trip when a write fails', () async {
+      await storage.write('a', 'old');
+      final draft = Directory('${folder.path}/a.json.new')..createSync();
+      await expectLater(
+        storage.write('a', 'new'),
+        throwsA(isA<FileSystemException>()),
+      );
+      expect(await storage.readAll(), ['old']);
+      draft.deleteSync();
+      await storage.write('a', 'new');
+      expect(await storage.readAll(), ['new']);
+    });
+
+    test('leave no half trip behind when a write fails', () async {
+      Directory('${folder.path}/a.json/full').createSync(recursive: true);
+      await expectLater(
+        storage.write('a', 'new'),
+        throwsA(isA<FileSystemException>()),
+      );
+      expect(names(), ['a.json']);
+    });
+
+    test('leave nothing of a deleted trip, also after a crash', () async {
+      await storage.write('a', 'one');
+      File('${folder.path}/a.json.new').writeAsStringSync('ha');
+      await storage.delete('a');
+      expect(names(), isEmpty);
+    });
+
+    test('remember the theme beside the trips', () async {
+      expect(await storage.readTheme(), isNull);
+      await storage.writeTheme('dark');
+      expect(await storage.readTheme(), 'dark');
+      expect(await storage.readAll(), isEmpty);
+    });
+
+    test('have the latest state after quick changes', () async {
+      final trips = recordedTrips(storage: storage);
+      addTearDown(trips.dispose);
+      await trips.chat.sendText(planPrompt);
+      final first = trips.save();
+      await trips.chat.sendText(costPrompt);
+      await Future.wait([first, trips.save()]);
+      expect(names(), ['${trips.current.id}.json']);
+      final again = recordedTrips(storage: storage);
+      addTearDown(again.dispose);
+      await again.loadSaved();
+      expect(again.chat.chatMessages, hasLength(4));
+
+      // A trip that is deleted while it is being saved stays deleted.
+      await trips.chat.sendText(planPrompt);
+      final saving = trips.save();
+      await trips.delete(trips.saved.single);
+      await saving;
+      expect(names(), isEmpty);
+    });
   });
 }

@@ -1,3 +1,5 @@
+import 'dart:ui' show AppExitResponse;
+
 import 'package:ai_sdk_flutter_ui/ai_sdk_flutter_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
@@ -26,7 +28,32 @@ class WeekenderApp extends StatefulWidget {
 }
 
 class _WeekenderAppState extends State<WeekenderApp> {
-  var _themeMode = ThemeMode.system;
+  late var _themeMode = switch (widget.trips.isDark) {
+    null => ThemeMode.system,
+    true => ThemeMode.dark,
+    false => ThemeMode.light,
+  };
+
+  /// Saves a change of the last moment before the app can be closed.
+  late final AppLifecycleListener _lifecycle;
+
+  @override
+  void initState() {
+    super.initState();
+    _lifecycle = AppLifecycleListener(
+      onHide: widget.trips.saveChanges,
+      onExitRequested: () async {
+        await widget.trips.saveChanges();
+        return AppExitResponse.exit;
+      },
+    );
+  }
+
+  @override
+  void dispose() {
+    _lifecycle.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) => MaterialApp(
@@ -58,8 +85,10 @@ class _WeekenderAppState extends State<WeekenderApp> {
     ),
     home: HomePage(
       trips: widget.trips,
-      onToggleTheme: (dark) =>
-          setState(() => _themeMode = dark ? ThemeMode.dark : ThemeMode.light),
+      onToggleTheme: (dark) {
+        setState(() => _themeMode = dark ? ThemeMode.dark : ThemeMode.light);
+        widget.trips.useDarkMode(dark);
+      },
     ),
   );
 }

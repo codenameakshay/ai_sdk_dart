@@ -129,8 +129,10 @@ Trips -> ConversationChatController -> RemoteConversationBackend -> RemoteConver
   stops, and runs the tool only after the user has approved that exact call.
 - **Models.** With a server you can change the model in the middle of a trip. A
   recorded plan belongs to one model, so there a change starts a new trip.
-- **Saved trips.** `ConversationCodec` turns a trip into JSON. In a browser the trips
-  stay in its storage. The native apps keep them only until you close the app.
+- **Saved trips.** `ConversationCodec` turns a trip into JSON. The app saves it on the
+  device: in the storage of the browser, or as a file in the app's own folder, which
+  `path_provider` finds. If saving fails, the app says so and tries again with the next
+  change.
 - **Gaps in the SDK.** Search for "SDK gap" to find what this app does itself because
   the packages don't.
 

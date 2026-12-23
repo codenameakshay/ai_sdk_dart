@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io';
 
 import 'package:ai_sdk_flutter_ui/ai_sdk_flutter_ui.dart' show ChatStatus;
 import 'package:flutter/services.dart';
@@ -401,16 +402,61 @@ void main() {
     await tester.closeShowcase(trips);
   });
 
-  testWidgets('says how long trips are kept', (tester) async {
-    final kept = recordedTrips(storage: _KeepingStorage());
-    await tester.pumpShowcase(kept, size: const Size(1280, 800));
-    expect(find.textContaining('saved here, on this device'), findsOneWidget);
-    await tester.closeShowcase(kept);
+  testWidgets('dark mode is still on after a restart', (tester) async {
+    Brightness brightness() =>
+        Theme.of(tester.element(find.byType(TextField))).brightness;
+    final storage = MemoryTripStorage();
+    final before = recordedTrips(storage: storage);
+    await tester.pumpShowcase(before, size: const Size(1280, 800));
+    expect(brightness(), Brightness.light);
+    await tester.tapText('Dark mode');
+    expect(brightness(), Brightness.dark);
+    await tester.closeShowcase(before);
 
-    final lost = recordedTrips();
-    await tester.pumpShowcase(lost, size: const Size(1280, 800));
-    expect(find.textContaining('until you close the app'), findsOneWidget);
-    await tester.closeShowcase(lost);
+    final after = recordedTrips(storage: storage);
+    await after.loadSaved();
+    await tester.pumpShowcase(after, size: const Size(1280, 800));
+    expect(brightness(), Brightness.dark);
+    await tester.closeShowcase(after);
+  });
+
+  testWidgets('saves the last change when the app is hidden', (tester) async {
+    final storage = MemoryTripStorage();
+    final trips = recordedTrips(storage: storage);
+    await tester.pumpShowcase(trips);
+    unawaited(trips.chat.sendText(planPrompt));
+    // The timer that saves has not run out yet.
+    for (var i = 0; i < 20 && trips.chat.status != ChatStatus.ready; i++) {
+      await tester.runAsync(() => Future<void>.delayed(Duration.zero));
+      await tester.pump(const Duration(milliseconds: 5));
+    }
+    expect(trips.chat.status, ChatStatus.ready);
+    expect(storage.texts, isEmpty);
+    for (final state in [
+      AppLifecycleState.inactive,
+      AppLifecycleState.hidden,
+    ]) {
+      tester.binding.handleAppLifecycleStateChanged(state);
+    }
+    await tester.pump();
+    expect(storage.texts, hasLength(1));
+    for (final state in [
+      AppLifecycleState.inactive,
+      AppLifecycleState.resumed,
+    ]) {
+      tester.binding.handleAppLifecycleStateChanged(state);
+    }
+    await tester.closeShowcase(trips);
+  });
+
+  testWidgets('says that saving does not work', (tester) async {
+    final trips = recordedTrips(storage: _FullStorage());
+    await tester.pumpShowcase(trips);
+    await tester.tapText(planPrompt);
+    await tester.settle();
+    expect(find.textContaining('Saving does not work'), findsOneWidget);
+    expect(find.text(recordedTitle(TripModel.claude, 'plan')), findsWidgets);
+    await tester.closeShowcase(trips);
   });
 
   testWidgets('Escape stops an answer, and it can be asked for again', (
@@ -508,7 +554,8 @@ void main() {
   });
 }
 
-class _KeepingStorage extends MemoryTripStorage {
+class _FullStorage extends MemoryTripStorage {
   @override
-  bool get keepsTrips => true;
+  Future<void> write(String id, String text) async =>
+      throw const FileSystemException('disk full');
 }

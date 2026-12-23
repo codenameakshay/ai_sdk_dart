@@ -155,9 +155,7 @@ class TripRail extends StatelessWidget {
                 child: Padding(
                   padding: const EdgeInsets.fromLTRB(20, 20, 20, 12),
                   child: Text(
-                    trips.storage.keepsTrips
-                        ? 'Your trips are saved here, on this device.'
-                        : 'Your trips stay here until you close the app.',
+                    'Your trips are saved here, on this device.',
                     style: theme.textTheme.bodySmall?.copyWith(color: muted),
                   ),
                 ),

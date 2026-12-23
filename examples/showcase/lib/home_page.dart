@@ -277,8 +277,8 @@ class _TripPage extends StatelessWidget {
           children: [
             if (trips.storageError != null)
               const _Notice(
-                'This trip could not be saved. It is lost when you close the '
-                'app.',
+                'Saving does not work right now. What you change is lost when '
+                'you close the app.',
               ),
             if (!trips.canAsk)
               const _Notice(

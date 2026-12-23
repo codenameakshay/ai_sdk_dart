@@ -3,7 +3,7 @@ import 'dart:convert';
 import 'dart:math' as math;
 import 'dart:ui' as ui;
 
-import 'package:flutter/foundation.dart' show defaultTargetPlatform;
+import 'package:flutter/foundation.dart' show defaultTargetPlatform, kIsWeb;
 import 'package:flutter/gestures.dart' show PointerDeviceKind;
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
@@ -167,6 +167,13 @@ flyPath({
           ),
   );
 }
+
+/// The headers of the requests for [tiles]. A browser sends its own User-Agent,
+/// and some would first ask the server whether they may send another, which it
+/// can refuse.
+Map<String, String> tileHeaders(MapTiles tiles) => {
+  if (!kIsWeb) 'User-Agent': ?tiles.userAgent,
+};
 
 /// `Map(markers, route?, selected?, height?)`.
 Widget buildMap(BuildContext context, OpenUiNode node) => StreetMap(
@@ -924,9 +931,7 @@ class _StreetMapState extends State<StreetMap> with TickerProviderStateMixin {
           fm.TileLayer(
             urlTemplate: tileUrl,
             userAgentPackageName: 'dev.ai_sdk_dart.open_intelligent_ui',
-            tileProvider: fm.NetworkTileProvider(
-              headers: {'User-Agent': ?tiles!.userAgent},
-            ),
+            tileProvider: fm.NetworkTileProvider(headers: tileHeaders(tiles!)),
             tileUpdateTransformer: _tileUpdates,
             errorTileCallback: (tile, error, stackTrace) =>
                 _tilesFailed(tileUrl),

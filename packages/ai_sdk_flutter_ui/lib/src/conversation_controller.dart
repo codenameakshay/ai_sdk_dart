@@ -614,7 +614,8 @@ class ConversationChatController extends ChatController {
   ConversationMessage? _shownAssistant() {
     final backend = conversationController.backend;
     return backend is RemoteConversationBackend &&
-            _currentAssistant(backend.conversation) == null
+            (_sending && _awaitingBackendSnapshot ||
+                _currentAssistant(backend.conversation) == null)
         ? null
         : _currentAssistant(_snapshot);
   }
@@ -1036,6 +1037,9 @@ class LocalConversationBackend
     _cancellation = null;
     _resumeCancellation?.cancel();
     _resumeCancellation = null;
+    // A tool of the stopped run can go on for long. The next answer must not
+    // wait for it.
+    _resumeInFlight = null;
     if (_liveMessageId != null && !_disposed) {
       _publishLive(ConversationMessageStatus.interrupted);
     }
@@ -1044,6 +1048,10 @@ class LocalConversationBackend
   void _publishLive(ConversationMessageStatus status) {
     final id = _liveMessageId;
     if (id == null || _disposed) return;
+    // An edit or a restore may have given the message data of its own.
+    final previous = _conversation.messages
+        .where((m) => m.id == id)
+        .firstOrNull;
     _publish(
       Conversation(
         id: _conversation.id,
@@ -1054,6 +1062,8 @@ class LocalConversationBackend
             role: ConversationRole.assistant,
             status: status,
             parts: List.of(_liveParts),
+            metadata: previous?.metadata ?? const {},
+            extra: previous?.extra ?? const {},
           ),
         ],
         metadata: _conversation.metadata,
@@ -1369,6 +1379,8 @@ class LocalConversationBackend
         extra: _conversation.extra,
       ),
     );
+    // The live parts are published again when the turn goes on or stops.
+    if (message.id == _liveMessageId) _liveParts = List.of(message.parts);
   }
 
   @override
@@ -1385,6 +1397,8 @@ class LocalConversationBackend
   }
 
   void _restorePendingApproval(Conversation restored) {
+    _liveMessageId = null;
+    _liveParts = [];
     _pendingReplay = null;
     _restoredBindingInvalid = false;
     _pendingApprovalRequests.clear();
@@ -1394,8 +1408,6 @@ class LocalConversationBackend
     final message = _currentAssistant(restored);
     if (message == null ||
         message.status != ConversationMessageStatus.pendingApproval) {
-      _liveMessageId = null;
-      _liveParts = [];
       return;
     }
     final approvals = message.parts.whereType<ApprovalPart>();
@@ -1719,6 +1731,8 @@ class LocalConversationBackend
     final messages = [
       for (final message in _conversation.messages)
         (() {
+          // An older turn keeps its status and its unanswered question.
+          if (message.id != _liveMessageId) return message;
           final parts = [
             for (final part in message.parts)
               if (part case final ApprovalPart approval

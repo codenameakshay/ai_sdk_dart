@@ -184,6 +184,17 @@ void main() {
       });
     }
 
+    test('of an earlier turn is gone when the listeners hear of the new '
+        'message', () async {
+      open([_user('u', 'Delete it'), _waiting('a', 'c')]);
+      final offered = <int>[];
+      chat.addListener(() => offered.add(chat.pendingApprovalRequests.length));
+      unawaited(chat.sendText('Never mind'));
+      await request(1);
+      expect(offered, isNotEmpty);
+      expect(offered, everyElement(0));
+    });
+
     test('of an earlier turn does not block a later one', () async {
       open([
         _user('u', 'Delete it'),

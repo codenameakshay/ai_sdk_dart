@@ -50,24 +50,21 @@ class MaterialHost extends StatelessWidget {
     final addMaterial =
         material &&
         LookupBoundary.findAncestorWidgetOfExactType<Material>(context) == null;
-    final addLocalizations =
-        Localizations.of<MaterialLocalizations>(
-              context,
-              MaterialLocalizations,
-            ) ==
-            null ||
-        (cupertino &&
-            Localizations.of<CupertinoLocalizations>(
-                  context,
-                  CupertinoLocalizations,
-                ) ==
-                null);
+    final addLocalizations = !_hasLocalizations(context, cupertino);
+    // An app can have a wrapper for this page only. What the page opens is in
+    // the app's own overlay, above the wrapper.
+    final overlay = Overlay.maybeOf(context, rootOverlay: true)?.context;
+    final carryLocalizations =
+        addLocalizations ||
+        overlay != null && !_hasLocalizations(overlay, cupertino);
     // The MaterialApp, CupertinoApp and Theme of the new packages all provide
     // this one.
     final addTheme =
         context.getInheritedWidgetOfExactType<InheritedCupertinoTheme>() ==
         null;
-    if (!addMaterial && !addLocalizations && !addTheme) return builder(context);
+    if (!addMaterial && !carryLocalizations && !addTheme) {
+      return builder(context);
+    }
 
     Widget child = Builder(builder: builder);
     if (addMaterial) {
@@ -77,8 +74,10 @@ class MaterialHost extends StatelessWidget {
         child: DefaultTextStyle.of(context).wrap(context, child),
       );
     }
-    if (addLocalizations) {
-      child = _localized(context, _CarriedLocalizations(child: child));
+    if (carryLocalizations) {
+      final localize = _localizer(context);
+      child = _CarriedLocalizations(localize: localize, child: child);
+      if (addLocalizations) child = localize(child);
     }
     if (addTheme) {
       // With its own icon style, not the app's: an IconButton would take the
@@ -90,6 +89,16 @@ class MaterialHost extends StatelessWidget {
     }
     return child;
   }
+
+  static bool _hasLocalizations(BuildContext context, bool cupertino) =>
+      Localizations.of<MaterialLocalizations>(context, MaterialLocalizations) !=
+          null &&
+      (!cupertino ||
+          Localizations.of<CupertinoLocalizations>(
+                context,
+                CupertinoLocalizations,
+              ) !=
+              null);
 
   /// Dark if the app's text is light, as it then sits on a dark background.
   static Brightness _brightness(BuildContext context) {
@@ -120,7 +129,10 @@ ThemeData _fallbackTheme(Brightness brightness) => switch (brightness) {
 /// Overlays and stacks take Positioned children directly (magnifiers, drag
 /// proxies), where inserting Localizations' Semantics widget breaks parent data.
 class _CarriedLocalizations extends InheritedTheme {
-  const _CarriedLocalizations({required super.child});
+  const _CarriedLocalizations({required this.localize, required super.child});
+
+  /// Puts the localizations of the page around a widget.
+  final Widget Function(Widget child) localize;
 
   @override
   Widget wrap(BuildContext context, Widget child) {
@@ -128,50 +140,59 @@ class _CarriedLocalizations extends InheritedTheme {
     return parent == null ||
             parent is ContainerRenderObjectMixin<RenderBox, StackParentData>
         ? child
-        : MaterialHost(material: false, builder: (_) => child);
+        : Builder(
+            builder: (context) => MaterialHost._hasLocalizations(context, true)
+                ? child
+                : localize(
+                    _CarriedLocalizations(localize: localize, child: child),
+                  ),
+          );
   }
 
   @override
   bool updateShouldNotify(_CarriedLocalizations old) => false;
 }
 
-/// [child] with English Material and Cupertino localizations next to those the
-/// app has. Not Localizations.override: that loads the app's delegates again,
-/// shows nothing until they are ready, and resets the text direction.
-Widget _localized(BuildContext context, Widget child) {
+/// Puts around a widget the localizations that the page at [context] has, with
+/// English Material and Cupertino ones for those it lacks. They are read now, so
+/// that a route can use them after the page is gone. Not
+/// Localizations.override: that loads the app's delegates again, shows nothing
+/// until they are ready, and resets the text direction.
+Widget Function(Widget child) _localizer(BuildContext context) {
   final app = context.findAncestorWidgetOfExactType<Localizations>();
   Object? loaded(Type type) => Localizations.of<Object>(context, type);
-  return Localizations(
-    // As the app's, or it would add a semantics node.
-    isApplicationLevel: app?.isApplicationLevel ?? false,
-    locale:
-        Localizations.maybeLocaleOf(context) ??
-        WidgetsBinding.instance.platformDispatcher.locale,
-    // The first of a type wins, so the last two only fill gaps.
-    delegates: [
-      for (final LocalizationsDelegate<dynamic> delegate
-          in app?.delegates ?? const [])
-        if (delegate.type != WidgetsLocalizations)
-          if (loaded(delegate.type) case final value?)
-            _Loaded<Object>(delegate.type, value),
-      _Loaded<WidgetsLocalizations>(
-        WidgetsLocalizations,
-        Localizations.of<WidgetsLocalizations>(context, WidgetsLocalizations) ??
-            const DefaultWidgetsLocalizations(),
-      ),
-      const _Loaded<Object>(
-        MaterialLocalizations,
-        DefaultMaterialLocalizations(),
-      ),
-      const _Loaded<Object>(
-        CupertinoLocalizations,
-        DefaultCupertinoLocalizations(),
-      ),
-    ],
-    child: Directionality(
-      textDirection: Directionality.maybeOf(context) ?? TextDirection.ltr,
-      child: child,
+  // As the app's, or it would add a semantics node.
+  final isApplicationLevel = app?.isApplicationLevel ?? false;
+  final locale =
+      Localizations.maybeLocaleOf(context) ??
+      WidgetsBinding.instance.platformDispatcher.locale;
+  final direction = Directionality.maybeOf(context) ?? TextDirection.ltr;
+  // The first of a type wins, so the last two only fill gaps.
+  final delegates = [
+    for (final LocalizationsDelegate<dynamic> delegate
+        in app?.delegates ?? const [])
+      if (delegate.type != WidgetsLocalizations)
+        if (loaded(delegate.type) case final value?)
+          _Loaded<Object>(delegate.type, value),
+    _Loaded<WidgetsLocalizations>(
+      WidgetsLocalizations,
+      Localizations.of<WidgetsLocalizations>(context, WidgetsLocalizations) ??
+          const DefaultWidgetsLocalizations(),
     ),
+    const _Loaded<Object>(
+      MaterialLocalizations,
+      DefaultMaterialLocalizations(),
+    ),
+    const _Loaded<Object>(
+      CupertinoLocalizations,
+      DefaultCupertinoLocalizations(),
+    ),
+  ];
+  return (child) => Localizations(
+    isApplicationLevel: isApplicationLevel,
+    locale: locale,
+    delegates: delegates,
+    child: Directionality(textDirection: direction, child: child),
   );
 }
 

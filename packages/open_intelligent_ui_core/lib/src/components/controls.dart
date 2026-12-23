@@ -17,6 +17,7 @@ import 'package:flutter/services.dart';
 
 import '../localizations.dart';
 import '../material_host.dart';
+import '../safe_bottom.dart';
 import '../theme.dart';
 import '../view.dart';
 import 'action_gate.dart';
@@ -1590,15 +1591,19 @@ Widget buildDatePicker(BuildContext context, OpenUiNode node) {
           if (initial.isBefore(first)) initial = first;
           if (initial.isAfter(last)) initial = last;
           if (Theme.of(ctx).platform == TargetPlatform.iOS) {
+            final localize = localizationsOf(ctx);
             await showCupertinoModalPopup<void>(
               context: ctx,
               builder: (popup) => _cupertinoThemed(
                 theme,
+                localize,
                 Container(
                   height: 260,
                   color: theme.canvas,
+                  padding: EdgeInsets.only(bottom: safeBottom(popup)),
                   child: SafeArea(
                     top: false,
+                    bottom: false,
                     child: Column(
                       children: [
                         Align(
@@ -1693,7 +1698,11 @@ ThemeData _materialTheme(OpenUiTheme t) => ThemeData(
 
 /// [child] with [t] as its OpenUI and Cupertino theme: a Cupertino popup
 /// takes neither from the view that opens it.
-Widget _cupertinoThemed(OpenUiTheme t, Widget child) => OpenUiThemeScope(
+Widget _cupertinoThemed(
+  OpenUiTheme t,
+  Widget Function(Widget child) localize,
+  Widget child,
+) => OpenUiThemeScope(
   theme: t,
   child: CupertinoTheme(
     data: CupertinoThemeData(
@@ -1707,10 +1716,6 @@ Widget _cupertinoThemed(OpenUiTheme t, Widget child) => OpenUiThemeScope(
             .copyWith(color: t.ink, fontFamily: t.fontFamily),
       ),
     ),
-    child: MaterialHost(
-      material: false,
-      cupertino: true,
-      builder: (_) => child,
-    ),
+    child: localize(child),
   ),
 );

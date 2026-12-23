@@ -1763,21 +1763,21 @@ class RemoteConversationBackend
     required RemoteConversationTransport transport,
     required Conversation initial,
   }) : _transport = transport,
-       _conversation = initial {
-    _syncApprovalRoundFromConversation();
-  }
+       _conversation = initial;
 
   final RemoteConversationTransport _transport;
   Conversation _conversation;
   final _changes = StreamController<Conversation>.broadcast();
   RemoteCancellationToken? _cancellation;
-  RemoteCancellationToken? _resumeCancellation;
+
+  /// Completes when the open request has ended, with or without an error.
+  Future<void>? _openRequest;
   bool _disposed = false;
   int _epoch = 0;
-  final _approvalBindings = <String, ApprovalPart>{};
-  final _approvalRoundIds = <String>{};
-  final _approvalResponses = <String>{};
-  Future<void>? _resumeInFlight;
+
+  /// The user's answers, by approval id, that no request has carried yet. The
+  /// open stream does not know them, so each of its snapshots gets them.
+  final _answers = <String, ApprovalPart>{};
 
   @override
   Conversation get conversation => _conversation;
@@ -1817,9 +1817,17 @@ class RemoteConversationBackend
       metadata: _conversation.metadata,
       extra: _conversation.extra,
     );
-    _clearApprovalRound();
+    await _request();
+  }
+
+  /// Posts the conversation and takes in the answer.
+  Future<void> _request() async {
+    final epoch = _epoch;
     final cancellation = RemoteCancellationToken();
     _cancellation = cancellation;
+    _answers.clear();
+    final ended = Completer<void>();
+    final request = _openRequest = ended.future;
     try {
       await for (final value in _transport.send(
         _conversation,
@@ -1836,6 +1844,8 @@ class RemoteConversationBackend
     } finally {
       if (identical(_cancellation, cancellation)) _cancellation = null;
       await cancellation.dispose();
+      if (identical(_openRequest, request)) _openRequest = null;
+      ended.complete();
     }
   }
 
@@ -1844,8 +1854,6 @@ class RemoteConversationBackend
     _epoch++;
     _cancellation?.cancel();
     _cancellation = null;
-    _resumeCancellation?.cancel();
-    _resumeCancellation = null;
     if (_disposed) return;
     final lastUser = _conversation.messages.lastIndexWhere(
       (message) => message.role == ConversationRole.user,
@@ -1871,7 +1879,7 @@ class RemoteConversationBackend
     await interruption;
     if (_disposed || epoch != _epoch) return;
     _conversation = ConversationCodec.decode(encoded);
-    _restoreApprovalRound();
+    _answers.clear();
     _changes.add(_conversation);
   }
 
@@ -1882,14 +1890,11 @@ class RemoteConversationBackend
     String? reason,
   }) async {
     if (_disposed) throw StateError('Conversation backend is disposed');
-    final binding = _approvalBindings[approvalId];
-    if (binding == null ||
-        binding.status != ApprovalStatus.pending ||
-        !_approvalRoundIds.contains(approvalId) ||
-        _approvalResponses.contains(approvalId)) {
-      return;
-    }
-    final updated = ApprovalPart(
+    final binding = _openApprovals(
+      _conversation,
+    ).where((part) => _approvalId(part) == approvalId).firstOrNull;
+    if (binding == null) return;
+    _answers[approvalId] = ApprovalPart(
       id: binding.id,
       callId: binding.callId,
       status: approved ? ApprovalStatus.approved : ApprovalStatus.rejected,
@@ -1898,144 +1903,71 @@ class RemoteConversationBackend
       argumentsFingerprint: binding.argumentsFingerprint,
       policyVersion: binding.policyVersion,
       metadata: binding.metadata,
-      extra: {
-        ...binding.extra,
-        ...?(reason == null ? null : {'reason': reason}),
-      },
+      extra: {...binding.extra, 'reason': ?reason},
     );
-    _approvalBindings[approvalId] = updated;
-    _approvalResponses.add(approvalId);
-    _updateApprovalPart(updated);
-    if (_approvalResponses.length != _approvalRoundIds.length) return;
+    _conversation = _withAnswers(_conversation);
+    _changes.add(_conversation);
 
-    final inFlight = _resumeInFlight;
-    if (inFlight != null) {
-      await inFlight;
-      return;
-    }
-    final resume = _resumeConversation();
-    _resumeInFlight = resume;
-    try {
-      await resume;
-    } finally {
-      if (identical(_resumeInFlight, resume)) _resumeInFlight = null;
-    }
+    // The stream that asked can still be open, and can still ask for more.
+    final epoch = _epoch;
+    await _openRequest;
+    if (_disposed || epoch != _epoch) return;
+    if (_answers.isEmpty || _openApprovals(_conversation).isNotEmpty) return;
+    await _request();
   }
 
   void _accept(Conversation value) {
     if (_disposed) return;
-    _conversation = value;
-    _syncApprovalRoundFromConversation();
-    _changes.add(value);
-  }
-
-  void _restoreApprovalRound() {
-    _clearApprovalRound();
-    _syncApprovalRoundFromConversation();
-  }
-
-  void _clearApprovalRound() {
-    _approvalBindings.clear();
-    _approvalRoundIds.clear();
-    _approvalResponses.clear();
-  }
-
-  void _syncApprovalRoundFromConversation() {
-    final pending = <String, ApprovalPart>{};
-    // A new user message replaces an open question of an earlier turn.
-    final assistant = _currentAssistant(_conversation);
-    for (final part
-        in assistant?.parts.whereType<ApprovalPart>() ??
-            const <ApprovalPart>[]) {
-      if (part.status == ApprovalStatus.pending) {
-        pending[_approvalId(part)] = part;
-      }
-    }
-    if (pending.isEmpty) {
-      _clearApprovalRound();
-      return;
-    }
-    if (pending.keys.toSet().containsAll(_approvalRoundIds) &&
-        _approvalRoundIds.containsAll(pending.keys)) {
-      _approvalBindings
-        ..clear()
-        ..addAll(pending);
-      return;
-    }
-    _approvalBindings
-      ..clear()
-      ..addAll(pending);
-    _approvalRoundIds
-      ..clear()
-      ..addAll(pending.keys);
-    _approvalResponses.clear();
-  }
-
-  void _updateApprovalPart(ApprovalPart replacement) {
-    final messages = [
-      for (final message in _conversation.messages)
-        (() {
-          final parts = [
-            for (final part in message.parts)
-              if (part is ApprovalPart &&
-                  _approvalId(part) == _approvalId(replacement))
-                replacement
-              else
-                part,
-          ];
-          final hasPending = parts.any(
-            (part) =>
-                part is ApprovalPart && part.status == ApprovalStatus.pending,
-          );
-          return ConversationMessage(
-            id: message.id,
-            role: message.role,
-            status: message.status == ConversationMessageStatus.pendingApproval
-                ? (hasPending
-                      ? ConversationMessageStatus.pendingApproval
-                      : ConversationMessageStatus.streaming)
-                : message.status,
-            metadata: message.metadata,
-            extra: message.extra,
-            parts: parts,
-          );
-        })(),
-    ];
-    _conversation = Conversation(
-      id: _conversation.id,
-      messages: messages,
-      metadata: _conversation.metadata,
-      extra: _conversation.extra,
-    );
+    _conversation = _withAnswers(value);
     _changes.add(_conversation);
   }
 
-  Future<void> _resumeConversation() async {
-    final epoch = _epoch;
-    final cancellation = RemoteCancellationToken();
-    _resumeCancellation = cancellation;
-    try {
-      await for (final value in _transport.send(
-        _conversation,
-        cancellation: cancellation,
-      )) {
-        if (_disposed || epoch != _epoch) return;
-        _accept(value);
-      }
-    } catch (error) {
-      if (!_disposed && epoch == _epoch) {
-        _setLastAssistantStatusForLatestTurn(ConversationMessageStatus.failed);
-        rethrow;
-      }
-    } finally {
-      if (identical(_resumeCancellation, cancellation)) {
-        _resumeCancellation = null;
-      }
-      await cancellation.dispose();
-      if (!_disposed && epoch == _epoch) {
-        _syncApprovalRoundFromConversation();
-      }
-    }
+  /// The approvals that wait for the user. A new user message replaces an open
+  /// question of an earlier turn.
+  static Iterable<ApprovalPart> _openApprovals(Conversation conversation) =>
+      (_currentAssistant(conversation)?.parts ?? const [])
+          .whereType<ApprovalPart>()
+          .where((part) => part.status == ApprovalStatus.pending);
+
+  /// Puts [_answers] into [value], except where the server has settled the
+  /// approval itself.
+  Conversation _withAnswers(Conversation value) {
+    if (_answers.isEmpty) return value;
+    final open = {for (final part in _openApprovals(value)) _approvalId(part)};
+    _answers.removeWhere((id, _) => !open.contains(id));
+    if (_answers.isEmpty) return value;
+    final current = _currentAssistant(value)!;
+    final stillOpen = open.length > _answers.length;
+    return Conversation(
+      id: value.id,
+      messages: [
+        for (final message in value.messages)
+          if (!identical(message, current))
+            message
+          else
+            ConversationMessage(
+              id: message.id,
+              role: message.role,
+              status:
+                  message.status == ConversationMessageStatus.pendingApproval &&
+                      !stillOpen
+                  ? ConversationMessageStatus.streaming
+                  : message.status,
+              metadata: message.metadata,
+              extra: message.extra,
+              parts: [
+                for (final part in message.parts)
+                  if (part is ApprovalPart &&
+                      part.status == ApprovalStatus.pending)
+                    _answers[_approvalId(part)] ?? part
+                  else
+                    part,
+              ],
+            ),
+      ],
+      metadata: value.metadata,
+      extra: value.extra,
+    );
   }
 
   void _setLastAssistantStatusForLatestTurn(ConversationMessageStatus status) {

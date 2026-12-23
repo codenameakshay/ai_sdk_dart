@@ -2878,6 +2878,18 @@ void main() {
     chat.dispose();
   });
 
+  test('an approval that a custom backend takes without a new snapshot is no '
+      'error', () async {
+    final chat = ConversationChatController(
+      ConversationController(_NoRetryBackend(_empty())),
+    );
+    addTearDown(chat.dispose);
+    chat.addToolApprovalResponse(approvalId: 'approval', approved: true);
+    await pumpUntil(() => false, tries: 10);
+    expect(chat.error, isNull);
+    expect(chat.status, ChatStatus.ready);
+  });
+
   test('stopping a remote stream settles the chat as ready', () async {
     final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
     final release = Completer<void>();

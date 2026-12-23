@@ -36,33 +36,47 @@ List<String> pageProblems(String key, String text) {
     problems.add('words of the instructions: "$words"');
   }
   problems
-    ..addAll(page.brokenTexts())
-    ..addAll(_controlProblems(text, page));
+    ..addAll({
+      for (final view in [page, ...page.views]) ...[
+        ...view.brokenTexts(),
+        ..._elementProblems(view),
+      ],
+    })
+    ..addAll(_controlProblems(page));
   final parts = key.split('/');
-  switch (parts.first) {
-    case 'plan' || 'update':
-      final plan = parts.elementAtOrNull(1) ?? 'relaxed-views';
-      problems
-        ..addAll(_positionProblems(text))
-        ..addAll(page.formProblems(plan));
-      final pins = page.elements
-          .where((element) => element.typeName == 'MapMarker')
-          .length;
-      final (least, most) = plan.startsWith('full') ? (4, 7) : (2, 5);
-      if (pins < least || pins > most) {
-        problems.add('$pins pins on the first map');
-      }
-    case 'cost':
-      problems.addAll(costProblems(text));
-    case _ when parts.last == 'denied':
-      final plan = parts[1] == 'first' ? 'relaxed-views' : parts[1];
-      problems.addAll(page.formProblems(plan));
+  final plan = switch (parts.elementAtOrNull(1)) {
+    null || 'first' => 'relaxed-views',
+    final name => name,
+  };
+  final isPlan = parts.first == 'plan' || parts.first == 'update';
+  // The app can answer the button only with both choices beside it.
+  if (isPlan ||
+      parts.last == 'denied' ||
+      page.messages.contains(_updateMessage)) {
+    problems.addAll(page.formProblems(plan));
   }
+  if (isPlan) {
+    final (least, most) = plan.startsWith('full') ? (4, 7) : (2, 5);
+    bool fits(_Page view) =>
+        view.pins.length >= least && view.pins.length <= most;
+    if (!fits(page)) {
+      problems.add('${page.pins.length} pins on the first map');
+    }
+    if (!page.views.any(
+      (view) => fits(view) && '${view.pins}' != '${page.pins}',
+    )) {
+      problems.add('no way to a map of the other day');
+    }
+  }
+  if (parts.first == 'cost') problems.addAll(costProblems(text));
   return problems;
 }
 
+/// What the button of the form sends. The app has no answer to other messages.
+const _updateMessage = 'Update my plan';
+
 /// Five or more words in a row that a reader sees and that the instructions have
-/// too, or null. The app's fixed texts are shorter than that.
+/// too, or null. A page may name the app's own question about the calendar.
 String? _borrowedWords(List<String> texts) {
   const run = 5;
   List<String> words(String text) => [
@@ -77,15 +91,16 @@ String? _borrowedWords(List<String> texts) {
     final said = words(text);
     for (var i = 0; i + run <= said.length; i++) {
       final phrase = said.sublist(i, i + run).join(' ');
-      if (known.contains(' $phrase ')) return phrase;
+      if (phrase != 'add it to my calendar' && known.contains(' $phrase ')) {
+        return phrase;
+      }
     }
   }
   return null;
 }
 
-/// Controls that change nothing, and buttons that ask for something else.
-List<String> _controlProblems(String text, _Page page) {
-  String shown(_Page page) => [...page.texts, ...page.amounts].join('|');
+/// Widgets that show less than the model meant.
+List<String> _elementProblems(_Page page) {
   final problems = <String>[];
   for (final element in page.elements) {
     // The models take the place of the width for the one of flex.
@@ -94,11 +109,6 @@ List<String> _controlProblems(String text, _Page page) {
       problems.add('a box that is $width pixels wide');
     }
     // A widget drops what it can't show, without an error.
-    if (element.typeName == 'MapMarker' &&
-        (element.props.number('lat') == null ||
-            element.props.number('lng') == null)) {
-      problems.add('a pin without a position');
-    }
     if (const {'items', 'rows', 'data', 'markers'}.any(
       (name) =>
           intelligentUi.components[element.typeName]!.props.containsKey(name) &&
@@ -113,40 +123,46 @@ List<String> _controlProblems(String text, _Page page) {
         }
       }
     }
-    if (element.typeName == 'Button') {
-      final message = page.messageOf(element);
-      if (message != null && message != 'Update my plan') {
-        problems.add('a button that sends "$message"');
-      }
+  }
+  for (final (lat, lng) in page.pins) {
+    if (lat == null || lng == null) {
+      problems.add('a pin without a position');
+    } else if (!_places.contains((lat, lng))) {
+      problems.add('a position that is not in the list: $lat, $lng');
     }
+  }
+  return problems;
+}
+
+/// The positions in the list of places.
+final _places = {
+  for (final match in RegExp(
+    r', (\d+\.\d{4}), (-\d+\.\d{4}),',
+  ).allMatches(tripInstructions))
+    (num.parse(match[1]!), num.parse(match[2]!)),
+};
+
+/// Controls that change nothing, and buttons that ask for something else.
+List<String> _controlProblems(_Page page) {
+  String shown(_Page page) => [...page.texts, ...page.amounts].join('|');
+  final problems = {
+    for (final message in page.messages)
+      if (message != _updateMessage) 'a button that sends "$message"',
+  };
+  for (final element in page.elements) {
     final variable = element.props.binding('value')?.variable;
     if (variable == null) continue;
-    final now = page.session.state[variable];
+    final now = page.state[variable];
     // The form sends its two choices, so they need not change the page.
     if (const {'Relaxed', 'Full', 'Food', 'Views'}.contains(now)) continue;
-    final others = [
-      for (final option in element.props.list('options'))
-        option is Map ? option['value'] : option,
-      element.props.number('min'),
-      element.props.number('max'),
-    ].where((value) => value != null && value != now);
+    final others = page.choices(element);
     if (others.isNotEmpty &&
-        others.every(
-          (value) => shown(_Page(text, {variable: value})) == shown(page),
-        )) {
+        others.every((other) => shown(other) == shown(page))) {
       problems.add('$variable changes nothing on the page');
     }
   }
-  return problems.toSet().toList();
+  return problems.toList();
 }
-
-List<String> _positionProblems(String text) => {
-  for (final match in RegExp(
-    r'(\d{1,2}\.\d{3,})\D{1,12}?(-\d{1,2}\.\d{3,})',
-  ).allMatches(text))
-    if (!tripInstructions.contains(', ${match[1]}, ${match[2]},'))
-      'a position that is not in the list: ${match[1]}, ${match[2]}',
-}.toList();
 
 /// What is wrong with the sums of a cost page.
 ///
@@ -157,16 +173,19 @@ List<String> _positionProblems(String text) => {
 List<String> costProblems(String text) {
   final start = _Page(text);
   final numbers = [
-    for (final MapEntry(:key, :value) in start.session.state.entries)
-      if ('$value' == '2' || '$value' == '2.0') key,
+    for (final MapEntry(:key, :value) in start.state.entries)
+      if (num.tryParse('$value') == 2 &&
+          start.views.any((view) => '${view.state[key]}' != '$value'))
+        key,
   ];
   if (numbers.length != 2) {
-    return ['not two numbers that start at 2, but $numbers'];
+    return ['not two controls that start at 2, but $numbers'];
   }
-  if (!RegExp('estimate', caseSensitive: false).hasMatch(text)) {
+  if (!start.texts.join('|').toLowerCase().contains('estimate')) {
     return ['does not say that the prices are estimates'];
   }
-  final asText = start.session.state[numbers.first] is String;
+  Object as(String name, int value) =>
+      start.state[name] is String ? '$value' : value;
   final reasons = <String>{};
   // Which of the two is the travellers does not show, so try both ways.
   for (final names in [numbers, numbers.reversed.toList()]) {
@@ -174,8 +193,8 @@ List<String> costProblems(String text) {
     for (var people = 1; people <= 6; people++) {
       for (var nights = 1; nights <= 5; nights++) {
         final page = _Page(text, {
-          names[0]: asText ? '$people' : people,
-          names[1]: asText ? '$nights' : nights,
+          names[0]: as(names[0], people),
+          names[1]: as(names[1], nights),
         });
         if (page.brokenTexts() case [final broken, ...]) return [broken];
         pages.add(page);
@@ -193,8 +212,9 @@ String? _sumProblem(List<_Page> pages) {
   if (pages.any((page) => page.amounts.length < 3)) {
     return 'no total with parts';
   }
-  // `@Max` and `@Min` take a list, and are 0 for two numbers.
-  if (pages.any((page) => page.amounts.contains(0))) {
+  // `@Max` and `@Min` take a list, and are 0 for two numbers. An extra bed may
+  // cost nothing until a third person comes.
+  if (pages.every((page) => page.amounts.contains(0))) {
     return 'a part that costs nothing';
   }
   final totals = [for (final page in pages) page.amounts.reduce(max)];
@@ -246,8 +266,8 @@ num _add(num a, num b) => a + b;
 
 /// A program that runs, with its values in [state].
 class _Page {
-  _Page(String text, [Map<String, Object?> state = const {}])
-    : session = OpenUiSession(intelligentUi, initialState: state)
+  _Page(this.text, [Map<String, Object?> initial = const {}])
+    : session = OpenUiSession(intelligentUi, initialState: initial)
         ..update(text, streaming: false) {
     void collect(Object? value) {
       switch (value) {
@@ -267,8 +287,72 @@ class _Page {
     collect(session.root);
   }
 
+  final String text;
   final OpenUiSession session;
   final elements = <OpenUiElement>[];
+
+  late final Map<String, Object?> state = session.state;
+
+  /// The page after each choice that one control offers.
+  late final List<_Page> views = [
+    for (final element in elements) ...choices(element),
+    for (final (_, after) in _presses) after,
+  ];
+
+  /// What the buttons of the page send to the model.
+  late final List<String> messages = [
+    for (final (message, _) in _presses) ?message,
+  ];
+
+  /// The positions of the pins on its maps.
+  late final List<(num?, num?)> pins = [
+    for (final element in elements)
+      if (element.typeName == 'MapMarker')
+        (element.props.number('lat'), element.props.number('lng')),
+  ];
+
+  /// The page with each other value of [control], or with its ends if it is a
+  /// slider.
+  List<_Page> choices(OpenUiElement control) {
+    final variable = control.props.binding('value')?.variable;
+    if (variable == null) return const [];
+    return [
+      for (final value in [
+        for (final option in control.props.list('options'))
+          option is Map ? option['value'] : option,
+        control.props.number('min'),
+        control.props.number('max'),
+      ])
+        if (value != null && value != state[variable])
+          _Page(text, {...state, variable: value}),
+    ];
+  }
+
+  /// What a press on each button sends, if anything, and the page after it.
+  late final List<(String?, _Page)> _presses = [
+    for (final (index, element) in elements.indexed)
+      // Without an action, a Button sends its label.
+      if (element.typeName == 'Button' ||
+          element.props.action('action') != null)
+        _press(index),
+  ];
+
+  (String?, _Page) _press(int index) {
+    // A press can change the state, so it happens on a copy.
+    final copy = _Page(text, state);
+    final button = copy.elements[index];
+    String? sent;
+    copy.session.run(
+      button.props.action('action'),
+      label: button.props.string('label') ?? '',
+      emit: (event) {
+        if (event.type == ActionEvent.continueConversation) {
+          sent ??= event.humanFriendlyMessage;
+        }
+      },
+    );
+    return (sent, _Page(text, copy.session.state));
+  }
 
   static const _textProps = {
     'text',
@@ -304,17 +388,26 @@ class _Page {
 
   static List<num> _euros(String text) => [
     for (final match in RegExp(
-      r'(?:€|EUR)\s?([\d,]+(?:\.\d+)?)|([\d,]+(?:\.\d+)?)\s?(?:€|EUR|euros?\b)',
+      r'(?:€|EUR)\s?(\d[\d,]*(?:\.\d+)?)|(\d[\d,]*(?:\.\d+)?)\s?(?:€|EUR|euros?\b)',
     ).allMatches(text))
       num.parse((match[1] ?? match[2])!.replaceAll(',', '')),
   ];
 
-  /// The columns of tables and the series of charts that hold amounts.
-  List<List<num>> get partLists {
-    /// What a table cell shows: text, or an element with text in it.
-    String cell(Object? value) => value is OpenUiElement
+  /// What [value] in column [i] of [table] shows: text, or an element with text
+  /// in it. The head of a column can name the euros for plain numbers below it.
+  static String _cell(OpenUiElement table, int i, Object? value) {
+    final text = value is OpenUiElement
         ? '${value.props['text'] ?? value.props['label'] ?? ''}'
         : '$value';
+    final head = '${table.props.list('columns').elementAtOrNull(i)}';
+    return RegExp('€|EUR', caseSensitive: false).hasMatch(head) &&
+            num.tryParse(text.replaceAll(',', '')) != null
+        ? '€$text'
+        : text;
+  }
+
+  /// The columns of tables and the series of charts that hold amounts.
+  List<List<num>> get partLists {
     final lists = <List<num>>[];
     for (final element in elements) {
       if (element.typeName == 'Table') {
@@ -323,7 +416,7 @@ class _Page {
         for (var i = 0; i < columns; i++) {
           final column = [
             for (final row in rows)
-              if (i < row.length) _euros(cell(row[i])),
+              if (i < row.length) _euros(_cell(element, i, row[i])),
           ];
           if (column.every((euros) => euros.length == 1)) {
             lists.add([for (final euros in column) euros.single]);
@@ -345,6 +438,11 @@ class _Page {
   /// Every amount in euros, also those that a chart draws.
   late final List<num> amounts = [
     for (final text in texts) ..._euros(text),
+    for (final element in elements)
+      if (element.typeName == 'Table')
+        for (final row in element.props.list('rows').whereType<List<Object?>>())
+          for (final (i, value) in row.indexed)
+            if (_euros('$value').isEmpty) ..._euros(_cell(element, i, value)),
     for (final element in elements)
       if (element.typeName == 'Chart')
         for (final row in element.props.list('data'))
@@ -368,7 +466,6 @@ class _Page {
   /// What is wrong with the form for [plan], such as `relaxed-views`.
   List<String> formProblems(String plan) {
     final [pace, focus] = plan.split('-');
-    final state = session.state;
     String? variable(Set<String> values) => state.entries
         .where((entry) => values.contains(_plain(entry.value)))
         .map((entry) => entry.key)
@@ -378,36 +475,26 @@ class _Page {
     if (paceName == null || focusName == null) {
       return ['no form for the pace and the focus'];
     }
+    bool offers(String name, Set<String> words) => words.every(
+      (word) =>
+          [this, ...views].any((view) => _plain(view.state[name]) == word),
+    );
     return [
+      if (!offers(paceName, const {'Relaxed', 'Full'}) ||
+          !offers(focusName, const {'Food', 'Views'}))
+        'the form does not offer both choices',
       if ('${_plain(state[paceName])}'.toLowerCase() != pace ||
           '${_plain(state[focusName])}'.toLowerCase() != focus)
         'the form does not start with the plan on the page',
       if (!elements.any((element) => element.typeName == 'Form'))
         'the choices are not in a Form',
-      if (!elements.any((element) => messageOf(element) == 'Update my plan'))
-        'no button that sends "Update my plan"',
+      if (!messages.contains(_updateMessage))
+        'no button that sends "$_updateMessage"',
     ];
   }
 
   static Object? _plain(Object? value) =>
       value is Map && value.containsKey('value') ? value['value'] : value;
-
-  /// What a press on [button] sends to the model, if anything.
-  String? messageOf(OpenUiElement button) {
-    if (button.typeName != 'Button') return null;
-    String? sent;
-    final action = button.props.action('action');
-    session.run(
-      action,
-      label: button.props.string('label') ?? '',
-      emit: (event) {
-        if (event.type == ActionEvent.continueConversation) {
-          sent ??= event.humanFriendlyMessage;
-        }
-      },
-    );
-    return sent;
-  }
 }
 
 /// The small mistakes in the page [text] that a reader does not see: an

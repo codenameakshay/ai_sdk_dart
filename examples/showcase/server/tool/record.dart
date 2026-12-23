@@ -15,13 +15,15 @@
 // `answer_checks.dart` decides whether an answer is good enough. If not, the
 // recorder asks again, up to three times, and keeps the reasons beside the
 // answer in the end. An answer that never passes is left out, and its reasons
-// stay under `unanswered`, so that `missing` goes on counting.
+// stay under `unanswered`, so that `missing` goes on counting. The file is
+// written after every answer: `missing` also goes on after a crash.
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
 import 'package:ai_sdk_conversation/ai_sdk_conversation.dart';
 import 'package:ai_sdk_openui/ai_sdk_openui.dart';
+import 'package:ai_sdk_provider/ai_sdk_provider.dart';
 import 'package:ai_sdk_remote/ai_sdk_remote.dart';
 import 'package:http/http.dart' as http;
 import 'package:showcase_server/answer_checks.dart';
@@ -71,48 +73,67 @@ var _inputTokens = 0;
 var _outputTokens = 0;
 var _model = '';
 
-Future<void> main(List<String> args) async {
+Future<void> main(List<String> args) async => exitCode = await record(
+  args,
+  modelsFrom(Platform.environment),
+  Platform.script.resolve('../../assets/recordings/'),
+);
+
+/// Runs the command [args] and returns its exit code. Without `--out`, the
+/// recording is a file in [folder].
+Future<int> record(
+  List<String> args,
+  Map<String, LanguageModelV4> models,
+  Uri folder,
+) async {
   final name = args.firstOrNull;
-  final models = modelsFrom(Platform.environment);
   if (name == null || !models.containsKey(name)) {
     stderr.writeln('Name a model whose key is set: ${models.keys.join(', ')}');
-    exitCode = 64;
-    return;
+    return 64;
   }
   final out = args
       .where((arg) => arg.startsWith('--out='))
       .map((arg) => arg.substring('--out='.length))
       .firstOrNull;
-  _only = args.skip(1).where((arg) => !arg.startsWith('--')).toSet();
+  _only = args.skip(1).where((arg) => !arg.startsWith('--out=')).toSet();
   _isTrial = out != null;
   if (_only.difference({..._allKeys, 'missing'}) case final unknown
       when unknown.isNotEmpty) {
     stderr.writeln('There are no answers called $unknown.');
-    exitCode = 64;
-    return;
+    return 64;
   }
   final file = out != null
       ? File(out)
-      : File.fromUri(
-          Platform.script.resolve('../../assets/recordings/$name.json'),
-        );
+      : File.fromUri(folder.resolve('$name.json'));
+  if (!file.existsSync()) _only.remove('missing');
   if (_only.isNotEmpty && file.existsSync()) {
     final old = jsonDecode(file.readAsStringSync()) as Map;
     _model = '${old['model']}';
     if (_only.contains('missing')) {
       _only = _allKeys.difference((old['answers'] as Map).keys.toSet());
       _isResumed = true;
-      for (final MapEntry(:key, :value) in (old['unanswered'] as Map).entries) {
+      if (_only.isEmpty) {
+        stderr.writeln('Nothing is missing.');
+        return 0;
+      }
+    }
+    // Both answers to an approval come from asking its question.
+    _only = {for (final key in _only) key.split('/').take(2).join('/')};
+    for (final MapEntry(:key, :value) in (old['unanswered'] as Map).entries) {
+      if (_isResumed || !_wanted('$key')) {
         _refused['$key'] = [...(value as List).cast<String>()];
       }
     }
     for (final MapEntry(:key, :value) in (old['answers'] as Map).entries) {
+      if (_isResumed || !_wanted('$key')) {
+        _refused['$key'] = [...((value as Map)['refused'] as List).cast()];
+      }
       if (_wanted('$key')) continue;
       _answers['$key'] = ((value as Map)['events'] as List).cast();
-      _refused['$key'] = (value['refused'] as List).cast();
       _slips['$key'] = (value['slips'] as List).cast();
     }
   }
+  file.parent.createSync(recursive: true);
   final token = randomToken();
   final server = await startShowcaseServer(
     models: models,
@@ -137,7 +158,7 @@ Future<void> main(List<String> args) async {
         transport.dispose();
         client.close();
       }
-    });
+    }, () => _save(file));
   } finally {
     await server.close(force: true);
     final (input, output) = _prices[name]!;
@@ -147,31 +168,35 @@ Future<void> main(List<String> args) async {
       'about US\$${cost.toStringAsFixed(4)}',
     );
   }
-  final missing = _refused.keys.toSet().difference(_answers.keys.toSet());
-  if (missing.isNotEmpty) {
-    stderr.writeln('NO GOOD ANSWER in $_attempts attempts: $missing');
-    exitCode = 1;
-  }
-  file.parent.createSync(recursive: true);
-  file.writeAsStringSync(
-    '${jsonEncode({
-      'model': _model,
-      'recordedOn': DateTime.now().toIso8601String().substring(0, 10),
-      'answers': {
-        for (final key in _answers.keys.toList()..sort()) key: {'refused': _refused[key], 'slips': _slips[key], 'events': _answers[key]},
-      },
-      'unanswered': {for (final key in missing.toList()..sort()) key: _refused[key]},
-    })}\n',
-  );
   stderr.writeln('Wrote ${file.path}');
+  final missing = _missing();
+  if (missing.isEmpty) return 0;
+  stderr.writeln('NO GOOD ANSWER: ${missing.join(', ')}');
+  return 1;
 }
+
+/// The questions that were asked and have no good answer.
+List<String> _missing() =>
+    _refused.keys.where((key) => !_answers.containsKey(key)).toList()..sort();
+
+void _save(File file) => file.writeAsStringSync(
+  '${jsonEncode({
+    'model': _model,
+    'recordedOn': DateTime.now().toIso8601String().substring(0, 10),
+    'answers': {
+      for (final key in _answers.keys.toList()..sort()) key: {'refused': _refused[key], 'slips': _slips[key], 'events': _answers[key]},
+    },
+    'unanswered': {for (final key in _missing()) key: _refused[key]},
+  })}\n',
+);
 
 /// Whether to ask for [key]. A new plan needs new answers about it, except in a
 /// trial, which asks only for what it names.
 bool _wanted(String key) {
-  if (_only.isEmpty || _only.contains(key)) return true;
+  final parts = key.split('/');
+  if (_only.isEmpty || _only.contains(parts.take(2).join('/'))) return true;
   if (_isTrial || _isResumed) return false;
-  final about = key.split('/').elementAtOrNull(1);
+  final about = parts.elementAtOrNull(1);
   return _only.contains('plan') ||
       (about != null && _only.contains('update/$about'));
 }
@@ -179,8 +204,10 @@ bool _wanted(String key) {
 /// Asks every question of the demo in every state that the plan can have.
 ///
 /// The states run side by side, because all they do is wait for the network.
+/// It calls [save] after every answer.
 Future<void> _walk(
   Future<(Conversation, List<Object?>)> Function(Conversation) send,
+  void Function() save,
 ) async {
   /// Asks once. A refused answer is not stored.
   Future<(Conversation, bool)> once(String key, Conversation question) async {
@@ -197,12 +224,14 @@ Future<void> _walk(
         '$key: good, attempt ${refused.length + 1}, ${slips.length} slips',
       );
       _answers[key] = frames;
+      save();
       return (answered, true);
     }
     stderr.writeln('$key: REFUSED, ${problems.join('; ')}');
     refused.add(problems.join('; '));
     if (_isTrial) stdout.writeln('--- $key\n${_textOf(answer)}');
     _answers.remove(key);
+    save();
     return (answered, false);
   }
 
@@ -239,15 +268,16 @@ Future<void> _walk(
     if (_wanted('calendar/$state')) calendar(state, plan),
   ]);
 
-  /// Asks for a plan, or takes the recorded one. Its text is all that the later
+  /// Takes the recorded plan, or asks for one. Its text is all that the later
   /// answers build on, and the server accepts text without a signature.
   Future<Conversation?> plan(String key, Conversation question) async =>
-      _wanted(key)
-      ? await ask(key, question)
-      : _reply(
+      switch (_answers[key]) {
+        null => await ask(key, question),
+        final events => _reply(
           question,
-          _answers[key]!.map((f) => (f! as List)[1]).whereType<String>().join(),
-        );
+          events.map((f) => (f! as List)[1]).whereType<String>().join(),
+        ),
+      };
 
   final first = await plan(
     'plan',

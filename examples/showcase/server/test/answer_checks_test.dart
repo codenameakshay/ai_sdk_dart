@@ -2,60 +2,113 @@ import 'package:showcase_server/answer_checks.dart';
 import 'package:showcase_server/prompt.dart';
 import 'package:test/test.dart';
 
-const _cost = r'''root = Col([title, people, nights, table, total])
-$people = 2
-$nights = 2
-title = Title("My estimate", "xl")
-people = Slider($people, 1, 6, 1, "People")
-nights = Slider($nights, 1, 5, 1, "Nights")
-room = 70 * $nights * $people
-food = 70 * $nights * $people
-bus = 9 * $people
-table = Table(["Part", "Euros"], [["Room", @Format(room, "currency", 0, "EUR")], ["Food", @Format(food, "currency", 0, "EUR")], ["Bus", @Format(bus, "currency", 0, "EUR")]])
-total = Text("Total " + @Format(room + food + bus, "currency", 0, "EUR"))''';
-
-const _plan = r'''root = Col([title, day, map, list, form])
-$day = "Saturday"
-$pace = "Relaxed"
-$focus = "Views"
-title = Title("Porto", "xl")
-day = SegmentedControl($day, ["Saturday", "Sunday"])
-shown = @Filter(stops, "day", "==", $day)
-map = Map(@Each(shown, "s", MapMarker(s.name, s.lat, s.lng)))
-list = List(@Each(shown, "s", ListItem(s.name)))
-form = Form([RadioGroup($pace, ["Relaxed", "Full"]), RadioGroup($focus, ["Food", "Views"]), Button("Update my plan", @ToAssistant("Update my plan"))])
-stops = [{day: "Saturday", name: "Bridge", lat: 41.1398, lng: -8.6094}, {day: "Saturday", name: "Tower", lat: 41.1457, lng: -8.6146}, {day: "Sunday", name: "Lawn", lat: 41.1376, lng: -8.6087}]''';
+import 'good_pages.dart';
 
 void main() {
   test('a cost page and a plan without mistakes pass', () {
-    expect(pageProblems('cost/first', _cost), isEmpty);
-    expect(pageProblems('plan', _plan), isEmpty);
+    expect(pageProblems('cost/first', costPage), isEmpty);
+    expect(pageProblems('plan', planPage), isEmpty);
   });
+
+  final good = <String, (String, String)>{
+    'a part that is free for two people': (
+      'cost/first',
+      costPage
+          .replaceFirst(
+            'bus =',
+            r'bed = 25 * $nights * ($people > 2 ? $people - 2 : 0)'
+                '\nbus =',
+          )
+          .replaceFirst(
+            '["Bus",',
+            '["Extra bed", @Format(bed, "currency", 0, "EUR")], ["Bus",',
+          )
+          .replaceFirst('food + bus', 'food + bus + bed'),
+    ),
+    'plain numbers below a column head with euros': (
+      'cost/first',
+      costPage.replaceAllMapped(
+        RegExp(r'@Format\((room|food|bus), "currency", 0, "EUR"\)'),
+        (match) => '@Format(${match[1]}, "number", 0)',
+      ),
+    ),
+    'a euro sign before a comma': (
+      'cost/first',
+      costPage.replaceFirst('My estimate', 'My estimate in €, for two'),
+    ),
+    'buttons in place of a slider': (
+      'cost/first',
+      costPage.replaceFirst(
+        r'Slider($people, 1, 6, 1, "People")',
+        r'Row([Button("Fewer", @Set($people, $people - 1)), Button("More", @Set($people, $people + 1))])',
+      ),
+    ),
+    'a position without its last zero': (
+      'plan',
+      planPage.replaceFirst('41.1457, lng: -8.6146', '41.143, lng: -8.6147'),
+    ),
+    'buttons in place of the choices': (
+      'plan',
+      planPage
+          .replaceFirst(
+            r'RadioGroup($pace, ["Relaxed", "Full"])',
+            r'Button("Relaxed", @Set($pace, "Relaxed")), Button("Full", @Set($pace, "Full"))',
+          )
+          .replaceFirst(
+            r'SegmentedControl($day, ["Saturday", "Sunday"])',
+            r'Button("Sunday", @Set($day, "Sunday"))',
+          ),
+    ),
+    'the question about the calendar': (
+      'calendar/first/denied',
+      planPage.replaceFirst('"Porto"', '"Later, use Add it to my calendar"'),
+    ),
+  };
+  for (final MapEntry(key: what, value: (key, text)) in good.entries) {
+    test('accepts $what', () => expect(pageProblems(key, text), isEmpty));
+  }
 
   final broken = <String, (String, String, String)>{
     'text before the program': (
       'cost/first',
-      'Here is your estimate.\n\n$_cost',
+      'Here is your estimate.\n\n$costPage',
       'text before the program',
     ),
     'a total that leaves a part out': (
       'cost/first',
-      _cost.replaceFirst('room + food + bus', 'room + food'),
+      costPage.replaceFirst('room + food + bus', 'room + food'),
       'do not add up',
     ),
     'a total that ignores the nights': (
       'cost/first',
-      _cost.replaceAll(r'70 * $nights', '70 * 2'),
+      costPage.replaceAll(r'70 * $nights', '70 * 2'),
       'does not grow',
     ),
     'prices that are not called estimates': (
       'cost/first',
-      _cost.replaceFirst('My estimate', 'Price'),
+      costPage.replaceFirst('My estimate', 'Price'),
       'estimates',
+    ),
+    'estimates that only the program mentions': (
+      'cost/first',
+      costPage
+          .replaceFirst('My estimate', 'Price')
+          .replaceAll('room', 'estimate'),
+      'estimates',
+    ),
+    'a number of people that nobody can change': (
+      'cost/first',
+      costPage.replaceFirst('title, people,', 'title,'),
+      'not two controls',
+    ),
+    'a cost page with the button of the plan': (
+      'cost/first',
+      costPage.replaceFirst('total])', 'total, Button("Update my plan")])'),
+      'no form for the pace',
     ),
     'a computed value written as state': (
       'cost/first',
-      _cost.replaceFirst(
+      costPage.replaceFirst(
         'total = Text("Total " + @Format(room + food + bus, "currency", 0, "EUR"))',
         r'$sum = room + food + bus'
             '\n'
@@ -65,17 +118,17 @@ void main() {
     ),
     'a part that costs nothing': (
       'cost/first',
-      _cost.replaceFirst(r'9 * $people', r'9 * @Max($people, 1)'),
+      costPage.replaceFirst(r'9 * $people', r'9 * @Max($people, 1)'),
       'costs nothing',
     ),
     'a number that is not rounded': (
       'cost/first',
-      _cost.replaceFirst('"Total "', r'100 / 3 + "% " + "Total "'),
+      costPage.replaceFirst('"Total "', r'100 / 3 + "% " + "Total "'),
       'not rounded',
     ),
     'a box without room': (
       'cost/first',
-      _cost.replaceFirst(
+      costPage.replaceFirst(
         r'Slider($people, 1, 6, 1, "People")',
         r'Box([Slider($people, 1, 6, 1, "People")], "col", 2, 0, null, null, false, 1)',
       ),
@@ -83,7 +136,7 @@ void main() {
     ),
     'a number said twice': (
       'cost/first',
-      _cost.replaceFirst(
+      costPage.replaceFirst(
         '"Total "',
         r'$nights + " " + @Plural($nights, "night") + " "',
       ),
@@ -91,37 +144,74 @@ void main() {
     ),
     'a switch that changes nothing': (
       'plan',
-      _plan.replaceFirst(r'"==", $day', '"==", "Saturday"'),
+      planPage.replaceFirst(r'"==", $day', '"==", "Saturday"'),
       'changes nothing',
     ),
     'a position that nobody checked': (
       'plan',
-      _plan.replaceFirst('41.1398', '41.1544'),
+      planPage.replaceFirst('41.1398', '41.1544'),
       'not in the list',
+    ),
+    'a position of the other day that nobody checked': (
+      'plan',
+      planPage.replaceFirst(
+        'lat: 41.1376, lng: -8.6087',
+        'lng: -8.7, lat: 41.2',
+      ),
+      'not in the list: 41.2, -8.7',
+    ),
+    'a day without stops': (
+      'plan',
+      planPage.replaceAll('day: "Sunday"', 'day: "Sun"'),
+      'no way to a map of the other day',
+    ),
+    'a map that stays on the first day': (
+      'plan',
+      planPage.replaceFirst(
+        '@Each(shown, "s", MapMarker',
+        '@Each(@Filter(stops, "day", "==", "Saturday"), "s", MapMarker',
+      ),
+      'no way to a map of the other day',
+    ),
+    'a choice that the app does not know': (
+      'plan',
+      planPage.replaceFirst('["Relaxed", "Full"]', '["Relaxed", "Packed"]'),
+      'does not offer both choices',
     ),
     'a pin without a position': (
       'plan',
-      _plan.replaceFirst(', lat: 41.1398, lng: -8.6094', ''),
+      planPage.replaceFirst(', lat: 41.1398, lng: -8.6094', ''),
       'a pin without a position',
     ),
     'a list that drops its checkboxes': (
       'plan',
-      _plan.replaceFirst('ListItem(s.name)', r'Checkbox($done, s.name)'),
+      planPage.replaceFirst('ListItem(s.name)', r'Checkbox($done, s.name)'),
       'does not show its Checkbox',
     ),
     'a form with another plan': (
       'plan',
-      _plan.replaceFirst('"Views"\n', '"Food"\n'),
+      planPage.replaceFirst('"Views"\n', '"Food"\n'),
       'does not start with the plan',
     ),
     'a button that the app has no answer for': (
       'plan',
-      _plan.replaceFirst('@ToAssistant("Update', '@ToAssistant("Please update'),
+      planPage.replaceFirst(
+        '@ToAssistant("Update',
+        '@ToAssistant("Please update',
+      ),
       'a button that sends',
+    ),
+    'a card that the app has no answer for': (
+      'plan',
+      planPage.replaceFirst(
+        'list, form]',
+        'list, form, Pressable([Text("More")], @ToAssistant("Tell me more"))]',
+      ),
+      'a button that sends "Tell me more"',
     ),
     'words of the instructions': (
       'plan',
-      _plan.replaceFirst(
+      planPage.replaceFirst(
         '"Porto"',
         '"Many pins are hard to read, so one day at a time"',
       ),
@@ -129,7 +219,7 @@ void main() {
     ),
     'a repeated example': (
       'plan',
-      '$_plan\n${languageExamples.split('\n').lastWhere((l) => l.startsWith('lines = '))}\n'
+      '$planPage\n${languageExamples.split('\n').lastWhere((l) => l.startsWith('lines = '))}\n'
           '${languageExamples.split('\n').lastWhere((l) => l.startsWith('stepper = '))}',
       'repeats an example',
     ),
@@ -142,7 +232,10 @@ void main() {
   }
 
   test('a dropped argument is a slip, not a problem', () {
-    final page = _cost.replaceFirst('table, total])', 'table, total], "lg")');
+    final page = costPage.replaceFirst(
+      'table, total])',
+      'table, total], "lg")',
+    );
     expect(pageProblems('cost/first', page), isEmpty);
     expect(pageSlips(page), hasLength(1));
   });

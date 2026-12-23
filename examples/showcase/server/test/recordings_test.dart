@@ -78,7 +78,7 @@ void main() {
           isNot(
             matches(
               RegExp(
-                'sk-ant|AIza|Bearer|req_|toolu_|msg-|"signature"|'
+                'sk-ant|AIza|Bearer|req_|toolu_|msg[-_]|"signature"|'
                 'providerMetadata|aiSdkServer',
               ),
             ),

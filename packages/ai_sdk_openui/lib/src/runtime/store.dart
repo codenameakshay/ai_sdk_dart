@@ -116,8 +116,12 @@ final class Store {
   }
 
   /// Lets restored keys follow their expression in [defaults] again, unless
-  /// the user had changed them: then the saved value is not the calculated one.
-  void followExpressions(Map<String, Object?> defaults) {
+  /// the user had changed them: then the saved value is not the one that
+  /// [wasCalculated] finds for it.
+  void followExpressions(
+    Map<String, Object?> defaults,
+    bool Function(Object? expression, Object? saved) wasCalculated,
+  ) {
     final restored = [
       for (final MapEntry(:key, :value) in defaults.entries)
         if (holdsExpression(value) &&
@@ -141,8 +145,14 @@ final class Store {
     old.forEach(follow);
     for (final key in values) {
       final saved = _state[key];
+      final calculated = wasCalculated(defaults[key], saved);
       follow(key);
-      if (_sameValue(Js.normalize(get(key), json: true), saved)) continue;
+      final now = Js.normalize(get(key), json: true);
+      // A circle of defaults has no value, so a saved one is the user's.
+      if ((calculated && (now != null || saved == null)) ||
+          _sameValue(now, saved)) {
+        continue;
+      }
       _state[key] = saved;
       _pristine.remove(key);
       _track(key);

@@ -29,8 +29,25 @@ OpenUiScope(
 ```
 
 Map tiles are off by default, so a map draws only its markers and route. Pass `mapTiles: esriStreetTiles`
-to draw Esri's street tiles from server.arcgisonline.com, or your own `MapTiles` with light and dark URL
-templates. Without `streetRoute` a route draws straight segments; `OsrmStreetRoute` routes through
+to draw Esri's street tiles from server.arcgisonline.com. Check first that
+[Esri's terms](https://www.esri.com/en-us/legal/terms/full-master-agreement) allow your use, or pass tiles of
+your own. For example, a small app can use OpenStreetMap's:
+
+```dart
+const osmTiles = MapTiles(
+  light: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
+  dark: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
+  attribution: '© OpenStreetMap contributors',
+  attributionUrl: 'https://www.openstreetmap.org/copyright',
+  userAgent: 'MyTownMaps/1.4 (+https://example.org)', // your app
+);
+```
+
+[Their policy](https://operations.osmfoundation.org/policies/tiles/) asks for the credit, a User-Agent that
+names your app, and no heavy use. The map keeps the tiles in its cache, and loads none while an answer
+streams.
+
+Without `streetRoute` a route draws straight segments; `OsrmStreetRoute` routes through
 router.project-osrm.org.
 
 The library from `intelligentUiFor` lists `Map` and `MapMarker`, so `library.systemPrompt(chatPromptFor(library))`

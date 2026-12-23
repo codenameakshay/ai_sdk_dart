@@ -34,6 +34,30 @@ double _cursorOpacity(WidgetTester tester) {
 
 void main() {
   group('TypingIndicator', () {
+    testWidgets('a label wraps when large text needs the room', (tester) async {
+      tester.view
+        ..physicalSize = const Size(320, 640)
+        ..devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+      for (final scale in [1.0, 1.3, 2.0, 3.0]) {
+        tester.platformDispatcher.textScaleFactorTestValue = scale;
+        await tester.pumpWidget(
+          const MaterialApp(
+            home: Scaffold(
+              body: TypingIndicator(label: 'Writing the page about your trip'),
+            ),
+          ),
+        );
+        expect(tester.takeException(), isNull, reason: '$scale');
+        expect(
+          tester.getRect(find.byType(Text)).right,
+          lessThanOrEqualTo(320),
+          reason: '$scale',
+        );
+      }
+    });
+
     testWidgets('renders three animated dots', (tester) async {
       await tester.pumpWidget(_wrap(const TypingIndicator()));
 

@@ -53,6 +53,35 @@ void main() {
       expect(find.textContaining('"path": "/tmp/secret"'), findsOneWidget);
     });
 
+    testWidgets('inputBuilder replaces the JSON of the input', (tester) async {
+      Widget card(Widget Function(BuildContext, Object)? inputBuilder) =>
+          MaterialApp(
+            home: Scaffold(
+              body: ToolApprovalCard(
+                request: const LanguageModelV4ToolApprovalRequestPart(
+                  approvalId: 'a',
+                  toolCall: LanguageModelV4ToolCallPart(
+                    toolCallId: 'c',
+                    toolName: 'book',
+                    input: {'guests': 2},
+                  ),
+                ),
+                onApprove: (_) {},
+                onDeny: (_) {},
+                inputBuilder: inputBuilder,
+              ),
+            ),
+          );
+      await tester.pumpWidget(
+        card((_, input) => Text('For ${(input as Map)['guests']} people')),
+      );
+      expect(find.text('For 2 people'), findsOneWidget);
+      expect(find.textContaining('"guests"'), findsNothing);
+      expect(find.text('book'), findsOneWidget);
+      await tester.pumpWidget(card(null));
+      expect(find.textContaining('"guests"'), findsOneWidget);
+    });
+
     testWidgets('approve button fires onApprove', (tester) async {
       var approved = false;
       String? reason = 'unset';

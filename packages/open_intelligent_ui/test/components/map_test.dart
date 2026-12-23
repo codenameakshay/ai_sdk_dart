@@ -949,6 +949,20 @@ far = MapMarker("Boavista", 41.1580, -8.6290)''');
       handle.dispose();
     });
 
+    testWidgets('places on both sides of the date line show', (tester) async {
+      // The map repeats itself here, and with it the pin at the edge.
+      await _pump(
+        tester,
+        '''
+root = Map([MapMarker("Suva", -18.1, 179.9), MapMarker("Apia", -18.2, -179.9), MapMarker("Paris", 48.9, 2.4)])''',
+      );
+      await _settle(tester);
+      expect(tester.takeException(), isNull);
+      expect(find.text('Suva'), findsWidgets);
+      expect(find.text('Apia'), findsNothing, reason: 'beside Suva');
+      expect(find.text('Paris'), findsOneWidget);
+    });
+
     testWidgets('a hidden label shows when zooming in makes room', (
       tester,
     ) async {
@@ -974,6 +988,11 @@ root = Map([MapMarker("Ribeira Square", 41.1407, -8.6130), MapMarker("Boavista",
       expect(shownLabels([at(0), at(5), at(12)]), {0, 2});
       expect(shownLabels([at(0), at(10)]), {0, 1}, reason: 'touching is fine');
       expect(shownLabels([]), isEmpty);
+    });
+
+    test('knows that the map goes around the world', () {
+      expect(shownLabels([at(2), at(95)], world: 100), {0});
+      expect(shownLabels([at(2), at(80)], world: 100), {0, 1});
     });
 
     test('always keeps the first choice', () {
@@ -1557,6 +1576,43 @@ root = Map([MapMarker("Ribeira Square", 41.1407, -8.6130), MapMarker("Boavista",
       expect(_mapOwnAttribution, findsNothing);
     });
 
+    testWidgets(
+      'a map that opens in the larger space frames the places there',
+      (tester) async {
+        await _pumpAbove(tester, _twoStops);
+        final camera = fm.MapController.maybeOf(
+          tester.element(find.byType(fm.MarkerLayer)),
+        )!;
+        await tester.pump(const Duration(milliseconds: 300));
+        await tester.tap(find.text('Expand'));
+        await _settle(tester);
+        await _settle(tester);
+        final early = camera.camera.zoom;
+        await tester.tap(find.text('Collapse'));
+        await _settle(tester);
+        await tester.tap(find.text('Expand'));
+        await _settle(tester);
+        expect(early, closeTo(camera.camera.zoom, 1e-9));
+      },
+    );
+
+    testWidgets('a zoom during the flight is the view of the user', (
+      tester,
+    ) async {
+      await _pumpAbove(tester, _twoStops);
+      final camera = fm.MapController.maybeOf(
+        tester.element(find.byType(fm.MarkerLayer)),
+      )!;
+      await tester.pump(const Duration(milliseconds: 300));
+      await tester.tap(_button('Zoom in'));
+      await _settle(tester);
+      await _settle(tester);
+      final own = camera.camera.zoom;
+      await tester.tap(find.text('Expand'));
+      await _settle(tester);
+      expect(camera.camera.zoom, own);
+    });
+
     const tiles = MapTiles(
       light: 'https://tiles.test/light/{z}/{x}/{y}.png',
       dark: 'https://tiles.test/dark/{z}/{x}/{y}.png',
@@ -1700,6 +1756,19 @@ root = Map([MapMarker("Ribeira Square", 41.1407, -8.6130), MapMarker("Boavista",
       expect(asked(), 0, reason: 'while the camera flies');
       await _settle(tester);
       expect(asked(), inInclusiveRange(1, oneFrame));
+    });
+
+    testWidgets('an answer that goes on during the flight still gets tiles', (
+      tester,
+    ) async {
+      final p = await _pump(tester, _sf, tiles: tiles);
+      await tester.pump(const Duration(milliseconds: 300));
+      p.session.update('$_sf\nmore = 1', streaming: true);
+      await tester.pump(const Duration(milliseconds: 100));
+      p.session.update('$_sf\nmore = 12', streaming: false);
+      await tester.pump();
+      await _settle(tester);
+      expect(find.byType(fm.TileLayer), findsOneWidget);
     });
 
     testWidgets('a map that opens complete loads no tiles on its flight', (

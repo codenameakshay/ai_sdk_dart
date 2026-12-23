@@ -122,7 +122,9 @@ model text ──► OpenUiSession.update(text, streaming)
 16. **A `$variable` whose default is an expression has the calculated value.** lang-core stores the expression, so
     `$total = $rent + $food` shows `[object Object]` there. The prompt forbids such defaults, but models write them:
     in a test with 100 real answers they caused every broken number. Here the variable follows what it reads until a
-    control or `@Set` gives it its own value, and saved state holds the value. Defaults that need each other are null.
+    control or `@Set` gives it its own value, and saved state holds the value. Saved state leaves out a value that
+    comes from a Query, a Mutation, the clock or a host's record: it is calculated again, and a record must not get
+    into the message text. Defaults that need each other are null.
     The parse result is unchanged, so the conformance vectors still match lang-core.
 17. **A `SearchImage` takes no space without a photo search.** The reference always has one, so its prompt asks for
     photos. Here `searchImages` is null by default, and 35 of 100 real answers had empty frames. The prompt can't
@@ -137,6 +139,9 @@ model text ──► OpenUiSession.update(text, streaming)
 20. **A `List` draws every component as an item.** Its schema names text and `ListItem`, but the parser, lang-core's too,
     reports nothing for a `Checkbox`, and the item vanished. Text-like components get the bullet; a checkbox or a
     card stands without one.
+21. **Small differences that help a reader.** On a map, a label that overlaps an earlier one hides (the selected pin's
+    always shows), and tiles load only once the camera has landed. A table with columns out of sight shows a thin
+    bar. A word as the unit of a `Slider` gets a space: "2 people". An undefined `nil` counts as null.
 
 ## Chat integration
 

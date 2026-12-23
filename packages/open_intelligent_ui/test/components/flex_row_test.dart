@@ -359,4 +359,38 @@ void main() {
       expect(tester.getSize(find.byKey(_a)), const Size(50, 60));
     });
   });
+
+  testWidgets('baseline puts texts of any size on one line', (tester) async {
+    await tester.pumpWidget(
+      const Directionality(
+        textDirection: TextDirection.ltr,
+        child: Align(
+          alignment: Alignment.topLeft,
+          child: IntrinsicHeight(
+            child: FlexRow(
+              align: FlexAlign.baseline,
+              children: [
+                Text('A', style: TextStyle(fontSize: 40, height: 1)),
+                Text('b', style: TextStyle(fontSize: 10, height: 6)),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+    expect(tester.takeException(), isNull);
+    double baseline(String text) {
+      final box = tester.renderObject<RenderBox>(find.text(text));
+      return box.localToGlobal(Offset.zero).dy +
+          box.getDryBaseline(box.constraints, TextBaseline.alphabetic)!;
+    }
+
+    expect(baseline('A'), moreOrLessEquals(baseline('b'), epsilon: 0.01));
+    final row = tester.getRect(find.byType(FlexRow));
+    for (final text in ['A', 'b']) {
+      final rect = tester.getRect(find.text(text));
+      expect(rect.top, greaterThanOrEqualTo(row.top));
+      expect(rect.bottom, lessThanOrEqualTo(row.bottom));
+    }
+  });
 }

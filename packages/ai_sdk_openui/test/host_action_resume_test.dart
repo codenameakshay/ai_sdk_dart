@@ -172,6 +172,90 @@ void main() {
       expect(_status(s).phase, isNot(ActionPhase.failed));
     });
 
+    group('for an amount that is a calculated default', () {
+      const order =
+          r'$count = 2'
+          '\n'
+          r'$total = $count * 10'
+          '\n'
+          r'root = Out($total, Action([@Set($count, $count + 1), @Order(), @Pay($total)]), $count)';
+
+      for (final restored in [false, true]) {
+        test('until the user changes what it reads '
+            '(restored: $restored)', () async {
+          final host = _Host(failures: 2);
+          var s = host.open(order);
+          await _tap(s);
+          if (restored) s = host.open(order, state: _saved(s));
+          await _tap(s);
+          final [first, second] = host.named('Pay').toList();
+          expect(first.params, {'amount': 20});
+          expect(second.params, first.params);
+          expect(second.idempotencyKey, first.idempotencyKey);
+          // The value that the plan itself had set, now as the user's own.
+          host.failures = 1;
+          final t = host.open(order);
+          await _tap(t);
+          _type(t, 3);
+          await _tap(t);
+          expect(host.named('Pay').last.params, {'amount': 30});
+          expect(
+            host.named('Pay').last.idempotencyKey,
+            isNot(first.idempotencyKey),
+          );
+          expect(host.named('Order'), hasLength(2));
+        });
+
+        test('when a step before the payment had failed '
+            '(restored: $restored)', () async {
+          final host = _Host(failures: 2);
+          // The first @Pay fails, so the last one has not been sent yet.
+          const program =
+              r'$count = 2'
+              '\n'
+              r'$total = $count * 10'
+              '\n'
+              r'root = Out($total, Action([@Set($count, $count + 1), @Pay(1), @Pay($total)]))';
+          var s = host.open(program);
+          await _tap(s);
+          if (restored) s = host.open(program, state: _saved(s));
+          await _tap(s);
+          await _tap(s);
+          expect(host.calls.last.params, {'amount': 20});
+        });
+
+        test('when a Query has another result (restored: $restored)', () async {
+          var price = 5;
+          final host = _Host(failures: 1);
+          final tools = [
+            OpenUiTool(name: 'price', call: (_) async => {'price': price}),
+          ];
+          const program =
+              r'$total = q.price * 2'
+              '\n'
+              'q = Query("price", {}, {price: 0})\n'
+              r'root = Out($total, @Pay($total))';
+          var s = host.open(program, tools: tools);
+          await pumpEventQueue();
+          await _tap(s);
+          price = 7;
+          if (restored) {
+            s = host.open(program, tools: tools, state: _saved(s));
+          } else {
+            s.retryQueries();
+          }
+          await pumpEventQueue();
+          expect(_element(s).props['value'], 14);
+          await _tap(s);
+          expect(host.calls.last.params, {'amount': 10});
+          expect(
+            host.calls.last.idempotencyKey,
+            host.calls.first.idempotencyKey,
+          );
+        });
+      }
+    });
+
     test('after a restore', () async {
       final host = _Host(failures: 2);
       const program =
@@ -865,6 +949,12 @@ void main() {
             r't = $bill.total'
             '\n'
             r'root = Out(1, Action([@Order(), @Pay(t)]))',
+        'read through a calculated default':
+            '\$sum = \$bill.total\n'
+            r'root = Out(1, Action([@Order(), @Pay($sum)]))',
+        'read through a calculated default the plan clears':
+            '\$sum = \$bill.total\n'
+            r'root = Out(1, Action([@Order(), @Set($sum, 0), @Pay($sum)]))',
         'read through a Query argument':
             r'q = Query("echo", {v: $bill.total}, {v: 0})'
             '\n'
@@ -903,7 +993,7 @@ void main() {
           expect(host.named('Pay').last.params, first.params);
           expect(host.named('Pay').last.idempotencyKey, first.idempotencyKey);
 
-          if (filled) return;
+          if (filled || name.endsWith('the plan clears')) return;
           final restored = host.open(
             program,
             state: _saved(s),

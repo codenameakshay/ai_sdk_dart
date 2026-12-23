@@ -231,7 +231,10 @@ final class MapTiles {
   /// The User-Agent of the tile requests, such as
   /// `MyTownMaps/1.4 (+https://example.org)`. Some tile servers, such as
   /// OpenStreetMap's, require one that names your app. Without it, the
-  /// requests name this library. In a browser the browser sends its own.
+  /// requests name this library.
+  ///
+  /// It has no effect on the web, where the browser sets its own. A server that
+  /// needs to know your site reads the Referer there.
   final String? userAgent;
 
   @override

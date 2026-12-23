@@ -180,6 +180,8 @@ final class OpenUiTheme extends ThemeExtension<OpenUiTheme> {
     required this.glassRingHover,
     required this.shadow,
     required this.shadowSmall,
+    this._accent,
+    this._onAccent,
     this._onTone,
     this._checkInk,
     this._chevron,
@@ -219,15 +221,44 @@ final class OpenUiTheme extends ThemeExtension<OpenUiTheme> {
   final Color glassRingHover;
   final List<BoxShadow> shadow;
   final List<BoxShadow> shadowSmall;
-  final Color? _onTone, _checkInk, _chevron;
+  final Color? _accent, _onAccent, _onTone, _checkInk, _chevron;
   final List<BoxShadow>? _floatShadow;
+
+  /// The color of what the user can do or has chosen: solid buttons, selected
+  /// options, checks, the thumb of a slider and the picked day of a date.
+  /// [ink] when unset, as in the reference.
+  ///
+  /// To use the app's own color:
+  ///
+  /// ```dart
+  /// final scheme = Theme.of(context).colorScheme;
+  /// final theme = OpenUiTheme.fromMaterial(Theme.of(context))
+  ///     .copyWith(accent: scheme.primary, onAccent: scheme.onPrimary);
+  /// ```
+  ///
+  /// Choose one that stands out from [canvas] by 3:1 or more. In a box that the
+  /// model painted in a color too close to it, the readable ink replaces it.
+  Color get accent => _accent ?? ink;
+
+  /// Text and icons on [accent]. When unset, [onInk] on the default accent, and
+  /// black or white on any other, whichever contrasts more: at least 4.5:1.
+  Color get onAccent =>
+      _onAccent ??
+      switch (_accent) {
+        null => onInk,
+        final accent =>
+          // The luminance at which black and white contrast equally.
+          Color.alphaBlend(accent, canvas).computeLuminance() > 0.179
+              ? const Color(0xFF000000)
+              : const Color(0xFFFFFFFF),
+      };
 
   /// Text and icons on a solid `danger` or `success` button; [onInk] when
   /// unset.
   Color get onTone => _onTone ?? onInk;
 
-  /// The check on a selected Pressable's [ink] dot; [onInk] when unset.
-  Color get checkInk => _checkInk ?? onInk;
+  /// The check on a selected Pressable's [accent] dot; [onAccent] when unset.
+  Color get checkInk => _checkInk ?? onAccent;
 
   /// Select's chevron; [muted] when unset.
   Color get chevron => _chevron ?? muted;
@@ -274,6 +305,7 @@ final class OpenUiTheme extends ThemeExtension<OpenUiTheme> {
   Color get rangeTrack => _alpha(ink, 0.06);
   Color get badgeNeutralSoft => _alpha(ink, 0.06);
   Color get inkHover => mixColors(ink, 0.82, canvas, space: 'oklch');
+  Color get accentHover => mixColors(accent, 0.82, canvas, space: 'oklch');
 
   /// Selected text behind a text field's cursor.
   Color get selection => _alpha(ink, 0.2);
@@ -656,8 +688,9 @@ final class OpenUiTheme extends ThemeExtension<OpenUiTheme> {
     return space.isFinite ? space : null;
   }
 
-  /// These tokens with the given ones replaced. [onTone] and [checkInk]
-  /// follow a new [onInk], [chevron] a new [muted], and [floatShadow] a new
+  /// These tokens with the given ones replaced. [onAccent] follows a new
+  /// [accent], [onTone] a new [onInk], [checkInk] a new [onInk], [accent] or
+  /// [onAccent], [chevron] a new [muted], and [floatShadow] a new
   /// [shadowSmall], unless they are given too.
   @override
   OpenUiTheme copyWith({
@@ -679,6 +712,8 @@ final class OpenUiTheme extends ThemeExtension<OpenUiTheme> {
     Color? glassRingHover,
     List<BoxShadow>? shadow,
     List<BoxShadow>? shadowSmall,
+    Color? accent,
+    Color? onAccent,
     Color? onTone,
     Color? checkInk,
     Color? chevron,
@@ -710,8 +745,14 @@ final class OpenUiTheme extends ThemeExtension<OpenUiTheme> {
     glassRingHover: glassRingHover ?? this.glassRingHover,
     shadow: shadow ?? this.shadow,
     shadowSmall: shadowSmall ?? this.shadowSmall,
+    accent: accent ?? _accent,
+    onAccent: onAccent ?? (accent == null ? _onAccent : null),
     onTone: onTone ?? (onInk == null ? _onTone : null),
-    checkInk: checkInk ?? (onInk == null ? _checkInk : null),
+    checkInk:
+        checkInk ??
+        (onInk == null && accent == null && onAccent == null
+            ? _checkInk
+            : null),
     chevron: chevron ?? (muted == null ? _chevron : null),
     floatShadow: floatShadow ?? (shadowSmall == null ? _floatShadow : null),
     inkOnLight: inkOnLight ?? this.inkOnLight,
@@ -759,6 +800,13 @@ final class OpenUiTheme extends ThemeExtension<OpenUiTheme> {
       shadow: BoxShadow.lerpList(shadow, other.shadow, t) ?? shadow,
       shadowSmall:
           BoxShadow.lerpList(shadowSmall, other.shadowSmall, t) ?? shadowSmall,
+      accent: _accent == null && other._accent == null
+          ? null
+          : c(accent, other.accent),
+      onAccent:
+          (_accent ?? _onAccent ?? other._accent ?? other._onAccent) == null
+          ? null
+          : c(onAccent, other.onAccent),
       onTone: c(onTone, other.onTone),
       checkInk: c(checkInk, other.checkInk),
       chevron: c(chevron, other.chevron),
@@ -774,6 +822,31 @@ final class OpenUiTheme extends ThemeExtension<OpenUiTheme> {
       components: t < 0.5 ? components : other.components,
     );
   }
+}
+
+/// [theme] for content on a box that the model gave [background].
+///
+/// The app chose its accent for its own canvas. On a raw color that it does not
+/// stand out from, by 3:1, the readable ink takes its place.
+OpenUiTheme accentOn(OpenUiTheme theme, Object? background) {
+  final accent = theme._accent;
+  if (accent == null || background is! String || theme._isToken(background)) {
+    return theme;
+  }
+  final color = theme.bg(background);
+  if (color == null) return theme;
+  final box = Color.alphaBlend(color, theme.canvas);
+  double contrast(Color color) {
+    final a = Color.alphaBlend(color, box).computeLuminance();
+    final b = box.computeLuminance();
+    return (math.max(a, b) + 0.05) / (math.min(a, b) + 0.05);
+  }
+
+  final ink = theme.inkOn(background) ?? theme.ink;
+  final found = contrast(accent);
+  return found < 3 && contrast(ink) > found
+      ? theme.copyWith(accent: ink)
+      : theme;
 }
 
 /// Provides an [OpenUiTheme] to the views and components below it, with no

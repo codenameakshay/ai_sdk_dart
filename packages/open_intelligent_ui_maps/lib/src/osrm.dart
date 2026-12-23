@@ -1,12 +1,17 @@
 import 'dart:convert';
 
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:http/http.dart' as http;
 import 'package:open_intelligent_ui_core/open_intelligent_ui_core.dart';
 
-const _userAgent = {
-  'User-Agent':
-      'open_intelligent_ui (https://github.com/codenameakshay/ai_sdk_dart)',
-};
+/// A browser sends its own, and some would first ask the server whether they
+/// may send another, which it can refuse.
+const _userAgent = kIsWeb
+    ? <String, String>{}
+    : {
+        'User-Agent':
+            'open_intelligent_ui (https://github.com/codenameakshay/ai_sdk_dart)',
+      };
 
 /// Street geometry between stops from an OSRM server (by default the public
 /// demo server, a road overview, not walking directions). A port of the

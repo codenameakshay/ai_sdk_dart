@@ -3,7 +3,7 @@ import 'dart:convert';
 import 'dart:math' as math;
 import 'dart:ui' as ui;
 
-import 'package:flutter/foundation.dart' show defaultTargetPlatform;
+import 'package:flutter/foundation.dart' show defaultTargetPlatform, kIsWeb;
 import 'package:flutter/gestures.dart' show PointerDeviceKind;
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
@@ -12,6 +12,8 @@ import 'package:latlong2/latlong.dart' as ll;
 import 'package:path_parsing/path_parsing.dart';
 
 import 'package:open_intelligent_ui_core/open_intelligent_ui_core.dart';
+// ignore: implementation_imports
+import 'package:open_intelligent_ui_core/src/safe_bottom.dart';
 
 /// Shapes and pins live inside a Map, which draws them; alone they are nothing.
 Widget buildMapMarker(BuildContext context, OpenUiNode node) =>
@@ -166,6 +168,13 @@ flyPath({
   );
 }
 
+/// The headers of the requests for [tiles]. A browser sends its own User-Agent,
+/// and some would first ask the server whether they may send another, which it
+/// can refuse.
+Map<String, String> tileHeaders(MapTiles tiles) => {
+  if (!kIsWeb) 'User-Agent': ?tiles.userAgent,
+};
+
 /// `Map(markers, route?, selected?, height?)`.
 Widget buildMap(BuildContext context, OpenUiNode node) => StreetMap(
   places: placesOf(node.props.elements('markers'), streaming: node.isStreaming),
@@ -271,7 +280,8 @@ class _StreetMapState extends State<StreetMap> with TickerProviderStateMixin {
   FocusNode? _restoreFocus;
   bool _userMoved = false;
 
-  /// The camera is where the map put it, not where the user moved or zoomed.
+  /// The camera is where the map put it, or flies there, and not where the
+  /// user moved or zoomed.
   bool _atFrame = false;
   Timer? _flyDone;
   VoidCallback? _flight;
@@ -293,6 +303,9 @@ class _StreetMapState extends State<StreetMap> with TickerProviderStateMixin {
   /// Before that the map loads no tiles: a flight would ask the server for
   /// every place it passes.
   bool _landed = false;
+
+  /// The map waits for the camera to reach its frame.
+  bool _framing = false;
 
   /// The camera flies to a frame. Tiles wait for its end.
   bool _flying = false;
@@ -454,12 +467,18 @@ class _StreetMapState extends State<StreetMap> with TickerProviderStateMixin {
     if (widget.streaming || _visible.isEmpty) {
       _flyDone?.cancel();
       _flyDone = null;
+      _framing = false;
       if (!widget.streaming) _land();
       return;
     }
     final signature = jsonEncode([_group, _routingKey]);
-    if (signature == _framed) return;
+    if (signature == _framed) {
+      // The answer went on during the flight, so nothing else shows the tiles.
+      if (!_framing) _land();
+      return;
+    }
     _framed = signature;
+    _framing = true;
     _flyDone?.cancel();
     _flyDone = null;
     _routeVisible = false;
@@ -471,6 +490,7 @@ class _StreetMapState extends State<StreetMap> with TickerProviderStateMixin {
           jsonEncode([_group, _routingKey]) != signature) {
         return;
       }
+      _atFrame = !_userMoved;
       if (_userMoved || MediaQuery.disableAnimationsOf(context)) {
         if (!_userMoved) {
           _fit(_framePadding, maxZoom: _frameMaxZoom);
@@ -494,14 +514,14 @@ class _StreetMapState extends State<StreetMap> with TickerProviderStateMixin {
 
   /// The camera is at its frame: shows the tiles and the route.
   void _arrived() {
-    _atFrame = !_userMoved;
+    _framing = false;
     if (!_routeVisible || !_landed) {
       setState(() => _routeVisible = _landed = true);
     }
     _drawLine();
   }
 
-  /// A complete map without places has no frame to wait for.
+  /// Shows the tiles of a complete map that has no frame to wait for.
   void _land() {
     if (_landed) return;
     WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -566,14 +586,19 @@ class _StreetMapState extends State<StreetMap> with TickerProviderStateMixin {
           at.zoom,
         );
       },
+      flying: true,
     );
-    _flying = true;
   }
 
   /// Runs one camera animation with MapLibre's ease curve, replacing any
   /// running one.
-  void _animate(Duration duration, void Function(double k) frame) {
+  void _animate(
+    Duration duration,
+    void Function(double k) frame, {
+    bool flying = false,
+  }) {
     _endFlight();
+    _flying = flying;
     void tick() => frame(Curves.ease.transform(_fly.value));
     _fly
       ..duration = duration
@@ -906,9 +931,7 @@ class _StreetMapState extends State<StreetMap> with TickerProviderStateMixin {
           fm.TileLayer(
             urlTemplate: tileUrl,
             userAgentPackageName: 'dev.ai_sdk_dart.open_intelligent_ui',
-            tileProvider: fm.NetworkTileProvider(
-              headers: {'User-Agent': ?tiles!.userAgent},
-            ),
+            tileProvider: fm.NetworkTileProvider(headers: tileHeaders(tiles!)),
             tileUpdateTransformer: _tileUpdates,
             errorTileCallback: (tile, error, stackTrace) =>
                 _tilesFailed(tileUrl),
@@ -930,18 +953,27 @@ class _StreetMapState extends State<StreetMap> with TickerProviderStateMixin {
         Builder(
           builder: (context) {
             final style = _PinStyle.of(context);
-            final shown = shownLabels([
-              for (final p in visible)
-                style.labelRect(
-                  p.label,
-                  fm.MapCamera.of(context).latLngToScreenOffset(p.point),
-                ),
-            ], first: visible.indexWhere((p) => p.label == selected));
+            final camera = fm.MapCamera.of(context);
+            final world = camera.getWorldWidthAtZoom();
+            // A map that is wider than the world repeats its pins, and two
+            // with one key are an error.
+            final repeats = world < camera.size.width + style.size.width;
+            final shown = shownLabels(
+              [
+                for (final p in visible)
+                  style.labelRect(
+                    p.label,
+                    camera.latLngToScreenOffset(p.point),
+                  ),
+              ],
+              first: visible.indexWhere((p) => p.label == selected),
+              world: world,
+            );
             return fm.MarkerLayer(
               markers: [
                 for (final p in ordered)
                   fm.Marker(
-                    key: ValueKey('pin:${p.key}'),
+                    key: repeats ? null : ValueKey('pin:${p.key}'),
                     point: p.point,
                     width: style.size.width,
                     height: style.size.height,
@@ -1320,7 +1352,9 @@ class _StreetMapState extends State<StreetMap> with TickerProviderStateMixin {
     final theme = OpenUiTheme.of(page);
     final inset = MediaQuery.sizeOf(context).width <= 520 ? 12.0 : 24.0;
     // A phone's status bar and home indicator sit inside the reference's inset.
-    final safe = MediaQuery.paddingOf(context);
+    final safe = MediaQuery.paddingOf(
+      context,
+    ).copyWith(bottom: safeBottom(context));
     final overlay = PopScope(
       canPop: false,
       onPopInvokedWithResult: (didPop, _) {
@@ -1542,11 +1576,25 @@ class _Card extends StatelessWidget {
 
 /// The labels to show, by index, so that none covers another: [labels] are
 /// their places on the map, in order. The label at [first] (the selected
-/// pin's, or -1) always shows, and of two others the earlier one.
-Set<int> shownLabels(List<Rect> labels, {int first = -1}) {
+/// pin's, or -1) always shows, and of two others the earlier one. The map
+/// repeats itself after [world] pixels, so places on both sides of the date
+/// line can be neighbours.
+Set<int> shownLabels(
+  List<Rect> labels, {
+  int first = -1,
+  double world = double.infinity,
+}) {
+  bool collide(Rect a, Rect b) {
+    final apart = (a.center.dx - b.center.dx).abs();
+    final around = world.isFinite ? apart % world : apart;
+    return math.min(around, world - around) < (a.width + b.width) / 2 &&
+        a.top < b.bottom &&
+        b.top < a.bottom;
+  }
+
   final shown = <int>{if (first >= 0) first};
   for (final (i, label) in labels.indexed) {
-    if (shown.every((other) => !labels[other].overlaps(label))) shown.add(i);
+    if (shown.every((other) => !collide(labels[other], label))) shown.add(i);
   }
   return shown;
 }

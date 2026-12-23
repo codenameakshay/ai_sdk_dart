@@ -539,13 +539,16 @@ const _photoFrames = {
 bool isMissingPhoto(OpenUiNode parent, OpenUiElement element) {
   if (canSearchPhotos(parent.services)) return false;
   final builders = _RuntimeScope.of(parent._context).builders;
-  bool onlyPhotos(Object? value) => switch (value) {
+  // Each container asks this again for its children, so a depth limit keeps a
+  // long chain of them cheap.
+  bool onlyPhotos(Object? value, [int depth = 0]) => switch (value) {
+    _ when depth > 8 => false,
     OpenUiElement(typeName: 'SearchImage') =>
       builders('SearchImage') == buildSearchImage,
     OpenUiElement(:final typeName, :final props)
         when _photoFrames.contains(typeName) =>
-      onlyPhotos(props['children']),
-    List() => value.isNotEmpty && value.every(onlyPhotos),
+      onlyPhotos(props['children'], depth + 1),
+    List() => value.isNotEmpty && value.every((v) => onlyPhotos(v, depth)),
     _ => false,
   };
   return onlyPhotos(element);

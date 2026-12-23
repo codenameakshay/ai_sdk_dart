@@ -465,6 +465,70 @@ void main() {
       ]);
     });
 
+    test('text after an approval is sent whole when it starts like the step '
+        'before', () async {
+      final chat = ChatController();
+      addTearDown(chat.dispose);
+      final model = _TalkingModel(first: 'OK.', second: 'OK. Paid');
+      final agent = ToolLoopAgent(
+        model: model,
+        maxSteps: 5,
+        tools: {'a': _tool(() => 'A', asks: true)},
+      );
+      await chat.sendMessage(agent: agent, text: 'go');
+      await pumpUntil(() => chat.status == ChatStatus.awaitingApproval);
+      chat.addToolApprovalResponse(
+        approvalId: chat.pendingApprovalRequests.single.approvalId,
+        approved: true,
+      );
+      await pumpUntil(() => chat.streamingContent == 'OK. Paid');
+      await chat.stop();
+      await chat.sendMessage(agent: agent, text: 'next');
+      await pumpUntil(() => chat.status == ChatStatus.ready);
+      expect(_parts(model.streamCalls.last), [
+        'user: go',
+        'assistant: OK.',
+        'call a',
+        'result a: A',
+        'assistant: OK. Paid',
+        'user: next',
+      ]);
+    });
+
+    test('text after a reload is sent whole when it starts like the step '
+        'before', () async {
+      final started = Completer<void>();
+      final chat = ChatController();
+      addTearDown(chat.dispose);
+      final model = _TalkingModel(first: 'OK.', second: 'OK. Paid');
+      final agent = ToolLoopAgent(
+        model: model,
+        maxSteps: 5,
+        tools: {
+          'a': _tool(() {
+            started.complete();
+            return Completer<String>().future;
+          }),
+        },
+      );
+      await chat.sendMessage(agent: agent, text: 'go');
+      await started.future;
+      await chat.stop();
+      unawaited(chat.reload());
+      await pumpUntil(() => chat.streamingContent == 'OK. Paid');
+      await chat.stop();
+      await chat.sendMessage(agent: agent, text: 'next');
+      await pumpUntil(() => chat.status == ChatStatus.ready);
+      expect(_parts(model.streamCalls.last), [
+        'user: go',
+        'assistant: OK.',
+        'call a',
+        'result a: $_interrupted',
+        'assistant: OK. Paid',
+        'user: next',
+      ]);
+    });
+
     test('a reload asks again when no tool of the step ran', () async {
       final chat = ChatController();
       addTearDown(chat.dispose);
@@ -485,6 +549,60 @@ void main() {
       await pumpUntil(() => chat.status == ChatStatus.ready);
       expect(_parts(model.streamCalls.last), ['user: go']);
     });
+
+    test(
+      'an edit that keeps the text of a stopped answer sends it once',
+      () async {
+        final started = Completer<void>();
+        final chat = ChatController();
+        addTearDown(chat.dispose);
+        final model = MockLanguageModelV4(
+          responses: [
+            [mockText('Booking.'), _call('a')],
+            [mockText('ok')],
+          ],
+        );
+        final agent = ToolLoopAgent(
+          model: model,
+          maxSteps: 5,
+          tools: {
+            'a': _tool(() {
+              started.complete();
+              return Completer<String>().future;
+            }),
+          },
+        );
+        unawaited(chat.sendMessage(agent: agent, text: 'go'));
+        await started.future;
+        await chat.stop();
+
+        // The app stores its own data in the message and adds a note.
+        ModelMessage edited(String text) => ModelMessage.parts(
+          role: ModelMessageRole.assistant,
+          parts: [
+            LanguageModelV4TextPart(
+              text: text,
+              providerOptions: const {
+                'app': {'pinned': true},
+              },
+            ),
+          ],
+        );
+        final id = chat.chatMessages.last.id;
+        expect(chat.updateMessage(id, edited('Booking.')), isTrue);
+        expect(chat.updateMessage(id, edited('Booking. (stopped)')), isTrue);
+        await chat.sendMessage(agent: agent, text: 'next');
+        await pumpUntil(() => chat.status == ChatStatus.ready);
+        expect(_parts(model.streamCalls.last), [
+          'user: go',
+          'assistant: Booking.',
+          'call a',
+          'result a: $_interrupted',
+          'assistant:  (stopped)',
+          'user: next',
+        ]);
+      },
+    );
 
     test('the app can append the result of a call left to it', () async {
       final chat = ChatController();
@@ -723,6 +841,114 @@ void main() {
       ]);
     });
 
+    test(
+      'a stored refusal with a reason that is no text gets a result',
+      () async {
+        final (backend, model) = backendWith(
+          Conversation(id: 'chat', messages: const []),
+        );
+        final refused = ApprovalPart(
+          id: 'approval-a',
+          approvalId: 'approval_a',
+          callId: 'a',
+          toolName: 'a',
+          status: ApprovalStatus.rejected,
+          extra: const {
+            'reason': {'code': 7},
+          },
+        );
+        await backend.restore(
+          ConversationCodec.encode(stored([storedCall('a'), refused])),
+        );
+        await backend.send('next');
+        expect(_parts(model.streamCalls.single), [
+          'user: go',
+          'call a',
+          'result a: The user denied this tool call.',
+          'user: next',
+        ]);
+      },
+    );
+
+    test('data that an edit adds to a stopped message survives', () async {
+      final started = Completer<void>();
+      final backend = LocalConversationBackend(
+        agent: ToolLoopAgent(
+          model: MockLanguageModelV4(
+            responses: [
+              [_call('a')],
+              [mockText('ok')],
+            ],
+          ),
+          maxSteps: 5,
+          tools: {
+            'a': _tool(() {
+              started.complete();
+              return Completer<String>().future;
+            }),
+          },
+        ),
+        initial: Conversation(id: 'chat', messages: const []),
+      );
+      addTearDown(backend.dispose);
+      unawaited(backend.send('go'));
+      await started.future;
+      await backend.interrupt();
+      final stopped = backend.conversation.messages.last;
+      await backend.updateMessage(
+        ConversationMessage(
+          id: stopped.id,
+          role: stopped.role,
+          status: stopped.status,
+          parts: stopped.parts,
+          metadata: const {'pinned': true},
+          extra: const {'app': 1},
+        ),
+      );
+      await backend.send('next');
+      final kept = backend.conversation.messages.firstWhere(
+        (message) => message.id == stopped.id,
+      );
+      expect(kept.metadata, {'pinned': true});
+      expect(kept.extra, {'app': 1});
+    });
+
+    test('a turn that cannot be stored stops before its tool runs', () async {
+      // A conversation takes each call id once. This provider uses the same id
+      // in each turn.
+      LanguageModelV4ToolCallPart pay() => const LanguageModelV4ToolCallPart(
+        toolCallId: 'call-0',
+        toolName: 'a',
+        input: {},
+      );
+      var payments = 0;
+      final model = MockLanguageModelV4(
+        responses: [
+          [pay()],
+          [mockText('paid')],
+          [pay()],
+          [mockText('paid again')],
+        ],
+      );
+      final backend = LocalConversationBackend(
+        agent: ToolLoopAgent(
+          model: model,
+          maxSteps: 5,
+          tools: {'a': _tool(() => ++payments)},
+        ),
+        initial: Conversation(id: 'chat', messages: const []),
+      );
+      addTearDown(backend.dispose);
+      await backend.send('go');
+      await backend.send('again');
+      await pumpUntil(() => false, tries: 10);
+      expect(payments, 1);
+      expect(model.streamCalls, hasLength(3));
+      final failed = backend.conversation.messages.last;
+      expect(failed.status, ConversationMessageStatus.failed);
+      expect(failed.parts, isEmpty);
+    });
+
     test('a value that a tool reports early makes way for the last', () async {
       final model = MockLanguageModelV4(
         responses: [
@@ -757,15 +983,17 @@ void main() {
   });
 }
 
-/// Says "Booking. " and calls `a`, then stays silent after "Nearly".
+/// Says [first] and calls `a`, then stays silent after [second].
 class _TalkingModel extends MockLanguageModelV4 {
-  _TalkingModel()
+  _TalkingModel({String first = 'Booking. ', this.second = 'Nearly'})
     : super(
         responses: [
-          [mockText('Booking. '), _call('a')],
+          [mockText(first), _call('a')],
           [mockText('ok')],
         ],
       );
+
+  final String second;
 
   @override
   Future<LanguageModelV4StreamResult> doStream(
@@ -776,7 +1004,7 @@ class _TalkingModel extends MockLanguageModelV4 {
     return LanguageModelV4StreamResult(
       stream: () async* {
         yield const StreamPartTextStart(id: 't');
-        yield const StreamPartTextDelta(id: 't', delta: 'Nearly');
+        yield StreamPartTextDelta(id: 't', delta: second);
         await options.abortSignal!.onCancelled;
       }(),
     );

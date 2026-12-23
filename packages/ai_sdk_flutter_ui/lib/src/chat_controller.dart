@@ -257,6 +257,11 @@ class ChatController extends StreamingControllerBase {
   // The text that an interrupted entry adds to the text in [_unfinishedTurns].
   final _newText = Map<ChatMessage, String>.identity();
 
+  // How many assistant messages of [_turnMessages] came before the text in
+  // [_streamBuffer], and the text of the later ones that were kept.
+  var _stepsBeforeText = 0;
+  var _keptText = '';
+
   /// The messages of the running turn, with a result for each call. Leaves out
   /// a last step in which no tool started and the user refused nothing.
   List<ModelMessage> _settleTurn() {
@@ -292,9 +297,15 @@ class ChatController extends StreamingControllerBase {
   void _keepToolMessages() {
     final turn = _settleTurn();
     final entry = _turnEntry;
+    _keptText = '';
     if (entry == null) return;
     if (turn.any((m) => m.role == ModelMessageRole.tool)) {
       _unfinishedTurns[entry] = [...?_unfinishedTurns[entry], ...turn];
+      _keptText = turn
+          .where((m) => m.role == ModelMessageRole.assistant)
+          .skip(_stepsBeforeText)
+          .map((m) => m.text)
+          .join();
     }
     final kept = _unfinishedTurns[entry];
     if (kept == null) return;
@@ -344,9 +355,7 @@ class ChatController extends StreamingControllerBase {
         modelId: model?.modelId,
       );
       _entries.add(partial);
-      if (_unfinishedTurns[_turnEntry] case final kept?) {
-        _newText[partial] = _withoutKeptText(text, kept);
-      }
+      if (_keptText.isNotEmpty) _newText[partial] = _rest(text, _keptText);
     }
     _streamBuffer.clear();
     _streamingReasoning = '';
@@ -355,19 +364,10 @@ class ChatController extends StreamingControllerBase {
     await errorSubscription?.cancel();
   }
 
-  /// Removes from [text] what the steps in [kept] already say. [text] starts
-  /// with the first step, or with the first one after an approval.
-  static String _withoutKeptText(String text, List<ModelMessage> kept) {
-    final steps = [
-      for (final message in kept)
-        if (message.role == ModelMessageRole.assistant) message.text,
-    ];
-    for (var i = 0; i < steps.length; i++) {
-      final said = steps.skip(i).join();
-      if (text.startsWith(said)) return text.substring(said.length);
-    }
-    return text;
-  }
+  /// The part of [text] after [said], the text of the kept steps that [text]
+  /// starts with.
+  static String _rest(String text, String said) =>
+      text.startsWith(said) ? text.substring(said.length) : text;
 
   void _discardApprovalState() {
     _pendingApprovalRequests = const [];
@@ -419,6 +419,15 @@ class ChatController extends StreamingControllerBase {
       _unfinishedTurns[updated] = kept;
     }
     if (identical(_turnEntry, entry)) _turnEntry = updated;
+    // The kept steps still say the start of the old text. Leave it out of the
+    // new text too, when that still starts with it.
+    if (_newText.remove(entry) case final rest?) {
+      final old = entry.message.text;
+      final said = old.substring(0, old.length - rest.length);
+      if (message.text.startsWith(said)) {
+        _newText[updated] = message.text.substring(said.length);
+      }
+    }
     notifyListenersSafely(immediate: true, content: true);
     return true;
   }
@@ -550,6 +559,11 @@ class ChatController extends StreamingControllerBase {
     _streamingReasoning = '';
     _errorPartialContent = '';
     _pendingApprovalRequests = const [];
+    _stepsBeforeText = consumeApprovals
+        ? _turnMessages
+              .where((m) => m.role == ModelMessageRole.assistant)
+              .length
+        : 0;
     if (consumeApprovals) {
       _pendingApprovalReplay = null;
       _approvalAgent = null;
@@ -851,11 +865,14 @@ class ChatController extends StreamingControllerBase {
     // The run stopped at a tool without `execute`. The next request needs the
     // call, because the app can append its result.
     if (_turnEntry case final entry? when _hasOpenCall(steps)) {
-      final kept = _unfinishedTurns[entry] = [
+      _unfinishedTurns[entry] = [
         ...?_unfinishedTurns[entry],
         ...turnMessages(),
       ];
-      _newText[committed] = _withoutKeptText(assistantMessage.text, kept);
+      _newText[committed] = _rest(
+        assistantMessage.text,
+        steps.map((step) => step.text).join(),
+      );
     }
     _turnMessages = const [];
     _callOutcomes.clear();

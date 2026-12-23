@@ -827,10 +827,7 @@ class LocalConversationBackend
       _publishLive(ConversationMessageStatus.complete);
       _liveMessageId = null;
     } catch (_) {
-      if (!_disposed && epoch == _epoch) {
-        _publishLive(ConversationMessageStatus.failed);
-        _liveMessageId = null;
-      }
+      if (!_disposed && epoch == _epoch) _failLive(cancellation);
     } finally {
       if (identical(_cancellation, cancellation)) _cancellation = null;
     }
@@ -1015,9 +1012,30 @@ class LocalConversationBackend
     }
   }
 
+  /// Ends the live turn as failed and stops its run. When an event cannot be
+  /// stored, such as a call with an id that an earlier turn has, the run would
+  /// go on to its tools and nothing would show that they ran.
+  void _failLive(CancellationToken cancellation) {
+    cancellation.cancel();
+    try {
+      _publishLive(ConversationMessageStatus.failed);
+    } on ConversationValidationException {
+      final stored = _conversation.messages.where(
+        (message) => message.id == _liveMessageId,
+      );
+      _liveParts = [...?stored.firstOrNull?.parts];
+      _publishLive(ConversationMessageStatus.failed);
+    }
+    _liveMessageId = null;
+  }
+
   void _publishLive(ConversationMessageStatus status) {
     final id = _liveMessageId;
     if (id == null || _disposed) return;
+    // An edit or a restore may have given the message data of its own.
+    final previous = _conversation.messages
+        .where((m) => m.id == id)
+        .firstOrNull;
     _publish(
       Conversation(
         id: _conversation.id,
@@ -1028,6 +1046,8 @@ class LocalConversationBackend
             role: ConversationRole.assistant,
             status: status,
             parts: List.of(_liveParts),
+            metadata: previous?.metadata ?? const {},
+            extra: previous?.extra ?? const {},
           ),
         ],
         metadata: _conversation.metadata,
@@ -1603,10 +1623,7 @@ class LocalConversationBackend
       _resetApprovalPartsToPending(renewedRequests);
       _publishLive(ConversationMessageStatus.pendingApproval);
     } catch (_) {
-      if (!_disposed && epoch == _epoch) {
-        _publishLive(ConversationMessageStatus.failed);
-        _liveMessageId = null;
-      }
+      if (!_disposed && epoch == _epoch) _failLive(cancellation);
     } finally {
       if (identical(_resumeCancellation, cancellation)) {
         _resumeCancellation = null;
@@ -2405,7 +2422,10 @@ List<ModelMessage> _toModelMessages(Conversation value) {
       outcomes[call] = switch (approval?.status) {
         ApprovalStatus.pending => unansweredCallText,
         ApprovalStatus.rejected => deniedCallText(
-          approval!.extra['reason'] as String?,
+          switch (approval!.extra['reason']) {
+            final String reason => reason,
+            _ => null,
+          },
         ),
         ApprovalStatus.approved || null => interruptedCallText,
       };

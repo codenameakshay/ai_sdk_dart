@@ -106,7 +106,11 @@ final class OpenUiServices {
   /// members, so pass a const or long-lived map.
   final Map<String, MarkdownFenceBuilder>? markdownFences;
 
-  /// Opens an http(s) URL; without an openUrl it does nothing.
+  /// Gives [url] to the host's openUrl function; without one it does nothing.
+  ///
+  /// Links and actions in an answer only ever pass http(s) URLs. A host's own
+  /// component can pass any scheme, such as `mailto:`, and the host's function
+  /// decides what to do with it.
   Future<void> openUrl(Uri url) => _openUrl?.call(url) ?? Future<void>.value();
 
   /// Copies text; the default uses the system clipboard.

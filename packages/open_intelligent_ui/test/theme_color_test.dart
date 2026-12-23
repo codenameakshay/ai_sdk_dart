@@ -313,4 +313,45 @@ void main() {
       },
     );
   });
+
+  group('a theme with fewer than six chart colors', () {
+    const two = [Color(0xFF111111), Color(0xFF222222)];
+    final theme = OpenUiTheme.light.copyWith(chart: two);
+
+    test('repeats them, as tokens and as series', () {
+      expect(
+        [for (var i = 1; i <= 6; i++) theme.fg('chart$i')],
+        [two[0], two[1], two[0], two[1], two[0], two[1]],
+      );
+      expect(
+        [for (var i = 0; i < 4; i++) theme.chartColor(i)],
+        [...two, ...two],
+      );
+    });
+
+    test('uses the default colors when it has none', () {
+      for (final base in [OpenUiTheme.light, OpenUiTheme.dark]) {
+        final none = base.copyWith(chart: const []);
+        expect(none.fg('chart5'), base.chart[4]);
+        expect(none.chartColor(6), base.chart[0]);
+      }
+    });
+
+    testWidgets('draws a chart with more series than colors', (tester) async {
+      await pumpProgram(
+        tester,
+        'root = Chart("bar", [{m: "x", a: 1, b: 2, c: 3}, {m: "y", a: 2, b: 3, c: 1}])',
+        theme: theme,
+      );
+      expect(tester.takeException(), isNull);
+      expect(find.byType(CustomPaint), findsWidgets);
+    });
+  });
+
+  test('a longer chart list still uses its first six colors', () {
+    final seven = [for (var i = 0; i < 7; i++) Color(0xFF000000 + i)];
+    final theme = OpenUiTheme.light.copyWith(chart: seven);
+    expect(theme.chartColor(5), seven[5]);
+    expect(theme.chartColor(6), seven[0]);
+  });
 }

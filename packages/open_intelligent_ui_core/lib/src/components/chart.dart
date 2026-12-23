@@ -255,7 +255,7 @@ class _Legend extends StatelessWidget {
           Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              _Dot(theme.chart[i % 6]),
+              _Dot(theme.chartColor(i)),
               const SizedBox(width: 7),
               Text(
                 s,
@@ -580,7 +580,7 @@ final class _CartesianGeometry extends _Geometry {
       lines: [
         for (final (si, s) in spec.series.indexed)
           (
-            theme.chart[si % 6],
+            theme.chartColor(si),
             spec.series.length > 1 ? s : '',
             spec.format(_num(row[s])),
           ),
@@ -649,7 +649,7 @@ final class _ScatterGeometry extends _Geometry {
       title: name != null ? jsString(row[name]) : s,
       lines: [
         (null, spec.x, xValue.format(_num(row[spec.x]))),
-        (theme.chart[hover.si % 6], s, spec.format(_num(row[s]))),
+        (theme.chartColor(hover.si), s, spec.format(_num(row[s]))),
       ],
     );
   }
@@ -797,7 +797,7 @@ class _PlotPainter extends CustomPainter {
               ..drawCircle(
                 p,
                 r,
-                Paint()..color = theme.chart[si % 6].withValues(alpha: 0.78),
+                Paint()..color = theme.chartColor(si).withValues(alpha: 0.78),
               )
               ..drawCircle(
                 p,
@@ -834,7 +834,7 @@ class _PlotPainter extends CustomPainter {
               rect,
               _svgRadius(rect, si == spec.series.length - 1 ? 4 : 0),
             ),
-            Paint()..color = theme.chart[si % 6],
+            Paint()..color = theme.chartColor(si),
           );
         }
         continue;
@@ -850,7 +850,7 @@ class _PlotPainter extends CustomPainter {
         );
         canvas.drawRRect(
           RRect.fromRectAndRadius(rect, _svgRadius(rect, 4)),
-          Paint()..color = theme.chart[si % 6],
+          Paint()..color = theme.chartColor(si),
         );
       }
     }
@@ -860,7 +860,7 @@ class _PlotPainter extends CustomPainter {
     final spec = c.spec;
     final n = spec.rows.length;
     for (var si = 0; si < spec.series.length; si++) {
-      final color = theme.chart[si % 6];
+      final color = theme.chartColor(si);
       final points = [
         for (var i = 0; i < n; i++) Offset(c.xAt(i), c.y(c.top(i, si))),
       ];
@@ -946,7 +946,7 @@ class _PieChart extends StatelessWidget {
             for (final (i, item) in items.indexed)
               Row(
                 children: [
-                  _Dot(theme.chart[i % 6]),
+                  _Dot(theme.chartColor(i)),
                   const SizedBox(width: 8),
                   Expanded(
                     child: Text(
@@ -1014,7 +1014,7 @@ class _PiePainter extends CustomPainter {
     var angle = -math.pi / 2;
     for (final (i, share) in shares.indexed) {
       final sweep = share * math.pi * 2;
-      final color = theme.chart[i % 6];
+      final color = theme.chartColor(i);
       final path = Path();
       if (sweep >= math.pi * 2 - 1e-6) {
         path.addOval(Rect.fromCircle(center: center, radius: r));

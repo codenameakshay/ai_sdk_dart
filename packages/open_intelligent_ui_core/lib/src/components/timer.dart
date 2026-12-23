@@ -100,7 +100,8 @@ class _CountdownTimerState extends State<CountdownTimer> {
     final label = widget.label;
     return Semantics(
       container: true,
-      label: label == null || label.isEmpty ? strings.timer : label,
+      // Its label is a text below, so a screen reader has it already.
+      label: label == null || label.isEmpty ? strings.timer : null,
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
         decoration: BoxDecoration(

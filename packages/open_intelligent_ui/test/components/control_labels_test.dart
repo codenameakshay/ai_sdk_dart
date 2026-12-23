@@ -11,6 +11,7 @@ void main() {
     ('checkbox', r'Checkbox($on, "Pace")'),
     ('field', r'Input($a, "Pace")'),
     ('select', r'Select($a, ["Slow", "Fast"], "Pace")'),
+    ('timer', 'Timer(10, "Pace")'),
   ]) {
     testWidgets('a screen reader hears the label of a $name once', (
       tester,

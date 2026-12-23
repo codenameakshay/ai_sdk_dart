@@ -297,6 +297,9 @@ class _StreetMapState extends State<StreetMap> with TickerProviderStateMixin {
   /// every place it passes.
   bool _landed = false;
 
+  /// The map waits for the camera to reach its frame.
+  bool _framing = false;
+
   /// The camera flies to a frame. Tiles wait for its end.
   bool _flying = false;
 
@@ -457,14 +460,18 @@ class _StreetMapState extends State<StreetMap> with TickerProviderStateMixin {
     if (widget.streaming || _visible.isEmpty) {
       _flyDone?.cancel();
       _flyDone = null;
-      // A frame that the answer interrupts is due again when it is complete.
-      if (!_routeVisible) _framed = '';
+      _framing = false;
       if (!widget.streaming) _land();
       return;
     }
     final signature = jsonEncode([_group, _routingKey]);
-    if (signature == _framed) return;
+    if (signature == _framed) {
+      // The answer went on during the flight, so nothing else shows the tiles.
+      if (!_framing) _land();
+      return;
+    }
     _framed = signature;
+    _framing = true;
     _flyDone?.cancel();
     _flyDone = null;
     _routeVisible = false;
@@ -500,13 +507,14 @@ class _StreetMapState extends State<StreetMap> with TickerProviderStateMixin {
 
   /// The camera is at its frame: shows the tiles and the route.
   void _arrived() {
+    _framing = false;
     if (!_routeVisible || !_landed) {
       setState(() => _routeVisible = _landed = true);
     }
     _drawLine();
   }
 
-  /// A complete map without places has no frame to wait for.
+  /// Shows the tiles of a complete map that has no frame to wait for.
   void _land() {
     if (_landed) return;
     WidgetsBinding.instance.addPostFrameCallback((_) {

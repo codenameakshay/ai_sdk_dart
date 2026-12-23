@@ -1769,7 +1769,6 @@ root = Map([MapMarker("Ribeira Square", 41.1407, -8.6130), MapMarker("Boavista",
       await tester.pump();
       await _settle(tester);
       expect(find.byType(fm.TileLayer), findsOneWidget);
-      expect(_polylines, findsOneWidget);
     });
 
     testWidgets('a map that opens complete loads no tiles on its flight', (

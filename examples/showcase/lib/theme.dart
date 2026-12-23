@@ -148,7 +148,7 @@ const _openStreetMap = MapTiles(
   // apps write the address.
   attribution: kIsWeb
       ? '© OpenStreetMap contributors'
-      : '© OpenStreetMap contributors, openstreetmap.org/copyright',
+      : '© OpenStreetMap, openstreetmap.org/copyright',
   attributionUrl: kIsWeb ? 'https://www.openstreetmap.org/copyright' : null,
   // A browser names itself. Safari would ask the tile server whether it accepts
   // this header, and might then load nothing.

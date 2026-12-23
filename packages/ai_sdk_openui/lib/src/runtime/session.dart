@@ -906,12 +906,20 @@ final class OpenUiSession {
   }
 
   /// Why the statement [name] has no value, when a limit is the reason.
-  String? _problemOfName(String name) =>
-      _unsent[name] ??
-      _result?.meta.leftOut
-          .where((issue) => issue.statementId == name)
-          .firstOrNull
-          ?.message;
+  String? _problemOfName(String name) => _unsent[name] ?? _leftOutReason(name);
+
+  String? _leftOutReason(String name) {
+    final result = _result;
+    final reason = result?.meta.leftOutNames[name];
+    if (reason == null || !name.startsWith(r'$')) return reason;
+    // Something else can have set the variable since.
+    return _store.isAt(name, result!.stateDeclarations[name]) ? reason : null;
+  }
+
+  /// Whether [errors] has [problem], where it was found.
+  bool _isReported(String problem) =>
+      _queryProblem == problem ||
+      (_result?.meta.leftOut.any((issue) => issue.message == problem) ?? false);
 
   /// The Queries that are not sent, and why. What reads one is not complete.
   Map<String, String> _unsent = {};
@@ -925,6 +933,7 @@ final class OpenUiSession {
     final snapshot = _store.snapshot;
     final budget = BuildBudget();
     String? problem;
+    _queryProblem = null;
     _unsent = {};
     QueryNode queryNode(QueryStatementInfo q) {
       String? missing;
@@ -934,8 +943,8 @@ final class OpenUiSession {
         final misses = own.misses;
         final value = evaluate(node, _context.copyWith(budget: own));
         if (own.misses != misses) {
-          missing ??= own.problem;
-          if (!own.isKnown) problem ??= own.problem;
+          missing ??= own.lastProblem;
+          if (!_isReported(missing!)) problem ??= missing;
         }
         return value;
       }
@@ -980,7 +989,9 @@ final class OpenUiSession {
       if (node == null) return '';
       final own = budget.part();
       final name = evaluate(node, _context.copyWith(budget: own));
-      if (!own.isKnown) problem ??= own.problem;
+      if (own.problem case final missing? when !_isReported(missing)) {
+        problem ??= missing;
+      }
       return own.problem == null ? Js.string(name ?? '') : '';
     }
 
@@ -1885,7 +1896,7 @@ final class OpenUiSession {
               if (budget.problem case final problem?) {
                 return stop(
                   index,
-                  budget.isKnown ? problem : _refuseOnce(problem),
+                  _isReported(problem) ? problem : _refuseOnce(problem),
                 );
               }
               if (!await _queries.fireMutation(
@@ -1957,7 +1968,7 @@ final class OpenUiSession {
                   case final problem?) {
                 return stop(
                   index,
-                  budget.isKnown
+                  _isReported(problem)
                       ? problem
                       : _refuseOnce('@Set($target): $problem'),
                 );

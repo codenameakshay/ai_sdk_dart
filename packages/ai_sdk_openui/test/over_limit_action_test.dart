@@ -309,6 +309,41 @@ void main() {
       });
     }
 
+    test('through a variable sends nothing until the variable is set, also '
+        'after a restore', () async {
+      final program =
+          'root = Out([Out(1, @Pay(@Count(\$list) + 5)), '
+          'Out(1, @Set(\$list, [1, 2]))])\n\$list = c0\n$many';
+      final first = _Page(program);
+      await first.tap(0);
+      expect(first.sent, isEmpty);
+
+      final page = _Page(program, state: first.session.state);
+      await page.tap(0);
+      expect(page.sent, isEmpty);
+      expect(page.session.issues.first, contains('"c0" is left out'));
+      await page.tap(1);
+      await page.tap(0);
+      expect(page.sent, [('Pay', 7)]);
+    });
+
+    test('is found among thousands, with few errors', () async {
+      final watch = Stopwatch()..start();
+      final page = _Page(
+        [
+          'root = Out([${[for (var i = 0; i < 3000; i++) 'Out(1, @Pay(@Count(s$i)))'].join(', ')}])',
+          for (var i = 0; i < 3000; i++) 's$i = [c0, c0]',
+          many,
+        ].join('\n'),
+      );
+      expect(page.session.issues, hasLength(1));
+      await page.tap(2999);
+      expect(page.sent, isEmpty);
+      expect(page.session.issues, hasLength(2));
+      expect(page.session.issues.last, contains(' is left out'));
+      expect(watch.elapsed, lessThan(const Duration(seconds: 10)));
+    });
+
     test('is not sent as a Query either', () async {
       final page = _Page(
         'root = Out([Out(q)])\n'

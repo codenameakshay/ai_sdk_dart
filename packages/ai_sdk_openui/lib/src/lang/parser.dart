@@ -238,6 +238,7 @@ final class ParseMeta {
     required this.statementCount,
     required this.errors,
     this.leftOut = const [],
+    this.leftOutNames = const {},
   });
   final bool incomplete;
   final List<String> unresolved;
@@ -250,6 +251,10 @@ final class ParseMeta {
   /// itself. They are errors, and [ParseResult.toJson] lists them with
   /// [errors].
   final List<ParseIssue> leftOut;
+
+  /// Every name that has no value because of [leftOut], with the reason: all
+  /// statements that are left out, and each `$variable` whose default uses one.
+  final Map<String, String> leftOutNames;
 }
 
 final class ParseResult {
@@ -418,14 +423,30 @@ final class _Ctx extends ValidationContext {
   bool _repeating = false;
   int _depth = 0;
 
-  void leaveOut(String name, String reason) => leftOut.add((
-    code: 'too-many-nodes',
-    message: 'Statement "$name" is left out: $reason',
-    statementId: name,
-  ));
+  /// Every name that is left out, and how often one was used so far.
+  final Map<String, String> leftOutNames = {};
+  int leftOutUses = 0;
+  String lastLeftOut = '';
 
-  bool isLeftOut(String name) =>
-      leftOut.any((issue) => issue.statementId == name);
+  /// Leaves out [name]. It is an error of its own only with [report]: a model
+  /// needs to read each limit once.
+  void leaveOut(String name, String reason, {bool report = true}) {
+    if (leftOutNames.containsKey(name)) return;
+    final message = 'Statement "$name" is left out: $reason';
+    leftOutNames[name] = message;
+    if (!report) return;
+    leftOut.add((code: 'too-many-nodes', message: message, statementId: name));
+  }
+
+  /// Notes a use of [name], when it is left out.
+  void noteUse(String name) {
+    if (leftOutNames[name] case final message?) {
+      leftOutUses++;
+      lastLeftOut = message;
+    }
+  }
+
+  bool isLeftOut(String name) => leftOutNames.containsKey(name);
 
   /// Starts at [ast], a statement that the parser builds without a use of its
   /// name: the page, a `$variable`, a Query or a Mutation. What it uses nests
@@ -509,7 +530,7 @@ final class _Ctx extends ValidationContext {
         ? 'statements that are used again add more than $maxRepeatedNodes nodes'
         : null;
     if (reason != null) {
-      if (_limitsReached.add(reason)) leaveOut(name, reason);
+      leaveOut(name, reason, report: _limitsReached.add(reason));
       return null;
     }
     final wasRepeating = _repeating;
@@ -900,17 +921,20 @@ Object? _resolveRef(String name, _Ctx ctx, {required bool asExpr}) {
   ctx.currentStatementId = name;
   try {
     if (asExpr) {
-      return ctx.use(
-            name,
-            target,
-            () => _materializeExpr(target, ctx, const {}),
-          ) ??
-          PlaceholderNode(name);
+      final result = ctx.use(
+        name,
+        target,
+        () => _materializeExpr(target, ctx, const {}),
+      );
+      return result == null || ctx.isLeftOut(name)
+          ? PlaceholderNode(name)
+          : result;
     }
     final result = ctx.use(name, target, () => _materializeValue(target, ctx));
     if (result is ElementNode) result.statementId = name;
     return result;
   } finally {
+    ctx.noteUse(name);
     ctx.currentStatementId = previous;
     ctx.visited.remove(name);
   }
@@ -1248,16 +1272,15 @@ Object? _materializeValue(Ast node, _Ctx ctx) {
         return null;
       }
       final props = <String, Object?>{};
+      final incomplete = <String, String>{};
       var drop = false;
       for (var i = 0; i < params.length && i < args.length; i++) {
         final param = params[i];
-        final arg = args[i];
-        final value =
-            _materializeValue(arg, ctx) ??
-            // A control must not take an action that is left out for none.
-            (arg is RefNode && !param.required && ctx.isLeftOut(arg.name)
-                ? PlaceholderNode(arg.name)
-                : null);
+        final leftOutUses = ctx.leftOutUses;
+        final value = _materializeValue(args[i], ctx);
+        if (ctx.leftOutUses != leftOutUses) {
+          incomplete[param.name] = ctx.lastLeftOut;
+        }
         props[param.name] = value;
         if (param.schema == null) continue;
         var next =
@@ -1312,12 +1335,14 @@ Object? _materializeValue(Ast node, _Ctx ctx) {
         return null;
       }
       if (drop) return null;
-      return ElementNode(
+      final element = ElementNode(
         typeName: name,
         props: props,
         partial: ctx.partial,
         hasDynamicProps: props.values.any(_containsDynamic),
       );
+      if (incomplete.isNotEmpty) missingOf[element] = incomplete;
+      return element;
     default:
       return isRuntimeExpr(node) ? _materializeExpr(node, ctx, const {}) : node;
   }
@@ -1423,8 +1448,12 @@ ParseResult _buildResult(
       case StateStatement(:final id, :final init):
         final previous = ctx.currentStatementId;
         ctx.currentStatementId = id;
+        final leftOutUses = ctx.leftOutUses;
         try {
           stateDeclarations[id] = _materializeValue(init, ctx);
+          if (ctx.leftOutUses != leftOutUses) {
+            ctx.leftOutNames.putIfAbsent(id, () => ctx.lastLeftOut);
+          }
         } finally {
           ctx.currentStatementId = previous;
         }
@@ -1498,6 +1527,7 @@ ParseResult _buildResult(
       statementCount: stmtCount,
       errors: ctx.errors,
       leftOut: ctx.leftOut,
+      leftOutNames: ctx.leftOutNames,
     ),
     stateDeclarations: stateDeclarations,
     queryStatements: queries,

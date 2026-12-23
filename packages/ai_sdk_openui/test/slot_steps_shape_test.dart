@@ -113,6 +113,12 @@ void main() {
             (v) => _field(v, 'action'),
           ),
           (
+            'in a list that @Each puts in a list',
+            S.list(Steps.set),
+            (step) => '[@Each([1], "i", $step)]',
+            (v) => _first(_first(v)),
+          ),
+          (
             'in a list or null',
             S.list(S.list(Steps.set).nullable()).nullable(),
             (step) => '[[$step]]',

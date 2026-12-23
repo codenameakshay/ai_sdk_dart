@@ -35,7 +35,8 @@ final notImported = LanguageModelV4FinishReason.stop;
   ```
 ''';
 
-/// Analyzes the `dart` blocks of the pages in `docs/guides`.
+/// Analyzes the `dart` blocks of the pages in `docs/guides`, and of
+/// `docs/material-ui.md`.
 ///
 /// A block with the info string `dart before` shows the code of another
 /// package, which this repository does not depend on, so it is left out.
@@ -48,6 +49,7 @@ void main() {
       '${root.path}/docs/guides',
     ).listSync().whereType<File>())
       if (file.path.endsWith('.md')) file,
+    File('${root.path}/docs/material-ui.md'),
   ]..sort((a, b) => a.path.compareTo(b.path));
 
   late Directory temp;
@@ -154,7 +156,7 @@ Iterable<({int line, String info, String code})> _codeBlocks(
   }
 }
 
-/// Makes a library of a snippet. A program brings its own imports. Any other
+/// Makes a library of a snippet. A program or class brings its own imports. Any other
 /// snippet has its own and the ones of its page's [setup], which are the
 /// imports of the snippets that import `ai_sdk_dart`. Its statements go into an
 /// async function.
@@ -163,7 +165,7 @@ String _toLibrary(String code, Set<String> setup) {
   bool isImport(String line) => line.trimLeft().startsWith('import ');
   final own = lines.where(isImport);
   final rest = lines.where((line) => !isImport(line)).join('\n');
-  if (rest.contains(' main() ')) return code;
+  if (rest.contains(' main() ') || rest.contains('\nclass ')) return code;
   if (own.any((line) => line.contains('package:ai_sdk_dart/'))) {
     setup.addAll(own);
   }

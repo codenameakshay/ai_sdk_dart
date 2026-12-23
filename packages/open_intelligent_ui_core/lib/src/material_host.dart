@@ -9,15 +9,15 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter/rendering.dart'
     show ContainerRenderObjectMixin, StackParentData;
 
-/// Builds [builder] with what widgets of `package:flutter/material.dart` need
-/// above them, and adds only what is missing.
+/// Builds [builder] with what widgets of the `material_ui` package need above
+/// them, and adds only what is missing.
 ///
-/// An app that uses that library has it all, so there this only calls
-/// [builder]. An app that uses the `material_ui` package has a theme,
-/// localizations and a [Material] of other types, which these widgets can't
-/// find. Such an app gets a transparent [Material], and without
-/// `MaterialUiCompatibilityBridge` also English [MaterialLocalizations] and
-/// Flutter's default theme, dark if the app's text is light.
+/// An app that uses that package has it all, so there this only calls
+/// [builder]. An app that still uses `package:flutter/material.dart` has a
+/// theme, localizations and a [Material] of other types, which these widgets
+/// can't find. Such an app gets a transparent [Material], English
+/// [MaterialLocalizations] and Flutter's default theme, dark if the app's text
+/// is light. `docs/material-ui.md` has a wrapper that passes on its own.
 ///
 /// ai_sdk_flutter_ui has a copy, so change both.
 class MaterialHost extends StatelessWidget {
@@ -62,7 +62,8 @@ class MaterialHost extends StatelessWidget {
                   CupertinoLocalizations,
                 ) ==
                 null);
-    // The old MaterialApp, CupertinoApp and Theme all provide this one.
+    // The MaterialApp, CupertinoApp and Theme of the new packages all provide
+    // this one.
     final addTheme =
         context.getInheritedWidgetOfExactType<InheritedCupertinoTheme>() ==
         null;
@@ -117,8 +118,17 @@ ThemeData _fallbackTheme(Brightness brightness) => switch (brightness) {
 /// Whether a text field in a dialog that Flutter builds, such as the date
 /// picker's, can open its menu. That menu goes in the app's overlay, so the
 /// app itself needs the localizations: a [MaterialHost] can't add them there.
-bool dialogFieldsWork(BuildContext context) =>
-    context.findAncestorWidgetOfExactType<_CarriedLocalizations>() == null;
+bool dialogFieldsWork(BuildContext context) {
+  // Not whether a host above added them: the chat widgets have their own
+  // host, which this one can't see.
+  final overlay = Overlay.maybeOf(context, rootOverlay: true);
+  return overlay != null &&
+      Localizations.of<MaterialLocalizations>(
+            overlay.context,
+            MaterialLocalizations,
+          ) !=
+          null;
+}
 
 /// Puts the localizations into the routes that the widgets below open, such as
 /// menus and dialogs: Flutter wraps those in each [InheritedTheme] it finds.

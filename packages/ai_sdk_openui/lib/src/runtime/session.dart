@@ -15,6 +15,7 @@ import 'plan_retry.dart';
 import 'locale.dart';
 import 'queries.dart';
 import 'response_bundle.dart';
+import 'calculated_defaults.dart';
 import 'store.dart';
 
 /// What a click, a submit or a library action asks the host to do. The
@@ -219,7 +220,7 @@ final class OpenUiSession {
        ) {
     _queries = QueryManager(_tools.isEmpty ? null : _callTool);
     _cancelStore = _store.listen(_onStoreChange);
-    _cancelQueries = _queries.subscribe(_onChange);
+    _cancelQueries = _queries.subscribe(_onQueryChange);
     final schema = library.toJsonSchema();
     final fnSchemas =
         (schema['functions'] as Map?)?.cast<String, Map>() ?? const {};
@@ -324,7 +325,17 @@ final class OpenUiSession {
   /// Host-bound records by `$name`: read-only, never in [state].
   final Map<String, Object?> _bound;
   final StreamParser _parser;
-  final Store _store = Store();
+  late final Store _store = Store(calculate: _calculated.valueOf);
+  late final CalculatedDefaults _calculated = CalculatedDefaults(
+    context: () => policy.maxNodes == null
+        ? _context
+        : _context.copyWith(nodes: NodeBudget(policy.maxNodes!)),
+    expressionOf: (name) => _store.expressionOf(name),
+    revision: () => (_store.revision, _queryRevision),
+  );
+
+  /// Grows whenever a Query or Mutation can have another value.
+  int _queryRevision = 0;
   late QueryManager _queries;
   late final EvaluationContext _context;
   late final void Function() _cancelStore;
@@ -427,6 +438,7 @@ final class OpenUiSession {
         }
         _store.initialize(declarations, persisted);
         _store.restoreUntouched(_restorableState(restoredState));
+        _store.followExpressions(declarations);
         _restoreActions(restoredState?[actionStateKey]);
       } finally {
         _initializing = false;
@@ -680,6 +692,11 @@ final class OpenUiSession {
     _onChange();
   }
 
+  void _onQueryChange() {
+    _queryRevision++;
+    _onChange();
+  }
+
   void _onChange() {
     if (_disposed) return;
     _dirty = true;
@@ -747,6 +764,7 @@ final class OpenUiSession {
           toolName: Js.string(eval(m.toolAst) ?? ''),
         ),
     ]);
+    _queryRevision++;
   }
 
   void _evaluateIfDirty() {
@@ -1776,7 +1794,7 @@ final class OpenUiSession {
     _cancelQueries();
     _queries.dispose();
     _queries = QueryManager(_tools.isEmpty ? null : _callTool);
-    _cancelQueries = _queries.subscribe(_onChange);
+    _cancelQueries = _queries.subscribe(_onQueryChange);
     _syncQueries();
     _onChange();
   }

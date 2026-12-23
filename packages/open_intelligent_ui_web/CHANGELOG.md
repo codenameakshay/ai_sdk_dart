@@ -1,6 +1,13 @@
-## 3.2.0
+## 3.3.0
 
-- No code changes.
+- **Fixed: `HtmlView` cut off its page in compiled web apps.** Its automatic height did not
+  work there, so it stayed at 360 px. It works now, compiled to JavaScript or to WebAssembly.
+- Fixed: on the web, a changed YouTube id loads the new video, and the frame's title follows
+  the answer.
+- In native apps, the YouTube player's page can open only YouTube pages, no longer other Google
+  sites. Not tested with playback on a real device.
+- Docs: a clearer README, and what `HtmlView` and `YouTube` load from the network without
+  `OpenUiServices.imageLoader`.
 - pub.dev page: a clearer description, search topics, and links to this package's folder
   and the issue tracker.
 - Added an example and a screenshot.

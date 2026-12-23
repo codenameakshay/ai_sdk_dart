@@ -79,7 +79,7 @@ final List<FunctionSpec> textFunctions = [
   FunctionSpec(
     'Plural',
     description:
-        'Count and word: @Plural(1, "guest") is "1 guest", 3 gives "3 guests"; plural defaults to word + "s"',
+        'Count and word, with the number in it: @Plural(1, "guest") is "1 guest", 3 gives "3 guests", so never write the number before it; plural defaults to word + "s"',
     params: {
       'n': S.number(),
       'word': S.string(),

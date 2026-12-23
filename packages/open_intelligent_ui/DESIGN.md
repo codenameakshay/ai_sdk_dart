@@ -119,6 +119,24 @@ model text ──► OpenUiSession.update(text, streaming)
     with no slot). A second element with the same id under one parent gets `~2`, `~3`, and so on.
     The id is the element's key, `ValueKey('openui:<id>')`, so a renamed or moved statement mounts a
     new widget.
+16. **A `$variable` whose default is an expression has the calculated value.** lang-core stores the expression, so
+    `$total = $rent + $food` shows `[object Object]` there. The prompt forbids such defaults, but models write them:
+    in a test with 100 real answers they caused every broken number. Here the variable follows what it reads until a
+    control or `@Set` gives it its own value, and saved state holds the value. Defaults that need each other are null.
+    The parse result is unchanged, so the conformance vectors still match lang-core.
+17. **A `SearchImage` takes no space without a photo search.** The reference always has one, so its prompt asks for
+    photos. Here `searchImages` is null by default, and 35 of 100 real answers had empty frames. The prompt can't
+    know the services, because a server often builds it. So the renderer leaves the photo out, with any container
+    that holds nothing else. An app with a photo search sees no change.
+18. **List functions also take their values as separate arguments:** `@Max($n - 1, 1)`, and the same for `@Min`,
+    `@Sum`, `@Avg`, `@Count`, `@First` and `@Last`. lang-core gives 0 or nothing for that, and reports no error, so
+    a page showed wrong totals. A list as the first argument works as in lang-core.
+19. **A `ListItem` marker that is exactly an icon's name draws that icon.** The reference shows the name as text, and
+    models write "map-pin" or "utensils" beside every row. Only a lower-case name of an icon that can be drawn
+    counts, so "Sun", "09:00", "x" and an app's own text stay text.
+20. **A `List` draws every component as an item.** Its schema names text and `ListItem`, but the parser, lang-core's too,
+    reports nothing for a `Checkbox`, and the item vanished. Text-like components get the bullet; a checkbox or a
+    card stands without one.
 
 ## Chat integration
 

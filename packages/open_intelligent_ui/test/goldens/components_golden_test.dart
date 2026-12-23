@@ -60,7 +60,8 @@ void main() {
               tester,
               program,
               brightness: brightness,
-              services: const OpenUiServices(),
+              // A search that finds nothing: without one, a photo has no frame.
+              services: OpenUiServices(searchImages: (_) async => const []),
             );
             if (component == IuiComponent.celebration) {
               await tester.pump(const Duration(seconds: 2));

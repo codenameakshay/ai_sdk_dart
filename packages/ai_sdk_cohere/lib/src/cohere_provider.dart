@@ -35,7 +35,11 @@ class CohereProvider {
        _client = client ?? _cohereDio(baseUrl: baseUrl),
        _ownsClient = client == null;
 
-  /// Cohere API key (defaults to `COHERE_API_KEY` env variable).
+  /// Cohere API key.
+  ///
+  /// Without it, the provider uses the `COHERE_API_KEY` that was compiled in with
+  /// `--define` or `--dart-define`. It does not read environment variables, so
+  /// pass the key here in a script or on a server.
   final String? apiKey;
 
   /// Base URL — defaults to `https://api.cohere.com/v2`.

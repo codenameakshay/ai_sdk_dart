@@ -1,4 +1,4 @@
-## 3.2.0
+## 3.3.0
 
 - Fixed: a tool now runs when the provider sends no text for its arguments, through the fixes
   in `ai_sdk_openai_compatible` and `ai_sdk_openai`. Not seen live with Azure.
@@ -14,6 +14,7 @@
 - Settings are never adjusted to the model, because a deployment name does not say which model
   it runs. The README explains what to set for GPT-5 and later deployments.
 - Not tested against the live API.
+- Docs: a clearer README.
 - pub.dev page: a clearer description, search topics, and links to this package's folder
   and the issue tracker.
 - Added an example.

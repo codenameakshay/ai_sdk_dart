@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 import 'demo.dart';
 import 'home_page.dart' show answerWidth;
 import 'live_test_page.dart';
+import 'page_complete.dart';
 import 'replay_client.dart';
 import 'trips.dart';
 
@@ -219,11 +220,8 @@ class _Source extends StatelessWidget {
     if (text == null) return const SizedBox.shrink();
     return Padding(
       padding: const EdgeInsets.only(top: 8),
-      // Ends what "Writing the page" began, for people who can't see it.
-      child: Semantics(
-        container: true,
-        liveRegion: isNew,
-        label: isNew ? 'The page is complete.' : null,
+      child: PageComplete(
+        isNew: isNew,
         child: Text(
           text,
           style: theme.textTheme.bodySmall?.copyWith(

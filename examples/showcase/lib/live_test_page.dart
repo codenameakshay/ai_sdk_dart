@@ -9,6 +9,7 @@ import 'demo.dart';
 import 'home_page.dart' show answerWidth;
 import 'live_test.dart';
 import 'named_icon.dart';
+import 'page_complete.dart';
 import 'program_panel.dart';
 import 'trips.dart' show pageBuilders, pageServices;
 
@@ -62,8 +63,9 @@ class _LiveTestPageState extends State<LiveTestPage> {
                       'A separate test asked both models '
                       '${test.questions.length} questions, once each, with '
                       'the default instructions of the package. These are the '
-                      'answers as they came, also the bad ones. Some count '
-                      'from today, so they change with the date.',
+                      'answers as they came, also the bad ones. An '
+                      "answer can use today's date, so it can look different "
+                      'on another day.',
                       style: muted,
                     ),
                     const SizedBox(height: 16),
@@ -327,17 +329,22 @@ class _Facts extends StatelessWidget {
   final TripModel model;
   final TestAnswer answer;
 
+  /// What the default instructions offer and [pageBuilders] or [pageServices]
+  /// lack.
+  static final _notShown = {
+    'photos': RegExp(r'\b(Search)?Image\('),
+    'formulas': RegExp(r'\bMath\('),
+    'videos': RegExp(r'\bYouTube\('),
+    'web pages': RegExp(r'\bHtmlView\('),
+  };
+
   @override
   Widget build(BuildContext context) {
     String seconds(Duration time) =>
         (time.inMilliseconds / 1000).toStringAsFixed(1);
     final failed = page.test.failedChecks(page.question, model);
     final has = answer.text.contains;
-    // Ends what "Writing the page" began, for people who can't see it.
-    return Semantics(
-      container: true,
-      liveRegion: true,
-      label: 'The page is complete.',
+    return PageComplete(
       child: Text(
         [
           '${answer.modelId}, the only try. First text after '
@@ -348,12 +355,10 @@ class _Facts extends StatelessWidget {
                     "can't tell whether the answer is right."
               : 'It failed these automatic checks: '
                     '${failed.join(', ').toLowerCase()}.',
-          if (has('SearchImage('))
-            'It also has photos, which this demo does not load.',
-          if (has(RegExp(r'\bMath\(')))
-            'It also has formulas, which this demo does not draw.',
-          if (has('@Today('))
-            'It counts from today, so it changes with the date.',
+          for (final MapEntry(key: name, value: part) in _notShown.entries)
+            if (has(part)) 'It also has $name, which this demo does not show.',
+          if (has(RegExp(r'@(Today|Now)\(')))
+            "It uses today's date, so it can look different on another day.",
         ].join(' '),
         style: Theme.of(context).textTheme.bodySmall?.copyWith(
           color: Theme.of(context).colorScheme.onSurfaceVariant,

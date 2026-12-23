@@ -5,7 +5,6 @@ import 'dart:ui' show AppExitResponse;
 
 import 'package:ai_sdk_conversation/ai_sdk_conversation.dart';
 import 'package:ai_sdk_flutter_ui/ai_sdk_flutter_ui.dart' show ChatStatus;
-import 'package:flutter/semantics.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
@@ -596,32 +595,58 @@ void main() {
     await tester.pumpShowcase(trips);
     await tester.tapText(planPrompt);
     await tester.settle();
-    unawaited(trips.chat.sendText(updatePrompt));
-    await tester.pump(const Duration(milliseconds: 1));
+    await tester.tapText(costPrompt);
+    await tester.settle();
+    await tester.choose('Food');
+    await tester.ensureVisible(find.text(updatePrompt));
+    await tester.tap(find.text(updatePrompt));
+    ConversationMessage last() =>
+        trips.chat.conversationController.conversation.messages.last;
+    while (last().role == ConversationRole.user || answerText(last()).isEmpty) {
+      await tester.runAsync(() => Future<void>.delayed(Duration.zero));
+      await tester.pump(const Duration(milliseconds: 10));
+    }
     unawaited(trips.chat.stop());
     await tester.settle();
-    expect(find.text(costPrompt), findsOneWidget);
+    expect(find.text('You stopped this answer.'), findsOneWidget);
+    // The plan before has its costs already.
+    expect(find.widgetWithText(QuestionButton, costPrompt), findsNothing);
+    expect(find.widgetWithText(QuestionButton, calendarPrompt), findsOneWidget);
     await tester.closeShowcase(trips);
   });
 
-  testWidgets('a screen reader hears that a page is complete', (tester) async {
+  testWidgets('a screen reader hears once that a page is complete', (
+    tester,
+  ) async {
     final semantics = tester.ensureSemantics();
     final trips = recordedTrips();
     await tester.pumpShowcase(trips);
+    final heard = tester.countCompletePages();
     await tester.tapText(planPrompt);
-    SemanticsNode source() =>
-        tester.getSemantics(find.textContaining('Recorded from'));
-    expect(source().label, startsWith('The page is complete.'));
-    expect(source().getSemanticsData().flagsCollection.isLiveRegion, isTrue);
+    expect(heard(), 1);
 
-    // Not again when the trip is opened later.
+    // Not again when the page comes back from behind a sheet.
+    await tester.pump(const Duration(seconds: 2));
+    await tester.peekAtProgram();
+    expect(heard(), 1);
+
+    // Nor when the trip is opened later.
     final trip = trips.current;
     trips.startNew();
     await tester.settle();
     trips.open(trip);
     await tester.settle();
-    expect(source().label, startsWith('Recorded from'));
-    expect(source().getSemanticsData().flagsCollection.isLiveRegion, isFalse);
+    expect(find.textContaining('Recorded from'), findsOneWidget);
+    expect(heard(), 1);
+
+    await tester.tapText(costPrompt);
+    expect(heard(), 2);
+
+    // A calendar question is not a page yet.
+    await tester.tapText(calendarPrompt);
+    expect(heard(), 2);
+    await tester.tapText('Approve');
+    expect(heard(), 3);
     await tester.closeShowcase(trips);
     semantics.dispose();
   });

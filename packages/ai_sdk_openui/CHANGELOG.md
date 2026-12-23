@@ -26,15 +26,21 @@
   saved chat with it was opened. This affects every app that shows OpenUI answers, with or without
   a policy. You only need to update. The rest of the page now shows, and `errors` names the
   variable. Variables that show each other again and again stop at a limit.
+- **Fixed: a short program could use up all memory in the parser**, also when a server checked it
+  with a `ValidationPolicy`. This affects every app and server that reads programs from a model.
+  You only need to update. Every parse now has a fixed limit, far above real answers. The parser
+  leaves out the statement that goes over it, reports `too-many-nodes`, and the rest of the page
+  shows. `maxNodes` stops such a program earlier. A program that nests too deep gets the same
+  error instead of a stack overflow. `doc/validation.md` has the numbers.
 - Fixed: many components inside each other in an `@Each` template took far too long.
 - **Fixed: text and lists that a program builds could use up the memory of the app.** A text of
   `+`, `@Replace` or `@Join` now has at most 1,000,000 characters. Each page also has a limit for
-  all that it builds. A table of 10,000 rows with 12 texts each needs about a third of it. A
+  all that it builds. A table of 10,000 rows with 12 texts each needs less than a third of it. A
   value over a limit is empty, and one error names what built it.
 - A `@Set` step that would let the state grow far too large now fails. The variable keeps its
   value, the steps after it do not run, and `errors` names the variable.
 - Added `OpenUiAnswers.policy`, the policy for the sessions of all answers.
-- `doc/validation.md` says that only `maxNodes` limits `@Each` loops inside each other.
+- `doc/validation.md` says how `maxNodes` limits `@Each` loops inside each other.
 
 ---
 

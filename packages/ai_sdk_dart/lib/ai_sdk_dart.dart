@@ -1,3 +1,19 @@
+/// Calls AI models from Dart and Flutter through one API.
+///
+/// Start with [generateText] for one answer, [streamText] to show the answer as
+/// it arrives, or [ToolLoopAgent] to reuse one setup. Give the model your own
+/// functions with [tool]. The models come from provider packages, such as
+/// `ai_sdk_anthropic`.
+///
+/// ```dart
+/// final result = await generateText(
+///   model: anthropic('claude-haiku-5-5'),
+///   prompt: 'Explain Dart isolates in three sentences.',
+/// );
+/// print(result.text);
+/// ```
+///
+/// For tests without a network, see `package:ai_sdk_dart/test.dart`.
 library;
 
 export 'src/agent/tool_loop_agent.dart';

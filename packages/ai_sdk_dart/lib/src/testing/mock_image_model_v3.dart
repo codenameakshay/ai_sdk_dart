@@ -2,16 +2,18 @@ import 'dart:typed_data';
 
 import 'package:ai_sdk_provider/ai_sdk_provider.dart';
 
-/// A controllable mock image model for testing.
+/// An image model for tests that returns fixed bytes.
 ///
 /// ```dart
 /// final model = MockImageModelV3(
 ///   images: [Uint8List.fromList([0, 1, 2])],
 /// );
 /// final result = await generateImage(model: model, prompt: 'A cat');
-/// expect(result.image.uint8Array, isNotEmpty);
+/// expect(result.image.bytes, isNotEmpty);
 /// ```
 class MockImageModelV3 implements ImageModelV3 {
+  /// Creates a mock that returns [images]. With none, [generateImage] throws an
+  /// [AiNoImageGeneratedError].
   MockImageModelV3({
     this.images = const [],
     this.doGenerateError,

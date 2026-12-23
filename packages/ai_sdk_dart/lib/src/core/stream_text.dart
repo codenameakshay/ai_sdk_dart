@@ -29,37 +29,52 @@ import 'timeout_helpers.dart';
 
 export 'streaming/stream_text_types.dart';
 
-/// Streams text from a given prompt and model.
+/// Asks a model and gives you the answer while the model writes it.
 ///
-/// Mirrors `streamText` from the JS AI SDK v6. Ideal for interactive use cases
-/// (chatbots, real-time apps) where users expect immediate responses.
-/// Supports [Output], tools, multi-step generation, and lifecycle callbacks.
-///
-/// Example:
 /// ```dart
 /// final result = await streamText(
 ///   model: model,
-///   prompt: 'Invent a new holiday and describe its traditions.',
+///   prompt: 'Explain Dart isolates in three sentences.',
 /// );
-/// await for (final chunk in result.textStream) {
-///   print(chunk);
+/// await for (final text in result.textStream) {
+///   stdout.write(text);
 /// }
 /// ```
 ///
+/// It returns before the model has answered, so an error of the model does not
+/// come from this call. It comes from the streams and futures of the
+/// [StreamTextResult], and [onError] gets it too. Only a bad argument throws
+/// here.
+///
+/// The arguments that [generateText] has too mean the same here. That includes
+/// [maxSteps], which is 1 by default, and is ignored when [stopWhen] is set.
+/// These are only here:
+///
+/// - [onChunk] is called for each piece of the answer.
+/// - [onInputStart], [onInputDelta] and [onInputAvailable] follow the input of
+///   a tool call while the model writes it.
+/// - [onError] is called when the run fails, and [onAbort] when [abortSignal]
+///   cancels it.
+/// - [experimentalTransform] changes the text before anything else sees it. See
+///   [smoothStream].
+/// - [includeRawChunks] adds the provider's own chunks to the streams.
+///
+/// A failed request is tried again only until the provider starts to answer. A
+/// stream that breaks later ends the run.
+///
 /// [stopOnToolWithoutExecute] says what to do when the model calls a tool that
 /// has no `execute`. With false, the default, the call gets the error result
-/// "Tool has no executor." and the loop goes on. With true, the run stops
-/// after the step, whatever [stopWhen] and [maxSteps] say, so that the app
-/// can run the tool: the call is in `toolCalls` and has no result, and the
-/// other tools of the step still run. To go on, call again with the messages
-/// so far, `responseMessages`, and a tool message with the result of each such
-/// call. The approval policy of a tool without `execute` is then ignored,
-/// because the app decides when to run it. Not for the chats of
-/// `ai_sdk_server`, which refuses results that a client adds.
-/// When the same step also waits for an approval, the run goes on after the
-/// answer, and the model reads that the app's call was interrupted. With an
-/// [output] other than text, the result futures fail when the run stops at such
-/// a call.
+/// "Tool has no executor." and the loop goes on. With true, the run stops after
+/// the step, whatever [stopWhen] and [maxSteps] say, so that the app can run
+/// the tool: the call is in `toolCalls` and has no result, and the other tools
+/// of the step still run. To go on, call again with the messages so far,
+/// `responseMessages`, and a tool message with the result of each such call.
+/// The approval policy of a tool without `execute` is then ignored, because the
+/// app decides when to run it. Not for the chats of `ai_sdk_server`, which
+/// refuses results that a client adds. When the same step also waits for an
+/// approval, the run goes on after the answer, and the model reads that the
+/// app's call was interrupted. With an [output] other than text, the result
+/// futures fail when the run stops at such a call.
 Future<StreamTextResult<TOutput>> streamText<TOutput>({
   required LanguageModelV4 model,
   String? instructions,

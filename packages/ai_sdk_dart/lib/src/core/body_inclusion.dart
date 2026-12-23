@@ -1,26 +1,39 @@
 import 'package:ai_sdk_provider/ai_sdk_provider.dart';
 
-/// Controls retention and delivery of provider payloads that may contain
-/// prompts, attachments, credentials, or other content-heavy data.
+/// Says which raw provider data a result keeps. By default it keeps none,
+/// because the data can hold prompts, files and other private content.
+///
+/// The bodies are for finding faults. Think before you log them.
 class BodyInclusionPolicy {
+  /// Creates a policy. Without arguments, it is the same as
+  /// [BodyInclusionPolicy.none].
   const BodyInclusionPolicy({
     this.requestBody = false,
     this.responseBody = false,
     this.rawChunks = false,
   });
 
+  /// Keeps nothing. This is the default.
   const BodyInclusionPolicy.none()
     : requestBody = false,
       responseBody = false,
       rawChunks = false;
 
+  /// Keeps everything.
   const BodyInclusionPolicy.all()
     : requestBody = true,
       responseBody = true,
       rawChunks = true;
 
+  /// Whether `request.body` of a result has what was sent.
   final bool requestBody;
+
+  /// Whether `response.body` of a result, and the `responseBody` of an
+  /// [AiApiCallError], have what came back.
   final bool responseBody;
+
+  /// Whether the streams also give the provider's own chunks. See
+  /// [StreamTextRawEvent].
   final bool rawChunks;
 }
 

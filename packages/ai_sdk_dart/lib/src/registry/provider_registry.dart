@@ -1,10 +1,7 @@
 import 'package:ai_sdk_provider/ai_sdk_provider.dart';
 
-/// A registry mapping `'provider:modelId'` strings to model factories.
-///
-/// Supports six model types: language, embedding, image, speech,
-/// transcription, and rerank. Modeled after the JS SDK's
-/// `createProviderRegistry()`.
+/// Finds models by an id such as `openai:gpt-6-luna`, for example from a
+/// settings file.
 ///
 /// ```dart
 /// final registry = createProviderRegistry({
@@ -15,10 +12,15 @@ import 'package:ai_sdk_provider/ai_sdk_provider.dart';
 ///   ),
 /// });
 ///
-/// final model  = registry.languageModel('openai:gpt-6-luna');
-/// final embed  = registry.textEmbeddingModel('openai:text-embedding-3-small');
-/// final image  = registry.imageModel('openai:gpt-image-2.6-flare');
+/// final model = registry.languageModel('openai:gpt-6-luna');
+/// final embed = registry.textEmbeddingModel('openai:text-embedding-3-small');
+/// final image = registry.imageModel('openai:gpt-image-2.6-flare');
 /// ```
+///
+/// Each method throws an [ArgumentError] when the id has no colon or its
+/// provider is not registered, and an [UnsupportedError] when the provider has
+/// no factory for that kind of model. The registry does not check that the
+/// model exists.
 class ProviderRegistry {
   ProviderRegistry._(this._providers);
 
@@ -164,24 +166,10 @@ class _CallableProvider implements _ProviderLike {
   }
 }
 
-/// Creates a [ProviderRegistry] from a map of provider name → [RegistrableProvider].
+/// Creates a [ProviderRegistry] from provider names and their factories.
 ///
-/// Supports six model types: language, embedding, image, speech,
-/// transcription, and rerank. Only [languageModelFactory] is required; all
-/// other factories are optional.
-///
-/// Example:
-/// ```dart
-/// final registry = createProviderRegistry({
-///   'openai': RegistrableProvider(
-///     languageModelFactory: openai.responses,
-///     embeddingModelFactory: openai.embedding,
-///     imageModelFactory: openai.image,
-///     speechModelFactory: openai.speech,
-///     transcriptionModelFactory: openai.transcription,
-///   ),
-/// });
-/// ```
+/// A name must not contain a colon, because the first colon of an id ends the
+/// name. See [ProviderRegistry] for an example.
 ProviderRegistry createProviderRegistry(
   Map<String, RegistrableProvider> providers,
 ) {
@@ -209,6 +197,7 @@ ProviderRegistry createProviderRegistry(
 /// corresponding [ProviderRegistry] method on a provider that lacks the
 /// factory throws [UnsupportedError].
 class RegistrableProvider {
+  /// Creates an entry for [createProviderRegistry].
   const RegistrableProvider({
     required this.languageModelFactory,
     this.embeddingModelFactory,
@@ -218,12 +207,24 @@ class RegistrableProvider {
     this.transcriptionModelFactory,
   });
 
+  /// Makes a language model from the part of the id after the first colon.
+  /// Called for each lookup.
   final LanguageModelV4 Function(String modelId) languageModelFactory;
+
+  /// Makes an embedding model, or null when the provider has none.
   final EmbeddingModelV2<String> Function(String modelId)?
   embeddingModelFactory;
+
+  /// Makes a rerank model, or null when the provider has none.
   final RerankModelV1 Function(String modelId)? rerankModelFactory;
+
+  /// Makes an image model, or null when the provider has none.
   final ImageModelV3 Function(String modelId)? imageModelFactory;
+
+  /// Makes a speech model, or null when the provider has none.
   final SpeechModelV1 Function(String modelId)? speechModelFactory;
+
+  /// Makes a transcription model, or null when the provider has none.
   final TranscriptionModelV1 Function(String modelId)?
   transcriptionModelFactory;
 }

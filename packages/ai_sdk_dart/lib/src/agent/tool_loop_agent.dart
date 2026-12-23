@@ -18,9 +18,13 @@ import '../tools/tool.dart';
 /// turn, without the client-only approval request parts. [requests] keeps each
 /// stable approval ID associated with the exact tool call that requested it.
 class ToolApprovalReplay {
+  /// Creates a replay from the step that stopped for the approval.
   const ToolApprovalReplay({required this.messages, required this.requests});
 
+  /// The messages of the paused turn, without its approval requests.
   final List<ModelMessage> messages;
+
+  /// The calls that wait, as `toolApprovalRequests` of the step had them.
   final List<LanguageModelV4ToolApprovalRequestPart> requests;
 }
 
@@ -29,11 +33,13 @@ class ToolApprovalReplay {
 /// Callers should present [requests] as a fresh pending approval and collect a
 /// new bound response. No tool or provider call is made before this error.
 class ToolApprovalRenewalRequiredError extends ArgumentError {
+  /// Creates the error. [ToolLoopAgent.resume] throws it.
   ToolApprovalRenewalRequiredError({
     required List<LanguageModelV4ToolApprovalRequestPart> requests,
   }) : requests = List.unmodifiable(requests),
        super('Tool approval binding changed; renewal is required.');
 
+  /// The calls that need a new answer.
   final List<LanguageModelV4ToolApprovalRequestPart> requests;
 }
 
@@ -42,6 +48,7 @@ class ToolApprovalRenewalRequiredError extends ArgumentError {
 /// Hosted calls cannot be resumed through the local tool executor. The whole
 /// replay is rejected before any client-owned tool is run.
 class ToolApprovalProviderExecutedError extends ArgumentError {
+  /// Creates the error. [ToolLoopAgent.resume] throws it.
   ToolApprovalProviderExecutedError({
     required List<LanguageModelV4ToolApprovalRequestPart> requests,
   }) : requests = List.unmodifiable(requests),
@@ -49,24 +56,29 @@ class ToolApprovalProviderExecutedError extends ArgumentError {
          'Cannot resume provider-executed tool approval through local tools.',
        );
 
+  /// The calls that the provider runs itself.
   final List<LanguageModelV4ToolApprovalRequestPart> requests;
 }
 
-/// Agent that runs tools in a loop to accomplish tasks.
+/// A model with its instructions and tools, to use for many runs.
 ///
-/// Mirrors `ToolLoopAgent` from the JS AI SDK v6. Handles the tool-call loop,
-/// context management, and stop conditions. Use [generate] or [stream].
-///
-/// Example:
 /// ```dart
 /// final agent = ToolLoopAgent(
 ///   model: model,
-///   tools: {...},
+///   instructions: 'You help people to pack for a trip.',
+///   tools: {'getWeather': getWeather},
 ///   maxSteps: 5,
 /// );
-/// final result = await agent.generate(prompt: 'What is the weather?');
+/// final result = await agent.generate(prompt: 'What do I need in Paris?');
+/// print(result.text);
 /// ```
+///
+/// It keeps no history. Pass the whole conversation as `messages` each time.
+/// One agent can do several runs at once. For settings that it does not have,
+/// such as the temperature, use [generateText] or [streamText].
 class ToolLoopAgent {
+  /// Creates an agent. Throws an [ArgumentError] when [maxToolConcurrency] is
+  /// below 1.
   ToolLoopAgent({
     required this.model,
     this.instructions,
@@ -89,9 +101,17 @@ class ToolLoopAgent {
     }
   }
 
+  /// The model for each run. The agent does not dispose its provider.
   final LanguageModelV4 model;
+
+  /// The system prompt, or null.
   final String? instructions;
+
+  /// The tools that the model can call, by name.
   final ToolSet tools;
+
+  /// The most model calls in one run. It is 1 by default, so the model never
+  /// reads a tool's result. Set it higher when the agent has tools.
   final int maxSteps;
 
   /// Maximum number of tool calls admitted concurrently for each step.
@@ -105,13 +125,31 @@ class ToolLoopAgent {
   /// send the result back, because the server refuses results that it did not
   /// sign.
   final bool stopOnToolWithoutExecute;
+
+  /// Conditions that end a run before [maxSteps].
   final List<StopCondition> stopConditions;
+
+  /// When to ask the user before a tool runs, for all tools. Null uses the
+  /// policy of each tool.
   final ToolApprovalPolicy? approvalPolicy;
+
+  /// Chooses the policy for each call. It wins over [approvalPolicy] when it
+  /// does not return null.
   final ToolApprovalPolicySelector? approvalPolicyFor;
+
+  /// The version of your approval rules. Change it when the rules change:
+  /// answers that users gave under the old rules are then asked for again.
   final String approvalPolicyRevision;
+
+  /// A value for the tools, in [ToolExecutionOptions.generationContext]. The
+  /// model never sees it.
   final Object? generationContext;
 
-  /// Runs the agent in non-streaming mode.
+  /// Runs the agent and returns when the whole answer is there. See
+  /// [generateText].
+  ///
+  /// An approval setting or a [generationContext] here wins over the one of the
+  /// agent.
   Future<GenerateTextResult> generate({
     String? prompt,
     List<ModelMessage>? messages,
@@ -162,10 +200,13 @@ class ToolLoopAgent {
     );
   }
 
-  /// Runs the agent in streaming mode.
+  /// Runs the agent and gives you the answer while the model writes it. See
+  /// [streamText].
   ///
-  /// Pass [toolApprovalResponses] to supply pre-collected tool-approval
-  /// decisions (mirrors the JS SDK `addToolApprovalResponse` / `useChat` flow).
+  /// An approval setting or a [generationContext] here wins over the one of the
+  /// agent. To go on after the user has answered an approval, use [resume]:
+  /// [toolApprovalResponses] count only when the model makes the same call
+  /// again.
   Future<StreamTextResult> stream({
     String? prompt,
     List<ModelMessage>? messages,
@@ -218,12 +259,23 @@ class ToolLoopAgent {
     );
   }
 
-  /// Resumes a stream after the caller has answered a paused tool approval.
+  /// Goes on with a turn that waited for the user's approval.
   ///
-  /// The approved calls are executed against the preserved tool-call IDs
-  /// before the provider sees the reconstructed conversation. This lets a
-  /// provider continue from the exact pending assistant turn instead of
-  /// needing to repeat the tool call with the same ID.
+  /// It runs the approved calls first, and then asks the model to go on with
+  /// the results. For a denied call, the model reads the reason. So the call
+  /// returns only after the tools have run.
+  ///
+  /// [messages] is the history before the paused turn, and [replay] is that
+  /// turn. [toolApprovalResponses] needs an answer for each request of the
+  /// [replay].
+  ///
+  /// Throws before any tool runs:
+  ///
+  /// - an [ArgumentError] when an answer is missing or given twice.
+  /// - a [ToolApprovalRenewalRequiredError] when an answer does not match its
+  ///   call, or was given under another [approvalPolicyRevision].
+  /// - a [ToolApprovalProviderExecutedError] when the provider runs one of the
+  ///   calls itself.
   Future<StreamTextResult> resume({
     required ToolApprovalReplay replay,
     List<ModelMessage>? messages,

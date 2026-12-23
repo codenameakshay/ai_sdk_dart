@@ -13,18 +13,17 @@ String Function() mockId() {
   return () => '${counter++}';
 }
 
-/// Returns a function that cycles through [values] on each call.
-///
-/// Mirrors `mockValues` from the JS AI SDK v6 `ai/test` sub-path.
+/// Returns a function that gives the next of [values] on each call, and then
+/// keeps giving the last one.
 ///
 /// ```dart
-/// final next = mockValues(['a', 'b', 'c']);
+/// final next = mockValues(['a', 'b']);
 /// expect(next(), 'a');
 /// expect(next(), 'b');
-/// expect(next(), 'c');
-/// // After the last value, keeps returning the last element:
-/// expect(next(), 'c');
+/// expect(next(), 'b');
 /// ```
+///
+/// Throws an [ArgumentError] when [values] is empty.
 T Function() mockValues<T>(List<T> values) {
   if (values.isEmpty) {
     throw ArgumentError('values must not be empty');

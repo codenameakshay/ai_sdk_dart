@@ -20,17 +20,30 @@ import 'streaming/tool_execution.dart';
 import 'timeout_configuration.dart';
 import 'timeout_helpers.dart';
 
-/// Callback invoked after each step finishes in multi-step generation.
+/// Called after each step, when the tools of the step have run.
+///
+/// An error that it throws is ignored.
 typedef GenerateTextOnStepFinish =
     void Function(GenerateTextStepFinishEvent event);
 
-/// Callback invoked when the full generation is complete.
+/// Called once, when a run has succeeded. A run that fails does not call it.
+///
+/// An error that it throws is ignored.
 typedef GenerateTextOnFinish<TOutput> =
     void Function(GenerateTextFinishEvent<TOutput> event);
+
+/// The type of `onStepEnd`, the newer name of `onStepFinish`. When you pass
+/// both, only `onStepEnd` is called.
 typedef GenerateTextOnStepEnd = GenerateTextOnStepFinish;
+
+/// The type of `onEnd`, the newer name of `onFinish`. When you pass both, only
+/// `onEnd` is called.
 typedef GenerateTextOnEnd<TOutput> = GenerateTextOnFinish<TOutput>;
 
-/// Callback to prepare each step; can override model, tools, messages, etc.
+/// Called before each step. It can change the model, tools or messages of the
+/// step.
+///
+/// Return null to change nothing. An error that it throws ends the run.
 typedef GenerateTextPrepareStep =
     FutureOr<GenerateTextPrepareStepResult?> Function(
       GenerateTextPrepareStepContext context,
@@ -57,6 +70,8 @@ typedef GenerateTextExperimentalOnToolCallFinish =
 /// Use this to change the model, tool choice, active tools, messages, or
 /// provider options for the upcoming step.
 class GenerateTextPrepareStepContext {
+  /// Creates a context. The SDK makes these; create one yourself only in a
+  /// test.
   const GenerateTextPrepareStepContext({
     required this.model,
     required this.stepNumber,
@@ -68,21 +83,41 @@ class GenerateTextPrepareStepContext {
     this.generationContext,
   });
 
+  /// The model that the run was started with, also when an earlier step used
+  /// another one.
   final LanguageModelV4 model;
+
+  /// The number of the step that is about to start. The first step is 0.
   final int stepNumber;
+
+  /// The steps that have ended, oldest first. The list cannot be changed.
   final List<GenerateTextStep> steps;
+
+  /// The messages that the step sends unless you replace them, with the answers
+  /// and tool results of earlier steps. The list cannot be changed.
   final List<LanguageModelV4Message> messages;
+
+  /// The conditions of `stopWhen` and `stopConditions` together. `maxSteps` is
+  /// not one of them.
   final List<StopCondition> stopConditions;
+
+  /// The system prompt for this step, or null. It is the one that an earlier
+  /// step set, if one did.
   final String? instructions;
+
+  /// The `runtimeContext` that was given to the run.
   final Map<String, Object?>? runtimeContext;
+
+  /// The `generationContext` that was given to the run.
   final Object? generationContext;
 }
 
-/// Result from [GenerateTextPrepareStep]; overrides for the upcoming step.
+/// Changes for the step that is about to start. A null field changes nothing.
 ///
-/// Return non-null values to override model, tool choice, active tools,
-/// messages, or provider options for the next generation step.
+/// [messages] and [instructions] also hold for the later steps. The other
+/// fields hold for this step only.
 class GenerateTextPrepareStepResult {
+  /// Creates a result with the changes for one step.
   const GenerateTextPrepareStepResult({
     this.model,
     this.toolChoice,
@@ -92,16 +127,31 @@ class GenerateTextPrepareStepResult {
     this.instructions,
   });
 
+  /// The model for this step.
   final LanguageModelV4? model;
+
+  /// The tool choice for this step.
   final LanguageModelV4ToolChoice? toolChoice;
+
+  /// The names of the tools that the model gets in this step. An empty list
+  /// gives it none. A name that is not in `tools` ends the run with an
+  /// [AiNoSuchToolError].
   final List<String>? activeTools;
+
+  /// Replaces the whole history, for example with a shorter one. Later steps go
+  /// on from it.
   final List<LanguageModelV4Message>? messages;
+
+  /// Replaces the `providerOptions` of the run. The two are not merged.
   final ProviderOptions? providerOptions;
+
+  /// The new system prompt. It stays until another step changes it.
   final String? instructions;
 }
 
 /// Event passed to [GenerateTextOnStepFinish] when a step completes.
 class GenerateTextStepFinishEvent {
+  /// Creates an event. The SDK makes these; create one yourself only in a test.
   const GenerateTextStepFinishEvent({
     required this.stepNumber,
     required this.text,
@@ -111,16 +161,30 @@ class GenerateTextStepFinishEvent {
     this.usage,
   });
 
+  /// The number of the step. The first step is 0.
   final int stepNumber;
+
+  /// The text of this step only. Empty when the model only called tools.
   final String text;
+
+  /// The calls that the model made in this step, also those that wait for
+  /// approval.
   final List<LanguageModelV4ToolCallPart> toolCalls;
+
+  /// The results of [toolCalls]. A call that waits for approval, or that the
+  /// app has to run, has none.
   final List<LanguageModelV4ToolResultPart> toolResults;
+
+  /// Why the model stopped in this step.
   final LanguageModelV4FinishReason finishReason;
+
+  /// The tokens of this step, or null when the provider did not report them.
   final LanguageModelV4Usage? usage;
 }
 
 /// Event passed to [GenerateTextOnFinish] when generation completes.
 class GenerateTextFinishEvent<TOutput> {
+  /// Creates an event. The SDK makes these; create one yourself only in a test.
   const GenerateTextFinishEvent({
     required this.text,
     required this.output,
@@ -131,17 +195,33 @@ class GenerateTextFinishEvent<TOutput> {
     required this.response,
   });
 
+  /// The text of the last step. The text of earlier steps is in [steps].
   final String text;
+
+  /// The parsed output. With [Output.text], the default, it is [text].
   final TOutput output;
+
+  /// All steps, oldest first.
   final List<GenerateTextStep> steps;
+
+  /// The same value as [totalUsage]. For the last step alone, read
+  /// `steps.last.usage`.
   final LanguageModelV4Usage? usage;
+
+  /// The tokens of all steps together, or null when no step reported them.
   final LanguageModelV4Usage? totalUsage;
+
+  /// Why the model stopped in the last step.
   final LanguageModelV4FinishReason? finishReason;
+
+  /// The new messages of the run and the metadata of the last response.
   final GenerateTextResponse response;
 }
 
-/// Request envelope for the generation call.
+/// What a run sent to the model.
 class GenerateTextRequest {
+  /// Creates a request envelope. The SDK makes these; create one yourself only
+  /// in a test.
   const GenerateTextRequest({
     required this.system,
     this.instructions,
@@ -149,27 +229,48 @@ class GenerateTextRequest {
     this.body,
   });
 
+  /// The system prompt that the first step sends when `prepareStep` does not
+  /// change it. It holds [instructions] and what the SDK adds for a structured
+  /// output. Empty when there is neither.
   final String? system;
+
+  /// The `instructions` or `system` that you passed, or null.
   final String? instructions;
+
+  /// The messages that the first step sent.
   final List<LanguageModelV4Message> messages;
+
+  /// The request body of the last step, as the provider package reports it.
+  /// Null unless [BodyInclusionPolicy.requestBody] is true.
   final Object? body;
 }
 
-/// Response envelope with messages, body, and metadata.
+/// What a run got back from the model.
 class GenerateTextResponse {
+  /// Creates a response envelope. The SDK makes these; create one yourself only
+  /// in a test.
   const GenerateTextResponse({
     required this.messages,
     required this.body,
     required this.metadata,
   });
 
+  /// The messages that the run added: the model's answers and the tool results.
+  /// Add them to your history before the next call.
   final List<LanguageModelV4Message> messages;
+
+  /// The response body of the last step, as the provider package reports it.
+  /// Null unless [BodyInclusionPolicy.responseBody] is true.
   final Object? body;
+
+  /// The id, model and headers of the last response, or null when the provider
+  /// gave none.
   final LanguageModelV4ResponseMetadata? metadata;
 }
 
-/// Event emitted when generation starts (experimental_onStart).
+/// What `onStart` gets, once, before the first step.
 class GenerateTextExperimentalStartEvent {
+  /// Creates an event. The SDK makes these; create one yourself only in a test.
   const GenerateTextExperimentalStartEvent({
     required this.model,
     required this.system,
@@ -180,17 +281,32 @@ class GenerateTextExperimentalStartEvent {
     this.generationContext,
   });
 
+  /// The model that the run was started with.
   final LanguageModelV4 model;
+
+  /// The system prompt with what the SDK adds for a structured output. Empty
+  /// when there is neither.
   final String? system;
+
+  /// The `instructions` or `system` that you passed, or null.
   final String? instructions;
+
+  /// The `prompt` that you passed, or null. It is also the first of [messages].
   final String? prompt;
+
+  /// The `prompt`, if any, followed by the `messages` that you passed.
   final List<LanguageModelV4Message> messages;
+
+  /// The `runtimeContext` that was given to the run.
   final Map<String, Object?>? runtimeContext;
+
+  /// The `generationContext` that was given to the run.
   final Object? generationContext;
 }
 
-/// Event emitted before each step starts (experimental_onStepStart).
+/// What `onStepStart` gets before each step, after `prepareStep` has run.
 class GenerateTextExperimentalStepStartEvent {
+  /// Creates an event. The SDK makes these; create one yourself only in a test.
   const GenerateTextExperimentalStepStartEvent({
     required this.stepNumber,
     required this.model,
@@ -200,29 +316,52 @@ class GenerateTextExperimentalStepStartEvent {
     this.generationContext,
   });
 
+  /// The number of the step. The first step is 0.
   final int stepNumber;
+
+  /// The model that this step calls.
   final LanguageModelV4 model;
+
+  /// The messages that this step sends.
   final List<LanguageModelV4Message> messages;
+
+  /// The steps that have ended, oldest first.
   final List<GenerateTextStep> steps;
+
+  /// The system prompt of this step, or null. It is without what the SDK adds
+  /// for a structured output.
   final String? instructions;
+
+  /// The `generationContext` that was given to the run.
   final Object? generationContext;
 }
 
-/// Event emitted before a tool executes (experimental_onToolCallStart).
+/// What `onToolExecutionStart` gets right before a tool's `execute` runs.
+///
+/// A call that waits for approval, was denied or has bad input does not run, so
+/// it has no such event.
 class GenerateTextExperimentalToolCallStartEvent {
+  /// Creates an event. The SDK makes these; create one yourself only in a test.
   const GenerateTextExperimentalToolCallStartEvent({
     required this.toolCall,
     required this.messages,
     required this.options,
   });
 
+  /// The call, with its input as the model sent it.
   final LanguageModelV4ToolCallPart toolCall;
+
+  /// The history up to the call, with the message that holds it.
   final List<LanguageModelV4Message> messages;
+
+  /// The options that the tool gets.
   final ToolExecutionOptions options;
 }
 
-/// Event emitted after a tool executes (experimental_onToolCallFinish).
+/// What `onToolExecutionEnd` gets after a tool's `execute` has returned or
+/// thrown.
 class GenerateTextExperimentalToolCallFinishEvent {
+  /// Creates an event. The SDK makes these; create one yourself only in a test.
   const GenerateTextExperimentalToolCallFinishEvent({
     required this.toolCall,
     required this.durationMs,
@@ -232,10 +371,20 @@ class GenerateTextExperimentalToolCallFinishEvent {
     this.toolResult,
   });
 
+  /// The call that ran.
   final LanguageModelV4ToolCallPart toolCall;
+
+  /// How long `execute` ran, in milliseconds.
   final int durationMs;
+
+  /// False when `execute` threw, was cancelled or timed out.
   final bool success;
+
+  /// What `execute` returned, before it becomes text for the model. For a
+  /// stream, it is the last value. Null when [success] is false.
   final Object? output;
+
+  /// What `execute` threw. Null when [success] is true.
   final Object? error;
 
   /// The result that the model gets for [toolCall], also when the tool failed.
@@ -251,6 +400,7 @@ class GenerateTextExperimentalToolCallFinishEvent {
 /// Each step contains the content, tool calls, tool results, response,
 /// text, finish reason, and usage for that generation step.
 class GenerateTextStep {
+  /// Creates a step. The SDK makes these; create one yourself only in a test.
   const GenerateTextStep({
     required this.stepNumber,
     required this.content,
@@ -264,35 +414,83 @@ class GenerateTextStep {
     this.responseMessages = const [],
   });
 
+  /// The number of the step. The first step is 0.
   final int stepNumber;
+
+  /// Everything of this step in order: the model's parts, then its approval
+  /// requests, then the results of your tools.
   final List<LanguageModelV4ContentPart> content;
+
+  /// The calls that the model made in this step.
   final List<LanguageModelV4ToolCallPart> toolCalls;
+
+  /// The results of this step, from your tools and from tools that the provider
+  /// ran. A failed tool has a result with `isError` true.
   final List<LanguageModelV4ToolResultPart> toolResults;
+
+  /// The calls of this step that wait for the user. When there are any, the run
+  /// stops after this step.
   final List<LanguageModelV4ToolApprovalRequestPart> toolApprovalRequests;
+
+  /// The provider's result for this step, without the results of your tools.
   final LanguageModelV4GenerateResult response;
+
+  /// The text of this step only.
   final String text;
+
+  /// Why the model stopped in this step.
   final LanguageModelV4FinishReason finishReason;
+
+  /// The tokens of this step, or null when the provider did not report them.
   final LanguageModelV4Usage? usage;
+
+  /// The messages that this step added: the model's answer and, if tools ran, a
+  /// message with their results.
   final List<LanguageModelV4Message> responseMessages;
 
+  /// The provider's own text for [finishReason], or null.
   String? get rawFinishReason => response.rawFinishReason;
+
+  /// The reasoning parts of this step. Parts that the provider redacted are
+  /// only in [content].
   List<LanguageModelV4ReasoningPart> get reasoning =>
       content.whereType<LanguageModelV4ReasoningPart>().toList(growable: false);
+
+  /// The text of [reasoning], joined with no separator. Empty when there is
+  /// none.
   String get reasoningText => reasoning.map((part) => part.text).join();
 
+  /// The web sources that the model cited in this step.
   List<LanguageModelV4SourcePart> get sources =>
       content.whereType<LanguageModelV4SourcePart>().toList(growable: false);
+
+  /// The documents that the model cited in this step.
   List<LanguageModelV4DocumentSourcePart> get documentSources => content
       .whereType<LanguageModelV4DocumentSourcePart>()
       .toList(growable: false);
+
+  /// The files that the model made in this step.
   List<LanguageModelV4FilePart> get files =>
       content.whereType<LanguageModelV4FilePart>().toList(growable: false);
+
+  /// The files that belong to the model's reasoning in this step.
   List<LanguageModelV4ReasoningFilePart> get reasoningFiles => content
       .whereType<LanguageModelV4ReasoningFilePart>()
       .toList(growable: false);
+
+  /// What the provider package warns about, such as a setting that the model
+  /// does not support.
   List<LanguageModelV4Warning> get warnings => response.warnings;
+
+  /// What was sent for this step, or null when the provider did not report it.
+  /// Its body is null unless [BodyInclusionPolicy.requestBody] is true.
   LanguageModelV4RequestMetadata? get request => response.request;
+
+  /// The id, model and headers of this step's response, or null when the
+  /// provider gave none.
   LanguageModelV4ResponseMetadata? get responseMetadata => response.response;
+
+  /// Data that only this provider returns, by provider name, or null.
   ProviderMetadata? get providerMetadata => response.providerMetadata;
 }
 
@@ -302,6 +500,7 @@ class GenerateTextStep {
 /// usage, finish reason, request/response envelopes, and provider metadata.
 /// Mirrors the result object from the JS AI SDK v6.
 class GenerateTextResult<TOutput> {
+  /// Creates a result. The SDK makes these; create one yourself only in a test.
   const GenerateTextResult({
     required this.text,
     required this.output,
@@ -329,90 +528,180 @@ class GenerateTextResult<TOutput> {
     this.providerMetadata,
   });
 
+  /// The text of the last step. The text of earlier steps is in [steps].
   final String text;
+
+  /// The parsed output. With [Output.text], the default, it is [text].
   final TOutput output;
+
+  /// The content of all steps in order, with the tool results.
   final List<LanguageModelV4ContentPart> content;
+
+  /// The tool calls of all steps. A call that the app has to run has no entry
+  /// in [toolResults].
   final List<LanguageModelV4ToolCallPart> toolCalls;
+
+  /// The tool results of all steps. A failed tool has a result with `isError`
+  /// true.
   final List<LanguageModelV4ToolResultPart> toolResults;
+
+  /// The calls that wait for the user. When there are any, the run has stopped.
+  /// To go on with the user's answers, use [ToolLoopAgent.resume].
   final List<LanguageModelV4ToolApprovalRequestPart> toolApprovalRequests;
+
+  /// All steps, oldest first. There is always at least one.
   final List<GenerateTextStep> steps;
+
+  /// The web sources that the model cited, from all steps.
   final List<LanguageModelV4SourcePart> sources;
+
+  /// The documents that the model cited, from all steps.
   final List<LanguageModelV4DocumentSourcePart> documentSources;
+
+  /// The files that the model made, from all steps.
   final List<LanguageModelV4FilePart> files;
+
+  /// The files that belong to the model's reasoning, from all steps.
   final List<LanguageModelV4ReasoningFilePart> reasoningFiles;
+
+  /// The reasoning parts of the last step.
   final List<LanguageModelV4ReasoningPart> reasoning;
+
+  /// The reasoning text of the last step. A part that the provider redacted
+  /// shows as `[REDACTED]`.
   final String reasoningText;
+
+  /// The messages that the first step sent.
   final List<LanguageModelV4Message> requestMessages;
+
+  /// The messages that the run added: the model's answers and the tool results.
+  /// Add them to your history before the next call.
   final List<LanguageModelV4Message> responseMessages;
+
+  /// What the run sent.
   final GenerateTextRequest request;
+
+  /// The new messages, the body and the metadata of the last response.
   final GenerateTextResponse responseInfo;
+
+  /// The provider's result for the last step.
   final LanguageModelV4GenerateResult? response;
+
+  /// The same value as [totalUsage]. For the last step alone, read
+  /// `finalStep.usage`.
   final LanguageModelV4Usage? usage;
+
+  /// The tokens of all steps together, or null when no step reported them.
   final LanguageModelV4Usage? totalUsage;
+
+  /// Why the model stopped in the last step.
   final LanguageModelV4FinishReason? finishReason;
+
+  /// The provider's own text for [finishReason], or null.
   final String? rawFinishReason;
+
+  /// What the provider package warns about, from all steps, such as a setting
+  /// that the model does not support.
   final List<LanguageModelV4Warning> warnings;
+
+  /// Data that only this provider returns, by provider name, from the last
+  /// step. Null when there is none.
   final ProviderMetadata? providerMetadata;
 
   /// The last generated step, including its request, response and content.
   GenerateTextStep get finalStep => steps.last;
 }
 
-/// Generates text for non-interactive use cases and agents with tools.
+/// Asks a model and returns when the whole answer is there.
 ///
-/// Mirrors `generateText` from the JS AI SDK v6. Supports structured output
-/// via [Output], tool calling, multi-step generation, and lifecycle callbacks.
+/// It can call your [tools] and send their results back, for up to [maxSteps]
+/// steps. To show the answer while the model writes it, use [streamText].
 ///
-/// Example:
 /// ```dart
 /// final result = await generateText(
 ///   model: model,
-///   prompt: 'Write a vegetarian lasagna recipe for 4 people.',
+///   prompt: 'What should I wear in Paris today?',
+///   tools: {'getWeather': getWeather},
+///   maxSteps: 5,
 /// );
 /// print(result.text);
 /// ```
 ///
-/// With structured output:
+/// With an [output], the answer is parsed for you:
+///
 /// ```dart
 /// final result = await generateText(
 ///   model: model,
-///   output: Output.object(schema: mySchema),
-///   prompt: 'Generate a recipe.',
+///   output: Output.object(schema: recipeSchema),
+///   prompt: 'Write a vegetarian lasagna recipe for 4 people.',
 /// );
 /// print(result.output);
 /// ```
 ///
-/// Parameters:
-/// - [model] – The language model to use.
-/// - [system] – Optional system instruction.
-/// - [prompt] – User prompt (or use [messages] for multi-turn).
-/// - [messages] – Conversation messages for multi-turn.
-/// - [output] – Structured output spec (default: [Output.text]).
-/// - [tools] – Tools the model can call.
-/// - [stopWhen] – Primary stop condition (or list). When absent, [maxSteps]
-///   and [stopConditions] govern stopping.
-/// - [maxSteps] – Max tool-call steps (default: 1). Ignored when [stopWhen]
-///   fully controls stopping.
-/// - [maxToolConcurrency] – Maximum number of tool calls admitted at once
-///   (default: 1, preserving serial execution).
-/// - [stopOnToolWithoutExecute] – What to do when the model calls a tool that
-///   has no `execute`. With false, the default, the call gets the error result
-///   "Tool has no executor." and the loop goes on. With true, the run stops
-///   after the step, whatever [stopWhen] and [maxSteps] say, so that the app
-///   can run the tool: the call is in `toolCalls` and has no result, and the
-///   other tools of the step still run. To go on, call again with the messages
-///   so far, `responseMessages`, and a tool message with the result of each such
-///   call. The approval policy of a tool without `execute` is then ignored,
-///   because the app decides when to run it. Not for the chats of
-///   `ai_sdk_server`, which refuses results that a client adds.
-///   When the same step also waits for an approval, the run goes on after the
-///   answer, and the model reads that the app's call was interrupted. With an
-///   [output] other than text, [generateText] throws when the run stops at such
-///   a call.
-/// - [stopConditions] – Additional stop conditions merged with [stopWhen].
-/// - [prepareStep] – Per-step overrides.
-/// - [onStepFinish] – Called after each step.
-/// - [onFinish] – Called when generation completes.
+/// What to send:
+///
+/// - [prompt] is one user message, and [messages] is a whole conversation. With
+///   both, the prompt comes first.
+/// - [instructions] is the system prompt. [system] is its older name, and is
+///   ignored when both are set. A system message in [messages] throws an
+///   [ArgumentError] unless [allowSystemInMessages] is true.
+/// - [output] is the form of the answer. It is [Output.text] by default.
+/// - [providerOptions] are settings that only one provider knows, by provider
+///   name.
+///
+/// When to stop:
+///
+/// - [maxSteps] is the most model calls in the run. It is 1 by default, so the
+///   model never reads a tool's result. Without [tools], a run always has one
+///   step.
+/// - [stopWhen] is a [StopCondition] or a list of them. When it is set,
+///   [maxSteps] is ignored, and the run ends at [stopWhenStepSafetyCap] steps
+///   at the latest.
+/// - [stopConditions] are more conditions. They stop a run early, and
+///   [maxSteps] still counts.
+/// - A run also ends after a step without tool results, and when a call waits
+///   for approval.
+///
+/// Tools:
+///
+/// - [maxToolConcurrency] is how many tools of a step run at the same time. It
+///   is 1 by default. Below 1, it throws an [ArgumentError].
+/// - [activeToolNames] limits which of the [tools] the model gets. An empty
+///   list, the default, means all.
+/// - [approvalPolicyFor], then [approvalPolicy], win over the policy of the
+///   tool itself. [toolApprovalResponses] are the user's answers. An answer
+///   counts only when the model makes the same call again, with the same id,
+///   arguments and [approvalPolicyRevision]. To run a waiting call without
+///   asking the model again, use [ToolLoopAgent.resume].
+/// - [generationContext] and [runtimeContext] reach your tools in
+///   [ToolExecutionOptions], and never the model.
+/// - [stopOnToolWithoutExecute] says what happens when the model calls a tool
+///   that has no `execute`. With false, the default, the call gets the error
+///   result "Tool has no executor." and the loop goes on. With true, the run
+///   stops after the step, whatever [stopWhen] and [maxSteps] say, so that the
+///   app can run the tool: the call is in `toolCalls` and has no result, and
+///   the other tools of the step still run. To go on, call again with the
+///   messages so far, `responseMessages`, and a tool message with the result of
+///   each such call. The approval policy of a tool without `execute` is then
+///   ignored, because the app decides when to run it. Not for the chats of
+///   `ai_sdk_server`, which refuses results that a client adds. When the same
+///   step also waits for an approval, the run goes on after the answer, and the
+///   model reads that the app's call was interrupted. With an [output] other
+///   than text, [generateText] throws when the run stops at such a call.
+///
+/// Callbacks:
+///
+/// - [prepareStep] runs before each step and can change it.
+/// - [onStepEnd] runs after each step, and [onEnd] after the whole run.
+///
+/// Errors:
+///
+/// - An [AiApiCallError] that is retryable, such as a 429, is tried again up to
+///   [maxRetries] times. Then it becomes an [AiRetryError].
+/// - A tool that throws does not end the run. The model reads the error text.
+/// - [abortSignal] ends the run with an [AiOperationCancelledError], and
+///   [timeout] with a [TimeoutException].
+/// - An answer that does not fit [output] throws an [AiNoObjectGeneratedError].
 Future<GenerateTextResult<TOutput>> generateText<TOutput>({
   required LanguageModelV4 model,
   String? instructions,

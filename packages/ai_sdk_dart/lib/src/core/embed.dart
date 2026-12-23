@@ -4,31 +4,35 @@ import 'shared/embedding_validation.dart';
 import '../tools/tool.dart';
 import 'shared/operation_scope.dart';
 
-/// Result returned by [embed].
-///
-/// Contains [value], [embedding] vector, and optional [usage].
-/// Mirrors the embed result from the JS AI SDK v6.
+/// What [embed] returns.
 class EmbedResult<VALUE> {
+  /// Creates a result. The SDK makes these; create one yourself only in a test.
   const EmbedResult({required this.value, required this.embedding, this.usage});
 
+  /// The value that was embedded.
   final VALUE value;
+
+  /// The vector. Its length depends on the model.
   final List<double> embedding;
+
+  /// The tokens that were used, or null when the provider did not report them.
   final EmbeddingModelV2Usage? usage;
 }
 
-/// Embeds a single value into a vector.
+/// Turns one value into a vector, for search by meaning.
 ///
-/// Mirrors `embed` from the JS AI SDK v6. Use for semantic search,
-/// similarity, or retrieval-augmented generation.
-///
-/// Example:
 /// ```dart
-/// final result = await embed(
-///   model: embeddingModel,
-///   value: 'Hello, world!',
-/// );
-/// print(result.embedding);
+/// final result = await embed(model: embeddingModel, value: 'Hello, world!');
+/// print(result.embedding.length);
 /// ```
+///
+/// Compare two vectors of the same model with [cosineSimilarity]. For many
+/// values, [embedMany] needs fewer requests.
+///
+/// A failed request is not tried again. Throws an
+/// [AiInvalidEmbeddingResponseError] when the provider's vector is empty or not
+/// finite. [timeout] ends the call with a `TimeoutException`, and [abortSignal]
+/// with an [AiOperationCancelledError].
 Future<EmbedResult<VALUE>> embed<VALUE>({
   required EmbeddingModelV2<VALUE> model,
   required VALUE value,

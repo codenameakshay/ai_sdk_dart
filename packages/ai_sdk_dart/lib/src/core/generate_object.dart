@@ -9,39 +9,42 @@ import 'shared/operation_scope.dart';
 import 'shared/strict_json.dart';
 import 'body_inclusion.dart';
 
-/// Result returned by [generateObject].
-///
-/// Contains the parsed [object], the raw [response], and [rawJson].
-/// Throws [AiNoObjectGeneratedError] when the model output cannot be parsed.
+/// What [generateObject] returns.
 class GenerateObjectResult<T> {
+  /// Creates a result. The SDK makes these; create one yourself only in a test.
   const GenerateObjectResult({
     required this.object,
     required this.response,
     required this.rawJson,
   });
 
+  /// The answer, converted with your schema.
   final T object;
+
+  /// The provider's whole result, with the tokens and the finish reason.
   final LanguageModelV4GenerateResult response;
+
+  /// The JSON that [object] was made from.
   final Map<String, dynamic> rawJson;
 }
 
-/// Generates a structured JSON object from a schema.
+/// Asks a model for one JSON object and converts it with [schema].
 ///
-/// Dart convenience API for object-only generation. For combined text + tools
-/// or structured output in [generateText]/[streamText], use [Output.object]
-/// instead. Mirrors the deprecated `generateObject` from the JS AI SDK v6.
-///
-/// Throws [AiNoObjectGeneratedError] when the model output cannot be parsed.
-///
-/// Example:
 /// ```dart
 /// final result = await generateObject(
 ///   model: model,
-///   schema: mySchema,
-///   prompt: 'Generate a recipe.',
+///   schema: recipeSchema,
+///   prompt: 'Write a vegetarian lasagna recipe for 4 people.',
 /// );
-/// print(result.object);
+/// print(result.object.name);
 /// ```
+///
+/// It is a short form without tools. [generateText] with [Output.object] does
+/// the same, and also has tools, retries and callbacks. Here a failed request
+/// is not tried again.
+///
+/// Throws an [AiNoObjectGeneratedError] when the answer is not a JSON object,
+/// or when [schema] refuses it. The error holds the model's text.
 Future<GenerateObjectResult<T>> generateObject<T>({
   required LanguageModelV4 model,
   required Schema<T> schema,

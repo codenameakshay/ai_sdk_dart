@@ -2,11 +2,11 @@ import 'dart:async';
 
 import 'package:ai_sdk_provider/ai_sdk_provider.dart';
 
-/// A middleware function that can intercept and transform image model calls.
+/// Changes the calls to an image model. Use it with [wrapImageModel].
 ///
-/// Only one hook point: [wrapGenerate] — intercept the doGenerate call.
-///
-/// Mirrors `wrapImageModel` from the JS AI SDK v6.
+/// [transformParams] changes the options of a call, and [wrapGenerate] can
+/// replace the call itself. Extend [ImageModelMiddlewareBase] to write only one
+/// of them.
 abstract interface class ImageModelMiddleware {
   /// Transform [ImageModelV3CallOptions] before the call reaches the model.
   ///
@@ -101,6 +101,7 @@ class _WrappedImageModel implements ImageModelV3 {
 ///
 /// Extend this and override only the methods you need.
 abstract class ImageModelMiddlewareBase implements ImageModelMiddleware {
+  /// For the subclasses.
   const ImageModelMiddlewareBase();
 
   /// Default: returns [options] unchanged.

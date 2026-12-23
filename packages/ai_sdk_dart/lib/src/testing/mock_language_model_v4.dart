@@ -80,6 +80,7 @@ class MockLanguageModelV4 extends LanguageModelV4 {
   /// Warnings to report.
   final List<String> warnings;
 
+  /// Data to report as the provider's own, by provider name.
   final ProviderMetadata? providerMetadata;
 
   /// If set, [doGenerate] throws this error instead of returning a response.

@@ -1142,7 +1142,7 @@ Widget buildSlider(BuildContext context, OpenUiNode node) {
       ),
       if (marks.isNotEmpty)
         ExcludeSemantics(
-          child: LayoutBuilder(
+          child: RoomBuilder(
             builder: (context, box) {
               final style = _text(
                 theme,
@@ -1513,7 +1513,7 @@ Widget buildRadioGroup(BuildContext context, OpenUiNode node) {
       runSpacing: theme.spacing.controlGap,
       children: [for (final (i, node) in nodes.indexed) option(i, node)],
     ),
-    'cards' => LayoutBuilder(
+    'cards' => RoomBuilder(
       builder: (context, box) {
         final gap = theme.spacing.controlGap;
         final columns = math.max(

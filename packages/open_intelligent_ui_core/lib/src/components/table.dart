@@ -7,7 +7,8 @@ import 'package:flutter/rendering.dart';
 
 import '../theme.dart';
 import '../view.dart';
-import 'flex_row.dart' show minContentWidth;
+import 'block_slot.dart' show RepeatedLayout;
+import 'flex_row.dart' show RoomBuilder, minContentWidth;
 import 'markdown.dart';
 
 final _numeric = RegExp(
@@ -144,7 +145,7 @@ class _IuiTableState extends State<IuiTable> {
         border: Border.all(color: s.border ?? theme.border),
         borderRadius: BorderRadius.circular(s.radius ?? theme.radii.xl),
       ),
-      child: LayoutBuilder(
+      child: RoomBuilder(
         // The bar shows only when columns are out of sight, and then always.
         builder: (_, constraints) => RawScrollbar(
           controller: _sideways,
@@ -197,8 +198,12 @@ class _IuiTableState extends State<IuiTable> {
     bool numeric,
     Widget Function(Widget, int) align,
   ) {
-    final kind = cell?.component != null
-        ? _Kind.component
+    final component = cell?.component;
+    final kind = component != null
+        ? RepeatedLayout.isUsedUp(context) &&
+                  !_fixedComponents.contains(component)
+              ? _Kind.unmeasured
+              : _Kind.component
         : numeric
         ? _Kind.numeric
         : _Kind.text;
@@ -209,7 +214,7 @@ class _IuiTableState extends State<IuiTable> {
       row: r + 1,
       col: c,
       kind: kind,
-      component: cell?.component,
+      component: component,
       child: Semantics(
         container: true,
         role: SemanticsRole.cell,
@@ -220,7 +225,12 @@ class _IuiTableState extends State<IuiTable> {
               theme,
             ).copyWith(fontFeatures: numeric ? theme.typography.tabular : null),
             softWrap: !numeric,
-            child: align(cell?.child ?? const SizedBox.shrink(), c),
+            child: align(
+              component == null
+                  ? cell?.child ?? const SizedBox.shrink()
+                  : RepeatedLayout.around(context, child: cell!.child),
+              c,
+            ),
           ),
         ),
       ),
@@ -228,7 +238,17 @@ class _IuiTableState extends State<IuiTable> {
   }
 }
 
-enum _Kind { header, text, numeric, component }
+enum _Kind {
+  header,
+  text,
+  numeric,
+
+  /// Laid out one more time first, to find its width.
+  component,
+
+  /// A component that gets its share of the width.
+  unmeasured,
+}
 
 final class _CellParentData extends ContainerBoxParentData<RenderBox> {
   int row = 0;
@@ -488,6 +508,10 @@ class RenderIuiTable extends RenderBox
           min: minContentWidth(child),
           max: child.getMaxIntrinsicWidth(double.infinity),
         );
+      case _Kind.unmeasured:
+        // Room for the next table and what is in it; the table scrolls sideways.
+        const min = 240.0;
+        return (min: min, max: math.max(min, _availableWidth / _columns));
       case _Kind.component:
         child.layout(
           BoxConstraints(maxWidth: math.max(0, _availableWidth)),
@@ -500,6 +524,15 @@ class RenderIuiTable extends RenderBox
             ? (min: probe, max: probe)
             : (min: _horizontalPadding, max: probe);
     }
+  }
+
+  /// The widths of the columns, until something in the table changes.
+  List<double>? _found;
+
+  @override
+  void markNeedsLayout() {
+    _found = null;
+    super.markNeedsLayout();
   }
 
   List<double> _widths() {
@@ -540,7 +573,7 @@ class RenderIuiTable extends RenderBox
       size = constraints.constrain(Size.zero);
       return;
     }
-    final widths = _widths();
+    final widths = _found ??= _widths();
     final lefts = [0.0];
     for (final w in widths) {
       lefts.add(lefts.last + w);

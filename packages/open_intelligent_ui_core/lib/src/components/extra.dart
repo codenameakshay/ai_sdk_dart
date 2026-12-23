@@ -21,16 +21,28 @@ typedef _Slot = ({OpenUiElement? element, Widget widget});
 
 Widget buildCarousel(BuildContext context, OpenUiNode node) {
   final platform = defaultTargetPlatform;
-  return _Carousel(
-    itemWidth: (node.props.number('itemWidth') ?? 240)
-        .clamp(80, 640)
-        .toDouble(),
-    gap: node.theme.spaceOf(node.props.number('gap')) ?? 12,
-    items: _slots(node, node.props['children']),
-    arrows:
-        platform == TargetPlatform.macOS ||
-        platform == TargetPlatform.windows ||
-        platform == TargetPlatform.linux,
+  final gap = node.theme.spaceOf(node.props.number('gap')) ?? 12;
+  final items = _slots(node, node.props['children']);
+  if (RepeatedLayout.isUsedUp(context)) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      spacing: gap,
+      children: [for (final item in items) item.widget],
+    );
+  }
+  return RepeatedLayout.around(
+    context,
+    child: _Carousel(
+      itemWidth: (node.props.number('itemWidth') ?? 240)
+          .clamp(80, 640)
+          .toDouble(),
+      gap: gap,
+      items: items,
+      arrows:
+          platform == TargetPlatform.macOS ||
+          platform == TargetPlatform.windows ||
+          platform == TargetPlatform.linux,
+    ),
   );
 }
 
@@ -108,7 +120,7 @@ final class _CarouselState extends State<_Carousel> {
   @override
   Widget build(BuildContext context) {
     final physics = ScrollConfiguration.of(context).getScrollPhysics(context);
-    final track = LayoutBuilder(
+    final track = RoomBuilder(
       builder: (context, constraints) {
         final itemWidth = math.min(
           widget.itemWidth,
@@ -136,7 +148,7 @@ final class _CarouselState extends State<_Carousel> {
                       index: i,
                       previous: i == 0 ? null : widget.items[i - 1].element,
                       flow: false,
-                      child: LayoutBuilder(
+                      child: RoomBuilder(
                         builder: (context, slot) => Column(
                           crossAxisAlignment: CrossAxisAlignment.stretch,
                           children: [

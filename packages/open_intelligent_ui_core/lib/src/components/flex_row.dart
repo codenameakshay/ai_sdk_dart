@@ -138,32 +138,71 @@ void relayoutRowsAround(BuildContext context) =>
     });
 
 /// The CSS min-content width of [child], from Flutter's intrinsic widths: that
-/// of its longest word. A LayoutBuilder cannot report one: release builds count
-/// it as 0, and the flag makes debug builds do the same instead of throwing.
+/// of its longest word. A LayoutBuilder cannot report one, so it counts as 0.
 double minContentWidth(RenderBox child) {
-  var checking = false;
-  final measured = _measured;
-  assert(() {
-    checking = RenderObject.debugCheckingIntrinsics;
-    RenderObject.debugCheckingIntrinsics = true;
-    _measured ??= {};
-    return true;
-  }());
+  if (_measuresWords) return child.getMinIntrinsicWidth(double.infinity);
+  _measuresWords = true;
+  final checking = RenderObject.debugCheckingIntrinsics;
   try {
     return child.getMinIntrinsicWidth(double.infinity);
+  } on FlutterError {
+    // Only in debug builds, for a LayoutBuilder of the app. The flag makes it
+    // count as 0 there too.
+    RenderObject.debugCheckingIntrinsics = true;
+    return child.getMinIntrinsicWidth(double.infinity);
   } finally {
-    assert(() {
-      RenderObject.debugCheckingIntrinsics = checking;
-      _measured = measured;
-      return true;
-    }());
+    RenderObject.debugCheckingIntrinsics = checking;
+    _measuresWords = false;
   }
 }
 
-/// The heights and sizes of rows that the running [minContentWidth] has found.
-/// Flutter remembers none while the flag is set, and each row in a row would
-/// double the work. Null in release builds, where Flutter remembers them.
-Map<Object, Object>? _measured;
+/// Whether [minContentWidth] runs.
+bool _measuresWords = false;
+
+/// A [LayoutBuilder] that [minContentWidth] can ask, and counts as 0.
+class RoomBuilder extends StatelessWidget {
+  const RoomBuilder({super.key, required this.builder});
+  final LayoutWidgetBuilder builder;
+
+  @override
+  Widget build(BuildContext context) =>
+      _Room(child: LayoutBuilder(builder: builder));
+}
+
+class _Room extends SingleChildRenderObjectWidget {
+  const _Room({required Widget super.child});
+
+  @override
+  RenderObject createRenderObject(BuildContext context) => _RenderRoom();
+}
+
+class _RenderRoom extends RenderProxyBox {
+  @override
+  double computeMinIntrinsicWidth(double height) =>
+      _measuresWords ? 0 : super.computeMinIntrinsicWidth(height);
+
+  @override
+  double computeMaxIntrinsicWidth(double height) =>
+      _measuresWords ? 0 : super.computeMaxIntrinsicWidth(height);
+
+  @override
+  double computeMinIntrinsicHeight(double width) =>
+      _measuresWords ? 0 : super.computeMinIntrinsicHeight(width);
+
+  @override
+  double computeMaxIntrinsicHeight(double width) =>
+      _measuresWords ? 0 : super.computeMaxIntrinsicHeight(width);
+
+  @override
+  Size computeDryLayout(BoxConstraints constraints) =>
+      _measuresWords ? Size.zero : super.computeDryLayout(constraints);
+
+  @override
+  double? computeDryBaseline(
+    BoxConstraints constraints,
+    TextBaseline baseline,
+  ) => _measuresWords ? null : super.computeDryBaseline(constraints, baseline);
+}
 
 /// Around a component in a text. A column that a row measures asks for the
 /// height of the text at an endless width, and a component that fills it would
@@ -209,6 +248,8 @@ class _FlexRowData extends ContainerBoxParentData<RenderBox> {
   FlexAlign? alignSelf;
   double Function(double available)? fixed;
 }
+
+typedef _Line = ({List<RenderBox> kids, List<double> widths, double height});
 
 class RenderFlexRow extends RenderBox
     with
@@ -468,15 +509,22 @@ class RenderFlexRow extends RenderBox
     return lines;
   }
 
+  /// The lines of the last layout. A row around this one that stretches it lays
+  /// it out a second time right after, with the same width and a limited height.
+  ({double available, List<_Line> lines})? _found;
+
   @override
-  void performLayout() {
+  void markNeedsLayout() {
+    _found = null;
+    super.markNeedsLayout();
+  }
+
+  /// Lays out each child at the width it gets.
+  List<_Line> _layoutLines(double available) {
     final children = _children;
-    final available = constraints.maxWidth;
     final natural = _natural(children, available, dry: false);
-    var top = 0.0;
-    var widest = 0.0;
-    for (final (k, line) in _lines(children, natural, available).indexed) {
-      if (k > 0) top += _gap;
+    final lines = <_Line>[];
+    for (final line in _lines(children, natural, available)) {
       final kids = [for (final i in line) children[i]];
       final widths = _widths(kids, available, [
         for (final i in line) natural[i],
@@ -489,6 +537,25 @@ class RenderFlexRow extends RenderBox
         );
         height = math.max(height, c.size.height);
       }
+      lines.add((kids: kids, widths: widths, height: height));
+    }
+    return lines;
+  }
+
+  @override
+  void performLayout() {
+    final available = constraints.maxWidth;
+    final again = constraints.hasBoundedHeight;
+    final lines = again && _found?.available == available
+        ? _found!.lines
+        : _layoutLines(available);
+    _found = again ? null : (available: available, lines: lines);
+    var top = 0.0;
+    var widest = 0.0;
+    for (final (k, line) in lines.indexed) {
+      if (k > 0) top += _gap;
+      final (:kids, :widths, height: ownHeight) = line;
+      var height = ownHeight;
       double baselineOf(RenderBox c) => _alignOf(c) == FlexAlign.baseline
           ? c.getDistanceToBaseline(TextBaseline.alphabetic) ?? 0
           : 0;
@@ -539,7 +606,7 @@ class RenderFlexRow extends RenderBox
       Size(available.isFinite ? available : widest, top),
     );
     if (_textDirection == TextDirection.rtl) {
-      for (final c in children) {
+      for (final c in _children) {
         final data = _data(c);
         data.offset = Offset(
           size.width - data.offset.dx - c.size.width,
@@ -599,19 +666,13 @@ class RenderFlexRow extends RenderBox
     return widest;
   }
 
-  T _once<T extends Object>(Object question, T Function() measure) {
-    final measured = _measured;
-    if (measured == null) return measure();
-    return (measured[(this, question)] ??= measure()) as T;
-  }
-
   @override
   double computeMinIntrinsicHeight(double width) =>
-      _once(('min', width), () => _intrinsicHeight(width, min: true));
+      _intrinsicHeight(width, min: true);
 
   @override
   double computeMaxIntrinsicHeight(double width) =>
-      _once(('max', width), () => _intrinsicHeight(width, min: false));
+      _intrinsicHeight(width, min: false);
 
   double _intrinsicHeight(double width, {required bool min}) {
     final children = _children;
@@ -648,10 +709,7 @@ class RenderFlexRow extends RenderBox
   }
 
   @override
-  Size computeDryLayout(BoxConstraints constraints) =>
-      _once(constraints, () => _dryLayout(constraints));
-
-  Size _dryLayout(BoxConstraints constraints) {
+  Size computeDryLayout(BoxConstraints constraints) {
     final children = _children;
     final available = constraints.maxWidth;
     final natural = _natural(children, available, dry: true);

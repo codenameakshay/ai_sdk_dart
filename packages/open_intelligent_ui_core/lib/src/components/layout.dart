@@ -38,6 +38,7 @@ Widget buildRow(BuildContext context, OpenUiNode node) {
     context,
     node,
     _row(
+      context,
       items,
       theme: node.theme,
       gap: gap,
@@ -58,6 +59,7 @@ Widget buildBox(BuildContext context, OpenUiNode node) {
   final Widget content;
   if (row) {
     content = _row(
+      context,
       _slot(items, parent: SlotParent.row, flow: false),
       theme: node.theme,
       gap: gap ?? 8,
@@ -169,7 +171,7 @@ Widget _sized(
     final inner = out;
     // A row resolves the percentage itself and then sets the width.
     final inRow = BlockSlot.of(context, node.element)?.parent == SlotParent.row;
-    out = LayoutBuilder(
+    out = RoomBuilder(
       builder: (context, constraints) => FractionallySizedBox(
         alignment: AlignmentDirectional.topStart,
         widthFactor:
@@ -196,9 +198,17 @@ Widget buildGrid(BuildContext context, OpenUiNode node) {
     parent: SlotParent.grid,
     flow: false,
   );
-  if (minWidth == 0) return _gridRows(items, columns, gap);
+  if (RepeatedLayout.isUsedUp(context)) {
+    return _column(context, items, gap: gap, cross: CrossAxisAlignment.stretch);
+  }
+  if (minWidth == 0) {
+    return RepeatedLayout.around(
+      context,
+      child: _gridRows(items, columns, gap),
+    );
+  }
   final minPx = math.max(0, minWidth).toDouble();
-  return LayoutBuilder(
+  final rows = RoomBuilder(
     builder: (context, constraints) {
       final available = constraints.maxWidth;
       final fit = available.isFinite && minPx + gap > 0
@@ -207,6 +217,7 @@ Widget buildGrid(BuildContext context, OpenUiNode node) {
       return _gridRows(items, math.max(1, math.min(columns, fit)), gap);
     },
   );
+  return RepeatedLayout.around(context, child: rows);
 }
 
 Widget buildCard(BuildContext context, OpenUiNode node) {
@@ -499,6 +510,7 @@ bool _isMedia(_Item item) {
 /// only a photo) makes a media row: top-aligned, 16px gap, the photo a third
 /// of the row between 120 and 200px.
 Widget _row(
+  BuildContext context,
   List<_Item> items, {
   required OpenUiTheme theme,
   required double gap,
@@ -506,8 +518,11 @@ Widget _row(
   String? justify,
   bool wrap = false,
 }) {
+  if (RepeatedLayout.isUsedUp(context)) {
+    return _column(context, items, gap: gap, cross: CrossAxisAlignment.start);
+  }
   final media = items.any(_isMedia);
-  return FlexRow(
+  final row = FlexRow(
     gap: media ? theme.spacing.groupLarge : gap,
     justify: switch (justify) {
       'center' => FlexJustify.center,
@@ -554,6 +569,7 @@ Widget _row(
           ),
     ],
   );
+  return RepeatedLayout.around(context, child: row);
 }
 
 /// A Box's `flex: N 1 0%` share. A flex of 0 or less is no flex; CSS gives

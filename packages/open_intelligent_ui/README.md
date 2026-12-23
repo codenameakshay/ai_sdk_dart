@@ -53,7 +53,7 @@ do so, and how to turn it on.
 | Where | Touches the network when | Off by default | How to opt in |
 |---|---|---|---|
 | Image, SearchImage, YouTube thumbnail (`Photo`) | `imageLoader` returns a provider | yes (`imageLoader: null`) | `imageLoader: networkImages`, or `allowImageHosts(['example.com'])` |
-| Map tiles (`Map`, flutter_map) | `mapTiles` is set | yes (`mapTiles: null`) | `mapTiles: esriStreetTiles`, or your own `MapTiles` |
+| Map tiles (`Map`, flutter_map) | `mapTiles` is set | yes (`mapTiles: null`) | `mapTiles: esriStreetTiles` if [Esri's terms](https://www.esri.com/en-us/legal/terms/full-master-agreement) allow your use, or [your own `MapTiles`](https://pub.dev/packages/open_intelligent_ui_maps) |
 | Street routes | `streetRoute` is set (`OsrmStreetRoute`, router.project-osrm.org) | yes | `streetRoute: OsrmStreetRoute().call` |
 | Photo search | `searchImages` is set (`WikimediaImageSearch`, en.wikipedia.org, commons.wikimedia.org) | yes | `searchImages: WikimediaImageSearch().call` |
 | `@OpenUrl`, Link, Markdown links, map attribution, YouTube fallback card | the user taps, and the URL goes to `openUrl` | nothing opens without `openUrl`; the umbrella opens the browser on tap | already set in the umbrella |

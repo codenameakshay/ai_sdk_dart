@@ -137,6 +137,9 @@ model text ──► OpenUiSession.update(text, streaming)
 20. **A `List` draws every component as an item.** Its schema names text and `ListItem`, but the parser, lang-core's too,
     reports nothing for a `Checkbox`, and the item vanished. Text-like components get the bullet; a checkbox or a
     card stands without one.
+21. **Small differences that help a reader.** On a map, a label that overlaps an earlier one hides (the selected pin's
+    always shows), and tiles load only once the camera has landed. A table with columns out of sight shows a thin
+    bar. A word as the unit of a `Slider` gets a space: "2 people". An undefined `nil` counts as null.
 
 ## Chat integration
 

@@ -25,6 +25,19 @@ void main() {
           )
           .replaceFirst('food + bus', 'food + bus + bed'),
     ),
+    'a total written as a state variable': (
+      'cost/first',
+      costPage.replaceFirst(
+        'total = Text("Total " + @Format(room + food + bus, "currency", 0, "EUR"))',
+        r'$sum = room + food + bus'
+            '\n'
+            r'total = Text("Total €" + $sum)',
+      ),
+    ),
+    'checkboxes in a list': (
+      'plan',
+      planPage.replaceFirst('ListItem(s.name)', r'Checkbox($done, s.name)'),
+    ),
     'plain numbers below a column head with euros': (
       'cost/first',
       costPage.replaceAllMapped(
@@ -106,19 +119,9 @@ void main() {
       costPage.replaceFirst('total])', 'total, Button("Update my plan")])'),
       'no form for the pace',
     ),
-    'a computed value written as state': (
-      'cost/first',
-      costPage.replaceFirst(
-        'total = Text("Total " + @Format(room + food + bus, "currency", 0, "EUR"))',
-        r'$sum = room + food + bus'
-            '\n'
-            r'total = Text("Total €" + $sum)',
-      ),
-      'shows',
-    ),
     'a part that costs nothing': (
       'cost/first',
-      costPage.replaceFirst(r'9 * $people', r'9 * @Max($people, 1)'),
+      costPage.replaceFirst(r'9 * $people', r'0 * $people'),
       'costs nothing',
     ),
     'a number that is not rounded': (
@@ -182,11 +185,6 @@ void main() {
       'plan',
       planPage.replaceFirst(', lat: 41.1398, lng: -8.6094', ''),
       'a pin without a position',
-    ),
-    'a list that drops its checkboxes': (
-      'plan',
-      planPage.replaceFirst('ListItem(s.name)', r'Checkbox($done, s.name)'),
-      'does not show its Checkbox',
     ),
     'a form with another plan': (
       'plan',

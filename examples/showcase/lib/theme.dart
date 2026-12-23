@@ -145,12 +145,13 @@ const _openStreetMap = MapTiles(
   light: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
   dark: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
   attribution: '© OpenStreetMap contributors',
+  // Only the web build can open a link, see `open_link_web.dart`.
+  attributionUrl: kIsWeb ? 'https://www.openstreetmap.org/copyright' : null,
+  userAgent: 'Weekender/1.0 (showcase app of AI SDK Dart)',
 );
 
 /// The map tiles to load, or null for a plain map with the pins and the route.
 ///
-/// SDK gap: the map sends its own User-Agent, and the policy asks a native app
-/// to name itself. A browser names the site, so only the web build loads tiles.
 /// There is no dark version, and light tiles glare in a dark page.
 MapTiles? mapTilesFor(Brightness brightness) =>
-    kIsWeb && brightness == Brightness.light ? _openStreetMap : null;
+    brightness == Brightness.light ? _openStreetMap : null;

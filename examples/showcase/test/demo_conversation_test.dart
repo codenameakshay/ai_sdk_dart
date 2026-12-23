@@ -6,9 +6,7 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:open_intelligent_ui_chat/open_intelligent_ui_chat.dart';
-import 'package:open_intelligent_ui_core/open_intelligent_ui_core.dart';
 import 'package:showcase/demo.dart';
-import 'package:showcase/theme.dart';
 import 'package:showcase/transcript.dart';
 import 'package:showcase/trip_store.dart';
 import 'package:showcase/trips.dart';
@@ -97,12 +95,16 @@ void main() {
 
   testWidgets('a question that never got a good answer says so, and the plan '
       'before it still counts', (tester) async {
-    final trips = recordedTrips();
+    final trips = changedTrips((recording) {
+      (recording['answers'] as Map).remove('update/relaxed-views');
+      recording['unanswered'] = {
+        'update/relaxed-views': ['bad', 'bad', 'bad', 'bad'],
+      };
+    });
     await tester.pumpShowcase(trips);
     await tester.tapText(planPrompt);
-    // Claude has no good answer to the form as it is.
     await tester.tapText(updatePrompt);
-    expect(find.textContaining('was asked 13 times'), findsOneWidget);
+    expect(find.textContaining('was asked 4 times'), findsOneWidget);
 
     await tester.tapText(costPrompt);
     final cost = recordedTitle(TripModel.claude, 'cost/first');
@@ -316,20 +318,17 @@ void main() {
     await tester.closeShowcase(trips);
   });
 
-  testWidgets('says how many tries an answer took', (tester) async {
-    final trips = recordedTrips();
+  testWidgets('says when an answer came and how many tries it took', (
+    tester,
+  ) async {
+    final trips = changedTrips((recording) {
+      ((recording['answers'] as Map)['plan'] as Map)
+        ..['recordedOn'] = '2026-12-24'
+        ..['refused'] = ['bad'];
+    });
     await tester.pumpShowcase(trips);
     await tester.tapText(planPrompt);
-    await tester.choose('Food');
-    await tester.tapText(updatePrompt);
-    final tries = recordings[TripModel.claude]!.attemptsOf(
-      'update/relaxed-food',
-    );
-    expect(tries, 2);
-    expect(
-      find.textContaining(RegExp(r'Recorded from .*, second try$')),
-      findsWidgets,
-    );
+    expect(find.textContaining('on Dec 24, 2026, second try'), findsOneWidget);
     await tester.closeShowcase(trips);
   });
 
@@ -390,34 +389,6 @@ void main() {
       await tester.closeShowcase(trips);
     },
   );
-
-  testWidgets('map tiles wait until the map has come to rest', (tester) async {
-    final trips = recordedTrips();
-    // The test's HTTP client refuses every request, so nothing is loaded.
-    const tiles = MapTiles(
-      light: 'https://tiles.test/{z}/{x}/{y}.png',
-      dark: 'https://tiles.test/{z}/{x}/{y}.png',
-      attribution: 'Test',
-    );
-    await tester.pumpWidget(
-      MaterialApp(
-        theme: lightTheme,
-        home: OpenUiScope(
-          services: const OpenUiServices(mapTiles: tiles),
-          child: Scaffold(body: Transcript(trips: trips)),
-        ),
-      ),
-    );
-    MapTiles? seen() => OpenUiScope.servicesOf(
-      tester.element(find.text(recordedTitle(TripModel.claude, 'plan')).first),
-    ).mapTiles;
-
-    await tester.tapText(planPrompt);
-    expect(seen(), isNull);
-    await tester.pump(const Duration(milliseconds: 1200));
-    expect(seen(), tiles);
-    await tester.closeShowcase(trips);
-  });
 
   testWidgets('the panel shows the program of the answer', (tester) async {
     final trips = recordedTrips();

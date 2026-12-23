@@ -59,7 +59,8 @@ class _LiveTestPageState extends State<LiveTestPage> {
                       'A separate test asked both models '
                       '${test.questions.length} questions, once each, with '
                       'the default instructions of the package. These are the '
-                      'answers as they came, also the bad ones.',
+                      'answers as they came, also the bad ones. The package draws some '
+                      'of them better now than on the day of the test.',
                       style: muted,
                     ),
                     const SizedBox(height: 16),
@@ -331,7 +332,7 @@ class _Facts extends StatelessWidget {
         failed.isEmpty
             ? 'It passed every check of the test.'
             : 'It failed: ${failed.join(', ').toLowerCase()}.',
-        if (photos) 'The grey boxes are photos, which this demo does not load.',
+        if (photos) 'It also has photos, which this demo does not load.',
       ].join(' '),
       style: Theme.of(context).textTheme.bodySmall?.copyWith(
         color: Theme.of(context).colorScheme.onSurfaceVariant,

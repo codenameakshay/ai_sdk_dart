@@ -116,13 +116,6 @@ List<String> _elementProblems(_Page page) {
     )) {
       problems.add('an empty ${element.typeName}');
     }
-    if (element.typeName == 'List') {
-      for (final item in element.props.list('items')) {
-        if (item is OpenUiElement && item.typeName != 'ListItem') {
-          problems.add('a List that does not show its ${item.typeName}');
-        }
-      }
-    }
   }
   for (final (lat, lng) in page.pins) {
     if (lat == null || lng == null) {
@@ -212,8 +205,8 @@ String? _sumProblem(List<_Page> pages) {
   if (pages.any((page) => page.amounts.length < 3)) {
     return 'no total with parts';
   }
-  // `@Max` and `@Min` take a list, and are 0 for two numbers. An extra bed may
-  // cost nothing until a third person comes.
+  // An extra bed may cost nothing until a third person comes. A part that never
+  // costs anything is a mistake.
   if (pages.every((page) => page.amounts.contains(0))) {
     return 'a part that costs nothing';
   }

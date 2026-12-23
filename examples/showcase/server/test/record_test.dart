@@ -106,10 +106,10 @@ void main() {
   }) => file.writeAsStringSync(
     jsonEncode({
       'model': 'fake',
-      'recordedOn': '2026-01-01',
       'answers': {
         for (final key in answers)
           key: {
+            'recordedOn': '2026-01-01',
             'refused': ['old'],
             'slips': <String>[],
             'events': [

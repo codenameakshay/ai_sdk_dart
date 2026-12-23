@@ -47,6 +47,9 @@ final _answers = <String, List<Object?>>{};
 /// Why earlier answers to a question were refused, one entry for each.
 final _refused = <String, List<String>>{};
 
+/// The day of each answer that passed.
+final _days = <String, String>{};
+
 /// Small mistakes in an answer that passed; see [pageSlips].
 final _slips = <String, List<String>>{};
 var _only = const <String>{};
@@ -131,6 +134,7 @@ Future<int> record(
       if (_wanted('$key')) continue;
       _answers['$key'] = ((value as Map)['events'] as List).cast();
       _slips['$key'] = (value['slips'] as List).cast();
+      _days['$key'] = value['recordedOn'] as String;
     }
   }
   file.parent.createSync(recursive: true);
@@ -182,9 +186,8 @@ List<String> _missing() =>
 void _save(File file) => file.writeAsStringSync(
   '${jsonEncode({
     'model': _model,
-    'recordedOn': DateTime.now().toIso8601String().substring(0, 10),
     'answers': {
-      for (final key in _answers.keys.toList()..sort()) key: {'refused': _refused[key], 'slips': _slips[key], 'events': _answers[key]},
+      for (final key in _answers.keys.toList()..sort()) key: {'recordedOn': _days[key], 'refused': _refused[key], 'slips': _slips[key], 'events': _answers[key]},
     },
     'unanswered': {for (final key in _missing()) key: _refused[key]},
   })}\n',
@@ -224,6 +227,7 @@ Future<void> _walk(
         '$key: good, attempt ${refused.length + 1}, ${slips.length} slips',
       );
       _answers[key] = frames;
+      _days[key] = DateTime.now().toIso8601String().substring(0, 10);
       save();
       return (answered, true);
     }

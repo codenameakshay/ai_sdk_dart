@@ -1,11 +1,7 @@
-import 'dart:async';
-
 import 'package:ai_sdk_conversation/ai_sdk_conversation.dart';
 import 'package:ai_sdk_flutter_ui/ai_sdk_flutter_ui.dart';
 import 'package:ai_sdk_remote/ai_sdk_remote.dart' show RemoteProtocolException;
 import 'package:material_ui/material_ui.dart';
-import 'package:open_intelligent_ui_core/open_intelligent_ui_core.dart'
-    show OpenUiScope, OpenUiServices;
 
 import 'calendar_card.dart';
 import 'demo.dart';
@@ -165,19 +161,15 @@ class _Turn extends StatelessWidget {
             if (entries[message.id] case final entry?)
               KeyedSubtree(
                 key: ValueKey(message.id),
-                child: _TilesAtRest(
-                  isComplete:
-                      message.status == ConversationMessageStatus.complete,
-                  child: trips.answers.buildMessage(
-                    context,
-                    entry,
-                    message.status == ConversationMessageStatus.streaming,
-                  ),
+                child: trips.answers.buildMessage(
+                  context,
+                  entry,
+                  message.status == ConversationMessageStatus.streaming,
                 ),
               ),
           if (message.role == ConversationRole.assistant &&
               message.status == ConversationMessageStatus.complete)
-            _Source(trip: trips.current, trips: trips, message: message),
+            _Source(message: message),
         ],
         if (isLast)
           if (chat.isLoading)
@@ -224,77 +216,19 @@ class _Turn extends StatelessWidget {
 
 /// Keeps map tiles away from an answer until its map has come to rest.
 ///
-/// SDK gap: the map starts with the whole world, moves for every new pin, and
-/// flies to its place for almost a second once the answer is complete. It would
-/// load tiles that nobody looks at, and the tile policy forbids that.
-class _TilesAtRest extends StatefulWidget {
-  const _TilesAtRest({required this.isComplete, required this.child});
-  final bool isComplete;
-  final Widget child;
-
-  @override
-  State<_TilesAtRest> createState() => _TilesAtRestState();
-}
-
-class _TilesAtRestState extends State<_TilesAtRest> {
-  Timer? _landing;
-  var _atRest = false;
-
-  @override
-  void initState() {
-    super.initState();
-    _wait();
-  }
-
-  @override
-  void didUpdateWidget(_TilesAtRest oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    _wait();
-  }
-
-  void _wait() {
-    if (!widget.isComplete) return;
-    _landing ??= Timer(const Duration(milliseconds: 1200), () {
-      setState(() => _atRest = true);
-    });
-  }
-
-  @override
-  void dispose() {
-    _landing?.cancel();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) => OpenUiScope(
-    services: _atRest
-        ? OpenUiScope.servicesOf(context)
-        : const OpenUiServices(),
-    child: widget.child,
-  );
-}
-
 /// Which model wrote an answer, and when.
 class _Source extends StatelessWidget {
-  const _Source({
-    required this.trip,
-    required this.trips,
-    required this.message,
-  });
-  final Trip trip;
-  final Trips trips;
+  const _Source({required this.message});
   final ConversationMessage message;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final model = message.metadata['model'];
-    final recording = trips.recordings.values
-        .where((recording) => recording.modelId == model)
-        .firstOrNull;
-    final text = trip.isRecorded && recording != null
+    final recordedOn = message.metadata['recordedOn'];
+    final text = recordedOn is String
         ? 'Recorded from $model on '
-              '${MaterialLocalizations.of(context).formatShortDate(recording.recordedOn)}, '
+              '${MaterialLocalizations.of(context).formatShortDate(DateTime.parse(recordedOn))}, '
               '${_ordinal(message.metadata['attempts'])} try'
         : model == null
         ? null

@@ -1088,6 +1088,7 @@ class _StreetMapState extends State<StreetMap> with TickerProviderStateMixin {
                               child: _Glass(
                                 circle: true,
                                 tooltip: strings.showEveryPlace,
+                                readAt: 1,
                                 onTap: () =>
                                     MediaQuery.disableAnimationsOf(context)
                                     ? _fit(
@@ -1114,6 +1115,7 @@ class _StreetMapState extends State<StreetMap> with TickerProviderStateMixin {
                               child: _Glass(
                                 circle: true,
                                 tooltip: strings.aboutThisMap,
+                                readAt: 2,
                                 expanded: _info,
                                 onTap: () => setState(() => _info = !_info),
                                 child: Glyph(
@@ -1136,6 +1138,7 @@ class _StreetMapState extends State<StreetMap> with TickerProviderStateMixin {
                         child: ConstrainedBox(
                           constraints: const BoxConstraints(minHeight: 28),
                           child: _Glass(
+                            readAt: 3,
                             expanded: _expanded,
                             onTap: () => _setExpanded(!_expanded),
                             padding: const EdgeInsets.symmetric(
@@ -1447,6 +1450,7 @@ class _Glass extends StatefulWidget {
     this.expanded,
     this.circle = false,
     this.padding = EdgeInsets.zero,
+    this.readAt,
   });
   final Widget child;
   final VoidCallback? onTap;
@@ -1456,6 +1460,10 @@ class _Glass extends StatefulWidget {
   final bool? expanded;
   final bool circle;
   final EdgeInsetsGeometry padding;
+
+  /// The place among the buttons at the top for a screen reader. By its own
+  /// rules it would read the one in the other corner between them.
+  final double? readAt;
 
   @override
   State<_Glass> createState() => _GlassState();
@@ -1506,6 +1514,7 @@ class _GlassState extends State<_Glass> {
         button: true,
         expanded: widget.expanded,
         label: widget.tooltip,
+        sortKey: widget.readAt == null ? null : OrdinalSortKey(widget.readAt!),
         child: box,
       ),
     );

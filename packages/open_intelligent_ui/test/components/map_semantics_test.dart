@@ -23,7 +23,7 @@ Future<List<SemanticsData>> _map(WidgetTester tester, String markers) async {
   );
   await tester.pump();
   await tester.pump(const Duration(seconds: 1));
-  return _read(tester.getSemantics(find.bySemanticsLabel('Map')));
+  return _read(tester.getSemantics(find.bySemanticsLabel(RegExp('^Map'))));
 }
 
 void main() {
@@ -48,6 +48,24 @@ void main() {
     for (final button in ['Show every place', 'About this map', 'Expand']) {
       expect(labels.where((label) => label == button), hasLength(1));
     }
+    handle.dispose();
+  });
+
+  testWidgets('a screen reader reads the buttons at the top of a map with a '
+      'filter from one side to the other', (tester) async {
+    final handle = tester.ensureSemantics();
+    final nodes = await _map(
+      tester,
+      'MapMarker("Tower", 48.8584, 2.2945, "Sights"), '
+      'MapMarker("Museum", 48.8606, 2.3376, "Art")',
+    );
+    const buttons = [
+      'Filter places',
+      'Show every place',
+      'About this map',
+      'Expand',
+    ];
+    expect(nodes.map((node) => node.label).where(buttons.contains), buttons);
     handle.dispose();
   });
 

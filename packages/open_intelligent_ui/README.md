@@ -36,9 +36,9 @@ OpenUiScope(
 );
 ```
 
-> **Using `material_ui`?** New apps from `flutter create` in Flutter 3.50 do. Our widgets work there.
-> Add one wrapper to use your app's colors: see
-> [Using the Flutter packages in a `material_ui` app](https://github.com/codenameakshay/ai_sdk_dart/blob/main/docs/material-ui.md).
+> **Needs Flutter 3.44 or later.** The widgets use the [`material_ui`](https://pub.dev/packages/material_ui)
+> package. An app that still uses `package:flutter/material.dart` works too, and needs a wrapper to pass on its
+> colors: see [Moving to 4.0.0 and `material_ui`](https://github.com/codenameakshay/ai_sdk_dart/blob/main/docs/material-ui.md).
 
 Nothing reaches the network until you allow it. Without `imageLoader` every image shows its
 placeholder, and without `mapTiles` a `Map` draws no tiles. Without `searchImages` a `SearchImage`
@@ -165,7 +165,7 @@ tokens from it. Without a registered theme, the reference's light or dark tokens
 Build the theme from the host, so colors and the body font follow the app:
 
 ```dart
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 final host = ThemeData(colorSchemeSeed: Colors.indigo);
 final app = ThemeData(
@@ -208,7 +208,7 @@ Wrap a stock builder with `composeBuilders`. The stock builders are in `componen
 `intelligentUiBuilders` is the base set:
 
 ```dart
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:open_intelligent_ui/components.dart';
 import 'package:open_intelligent_ui/open_intelligent_ui.dart';
 

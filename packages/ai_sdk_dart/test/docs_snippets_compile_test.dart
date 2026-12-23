@@ -29,7 +29,6 @@ void main() {
 
   Directory? temp;
   late String packages;
-  late bool hasMaterialUi;
   final errors = <String, List<String>>{};
 
   setUpAll(() async {
@@ -39,9 +38,7 @@ void main() {
           .resolveSymbolicLinksSync(),
     );
     temp = dir;
-    final packageConfig = _writePackageConfig(root, dir);
-    packages = packageConfig.path;
-    hasMaterialUi = packageConfig.hasMaterialUi;
+    packages = _writePackageConfig(root, dir);
     final places = <String, String>{};
     for (final (index, document) in documents.indexed) {
       final folder = '${dir.path}/d$index';
@@ -59,12 +56,7 @@ void main() {
       final imports = <String>{};
       for (final snippet in _snippets(File('${root.path}/$document'))) {
         final file = '$folder/line_${snippet.line}.dart';
-        File(file).writeAsStringSync(
-          _forToolchain(
-            _toLibrary(snippet.code, imports),
-            hasMaterialUi: hasMaterialUi,
-          ),
-        );
+        File(file).writeAsStringSync(_toLibrary(snippet.code, imports));
         places[file] = '$document:${snippet.line}';
       }
     }
@@ -163,39 +155,6 @@ final next = 1;
     ]);
   });
 
-  test('Flutter chat snippet compiles without material_ui', () async {
-    final scratch = Directory(
-      Directory.systemTemp
-          .createTempSync('readme-snippets-legacy-')
-          .resolveSymbolicLinksSync(),
-    );
-    addTearDown(() {
-      if (scratch.existsSync()) scratch.deleteSync(recursive: true);
-    });
-    final config = _writePackageConfig(root, scratch, dropMaterialUi: true);
-    expect(config.hasMaterialUi, isFalse);
-    final snippets = _snippets(File('${root.path}/README.md')).toList();
-    final flutterChat = snippets.firstWhere(
-      (s) => s.code.contains('package:material_ui/material_ui.dart'),
-    );
-    final file = '${scratch.path}/flutter_chat.dart';
-    File(file).writeAsStringSync(
-      _forToolchain(_toLibrary(flutterChat.code, {}), hasMaterialUi: false),
-    );
-    final result = await Process.run(
-      Platform.resolvedExecutable,
-      ['analyze', '--format=machine', scratch.path],
-      stdoutEncoding: utf8,
-      stderrEncoding: utf8,
-    );
-    final parsed = _parseAnalyzerOutput('${result.stdout}\n${result.stderr}', {
-      file: 'README.md:${flutterChat.line}',
-    });
-    expect(result.exitCode == 0 || parsed.sawDiagnostic, isTrue);
-    expect(parsed.byDocument, isEmpty);
-    expect(parsed.unmapped, isEmpty);
-  });
-
   test('the start without a key prints what the README shows', () async {
     final readme = File('${root.path}/README.md').readAsStringSync();
     final start = readme.substring(readme.indexOf('## Start without a key'));
@@ -215,23 +174,13 @@ final next = 1;
 }
 
 /// Lets files in [temp] import what the workspace at [root] can import.
-({String path, bool hasMaterialUi}) _writePackageConfig(
-  Directory root,
-  Directory temp, {
-  bool dropMaterialUi = false,
-}) {
+String _writePackageConfig(Directory root, Directory temp) {
   final source = File('${root.path}/.dart_tool/package_config.json');
   final config = jsonDecode(source.readAsStringSync()) as Map<String, dynamic>;
   final packages = (config['packages'] as List).cast<Map<String, dynamic>>();
-  if (dropMaterialUi) {
-    packages.removeWhere((package) => package['name'] == 'material_ui');
-  }
   for (final package in packages) {
     package['rootUri'] = '${source.uri.resolve(package['rootUri'] as String)}';
   }
-  final hasMaterialUi = packages.any(
-    (package) => package['name'] == 'material_ui',
-  );
   for (final MapEntry(key: name, value: code) in stubPackages.entries) {
     final folder = '${temp.path}/stubs/$name';
     File('$folder/lib/$name.dart')
@@ -246,18 +195,8 @@ final next = 1;
   final target = File('${temp.path}/.dart_tool/package_config.json')
     ..createSync(recursive: true)
     ..writeAsStringSync(jsonEncode(config));
-  return (path: target.path, hasMaterialUi: hasMaterialUi);
+  return target.path;
 }
-
-/// The oldest Flutter that we support cannot resolve `material_ui`. Its new
-/// apps import the old library, and the README tells their authors to.
-String _forToolchain(String code, {required bool hasMaterialUi}) =>
-    hasMaterialUi
-    ? code
-    : code.replaceAll(
-        'package:material_ui/material_ui.dart',
-        'package:flutter/material.dart',
-      );
 
 /// Parses `dart analyze --format=machine` output into document-keyed errors,
 /// unmapped errors (such as broken stubs), and whether any diagnostic appeared.

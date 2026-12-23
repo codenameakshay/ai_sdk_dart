@@ -1,90 +1,112 @@
-# Using the Flutter packages in a `material_ui` app
+# Moving to 4.0.0 and `material_ui`
 
-Flutter 3.50 marks `package:flutter/material.dart` and `package:flutter/cupertino.dart` as deprecated in favour of the [`material_ui`](https://pub.dev/packages/material_ui) and [`cupertino_ui`](https://pub.dev/packages/cupertino_ui) packages, and a new app from `flutter create` uses `material_ui`. `ai_sdk_flutter_ui` and the `open_intelligent_ui` packages still use the old libraries, because they support Flutter 3.41.3 and later, and `material_ui` 1.0.0 needs Flutter 3.44.
+Since 4.0.0, `ai_sdk_flutter_ui` and the `open_intelligent_ui` packages use the [`material_ui`](https://pub.dev/packages/material_ui) and [`cupertino_ui`](https://pub.dev/packages/cupertino_ui) packages. Flutter 3.50 marks the libraries that these replace, `package:flutter/material.dart` and `package:flutter/cupertino.dart`, as deprecated.
 
-Since 3.3.0 our widgets work in both kinds of app. In a `material_ui` app, add one wrapper so that they also use your theme and language. Earlier versions show errors in such an app, so upgrade first.
-
-Checked on 23 December 2026 with Flutter 3.50.4, `material_ui` 1.14.0 and `cupertino_ui` 1.1.8.
+Our widgets work in both kinds of app:
 
 | Your app imports | What to do |
 |---|---|
-| `package:flutter/material.dart` | Nothing. Our widgets use your theme as before. |
-| `package:material_ui/material_ui.dart` | Add the wrapper below. |
+| `package:material_ui/material_ui.dart` | Nothing. Our widgets use your theme and language. [Remove the bridge](#your-app-uses-material_ui) if you added it for 3.x. |
+| `package:flutter/material.dart` | Nothing has to change: our widgets work, with Flutter's default colors and English texts. [Add a wrapper](#your-app-uses-the-old-library) to use your own, or stay on 3.x. |
 
-| Without the wrapper | With the wrapper |
-|---|---|
-| ![A chat in a dark app, in Flutter's default purple](screenshots/material_ui_without_wrapper.png) | ![The same chat in the app's own colours](screenshots/material_ui_with_wrapper.png) |
+Checked on 23 December 2026 with Flutter 3.50.4, `material_ui` 1.14.0 and `cupertino_ui` 1.1.8.
 
-## Use your theme
+## Lowest versions
 
-Put `MaterialUiCompatibilityBridge`, from `material_ui`, in `MaterialApp.builder`. It passes your colours, text styles, platform, visual density and localizations to our widgets.
+| | 3.x | 4.0.0 |
+|---|---|---|
+| `ai_sdk_flutter_ui` and all `open_intelligent_ui` packages | Flutter 3.41.3, Dart 3.11.1 | Flutter 3.44.0, Dart 3.12.0 |
+| All other packages | Dart 3.11.1 | Dart 3.11.1 |
 
-```dart
-import 'package:ai_sdk_dart/ai_sdk_dart.dart';
-import 'package:ai_sdk_flutter_ui/ai_sdk_flutter_ui.dart';
-import 'package:material_ui/material_ui.dart';
+`material_ui` 1.0.0 needs Flutter 3.44, and 1.4.0 and later need Flutter 3.47. Pub picks the newest one that your Flutter supports.
 
-class MyApp extends StatelessWidget {
-  const MyApp({super.key, required this.chat, required this.agent});
+## Your app uses `material_ui`
 
-  final ChatController chat;
-  final ToolLoopAgent agent;
+Our widgets find your theme, component themes and localizations without any setup.
 
-  @override
-  Widget build(BuildContext context) => MaterialApp(
-    theme: ThemeData(colorSchemeSeed: Colors.teal),
-    darkTheme: ThemeData(
-      colorSchemeSeed: Colors.teal,
-      brightness: Brightness.dark,
-    ),
-    builder: (context, child) =>
-        // ignore: deprecated_member_use
-        MaterialUiCompatibilityBridge(child: child!),
-    home: Scaffold(
-      appBar: AppBar(title: const Text('Chat')),
-      body: AiChatScaffold(controller: chat, agent: agent),
-    ),
-  );
-}
-```
+- **Remove `MaterialUiCompatibilityBridge`** if you added it only for our widgets. It does no harm if another package still needs it.
+- **Put your `OpenUiTheme` in `ThemeData.extensions`** if you like. `material_ui` accepts it now. An `OpenUiThemeScope` still works too.
+- **Pass new types.** `OpenUiTheme.fromMaterial` and `OpenUiTheme.fromColorScheme` take the `ThemeData` and `ColorScheme` of `material_ui`. If you imported the old library only for this, remove that import.
 
-- **Keep the bridge in `MaterialApp.builder`.** Around a single widget it does not reach the menus and dialogs that the widget opens. It also resets any `Directionality` above it.
-- The bridge is marked deprecated because it is temporary. That is why the code has an `ignore` comment.
-- The bridge also resets a custom `ThemeData.iconTheme` for the whole app. If your app sets one, restore it inside the bridge with `IconTheme(data: Theme.of(context).iconTheme, child: child!)`.
+## Your app uses the old library
 
-### Without the bridge
+Our widgets work without a wrapper, with these limits:
 
-Our widgets work, with these limits:
-
-- They use Flutter's default colours: the dark ones where your app's text is light, else the light ones.
+- They use Flutter's default colors: the dark ones where your app's text is light, else the light ones.
 - Texts that come from Flutter, such as "Copy" in the text menu, are in English, and dates are in the US format.
 - The date picker of an Open Intelligent UI answer offers the calendar, but not typing a date.
 
-### Your own `OpenUiTheme`
+| Without the wrapper | With the wrapper |
+|---|---|
+| ![A chat in a dark app, in Flutter's default purple](screenshots/old_library_without_wrapper.png) | ![The same chat in the app's own colors](screenshots/old_library_with_wrapper.png) |
 
-`OpenUiTheme` is an extension of the old `ThemeData`, so `ThemeData.extensions` in `material_ui` does not accept it. Use `OpenUiThemeScope` instead. This one takes your app's colours and body font, and needs the bridge:
+You can also stay on 3.x, which uses the old library and stays on pub.dev. New work goes into 4.x. Flutter's maintainers [plan to delete the old libraries](https://github.com/flutter/flutter/issues/172942#issuecomment-5966003785) from the SDK in 2027.
+
+### Pass on your colors and language
+
+Run `flutter pub add material_ui`, and copy this wrapper into your app:
 
 ```dart
 // ignore: deprecated_member_use
-import 'package:flutter/material.dart' as old show Theme;
-import 'package:material_ui/material_ui.dart';
-import 'package:open_intelligent_ui/open_intelligent_ui.dart';
+import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart' as material_ui;
 
-Widget brandedAnswer(BuildContext context, OpenUiSession session) =>
-    OpenUiThemeScope(
-      theme: OpenUiTheme.fromMaterial(old.Theme.of(context)),
-      child: OpenUiView(session: session, builders: intelligentUiBuilders),
+/// Passes the colors, font and language of this app to widgets that use
+/// `material_ui`.
+class MaterialUiWrapper extends StatelessWidget {
+  const MaterialUiWrapper({super.key, required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    return material_ui.Theme(
+      data: material_ui.ThemeData(
+        platform: theme.platform,
+        fontFamily: theme.textTheme.bodyMedium?.fontFamily,
+        colorScheme: material_ui.ColorScheme.fromSeed(
+          seedColor: colors.primary,
+          brightness: colors.brightness,
+          primary: colors.primary,
+          onPrimary: colors.onPrimary,
+          tertiary: colors.tertiary,
+          surface: colors.surface,
+          onSurface: colors.onSurface,
+          onSurfaceVariant: colors.onSurfaceVariant,
+          surfaceContainerHigh: colors.surfaceContainerHigh,
+          surfaceContainerHighest: colors.surfaceContainerHighest,
+          outlineVariant: colors.outlineVariant,
+          error: colors.error,
+          errorContainer: colors.errorContainer,
+          onErrorContainer: colors.onErrorContainer,
+        ),
+      ),
+      child: Localizations.override(
+        context: context,
+        delegates: material_ui.GlobalMaterialLocalizations.delegates,
+        child: child,
+      ),
     );
+  }
+}
 ```
 
-## What still does not work
+Then set `builder: (context, child) => MaterialUiWrapper(child: child!)` in your `MaterialApp`. There it also reaches the menus and dialogs that our widgets open.
 
-- **Component themes.** The bridge does not pass on component themes (`chipTheme`, `inputDecorationTheme`, button themes and the like) or theme extensions. Our chips, buttons and the optional approval reason field use the default Material 3 styling. To change it, put an old `Theme` with those settings around our widgets, below the bridge.
-- **Old Material types in our API.** `OpenUiTheme.fromMaterial` and `OpenUiTheme.fromColorScheme` take the old `ThemeData` and `ColorScheme`.
-- **The bridge will go away.** Flutter [plans to remove it](https://github.com/flutter/flutter/issues/199223) and has not given a date. If a `material_ui` release drops it before our packages have moved, our widgets keep working with the limits above. Stay on the last version that has it to keep your colours.
+- It passes on the colors that our widgets use. Flutter derives the others from your primary color.
+- It does not pass on text sizes or component themes, such as `chipTheme` and `inputDecorationTheme`. To change those, set them in the `material_ui.ThemeData` of the wrapper.
+- It uses the translations of `material_ui`, in the language and text direction of your app's locale. If you set another direction with a `Directionality`, put that inside the wrapper.
 
-## Moving our packages to `material_ui`
+### Your own `OpenUiTheme`
 
-Moving our packages to `material_ui` breaks apps that still use the old library, so it cannot happen in a 3.x release. Nothing has been decided for 4.0.0 or any later major version, and there is no date.
+`OpenUiTheme` is now an extension of the `ThemeData` of `material_ui`, so the old `ThemeData.extensions` no longer accepts it. Set it in the wrapper instead: pass `extensions: [OpenUiTheme.light]`, or your own theme, to `material_ui.ThemeData`.
 
-If our packages move to `material_ui`, they will need at least the Flutter version that `material_ui` requires. That is Flutter 3.44 for `material_ui` 1.0.0, and Flutter 3.47 for 1.4.0 and later. After such a move, `material_ui` apps would not need the wrapper on this page, and apps that still use the old library could stay on 3.x. Flutter's maintainers [expect to delete the old libraries](https://github.com/flutter/flutter/issues/172942#issuecomment-5966003785) from the SDK in 2027.
+## What still uses the old library
+
+These packages that ours depend on still import it, so your app still compiles parts of it. Your app does not have to do anything.
+
+- `flutter_math_fork`, for the formulas of `open_intelligent_ui_math`.
+- `flutter_map`, for the maps of `open_intelligent_ui_maps`.
+- `webview_flutter`, for the web views of `open_intelligent_ui_web`.

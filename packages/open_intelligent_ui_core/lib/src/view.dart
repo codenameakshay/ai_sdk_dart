@@ -576,6 +576,14 @@ bool isMissingPhoto(OpenUiNode parent, OpenUiElement element) {
   return onlyPhotos(element);
 }
 
+/// Whether the control with [props] stores what the user gives for [prop]. See
+/// [OpenUiNode.field].
+bool canStore(Props props, String prop) {
+  final incomplete = props.incompleteProps;
+  if (props[prop] is OpenUiBinding) incomplete.remove(prop);
+  return incomplete.isEmpty;
+}
+
 /// What a component builder reads: its props, the theme, services, and the
 /// runtime operations (render children, bind fields, run actions).
 final class OpenUiNode {
@@ -722,13 +730,11 @@ final class OpenUiNode {
         key = '$key~$owner';
       }
     }
-    final incomplete = props.incompleteProps;
-    if (value is OpenUiBinding) incomplete.remove(prop);
     return _session.field(
       key,
       value,
       formName: formName,
-      canSet: incomplete.isEmpty,
+      canSet: canStore(props, prop),
     );
   }
 

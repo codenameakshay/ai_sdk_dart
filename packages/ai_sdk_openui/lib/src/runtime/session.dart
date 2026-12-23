@@ -133,13 +133,15 @@ bool _takesAction(Object? shape, CompiledSchema schema) =>
         false) ||
     _options(shape).any((option) => _takesAction(option, schema));
 
-/// Whether a text fits [shape].
+/// Whether a text fits [shape], or an item of it. Content of any kind, such as
+/// the children of a Pressable, can have the text that a control sends.
 bool _takesText(Object? shape) => switch (_options(shape)) {
   [] =>
     shape is! Map ||
         !shape.containsKey(r'$ref') &&
             switch (shape['type'] ?? 'string') {
               final List<Object?> types => types.contains('string'),
+              'array' => _takesText(shape['items']),
               final type => type == 'string',
             },
   final options => options.any(_takesText),

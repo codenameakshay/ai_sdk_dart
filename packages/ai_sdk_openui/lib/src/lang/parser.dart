@@ -258,8 +258,8 @@ final class ParseMeta {
   final List<ValidationError> errors;
 
   /// The statements that the parser left out because the program gets too large
-  /// or too deep with them: one for each limit, and each one that is too deep
-  /// itself. They are errors, and [ParseResult.toJson] lists them with
+  /// or too deep with them: at most one for each limit, and each one that is
+  /// too deep itself. They are errors, and [ParseResult.toJson] lists them with
   /// [errors].
   final List<ParseIssue> leftOut;
 

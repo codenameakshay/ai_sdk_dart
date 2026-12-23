@@ -84,10 +84,58 @@ void main() {
     expect(pumped.session.state.keys, [r'$s', r'$n']);
   });
 
+  for (final (name, control) in [
+    ('Input', 'Input("", "Name", "text", "Ada" + b0)'),
+    ('TextArea', 'TextArea("", "Name", "Ada" + b0)'),
+  ]) {
+    testWidgets('$name takes no text that it does not store, and takes it when '
+        'its props are complete', (tester) async {
+      final pumped = await _pump(tester, 'Form([$control, Button("Send")])');
+      final field = find.byType(TextField);
+      await tester.tap(field);
+      await tester.pump();
+      expect(tester.testTextInput.hasAnyClients, isFalse);
+      final state = tester.state(field);
+
+      pumped.session.update(
+        'root = Form([${control.replaceAll(' + b0', '')}, Button("Send")])',
+        streaming: false,
+      );
+      await tester.pump();
+      await tester.pump();
+      expect(tester.state(field), same(state));
+      expect(tester.widget<TextField>(field).focusNode!.hasFocus, isTrue);
+      expect(tester.testTextInput.hasAnyClients, isTrue);
+      tester.testTextInput.enterText('Grace');
+      await tester.tap(find.text('Send'));
+      await tester.pump();
+      expect('${pumped.events.single.formState}', contains('Grace'));
+    });
+  }
+
+  testWidgets('a Pressable does not send a part of its text', (tester) async {
+    const action = '{type: "continue_conversation"}';
+    final pumped = await _pump(
+      tester,
+      'Col([Pressable([Text("Pay 5" + b0)], $action), '
+      'Pressable([Text("Pay 7")], $action), '
+      'Pressable([Text("Open" + b0)], @ToAssistant("Hello"))])',
+    );
+    for (final text in ['Pay 5', 'Pay 7', 'Open']) {
+      await tester.tap(find.textContaining(text));
+      await tester.pump();
+    }
+    expect(pumped.events.map((event) => event.humanFriendlyMessage), [
+      'Pay 7',
+      'Hello',
+    ]);
+  });
+
   testWidgets('a Timer with a part of its time does not start', (tester) async {
     final pumped = await _pump(tester, 'Col([Timer(b0 + 60, "Tea")])');
     await tester.tap(find.text('Start'));
     await tester.pump(const Duration(seconds: 2));
+    expect(find.text('Pause'), findsNothing);
     expect(pumped.session.state.containsKey('Tea'), isFalse);
   });
 

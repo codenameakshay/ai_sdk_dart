@@ -707,6 +707,7 @@ class _TextBox extends StatefulWidget {
   const _TextBox({
     required this.text,
     required this.onChanged,
+    required this.readOnly,
     this.numeric = false,
     this.hint,
     this.rows,
@@ -714,6 +715,9 @@ class _TextBox extends StatefulWidget {
 
   final String text;
   final ValueChanged<String> onChanged;
+
+  /// Takes no text while the field stores none: it would look like it is sent.
+  final bool readOnly;
   final bool numeric;
   final String? hint;
   final int? rows;
@@ -805,6 +809,7 @@ class _TextBoxState extends State<_TextBox> {
           contextMenuBuilder: hostedFieldMenu,
           controller: _controller,
           focusNode: _focus,
+          readOnly: widget.readOnly,
           style: style,
           cursorColor: theme.ink,
           minLines: rows,
@@ -837,6 +842,7 @@ Widget buildInput(BuildContext context, OpenUiNode node) {
     label,
     _TextBox(
       text: _plain(f.value),
+      readOnly: !canStore(node.props, 'value'),
       numeric: numeric,
       hint: node.props.string('placeholder'),
       onChanged: (text) {
@@ -858,6 +864,7 @@ Widget buildTextArea(BuildContext context, OpenUiNode node) {
     label,
     _TextBox(
       text: _plain(f.value),
+      readOnly: !canStore(node.props, 'value'),
       rows: rows,
       hint: node.props.string('placeholder'),
       onChanged: f.set,

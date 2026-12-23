@@ -9,14 +9,18 @@ OpenUiSession _open(
   String program, {
   Map<String, Object?> state = const {},
   List<OpenUiTool> tools = const [],
+  List<BoundRecord> records = const [],
   double Function()? random,
+  DateTime Function()? clock,
   ValidationPolicy policy = const ValidationPolicy(),
 }) {
   final session = OpenUiSession(
     intelligentUi,
     initialState: state,
     tools: tools,
+    records: records,
     random: random,
+    clock: clock,
     policy: policy,
   )..update(program, streaming: false);
   addTearDown(session.dispose);
@@ -194,6 +198,105 @@ void main() {
     });
   });
 
+  group('a restored variable follows again', () {
+    test('when the user has moved on since the state was saved', () {
+      const program = 'root = Text(\$t + "")\n\$a = 2\n\$t = \$a + 3';
+      final session = _open(program);
+      _set(session, r'$a', 10);
+      final saved = session.state;
+      _set(session, r'$a', 11);
+      // The host hands back the text that it saved a moment ago.
+      session.update(program, streaming: false, restoredState: saved);
+      expect(_shown(session), '14');
+      _set(session, r'$a', 12);
+      expect(_shown(session), '15');
+    });
+
+    test('with the new result of a query', () async {
+      var count = 41;
+      const program =
+          'root = Text(\$twice + "")\n\$n = rows.count + 1\n\$twice = \$n * 2\n'
+          'rows = Query("count", {}, {count: 0})';
+      final tools = [
+        OpenUiTool(name: 'count', call: (_) async => {'count': count}),
+      ];
+      final session = _open(program, tools: tools);
+      await pumpEventQueue();
+      expect(_shown(session), '84');
+      expect(session.state, isEmpty);
+      count = 99;
+      final restored = _open(program, tools: tools, state: session.state);
+      await pumpEventQueue();
+      expect(_shown(restored), '200');
+      _set(restored, r'$n', 1);
+      final again = _open(program, tools: tools, state: restored.state);
+      await pumpEventQueue();
+      expect(_shown(again), '2', reason: 'the user has set it');
+    });
+
+    test('on another day', () {
+      var now = DateTime.utc(2026, 12, 1, 10);
+      const program =
+          'root = Text(\$end)\n\$nights = 2\n'
+          '\$end = @AddDays(@Today(), \$nights)';
+      final saved = _open(program, clock: () => now).state;
+      now = DateTime.utc(2026, 12, 2, 10);
+      final session = _open(program, clock: () => now, state: saved);
+      expect(_shown(session), '2026-12-04');
+      _set(session, r'$nights', 5);
+      expect(_shown(session), '2026-12-07');
+    });
+
+    test('but keeps its random value', () {
+      var next = 0.0;
+      double random() => next += 0.1;
+      const program = 'root = Text(\$dice + "")\n\$dice = @Random(1, 100)';
+      final session = _open(program, random: random);
+      final shown = _shown(session);
+      final restored = _open(program, random: random, state: session.state);
+      expect(_shown(restored), shown);
+    });
+
+    test('but keeps the value that the user gave one of a circle', () {
+      const program = 'root = Text(\$a + "")\n\$a = \$b\n\$b = \$a';
+      final session = _open(program);
+      _set(session, r'$b', 5);
+      expect(_shown(_open(program, state: session.state)), '5');
+    });
+  });
+
+  test('a value from a host record stays out of the saved state', () async {
+    const program =
+        'root = Button("Ask", @ToAssistant("Why?"))\n'
+        '\$total = \$bill.total\n\$half = \$total / 2\n\$tip = 3';
+    final session = _open(
+      program,
+      records: [
+        BoundRecord('bill', {'total': 424242}),
+      ],
+    );
+    expect(session.fieldValue(r'$total'), 424242);
+    expect(session.state, {r'$tip': 3});
+    final events = <ActionEvent>[];
+    await session.run(
+      session.root!.props.action('action'),
+      label: 'Ask',
+      emit: events.add,
+    );
+    expect(events.single.formState, {r'$tip': 3});
+  });
+
+  test('a touched form keeps what the user typed when a total changes', () {
+    final session = _open(
+      'root = Form("trip", Button("Go"), [Input("name", "Name"), Input("total", "Total", "", "text", {}, \$total)])\n'
+      '\$nights = 2\n\$total = \$nights * 100',
+    );
+    session.field('name', null, formName: 'trip').set('Ada');
+    _set(session, r'$nights', 3);
+    expect(session.fieldValue('name', formName: 'trip'), 'Ada');
+    expect(session.state[r'$total'], 300);
+  });
+
   group('a program that a model got wrong', () {
     test('has no value for defaults that need each other', () {
       final session = _open(
@@ -218,6 +321,23 @@ void main() {
       expect(_shown(session), '0');
       _set(session, r'$v0', 2);
       expect(_shown(session), '1');
+    });
+
+    test('reads a chain that is longer than the stack is deep', () {
+      final chain = [for (var i = 3000; i > 0; i--) '\$v$i = \$v${i - 1} + 1'];
+      final session = _open(
+        'root = Text(\$v3000 + "")\n${chain.join('\n')}\n\$v0 = 0',
+      );
+      expect(_shown(session), '3000');
+      expect(session.errors, isEmpty);
+    });
+
+    test('has no value for a circle that closes while it streams', () {
+      const program = 'root = Text("[" + \$a + "]")\n\$a = \$b + 1\n';
+      final session = _open(program);
+      expect(_shown(session), '[1]');
+      session.update('$program\$b = \$a + 1', streaming: false);
+      expect(_shown(session), '[]');
     });
 
     test('stays within the component limit', () {

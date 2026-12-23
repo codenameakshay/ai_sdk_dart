@@ -18,6 +18,22 @@ bool holdsSavedExpression(Object? value) => switch (value) {
   _ => false,
 };
 
+/// The syntax nodes in [value], a declared default.
+Iterable<Ast> expressionsIn(Object? value) sync* {
+  switch (value) {
+    case Ast():
+      yield value;
+    case List():
+      for (final item in value) {
+        yield* expressionsIn(item);
+      }
+    case Map():
+      for (final item in value.values) {
+        yield* expressionsIn(item);
+      }
+  }
+}
+
 typedef _Known = ({
   Object? expression,
   Object? value,
@@ -51,6 +67,7 @@ final class CalculatedDefaults {
   final Map<String, _Known> _known = {};
   final Set<String> _current = {};
   Object? _revision;
+  bool _settling = false;
 
   /// The value of variable [name], whose default is [expression].
   Object? valueOf(String name, Object? expression) {
@@ -60,28 +77,24 @@ final class CalculatedDefaults {
       _current.clear();
     }
     final known = _known[name];
-    if (known != null && identical(known.expression, expression)) {
-      if (_current.contains(name) || _isCurrent(known)) {
-        _current.add(name);
-        return known.value;
-      }
-    }
+    final same = known != null && identical(known.expression, expression);
+    if (same && _current.contains(name)) return known.value;
+    _settleReads(name, expression);
     // `$a = $b` with `$b = $a` has no value.
     if (_readsItself(name, expression)) return null;
+    if (same && _isCurrent(known)) {
+      _current.add(name);
+      return known.value;
+    }
     final base = context();
     final state = <String, Object?>{}, refs = <String, Object?>{};
-    Object? value;
-    try {
-      value = _calculate(
-        expression,
-        base.copyWith(
-          getState: (name) => state[name] = base.getState(name),
-          resolveRef: (name) => refs[name] = base.resolveRef(name),
-        ),
-      );
-    } on NodeLimitExceeded {
-      value = null;
-    }
+    final value = _within(
+      expression,
+      base.copyWith(
+        getState: (name) => state[name] = base.getState(name),
+        resolveRef: (name) => refs[name] = base.resolveRef(name),
+      ),
+    );
     _known[name] = (
       expression: expression,
       value: value,
@@ -91,6 +104,10 @@ final class CalculatedDefaults {
     _current.add(name);
     return value;
   }
+
+  /// The value of [expression] when its variables have the values of [read].
+  Object? valueWith(Object? expression, Object? Function(String name) read) =>
+      _within(expression, context().copyWith(getState: read));
 
   bool _isCurrent(_Known known) {
     final now = context();
@@ -102,24 +119,59 @@ final class CalculatedDefaults {
         );
   }
 
+  /// Calculates what [expression] reads, the furthest first: a long chain of
+  /// defaults must not become a deep recursion.
+  void _settleReads(String name, Object? expression) {
+    if (_settling) return;
+    _settling = true;
+    try {
+      final seen = {name};
+      final open = [(name, expression, false)];
+      while (open.isNotEmpty) {
+        final (next, value, readsAreDone) = open.removeLast();
+        if (readsAreDone) {
+          valueOf(next, value);
+          continue;
+        }
+        if (next != name) open.add((next, value, true));
+        for (final node in expressionsIn(value)) {
+          walkAst(node, (n) {
+            if (n is! StateRefNode || !seen.add(n.name)) return;
+            final read = expressionOf(n.name);
+            if (read != null && !_current.contains(n.name)) {
+              open.add((n.name, read, false));
+            }
+          });
+        }
+      }
+    } finally {
+      _settling = false;
+    }
+  }
+
+  /// A default in [_current] is not in a circle, so the search ends there.
   bool _readsItself(String name, Object? expression) {
     final seen = <String>{};
     final open = [expression];
     while (open.isNotEmpty) {
-      switch (open.removeLast()) {
-        case final Ast node:
-          walkAst(node, (n) {
-            if (n is StateRefNode && seen.add(n.name)) {
-              open.add(expressionOf(n.name));
-            }
-          });
-        case final List<Object?> list:
-          open.addAll(list);
-        case final Map<Object?, Object?> map:
-          open.addAll(map.values);
+      for (final node in expressionsIn(open.removeLast())) {
+        walkAst(node, (n) {
+          if (n is! StateRefNode || !seen.add(n.name)) return;
+          if (!_current.contains(n.name)) {
+            open.add(expressionOf(n.name));
+          }
+        });
       }
     }
     return seen.contains(name);
+  }
+
+  Object? _within(Object? expression, EvaluationContext context) {
+    try {
+      return _calculate(expression, context);
+    } on NodeLimitExceeded {
+      return null;
+    }
   }
 
   Object? _calculate(Object? value, EvaluationContext context) =>

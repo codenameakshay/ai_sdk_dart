@@ -346,7 +346,7 @@ Object? _evaluateCall(
   IsReactiveProp? reactive,
 ) {
   final builtin = builtinFunctions[node.name];
-  if (builtin != null) return builtin.fn(_evaluateArgs(node, ctx));
+  if (builtin != null) return builtin.fn(_builtinArgs(node, ctx));
   if (node.name == 'Each') return _evaluateEach(node.args, ctx, reactive);
   if (_stepNames.contains(node.name)) return _evaluateActionCall(node, ctx);
   final fn = ctx.functions[node.name];
@@ -398,6 +398,32 @@ final Map<String, List<String>> _builtinParams = {
   for (final f in builtinFunctionSpecs) f.name: f.params.keys.toList(),
   for (final s in builtinStepSpecs) s.name: s.params.keys.toList(),
 };
+
+/// The built-ins whose only parameter is a list, with its name.
+final Map<String, String> _listBuiltins = {
+  for (final f in builtinFunctionSpecs)
+    if (f.params.length == 1 && f.params.keys.single != 'number')
+      f.name: f.params.keys.single,
+};
+
+/// A built-in's args. A function of one list also takes its values as separate
+/// arguments: `@Max(\$n - 1, 1)`. lang-core gives 0 for that and reports
+/// nothing, and models write it.
+Map<String, Object?> _builtinArgs(CompNode node, EvaluationContext ctx) {
+  final args = _evaluateArgs(node, ctx);
+  final list = _listBuiltins[node.name];
+  if (list == null || args[list] is List) return args;
+  final first = args[list];
+  if (node.args.length < 2 && !(first is num && list == 'numbers')) return args;
+  return {
+    list: [
+      first,
+      for (final arg in node.args.skip(1))
+        if (evaluate(arg, ctx) case final value)
+          if (value is List) ...value else value,
+    ],
+  };
+}
 
 /// A call's args by name. The parser names them in mappedProps; an AST
 /// from parseExpression alone is named here, by [params] or the built-in's.

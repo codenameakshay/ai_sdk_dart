@@ -128,6 +128,9 @@ model text ──► OpenUiSession.update(text, streaming)
     photos. Here `searchImages` is null by default, and 35 of 100 real answers had empty frames. The prompt can't
     know the services, because a server often builds it. So the renderer leaves the photo out, with any container
     that holds nothing else. An app with a photo search sees no change.
+18. **List functions also take their values as separate arguments:** `@Max($n - 1, 1)`, and the same for `@Min`,
+    `@Sum`, `@Avg`, `@Count`, `@First` and `@Last`. lang-core gives 0 or nothing for that, and reports no error, so
+    a page showed wrong totals. A list as the first argument works as in lang-core.
 
 ## Chat integration
 

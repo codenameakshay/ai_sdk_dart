@@ -37,8 +37,9 @@
   of numbers and the line of a timeline grow with the text.
 - **Fixed: a card in a `Carousel`, a `Grid` or a stretched `Row` overflowed when its content grew**,
   while an answer streamed or after a tap.
-- **Fixed: pickers and menus failed in a page that has its own `material_ui` wrapper**, with "No
-  MaterialLocalizations found". They also open in the language of the page.
+- **Fixed: pickers and menus failed when the wrapper for `material_ui` was only around a page**, and
+  not around the whole app, with "No MaterialLocalizations found". They also open in the language of
+  the page.
 - Fixed: a screen reader read the label of a `RadioGroup`, a `Checkbox` and a `Timer` twice.
 - Fixed: bold text inside italic text, and italic inside bold, showed asterisks.
 - Fixed: a very long Markdown text of `[` froze the page. The label of a link can no longer have a

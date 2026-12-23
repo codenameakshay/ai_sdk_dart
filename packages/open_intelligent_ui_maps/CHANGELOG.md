@@ -9,6 +9,7 @@
 - **Fixed: a map asked for the tiles of the whole world while an answer streamed.** It loads its
   first tiles once the answer is complete and the camera has landed.
 - **Fixed: pins overflowed at large text.**
+- Fixed: a map with places on both sides of the date line failed with "Duplicate keys found".
 - **Fixed: tiles and routes could fail in a browser**, because the requests set a User-Agent, which
   many servers refuse there.
 - Fixed: a screen reader read the pins of a map without their numbers and out of order, and the

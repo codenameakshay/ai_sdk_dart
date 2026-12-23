@@ -56,6 +56,10 @@ export 'streaming/stream_text_types.dart';
 /// call. The approval policy of a tool without `execute` is then ignored,
 /// because the app decides when to run it. Not for the chats of
 /// `ai_sdk_server`, which refuses results that a client adds.
+/// When the same step also waits for an approval, the run goes on after the
+/// answer, and the model reads that the app's call was interrupted. With an
+/// [output] other than text, the result futures fail when the run stops at such
+/// a call.
 Future<StreamTextResult<TOutput>> streamText<TOutput>({
   required LanguageModelV4 model,
   String? instructions,

@@ -165,7 +165,8 @@ class ChatController extends StreamingControllerBase {
   /// not in it: see [streamingContent].
   ///
   /// An answer is one message with its text. Its tool calls are in
-  /// [lastToolCalls].
+  /// [lastToolCalls]. Text that the model wrote before it asked for an approval
+  /// is not in the message.
   List<ModelMessage> get messages =>
       List.unmodifiable(_entries.map((entry) => entry.message));
 
@@ -199,8 +200,8 @@ class ChatController extends StreamingControllerBase {
 
   Object? _error;
 
-  /// What made the last turn fail, or null. The next request, [clearError] and
-  /// [clear] remove it.
+  /// What made the last turn fail, or null. The next request and [clear] remove
+  /// it. So does [clearError], as long as [status] is [ChatStatus.error].
   Object? get error => _error;
 
   /// Live content of the currently-streaming assistant message.

@@ -273,13 +273,14 @@ class ConversationController {
   }
 }
 
-/// A [ChatController] view over a persisted [ConversationController].
+/// Shows a [ConversationController] as a [ChatController], so that the chat
+/// widgets can show a conversation that you can store.
 ///
-/// This adapter lets the existing message list, composer, approval cards and
-/// accessibility behavior render local and remote conversation backends using
-/// the same widgets. It owns the subscription to [conversationController]; the
-/// underlying controller is disposed when [disposeConversationController] is
-/// true.
+/// [sendMessage] and [reload] go to the backend, which has its own agent, so
+/// the agent that you pass is ignored. [append] and [clear] do not change the
+/// conversation: use [ConversationController.restore] to replace it.
+/// [streamingContent] is always empty, because the answer that is under way is
+/// the last of [messages].
 class ConversationChatController extends ChatController {
   /// Shows [conversationController] as a [ChatController]. It disposes that
   /// controller later, unless [disposeConversationController] is false.
@@ -662,6 +663,10 @@ class ConversationChatController extends ChatController {
     _refreshFromSnapshot();
   }
 
+  /// Removes the failed answer and asks the last question again. It does
+  /// nothing while an answer is under way.
+  ///
+  /// When [retryInfo] does not allow it, nothing is sent and [error] says why.
   @override
   Future<void> reload({ToolLoopAgent? agent}) async {
     // A second tap on a retry button must not disturb the running request.

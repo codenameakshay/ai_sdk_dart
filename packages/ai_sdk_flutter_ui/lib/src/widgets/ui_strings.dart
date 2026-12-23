@@ -125,7 +125,9 @@ class AiSdkUiStrings {
   /// What a screen reader says for an image. The media type follows it.
   final String attachedImage;
 
-  /// What a screen reader says for an image that cannot be shown.
+  /// What a screen reader says for an image whose data cannot be used, such as
+  /// broken base64. An image that only fails to decode is still read as
+  /// [attachedImage].
   final String imageFailedToLoad;
 
   /// What a screen reader says before the name of a file.

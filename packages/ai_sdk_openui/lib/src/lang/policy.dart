@@ -490,6 +490,16 @@ final class _Walk {
                 requireStringUrl: requireStringUrl,
               );
             }
+          case BinOpNode(op: '+'):
+            for (final list in _joinedLists(value) ?? const <Object?>[]) {
+              _scanLegacyActions(
+                list,
+                sid,
+                path,
+                component,
+                requireStringUrl: requireStringUrl,
+              );
+            }
           case TernaryNode(:final then, :final otherwise):
             _scanLegacyActions(
               then,
@@ -552,6 +562,7 @@ final class _Walk {
           final value = stateDeclarations[name];
           if (value is Ast &&
               (value is StateRefNode ||
+                  value is BinOpNode ||
                   value is MemberNode ||
                   value is IndexNode)) {
             return _statePathValues(value);
@@ -569,12 +580,38 @@ final class _Walk {
           return _projectStateValues(objects, Js.string(literalIndex.value));
         case ObjNode() || ArrNode():
           return [node];
+        case BinOpNode(op: '+'):
+          return _joinedLists(node);
         default:
           return null;
       }
     } finally {
       _resolvingKnownValues.remove(node);
     }
+  }
+
+  /// The lists known to be in [join], lists joined with `+`; null if none is.
+  /// Reads each `$variable` once: a chain of `$b = $a + $a` doubles each time.
+  List<Object?>? _joinedLists(BinOpNode join) {
+    final lists = <Object?>[];
+    final seen = <String>{};
+    final open = <Object?>[join];
+    while (open.isNotEmpty) {
+      switch (open.removeLast()) {
+        case BinOpNode(op: '+', :final left, :final right):
+          open.addAll([right, left]);
+        case TernaryNode(:final then, :final otherwise):
+          open.addAll([otherwise, then]);
+        case StateRefNode(:final name):
+          if (seen.add(name)) open.add(stateDeclarations[name]);
+        case final Ast side:
+          lists.addAll(_statePathValues(side) ?? const []);
+        case final value:
+          lists.add(value);
+      }
+    }
+    lists.retainWhere((value) => value is List || value is ArrNode);
+    return lists.isEmpty ? null : lists;
   }
 
   List<Object?>? _projectStateValues(List<Object?>? objects, String key) {
@@ -640,6 +677,7 @@ final class _Walk {
   bool _mayBeString(Object? value) {
     if (value is String) return true;
     if (value is! Ast) return false;
+    if (value is BinOpNode) return true;
     final knownValues = _statePathValues(value);
     return knownValues == null || knownValues.any((known) => known is String);
   }

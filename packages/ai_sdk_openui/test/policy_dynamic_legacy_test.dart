@@ -58,6 +58,30 @@ void main() {
     r'$step = {type: "open_url", url: "https://example.com"}'
         '\n'
         r'root = Col([Button("Go", {steps: [$step]})])',
+    // Lists joined with +.
+    r'root = Col([Button("Go", {steps: [] + [{type: "open_url", url: "https://example.com"}]})])',
+    r'$url = "https://example.com"'
+        '\n'
+        r'root = Col([Button("Go", Action([] + [{type: "open_url", url: $url}]))])',
+    r'root = Col(@Each([{type: "open_url", url: "https://example.com"}] + [], "it", Button("Go", it)))',
+    r'$url = "https://example.com"'
+        '\n'
+        r'root = Col(@Each($rows + [{action: {type: "open_url", url: $url}}], "it", Button("Go", it.action)))'
+        '\n'
+        r'$rows = []',
+    r'$all = $first + $rest'
+        '\n'
+        r'$first = []'
+        '\n'
+        r'$rest = [{type: "open_url", url: "https://example.com"}]'
+        '\n'
+        r'root = Col([Button("Go", {steps: $all})])',
+    r'$on = true'
+        '\n'
+        r'root = Col([Button("Go", Action(($on ? [{type: "open_url", url: "https://example.com"}] : []) + []))])',
+    r'root = Col([Button("Go", {steps: query.rows + [{type: "open_url", url: "https://example.com"}]})])'
+        '\n'
+        r'query = Query("rows", {}, {rows: []})',
   ]) {
     test('statically known legacy action obeys allow list: $source', () async {
       final session = OpenUiSession(intelligentUi)
@@ -102,6 +126,21 @@ void main() {
     expect(report.ok, isTrue);
     expect(report.issues, isEmpty);
   });
+
+  // Each list has twice the items of the one before.
+  for (final action in [r'{steps: $a60}', r'Action($a60)']) {
+    test('a chain of joined lists in $action is validated in no time', () {
+      final report = intelligentUi.validate(
+        [
+          'root = Button("Go", $action)',
+          r'$a0 = [{type: "open_url", url: "https://example.com"}]',
+          for (var i = 1; i <= 60; i++) '\$a$i = \$a${i - 1} + \$a${i - 1}',
+        ].join('\n'),
+        policy: const ValidationPolicy(allowedActions: {}),
+      );
+      expect(report.issues.map((i) => i.code), contains('action-not-allowed'));
+    });
+  }
 
   test('cyclic plan-step member validation terminates', () {
     const source =

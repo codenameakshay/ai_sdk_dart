@@ -5,6 +5,8 @@ import 'package:flutter/cupertino.dart'
         InheritedCupertinoTheme;
 import 'package:flutter/foundation.dart' show SynchronousFuture;
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart'
+    show ContainerRenderObjectMixin, StackParentData;
 
 /// Builds [builder] with what widgets of `package:flutter/material.dart` need
 /// above them, and adds only what is missing.
@@ -18,11 +20,20 @@ import 'package:flutter/material.dart';
 ///
 /// open_intelligent_ui_core has a copy, so change both.
 class MaterialHost extends StatelessWidget {
-  const MaterialHost({super.key, this.material = true, required this.builder});
+  const MaterialHost({
+    super.key,
+    this.material = true,
+    this.cupertino = false,
+    required this.builder,
+  });
 
   /// Whether a missing [Material] is added. False for what goes in an overlay
   /// or a route, which has none in any app and brings its own.
   final bool material;
+
+  /// Whether a missing [CupertinoLocalizations] also adds localizations, for
+  /// widgets that read them on Apple platforms.
+  final bool cupertino;
 
   /// Must use the context it gets: this widget's own has nothing added.
   final WidgetBuilder builder;
@@ -35,10 +46,16 @@ class MaterialHost extends StatelessWidget {
         LookupBoundary.findAncestorWidgetOfExactType<Material>(context) == null;
     final addLocalizations =
         Localizations.of<MaterialLocalizations>(
-          context,
-          MaterialLocalizations,
-        ) ==
-        null;
+              context,
+              MaterialLocalizations,
+            ) ==
+            null ||
+        (cupertino &&
+            Localizations.of<CupertinoLocalizations>(
+                  context,
+                  CupertinoLocalizations,
+                ) ==
+                null);
     // The old MaterialApp, CupertinoApp and Theme all provide this one.
     final addTheme =
         context.getInheritedWidgetOfExactType<InheritedCupertinoTheme>() ==
@@ -79,16 +96,19 @@ class MaterialHost extends StatelessWidget {
 
 /// Puts the localizations into the routes that the widgets below open, such as
 /// menus and dialogs: Flutter wraps those in each [InheritedTheme] it finds.
-/// It wraps the text magnifier too, which needs no localizations and has to be
-/// a direct child of the overlay, so only a route gets them.
+/// Overlays and stacks take Positioned children directly (magnifiers, drag
+/// proxies), where inserting Localizations' Semantics widget breaks parent data.
 class _CarriedLocalizations extends InheritedTheme {
   const _CarriedLocalizations({required super.child});
 
   @override
-  Widget wrap(BuildContext context, Widget child) =>
-      ModalRoute.of(context) == null
-      ? child
-      : MaterialHost(material: false, builder: (_) => child);
+  Widget wrap(BuildContext context, Widget child) {
+    final parent = context.findAncestorRenderObjectOfType<RenderObject>();
+    return parent == null ||
+            parent is ContainerRenderObjectMixin<RenderBox, StackParentData>
+        ? child
+        : MaterialHost(material: false, builder: (_) => child);
+  }
 
   @override
   bool updateShouldNotify(_CarriedLocalizations old) => false;
@@ -100,29 +120,47 @@ class _CarriedLocalizations extends InheritedTheme {
 Widget _localized(BuildContext context, Widget child) {
   final app = context.findAncestorWidgetOfExactType<Localizations>();
   Object? loaded(Type type) => Localizations.of<Object>(context, type);
-  return Localizations(
-    locale: Localizations.maybeLocaleOf(context) ?? const Locale('en', 'US'),
-    delegates: [
-      for (final LocalizationsDelegate<dynamic> delegate
-          in app?.delegates ?? const [])
-        if (delegate.type != WidgetsLocalizations)
-          if (loaded(delegate.type) case final value?)
-            _Loaded<Object>(delegate.type, value),
-      _Loaded<WidgetsLocalizations>(
-        WidgetsLocalizations,
-        Localizations.of<WidgetsLocalizations>(context, WidgetsLocalizations) ??
-            const DefaultWidgetsLocalizations(),
-      ),
+  final seen = <Type>{WidgetsLocalizations};
+  final delegates = <LocalizationsDelegate<dynamic>>[];
+  for (final LocalizationsDelegate<dynamic> delegate
+      in app?.delegates ?? const []) {
+    final type = delegate.type;
+    if (seen.contains(type)) continue;
+    final value = loaded(type);
+    if (value != null) {
+      seen.add(type);
+      delegates.add(_Loaded<Object>(type, value));
+    }
+  }
+  delegates.add(
+    _Loaded<WidgetsLocalizations>(
+      WidgetsLocalizations,
+      Localizations.of<WidgetsLocalizations>(context, WidgetsLocalizations) ??
+          const DefaultWidgetsLocalizations(),
+    ),
+  );
+  if (seen.add(MaterialLocalizations)) {
+    delegates.add(
       const _Loaded<Object>(
         MaterialLocalizations,
         DefaultMaterialLocalizations(),
       ),
-      // Not used when the app has its own: the first of a type wins.
+    );
+  }
+  if (seen.add(CupertinoLocalizations)) {
+    delegates.add(
       const _Loaded<Object>(
         CupertinoLocalizations,
         DefaultCupertinoLocalizations(),
       ),
-    ],
+    );
+  }
+  return Localizations(
+    isApplicationLevel: app?.isApplicationLevel ?? false,
+    locale:
+        Localizations.maybeLocaleOf(context) ??
+        WidgetsBinding.instance.platformDispatcher.locale,
+    delegates: delegates,
     child: Directionality(
       textDirection: Directionality.maybeOf(context) ?? TextDirection.ltr,
       child: child,
@@ -145,7 +183,8 @@ class _Loaded<T> extends LocalizationsDelegate<T> {
   Future<T> load(Locale locale) => SynchronousFuture(value);
 
   @override
-  bool shouldReload(_Loaded<T> old) => type != old.type || value != old.value;
+  bool shouldReload(_Loaded<T> old) =>
+      type != old.type || !identical(value, old.value);
 }
 
 final _fieldMenu = const TextField().contextMenuBuilder!;
@@ -159,6 +198,7 @@ final _areaMenu = const SelectionArea(
 Widget hostedFieldMenu(BuildContext context, EditableTextState state) =>
     MaterialHost(
       material: false,
+      cupertino: true,
       builder: (context) => _fieldMenu(context, state),
     );
 
@@ -166,6 +206,7 @@ Widget hostedFieldMenu(BuildContext context, EditableTextState state) =>
 Widget hostedTextMenu(BuildContext context, EditableTextState state) =>
     MaterialHost(
       material: false,
+      cupertino: true,
       builder: (context) => _textMenu(context, state),
     );
 
@@ -173,5 +214,6 @@ Widget hostedTextMenu(BuildContext context, EditableTextState state) =>
 Widget hostedAreaMenu(BuildContext context, SelectableRegionState state) =>
     MaterialHost(
       material: false,
+      cupertino: true,
       builder: (context) => _areaMenu(context, state),
     );

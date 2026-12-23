@@ -132,6 +132,45 @@ root = Card([DatePicker($due, "Due"), Text($due)])''');
     debugDefaultTargetPlatformOverride = null;
   });
 
+  testWidgets(
+    'the iOS date picker works when the app has MaterialLocalizations only',
+    (tester) async {
+      debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
+      final session = OpenUiSession(intelligentUi);
+      addTearDown(session.dispose);
+      session.update(
+        r'root = Card([DatePicker("2030-05-17", "Due")])',
+        streaming: false,
+      );
+      await tester.pumpWidget(
+        WidgetsApp(
+          color: const Color(0xFF00695C),
+          localizationsDelegates: const [
+            DefaultMaterialLocalizations.delegate,
+            DefaultWidgetsLocalizations.delegate,
+          ],
+          onGenerateRoute: (_) => PageRouteBuilder<void>(
+            pageBuilder: (_, _, _) => SingleChildScrollView(
+              child: OpenUiView(
+                session: session,
+                builders: intelligentUiBuilders,
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pump();
+      await tester.tap(find.text('05/17/2030'));
+      await tester.pumpAndSettle();
+      expect(find.byType(CupertinoDatePicker), findsOneWidget);
+      await tester.tap(find.text('Done'));
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+      expect(find.byType(CupertinoDatePicker), findsNothing);
+      debugDefaultTargetPlatformOverride = null;
+    },
+  );
+
   testWidgets('the date picker of a Material app still takes typed dates', (
     tester,
   ) async {

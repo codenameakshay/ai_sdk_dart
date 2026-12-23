@@ -1707,6 +1707,10 @@ Widget _cupertinoThemed(OpenUiTheme t, Widget child) => OpenUiThemeScope(
             .copyWith(color: t.ink, fontFamily: t.fontFamily),
       ),
     ),
-    child: MaterialHost(material: false, builder: (_) => child),
+    child: MaterialHost(
+      material: false,
+      cupertino: true,
+      builder: (_) => child,
+    ),
   ),
 );

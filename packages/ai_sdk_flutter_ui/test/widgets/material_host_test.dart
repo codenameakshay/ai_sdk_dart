@@ -345,6 +345,159 @@ void main() {
       );
       expect(Material.maybeOf(inside), isNotNull);
     });
+
+    testWidgets(
+      'dragging a ReorderableList item works inside a nested Navigator',
+      (tester) async {
+        await tester.pumpWidget(
+          _bareApp(
+            SizedBox(
+              height: 300,
+              child: Navigator(
+                onGenerateRoute: (_) => PageRouteBuilder<void>(
+                  pageBuilder: (_, _, _) => MaterialHost(
+                    builder: (_) => ReorderableListView(
+                      // ignore: deprecated_member_use
+                      onReorder: (_, _) {},
+                      children: const [
+                        SizedBox(
+                          key: ValueKey('a'),
+                          height: 48,
+                          child: Text('Item A'),
+                        ),
+                        SizedBox(
+                          key: ValueKey('b'),
+                          height: 48,
+                          child: Text('Item B'),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        );
+        final drag = await tester.startGesture(
+          tester.getCenter(find.text('Item A')),
+        );
+        await tester.pump(const Duration(milliseconds: 600));
+        await drag.moveBy(const Offset(0, 60));
+        await tester.pump();
+        await drag.up();
+        await tester.pumpAndSettle();
+        expect(tester.takeException(), isNull);
+      },
+    );
+
+    testWidgets(
+      'opens text menu on iOS when the app has MaterialLocalizations only',
+      (tester) async {
+        debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
+        addTearDown(() => debugDefaultTargetPlatformOverride = null);
+        await tester.pumpWidget(
+          _bareApp(
+            ChatComposer(onSend: (_) {}),
+            delegates: const [_CustomMaterialLocalizationsDelegate()],
+          ),
+        );
+        await tester.enterText(find.byType(TextField), 'Hello');
+        await _openMenu(tester, find.byType(EditableText));
+        final menu = tester.element(find.byType(AdaptiveTextSelectionToolbar));
+        expect(MaterialLocalizations.of(menu).okButtonLabel, 'CUSTOM_OK');
+        expect(tester.takeException(), isNull);
+      },
+    );
+
+    testWidgets(
+      'does not add a semantics container when supplementing app localizations',
+      (tester) async {
+        final handle = tester.ensureSemantics();
+        try {
+          await tester.pumpWidget(
+            _bareApp(MaterialHost(builder: (_) => const Text('Hi'))),
+          );
+          final added = tester.widget<Localizations>(
+            find.descendant(
+              of: find.byType(MaterialHost),
+              matching: find.byType(Localizations),
+            ),
+          );
+          expect(added.isApplicationLevel, isTrue);
+          expect(tester.getSemantics(find.byType(MaterialHost)).label, 'Hi');
+        } finally {
+          handle.dispose();
+        }
+      },
+    );
+
+    testWidgets('deduplicates app delegates of the same type', (tester) async {
+      await tester.pumpWidget(
+        _bareApp(
+          MaterialHost(
+            builder: (context) =>
+                Text(Localizations.of<_Greeting>(context, _Greeting)!.text),
+          ),
+          delegates: const [_GreetingDelegate(), _GreetingDelegate()],
+        ),
+      );
+      await tester.pumpAndSettle();
+      final added = tester.widget<Localizations>(
+        find.descendant(
+          of: find.byType(MaterialHost),
+          matching: find.byType(Localizations),
+        ),
+      );
+      final types = added.delegates.map((d) => d.type).toList();
+      expect(types.toSet().length, types.length);
+      expect(find.text('Hello'), findsOneWidget);
+    });
+
+    testWidgets(
+      'keeps the platform locale when there is no Localizations ancestor',
+      (tester) async {
+        tester.platformDispatcher.localeTestValue = const Locale('de', 'DE');
+        addTearDown(tester.platformDispatcher.clearLocaleTestValue);
+        await tester.pumpWidget(
+          Directionality(
+            textDirection: TextDirection.ltr,
+            child: MaterialHost(builder: (_) => const SizedBox()),
+          ),
+        );
+        expect(
+          tester.platformDispatcher.applicationLocale,
+          const Locale('de', 'DE'),
+        );
+      },
+    );
+
+    testWidgets(
+      'leaves a MaterialApp with subclassed MaterialLocalizations and nested '
+      'Navigator untouched',
+      (tester) async {
+        await tester.pumpWidget(
+          MaterialApp(
+            localizationsDelegates: const [
+              _CustomMaterialLocalizationsDelegate(),
+            ],
+            home: Scaffold(
+              body: Navigator(
+                onGenerateRoute: (_) => PageRouteBuilder<void>(
+                  pageBuilder: (_, _, _) => MaterialHost(
+                    builder: (context) =>
+                        Text(MaterialLocalizations.of(context).okButtonLabel),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        );
+        expect(find.text('CUSTOM_OK'), findsOneWidget);
+        tester
+            .element(find.byType(MaterialHost))
+            .visitChildren((child) => expect(child.widget, isA<Text>()));
+      },
+    );
   });
 
   group('without an old theme', () {
@@ -499,6 +652,41 @@ void main() {
         expect(menus.last, menus.first);
       }, variant: TargetPlatformVariant.all());
     });
+
+    testWidgets('TextField uses SystemContextMenu on iOS when supported', (
+      tester,
+    ) async {
+      debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
+      addTearDown(() => debugDefaultTargetPlatformOverride = null);
+      for (final field in [
+        TextField(controller: TextEditingController(text: 'Hello')),
+        TextField(
+          controller: TextEditingController(text: 'Hello'),
+          contextMenuBuilder: hostedFieldMenu,
+        ),
+      ]) {
+        await tester.pumpWidget(
+          Builder(
+            builder: (context) => MediaQuery(
+              data: MediaQuery.of(
+                context,
+              ).copyWith(supportsShowingSystemContextMenu: true),
+              child: _materialApp(field),
+            ),
+          ),
+        );
+        await tester.tap(find.byType(EditableText));
+        await tester.pump();
+        await tester.longPressAt(
+          tester.getTopLeft(find.byType(EditableText)) + const Offset(10, 10),
+        );
+        await tester.pump();
+        await tester.pump(const Duration(seconds: 1));
+        expect(find.byType(SystemContextMenu), findsOneWidget);
+        expect(find.byType(AdaptiveTextSelectionToolbar), findsNothing);
+        await tester.pumpWidget(const SizedBox());
+      }
+    });
   });
 
   test('every text widget in our packages has a menu that works anywhere', () {
@@ -557,4 +745,26 @@ class _GreetingDelegate extends LocalizationsDelegate<_Greeting> {
 
   @override
   bool shouldReload(_GreetingDelegate old) => false;
+}
+
+class _CustomMaterialLocalizations extends DefaultMaterialLocalizations {
+  const _CustomMaterialLocalizations();
+
+  @override
+  String get okButtonLabel => 'CUSTOM_OK';
+}
+
+class _CustomMaterialLocalizationsDelegate
+    extends LocalizationsDelegate<MaterialLocalizations> {
+  const _CustomMaterialLocalizationsDelegate();
+
+  @override
+  bool isSupported(Locale locale) => true;
+
+  @override
+  Future<MaterialLocalizations> load(Locale locale) =>
+      SynchronousFuture(const _CustomMaterialLocalizations());
+
+  @override
+  bool shouldReload(_CustomMaterialLocalizationsDelegate old) => false;
 }

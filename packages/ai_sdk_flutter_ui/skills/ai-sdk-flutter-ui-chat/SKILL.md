@@ -166,7 +166,7 @@ void main() {
 }
 ```
 
-- Send inside `tester.runAsync` and wait there, before `pumpAndSettle`. Without
-  real time the answer does not arrive, and `pumpAndSettle` times out.
+- Send and wait inside `tester.runAsync`. This works for both kinds of chat.
+  With a `ChatController`, `pumpAndSettle` times out without it.
 - Look for `EditableText`. In a `material_ui` app, `find.byType(TextField)`
   does not find the chat's field, because that is another `TextField` class.

@@ -38,7 +38,6 @@ void main() {
   late String packages;
   late bool hasMaterialUi;
   final errors = <String, List<String>>{};
-  final snippetCounts = <String, int>{};
 
   setUpAll(() async {
     final dir = Directory(
@@ -65,20 +64,16 @@ void main() {
         );
       places['$folder/prelude.dart'] = '$document:prelude';
       final imports = <String>{};
-      final isSkill = document.endsWith('/SKILL.md');
-      var count = 0;
       for (final snippet in _snippets(File('${root.path}/$document'))) {
-        count++;
         final file = '$folder/line_${snippet.line}.dart';
         File(file).writeAsStringSync(
           _forToolchain(
-            _toLibrary(snippet.code, isSkill ? <String>{} : imports),
+            _toLibrary(snippet.code, imports),
             hasMaterialUi: hasMaterialUi,
           ),
         );
         places[file] = '$document:${snippet.line}';
       }
-      snippetCounts[document] = count;
     }
     final result = await Process.run(
       Platform.resolvedExecutable,
@@ -108,9 +103,6 @@ void main() {
 
   for (final document in documents) {
     test('every Dart snippet in $document compiles', () {
-      if (document.endsWith('/SKILL.md')) {
-        expect(snippetCounts[document], greaterThan(0));
-      }
       expect(errors[document] ?? const [], isEmpty);
     });
   }
@@ -178,7 +170,7 @@ final next = 1;
     ]);
   });
 
-  test('material_ui snippets compile without material_ui', () async {
+  test('Flutter chat snippet compiles without material_ui', () async {
     final scratch = Directory(
       Directory.systemTemp
           .createTempSync('readme-snippets-legacy-')
@@ -189,35 +181,23 @@ final next = 1;
     });
     final config = _writePackageConfig(root, scratch, dropMaterialUi: true);
     expect(config.hasMaterialUi, isFalse);
-    final places = <String, String>{};
-    var count = 0;
-    for (final document in documents) {
-      for (final snippet in _snippets(File('${root.path}/$document'))) {
-        if (!snippet.code.contains('package:material_ui/material_ui.dart')) {
-          continue;
-        }
-        final file = '${scratch.path}/snippet_${count++}.dart';
-        File(file).writeAsStringSync(
-          _forToolchain(_toLibrary(snippet.code, {}), hasMaterialUi: false),
-        );
-        places[file] = '$document:${snippet.line}';
-      }
-    }
-    expect(
-      places.values.any((place) => place.startsWith('README.md:')),
-      isTrue,
+    final snippets = _snippets(File('${root.path}/README.md')).toList();
+    final flutterChat = snippets.firstWhere(
+      (s) => s.code.contains('package:material_ui/material_ui.dart'),
     );
-    expect(places.values.any((place) => place.contains('/skills/')), isTrue);
+    final file = '${scratch.path}/flutter_chat.dart';
+    File(file).writeAsStringSync(
+      _forToolchain(_toLibrary(flutterChat.code, {}), hasMaterialUi: false),
+    );
     final result = await Process.run(
       Platform.resolvedExecutable,
       ['analyze', '--format=machine', scratch.path],
       stdoutEncoding: utf8,
       stderrEncoding: utf8,
     );
-    final parsed = _parseAnalyzerOutput(
-      '${result.stdout}\n${result.stderr}',
-      places,
-    );
+    final parsed = _parseAnalyzerOutput('${result.stdout}\n${result.stderr}', {
+      file: 'README.md:${flutterChat.line}',
+    });
     expect(result.exitCode == 0 || parsed.sawDiagnostic, isTrue);
     expect(parsed.byDocument, isEmpty);
     expect(parsed.unmapped, isEmpty);

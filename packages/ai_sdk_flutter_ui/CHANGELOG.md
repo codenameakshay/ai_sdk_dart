@@ -19,7 +19,8 @@
 - Fixed: `ToolCallCard` prints JSON results, errors and refusals. It printed text such as
   "Instance of 'ToolResultOutputJson'".
 - Ships a skill for coding assistants, `ai-sdk-flutter-ui-chat`: where the model and the key
-  live, a chat with a server, and widget tests. Install it with `dart run skills@ get`.
+  live, a chat with a server, and widget tests. Install it with
+  `dart run skills@ get --all --agent claude`, or name another assistant.
 - Docs: a clearer README, and examples with models that are still served.
 - pub.dev page: a clearer description, search topics, and links to this package's folder
   and the issue tracker.

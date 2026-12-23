@@ -359,7 +359,7 @@ All packages are released together. Keep the ones you use on the same version.
 
 ## More
 
-- **With a coding assistant:** run `dart run skills@ get` in your project. It installs the rules that `ai_sdk_dart` and `ai_sdk_flutter_ui` ship for it.
+- **With a coding assistant:** run `dart run skills@ get --all --agent claude` in your project, or name another assistant, such as `cursor`, `codex` or `copilot`. It installs the rules that `ai_sdk_dart`, `ai_sdk_flutter_ui` and your other packages ship for it.
 - **Coming from another package?** [Moving from google_generative_ai](https://github.com/codenameakshay/ai_sdk_dart/blob/main/docs/guides/moving-from-google-generative-ai.md) shows each call before and after. [Choosing a package](https://github.com/codenameakshay/ai_sdk_dart/blob/main/docs/guides/choosing-a-package.md) compares eight Dart AI packages and says when another one fits better.
 - **Upgrade:** [from 2.x to 3.x](https://github.com/codenameakshay/ai_sdk_dart/blob/main/docs/migration/v2-to-v3.md), [from 1.x to 2.0](https://github.com/codenameakshay/ai_sdk_dart/blob/main/docs/migration-2.0.md) (from 1.x, do this one first), and the [releases](https://github.com/codenameakshay/ai_sdk_dart/releases). Each package has its own changelog.
 - **If you know the Vercel AI SDK:** a [feature comparison with v6](https://github.com/codenameakshay/ai_sdk_dart/blob/main/docs/v6-parity-matrix.md) and a [contract comparison with v7](https://github.com/codenameakshay/ai_sdk_dart/blob/main/docs/v3-contract-matrix.md).

@@ -11,6 +11,20 @@ Our widgets work in both kinds of app:
 
 Checked on 23 December 2026 with Flutter 3.50.4, `material_ui` 1.14.0 and `cupertino_ui` 1.1.8.
 
+## Still on 3.3.x
+
+In 3.3.x our widgets use the old library, so an app that uses `material_ui` needs a bridge for its own colors and language. Put it in `MaterialApp.builder`, and read [the page for 3.3.0](https://github.com/codenameakshay/ai_sdk_dart/blob/d647b3ce9e50c58aa688357eeaf3e63a1c9a8643/docs/material-ui.md) for the details.
+
+```dart
+import 'package:material_ui/material_ui.dart';
+
+final app = MaterialApp(
+  builder: (context, child) =>
+      // ignore: deprecated_member_use
+      MaterialUiCompatibilityBridge(child: child!),
+);
+```
+
 ## Lowest versions
 
 | | 3.x | 4.0.0 |

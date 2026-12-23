@@ -1,4 +1,5 @@
 import 'package:ai_sdk_dart/ai_sdk_dart.dart';
+import 'package:ai_sdk_provider/ai_sdk_provider.dart';
 import 'package:flutter/material.dart';
 
 import '../chat_controller.dart';
@@ -322,7 +323,16 @@ class _ChatMessageListState extends State<ChatMessageList> {
     final plainText = message.parts == null ? message.content?.trim() : null;
     final assistantTurn = _assistantTurn(
       context,
-      AssistantMessageView(message: message),
+      AssistantMessageView(
+        message: message,
+        toolResults: [
+          // A result can be in a later message than its call.
+          if (message.parts?.any((p) => p is LanguageModelV4ToolCallPart) ??
+              false)
+            for (final other in widget.controller.messages)
+              ...?other.parts?.whereType<LanguageModelV4ToolResultPart>(),
+        ],
+      ),
     );
     if (plainText != null && plainText.isNotEmpty) {
       return Semantics(

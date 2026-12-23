@@ -1,3 +1,4 @@
+import 'package:ai_sdk_conversation/ai_sdk_conversation.dart';
 import 'package:ai_sdk_dart/ai_sdk_dart.dart';
 import 'package:ai_sdk_dart/test.dart';
 import 'package:ai_sdk_flutter_ui/ai_sdk_flutter_ui.dart';
@@ -177,6 +178,17 @@ void main() {
       'a chat controller',
       (ToolLoopAgent agent) =>
           AiChatScaffold(controller: ChatController(), agent: agent),
+    ),
+    (
+      'a conversation',
+      (ToolLoopAgent agent) => AiChatScaffold.conversation(
+        conversationController: ConversationController(
+          LocalConversationBackend(
+            agent: agent,
+            initial: Conversation(id: 'chat', messages: const []),
+          ),
+        ),
+      ),
     ),
   ]) {
     for (final (button, icon, output) in [

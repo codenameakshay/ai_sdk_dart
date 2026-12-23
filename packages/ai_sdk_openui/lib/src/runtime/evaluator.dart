@@ -479,7 +479,7 @@ Object? evaluate(Ast node, EvaluationContext ctx, [IsReactiveProp? reactive]) {
   final result = _evaluate(node, ctx, reactive);
   // `large > 5 ? pay : refund` must not pick one without its condition.
   return result is ActionPlan && budget != null && budget.misses != misses
-      ? result.stoppedBy(budget.problem!)
+      ? result.stoppedBy(budget.lastProblem!)
       : result;
 }
 
@@ -695,7 +695,7 @@ Object? _evaluateCall(
     partial: false,
     hasDynamicProps: true,
   );
-  if (missing.isNotEmpty) _missingOf[element] = missing;
+  if (missing.isNotEmpty) missingOf[element] = missing;
   if (reactive != null) {
     for (final MapEntry(:key, :value) in props.entries.toList()) {
       if (value is ElementNode) {
@@ -728,10 +728,7 @@ ActionPlan _evaluateAction(
   return plan;
 }
 
-/// The props of an element that reached a limit, and which one: a control
-/// without its action would send its label.
-final Expando<Map<String, String>> _missingOf = Expando();
-Map<String, String> missingProps(ElementNode el) => _missingOf[el] ?? const {};
+Map<String, String> missingProps(ElementNode el) => missingOf[el] ?? const {};
 
 /// What [build] gives for [prop], which is noted in [missing] when a value in
 /// it is missing.
@@ -746,7 +743,7 @@ Object? _noting(
   final own = page.isUsedUp ? page.part() : page;
   final misses = own.misses;
   final value = build(identical(own, page) ? ctx : ctx.copyWith(budget: own));
-  if (own.misses != misses) missing[prop] = own.problem!;
+  if (own.misses != misses) missing[prop] = own.lastProblem!;
   return value;
 }
 
@@ -1119,7 +1116,7 @@ ElementNode evaluateElementProps(
     ),
   );
   final propCtx = ctx.copyWith(reportError: report, trail: trail);
-  final missing = {...?_missingOf[el]};
+  final missing = {...?missingOf[el]};
   final resolved = trail.visit(el, () {
     final out = <String, Object?>{};
     for (final MapEntry(key: prop, :value) in el.props.entries) {
@@ -1152,7 +1149,7 @@ ElementNode evaluateElementProps(
     }
     return out;
   });
-  if (missing.isNotEmpty) _missingOf[resolved] = missing;
+  if (missing.isNotEmpty) missingOf[resolved] = missing;
   return resolved;
 }
 
@@ -1199,7 +1196,7 @@ ElementNode evaluateElement(
   }
   final trail = ctx.trail ?? ElementTrail();
   final propCtx = ctx.trail == null ? ctx.copyWith(trail: trail) : ctx;
-  final missing = {...?_missingOf[el]};
+  final missing = {...?missingOf[el]};
   Object? resolve(String prop, Object? value) {
     try {
       return _noting(
@@ -1223,7 +1220,7 @@ ElementNode evaluateElement(
         key: resolve(key, value),
     },
   );
-  if (missing.isNotEmpty) _missingOf[resolved] = missing;
+  if (missing.isNotEmpty) missingOf[resolved] = missing;
   return resolved;
 }
 

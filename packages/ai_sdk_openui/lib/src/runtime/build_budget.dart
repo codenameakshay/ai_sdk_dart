@@ -41,12 +41,18 @@ final class BuildBudget {
   /// What a part was made from, when it counts there and not in the [_pool].
   final BuildBudget? _whole;
 
-  /// The limits that values of this evaluation have reached.
-  final Set<String> _reached;
+  /// The limits that values of this evaluation have reached, each with the
+  /// message of its first value.
+  final Map<String, String> _reached;
 
   /// What this evaluation could not build; null when it built everything.
   String? get problem => _problem;
   String? _problem;
+
+  /// Why the last value is missing: the reason of the value that was just
+  /// evaluated, when [misses] has grown.
+  String? get lastProblem => _lastProblem;
+  String? _lastProblem;
 
   /// How many values it could not build.
   int get misses => _misses;
@@ -95,6 +101,7 @@ final class BuildBudget {
     _misses++;
     _isKnown = _isKnown || _problem == null;
     _problem ??= problem;
+    _lastProblem = problem;
   }
 
   /// Whether [problem] is reported where it was found, not here.
@@ -106,9 +113,11 @@ final class BuildBudget {
   /// row. The budget itself, '', is mostly used up by what has an error.
   bool reach(String key, String message) {
     _misses++;
-    _problem ??= message;
-    if (key.isEmpty && _reached.isNotEmpty) return false;
-    return _reached.add(key);
+    final isFirst = !_reached.containsKey(key);
+    final hadOther = _reached.isNotEmpty;
+    _lastProblem = _reached[key] ??= message;
+    _problem ??= _lastProblem;
+    return isFirst && !(key.isEmpty && hadOther);
   }
 }
 

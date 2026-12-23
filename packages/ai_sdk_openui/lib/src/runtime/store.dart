@@ -45,6 +45,9 @@ final class Store {
 
   bool has(String name) => _state.containsKey(name);
 
+  /// Whether [name] still has [value], its declared default.
+  bool isAt(String name, Object? value) => _sameValue(_state[name], value);
+
   /// How much [name] holds, and how much all the others do.
   ({int own, int others}) sizes(String name) {
     var others = 0;

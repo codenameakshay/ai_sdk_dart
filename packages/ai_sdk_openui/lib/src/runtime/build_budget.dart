@@ -1,3 +1,5 @@
+import 'dart:math' show min;
+
 import '../lang/ast.dart';
 
 /// The longest text that `+` or a function builds.
@@ -15,31 +17,77 @@ final class TextTooLong implements Exception {
 /// characters each. A short program can build thousands of long texts, or
 /// run loops inside loops, that each stay below their own limit.
 final class BuildBudget {
-  /// A table of 10,000 rows with 12 texts each needs a quarter of it.
-  BuildBudget([this._left = page]);
+  BuildBudget([int left = page]) : this._(left, _Pool(), {});
+  BuildBudget._(this._left, this._pool, this._reached, [this._isPart = false]);
 
-  /// The budget of a page.
+  /// The budget of a page. A table of 10,000 rows with 12 texts each needs a
+  /// quarter of it.
   static const page = 60000000;
 
   int get left => _left;
   int _left;
 
+  /// What all the [part]s of this budget share.
+  final _Pool _pool;
+  final bool _isPart;
+
   /// The limits that values of this evaluation have reached.
-  final Set<String> _reached = {};
+  final Set<String> _reached;
 
   /// What this evaluation could not build; null when it built everything.
   String? get problem => _problem;
   String? _problem;
 
-  /// Whether [size] more is within the budget.
-  bool spend(int size) => (_left -= size) >= 0;
+  /// How many values it could not build.
+  int get misses => _misses;
+  int _misses = 0;
 
-  /// Notes [message]. True for the first value that reaches the limit [key],
-  /// so that a list reports it once and not for each row.
+  bool get isUsedUp => _left < 0;
+
+  /// A budget for one value, so that small ones are complete also when this one
+  /// is used up. All parts share a second budget: with it, a page costs at most
+  /// twice as much. With [quiet], what a part reaches is not reported.
+  BuildBudget part({bool quiet = false}) => BuildBudget._(
+    // The last two thirds are only for small values.
+    _pool.left > 2 * page ~/ 3
+        ? _pool.left - 2 * page ~/ 3
+        : min(_pool.left, 2000),
+    _pool,
+    quiet ? {} : _reached,
+    true,
+  );
+
+  /// Whether [size] more is within the budget.
+  bool spend(int size) {
+    if (_isPart) _pool.left -= size;
+    return (_left -= size) >= 0;
+  }
+
+  /// Notes that a value is missing because of [problem], which is reported
+  /// where it was found.
+  void miss(String problem) {
+    _misses++;
+    _isKnown = _isKnown || _problem == null;
+    _problem ??= problem;
+  }
+
+  /// Whether [problem] is reported where it was found, not here.
+  bool get isKnown => _isKnown;
+  bool _isKnown = false;
+
+  /// Notes that a value is missing, and why. True for the first one that
+  /// reaches the limit [key], so that a list reports it once and not for each
+  /// row. The budget itself, '', is mostly used up by what has an error.
   bool reach(String key, String message) {
+    _misses++;
     _problem ??= message;
+    if (key.isEmpty && _reached.isNotEmpty) return false;
     return _reached.add(key);
   }
+}
+
+final class _Pool {
+  int left = BuildBudget.page;
 }
 
 /// What a text of [length] counts as next to the items of a list.

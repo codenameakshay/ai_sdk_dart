@@ -42,8 +42,13 @@ final class _TooLarge implements Exception {
     this.problem =
         'defaults that read each other add more than '
         '${CalculatedDefaults.maxAdded} items',
+    this.isKnown = false,
   ]);
+  _TooLarge.of(BuildBudget budget) : this(budget.problem!, budget.isKnown);
   final String problem;
+
+  /// Whether the problem is that of another default or statement it reads.
+  final bool isKnown;
 }
 
 typedef _Known = ({
@@ -53,6 +58,7 @@ typedef _Known = ({
   Map<String, Object?> refs,
   int size,
   String? problem,
+  bool isKnown,
 });
 
 /// The values of `$variables` whose declared default is an expression.
@@ -142,12 +148,16 @@ final class CalculatedDefaults {
     );
     Object? value;
     String? problem;
+    var isKnown = false;
     try {
       value = readsDefault
           ? _bounded(expression, reading, most)
           : _within(expression, reading);
     } on _TooLarge catch (e) {
-      problem = e.problem;
+      isKnown = e.isKnown;
+      problem = isKnown
+          ? e.problem
+          : 'The default of $name is too large: ${e.problem}';
     }
     _keepSize(value);
     final now = (
@@ -158,6 +168,7 @@ final class CalculatedDefaults {
       // One that is too large leaves no room for others.
       size: problem == null ? _sizeOf(value) : most,
       problem: problem,
+      isKnown: isKnown,
     );
     _known[name] = now;
     return _use(name, now, readsDefault: readsDefault);
@@ -174,14 +185,19 @@ final class CalculatedDefaults {
   }
 
   /// A variable that has no value because its default is too large, and why.
+  /// Those that read it have none either.
   (String, String)? get tooLarge {
-    for (final MapEntry(key: name, value: known) in _known.entries) {
-      if (known.problem case final problem? when expressionOf(name) != null) {
-        return (name, problem);
-      }
+    for (final name in _known.keys) {
+      final problem = problemOf(name);
+      if (problem != null && !_known[name]!.isKnown) return (name, problem);
     }
     return null;
   }
+
+  /// Why variable [name] has no value, when a limit is the reason. A value
+  /// that something else sets has no problem.
+  String? problemOf(String name) =>
+      expressionOf(name) == null ? null : _known[name]?.problem;
 
   /// The value of [expression] when its variables have the values of [read],
   /// which come from [state].
@@ -328,23 +344,25 @@ final class CalculatedDefaults {
         expression,
         context.copyWith(nodes: own ? NodeBudget(most) : nodes, budget: budget),
       );
-      if (budget.problem case final problem?) throw _TooLarge(problem);
+      if (budget.problem != null) throw _TooLarge.of(budget);
       _sizeOf(value, most);
       return value;
     } on NodeLimitExceeded {
-      if (own) throw const _TooLarge();
-      return null;
+      throw own ? const _TooLarge() : _overNodes(nodes.max);
     }
   }
+
+  static _TooLarge _overNodes(int max) =>
+      _TooLarge('it builds more than $max components');
 
   Object? _within(Object? expression, EvaluationContext context) {
     final budget = BuildBudget(_left);
     try {
       final value = _calculate(expression, context.copyWith(budget: budget));
-      if (budget.problem case final problem?) throw _TooLarge(problem);
+      if (budget.problem != null) throw _TooLarge.of(budget);
       return value;
-    } on NodeLimitExceeded {
-      return null;
+    } on NodeLimitExceeded catch (e) {
+      throw _overNodes(e.max);
     } finally {
       _left = budget.left;
     }

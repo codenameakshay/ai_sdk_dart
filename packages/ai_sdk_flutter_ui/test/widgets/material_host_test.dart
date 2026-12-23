@@ -325,6 +325,39 @@ void main() {
       expect(find.text('Hello'), findsOneWidget);
     });
 
+    testWidgets('an open dialog follows a change of the app\'s language', (
+      tester,
+    ) async {
+      Widget greeting(BuildContext context) => Text(
+        '${Localizations.of<_Greeting>(context, _Greeting)!.text} '
+        '${Localizations.localeOf(context)} ${Directionality.of(context).name}',
+      );
+      Widget app(String language) => _bareApp(
+        locale: Locale(language),
+        delegates: const [_GreetingDelegate(), _DirectionDelegate()],
+        MaterialHost(
+          // A host in a host, as an answer in a chat.
+          builder: (_) => MaterialHost(
+            builder: (context) => TextButton(
+              onPressed: () => showDialog<void>(
+                context: context,
+                builder: (_) => Dialog(child: Builder(builder: greeting)),
+              ),
+              child: const Text('Open'),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpWidget(app('de'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Open'));
+      await tester.pumpAndSettle();
+      expect(find.text('Hallo de ltr'), findsOneWidget);
+      await tester.pumpWidget(app('ar'));
+      await tester.pumpAndSettle();
+      expect(find.text('Hello ar rtl'), findsOneWidget);
+    });
+
     testWidgets('stops adding localizations once the app has them', (
       tester,
     ) async {
@@ -928,6 +961,31 @@ class _GreetingDelegate extends LocalizationsDelegate<_Greeting> {
 
   @override
   bool shouldReload(_GreetingDelegate old) => false;
+}
+
+/// Arabic runs from right to left.
+class _DirectionDelegate extends LocalizationsDelegate<WidgetsLocalizations> {
+  const _DirectionDelegate();
+
+  @override
+  bool isSupported(Locale locale) => true;
+
+  @override
+  Future<WidgetsLocalizations> load(Locale locale) => SynchronousFuture(
+    locale.languageCode == 'ar'
+        ? const _RightToLeft()
+        : const DefaultWidgetsLocalizations(),
+  );
+
+  @override
+  bool shouldReload(_DirectionDelegate old) => false;
+}
+
+class _RightToLeft extends DefaultWidgetsLocalizations {
+  const _RightToLeft();
+
+  @override
+  TextDirection get textDirection => TextDirection.rtl;
 }
 
 class _CustomMaterialLocalizations extends DefaultMaterialLocalizations {

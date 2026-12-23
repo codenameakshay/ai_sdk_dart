@@ -153,31 +153,46 @@ class _CarriedLocalizations extends InheritedTheme {
   bool updateShouldNotify(_CarriedLocalizations old) => false;
 }
 
-/// Puts around a widget the localizations that the page at [context] has, with
+/// Puts around a widget the localizations that the page at [page] has, with
 /// English Material and Cupertino ones for those it lacks. They are read now, so
-/// that a route can use them after the page is gone. Not
-/// Localizations.override: that loads the app's delegates again, shows nothing
-/// until they are ready, and resets the text direction.
-Widget Function(Widget child) _localizer(BuildContext context) {
-  final app = context.findAncestorWidgetOfExactType<Localizations>();
-  Object? loaded(Type type) => Localizations.of<Object>(context, type);
+/// that a route can use them after the page is gone. A page in the app's own
+/// language only adds what the route lacks, so an open route still follows a
+/// change of that language.
+Widget Function(Widget child) _localizer(BuildContext page) {
+  final overlay = Overlay.maybeOf(page, rootOverlay: true)?.context;
+  if (overlay == null ||
+      Localizations.maybeLocaleOf(overlay) !=
+          Localizations.maybeLocaleOf(page)) {
+    return _localizations(page);
+  }
+  final ofPage = _delegates(page);
+  return (child) =>
+      Builder(builder: (route) => _localizations(route, ofPage)(child));
+}
+
+/// Not Localizations.override: that loads the app's delegates again, shows
+/// nothing until they are ready, and resets the text direction.
+Widget Function(Widget child) _localizations(
+  BuildContext context, [
+  List<LocalizationsDelegate<dynamic>> missing = const [],
+]) {
   // As the app's, or it would add a semantics node.
-  final isApplicationLevel = app?.isApplicationLevel ?? false;
+  final isApplicationLevel =
+      context
+          .findAncestorWidgetOfExactType<Localizations>()
+          ?.isApplicationLevel ??
+      false;
   final locale =
       Localizations.maybeLocaleOf(context) ??
       WidgetsBinding.instance.platformDispatcher.locale;
   final direction = Directionality.maybeOf(context) ?? TextDirection.ltr;
-  // The first of a type wins, so the last two only fill gaps.
+  // The first of a type wins, so the others only fill gaps.
   final delegates = [
-    for (final LocalizationsDelegate<dynamic> delegate
-        in app?.delegates ?? const [])
-      if (delegate.type != WidgetsLocalizations)
-        if (loaded(delegate.type) case final value?)
-          _Loaded<Object>(delegate.type, value),
-    _Loaded<WidgetsLocalizations>(
+    ..._delegates(context),
+    ...missing,
+    const _Loaded<WidgetsLocalizations>(
       WidgetsLocalizations,
-      Localizations.of<WidgetsLocalizations>(context, WidgetsLocalizations) ??
-          const DefaultWidgetsLocalizations(),
+      DefaultWidgetsLocalizations(),
     ),
     const _Loaded<Object>(
       MaterialLocalizations,
@@ -194,6 +209,21 @@ Widget Function(Widget child) _localizer(BuildContext context) {
     delegates: delegates,
     child: Directionality(textDirection: direction, child: child),
   );
+}
+
+/// The localizations that [context] has now.
+List<LocalizationsDelegate<dynamic>> _delegates(BuildContext context) {
+  final app = context.findAncestorWidgetOfExactType<Localizations>();
+  return [
+    for (final LocalizationsDelegate<dynamic> delegate
+        in app?.delegates ?? const [])
+      if (delegate.type != WidgetsLocalizations)
+        if (Localizations.of<Object>(context, delegate.type) case final value?)
+          _Loaded<Object>(delegate.type, value),
+    if (Localizations.of<WidgetsLocalizations>(context, WidgetsLocalizations)
+        case final value?)
+      _Loaded<WidgetsLocalizations>(WidgetsLocalizations, value),
+  ];
 }
 
 /// Localizations that are loaded already.

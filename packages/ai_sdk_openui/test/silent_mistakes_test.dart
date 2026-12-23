@@ -104,6 +104,28 @@ void main() {
       expect(intelligentUi.parse(program).warnings, isEmpty);
     });
 
+    test('is not reported when a limit left a statement out', () {
+      final deep = '${'[' * 600}Input(\$a, "Name")${']' * 600}';
+      final twice = [
+        for (var i = 0; i < 30; i++) 'b$i = [b${i + 1}, b${i + 1}]',
+        'b30 = 1',
+      ].join('\n');
+      for (final (what, program) in [
+        // `$a` is written in the part that is not there.
+        ('a control', 'root = Col([Text("" + \$a + a), c])\na = 2\nc = $deep'),
+        ('the statement', 'root = Col([Text("" + \$a), a])\na = $deep'),
+        ('a repeated one', 'root = Col([Text("" + \$b0), b0])\n$twice'),
+        ('another one', 'root = Col([Text("" + \$a + a), b0])\na = 2\n$twice'),
+      ]) {
+        final codes = [
+          for (final issue in intelligentUi.validate(program).issues)
+            issue.code,
+        ];
+        expect(codes, contains('too-many-nodes'), reason: what);
+        expect(codes, isNot(contains('undeclared-state')), reason: what);
+      }
+    });
+
     test('is not a bound name', () {
       const program = 'root = Col([Text("" + \$a), Text("" + a)])\na = 2';
       expect(_codes(program, bound: {r'$a'}), isEmpty);

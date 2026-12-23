@@ -1423,6 +1423,9 @@ List<ParseIssue> _warnings(Map<String, Statement> stmtMap, _Ctx ctx) {
       }
     });
   }
+  // A limit left something out: that is the mistake to report, and the text of
+  // a statement that nests too deep is not known, so it can write any name.
+  if (ctx.leftOut.isNotEmpty) return warnings;
   // It can be in a list or a record, or be named by a statement: `f = $name`.
   final followed = <String>{};
   for (var i = 0; i < bindings.length; i++) {

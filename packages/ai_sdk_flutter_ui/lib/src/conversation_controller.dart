@@ -662,10 +662,9 @@ class LocalConversationBackend
         ConversationRetryBackend,
         ConversationMessageEditBackend {
   LocalConversationBackend({
-    required ToolLoopAgent agent,
+    required this._agent,
     required Conversation initial,
-  }) : _agent = agent,
-       _conversation = initial;
+  }) : _conversation = initial;
 
   final ToolLoopAgent _agent;
   Conversation _conversation;
@@ -1736,10 +1735,9 @@ class LocalConversationBackend
 class RemoteConversationBackend
     implements ConversationBackend, ConversationRetryBackend {
   RemoteConversationBackend({
-    required RemoteConversationTransport transport,
+    required this._transport,
     required Conversation initial,
-  }) : _transport = transport,
-       _conversation = initial;
+  }) : _conversation = initial;
 
   final RemoteConversationTransport _transport;
   Conversation _conversation;

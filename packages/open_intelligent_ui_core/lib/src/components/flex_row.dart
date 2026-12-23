@@ -121,18 +121,13 @@ class RenderFlexRow extends RenderBox
         ContainerRenderObjectMixin<RenderBox, _FlexRowData>,
         RenderBoxContainerDefaultsMixin<RenderBox, _FlexRowData> {
   RenderFlexRow({
-    required double gap,
-    required FlexJustify justify,
-    required FlexAlign align,
-    bool wrap = false,
-    int? childrenPerLine,
-    required TextDirection textDirection,
-  }) : _gap = gap,
-       _justify = justify,
-       _align = align,
-       _wrap = wrap,
-       _childrenPerLine = childrenPerLine,
-       _textDirection = textDirection;
+    required this._gap,
+    required this._justify,
+    required this._align,
+    this._wrap = false,
+    this._childrenPerLine,
+    required this._textDirection,
+  });
 
   TextDirection _textDirection;
   set textDirection(TextDirection v) {

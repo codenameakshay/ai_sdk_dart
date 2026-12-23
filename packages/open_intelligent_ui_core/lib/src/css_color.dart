@@ -569,9 +569,8 @@ final class CssGradient extends Gradient {
     required this.repeating,
     this.angle,
     this.corner = Offset.zero,
-    _Radial? radial,
-  }) : _radial = radial,
-       super(colors: [for (final s in _stops) s.color]);
+    this._radial,
+  }) : super(colors: [for (final s in _stops) s.color]);
 
   final List<_Stop> _stops;
   final bool repeating;

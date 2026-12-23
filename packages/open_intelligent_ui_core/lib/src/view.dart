@@ -525,14 +525,11 @@ class _OpenUiElementViewState extends State<OpenUiElementView> {
 final class OpenUiNode {
   OpenUiNode._({
     required this.element,
-    required OpenUiSession session,
-    required void Function(ActionEvent) emit,
-    required BuildContext context,
+    required this._session,
+    required this._emit,
+    required this._context,
     required String id,
-  }) : _session = session,
-       _emit = emit,
-       _context = context,
-       _nodeId = id;
+  }) : _nodeId = id;
 
   final OpenUiElement element;
   final OpenUiSession _session;

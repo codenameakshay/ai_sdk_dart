@@ -309,22 +309,15 @@ class RenderIuiTable extends RenderBox
         ContainerRenderObjectMixin<RenderBox, _CellParentData>,
         RenderBoxContainerDefaultsMixin<RenderBox, _CellParentData> {
   RenderIuiTable({
-    required int columns,
-    required double availableWidth,
-    required double horizontalPadding,
-    required int? hoveredRow,
-    required Color header,
-    required Color hover,
-    required Color line,
-    required TextDirection textDirection,
-  }) : _columns = columns,
-       _availableWidth = availableWidth,
-       _horizontalPadding = horizontalPadding,
-       _hoveredRow = hoveredRow,
-       _header = header,
-       _hover = hover,
-       _line = line,
-       _textDirection = textDirection;
+    required this._columns,
+    required this._availableWidth,
+    required this._horizontalPadding,
+    required this._hoveredRow,
+    required this._header,
+    required this._hover,
+    required this._line,
+    required this._textDirection,
+  });
 
   TextDirection _textDirection;
   set textDirection(TextDirection v) {

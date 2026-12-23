@@ -180,10 +180,10 @@ final class OpenUiTheme extends ThemeExtension<OpenUiTheme> {
     required this.glassRingHover,
     required this.shadow,
     required this.shadowSmall,
-    Color? onTone,
-    Color? checkInk,
-    Color? chevron,
-    List<BoxShadow>? floatShadow,
+    this._onTone,
+    this._checkInk,
+    this._chevron,
+    this._floatShadow,
     this.inkOnLight = const Color(0xFF0D0D0D),
     this.inkOnDark = const Color(0xFFFFFFFF),
     this.radii = const OpenUiRadii(),
@@ -191,13 +191,8 @@ final class OpenUiTheme extends ThemeExtension<OpenUiTheme> {
     this.typography = const OpenUiTypography(),
     this.components = const {},
     this.fontFamily,
-    String? monoFontFamily,
-  }) : faint = faint ?? muted,
-       _onTone = onTone,
-       _checkInk = checkInk,
-       _chevron = chevron,
-       _floatShadow = floatShadow,
-       _monoFontFamily = monoFontFamily;
+    this._monoFontFamily,
+  }) : faint = faint ?? muted;
 
   final Brightness brightness;
   final Color canvas;

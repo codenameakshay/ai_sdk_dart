@@ -81,27 +81,34 @@ void main() {
     '@ToAssistant("Help", {type: "open_url", url: "https://example.com"})',
     'Action([@ToAssistant("Help", {type: "open_url", url: "https://example.com"})])',
   ]) {
-    test('passive assistant context is not an action: $expression', () async {
-      final source = 'root = Col([Button("Go", $expression)])';
-      final session = OpenUiSession(intelligentUi)
-        ..update(source, streaming: false);
-      addTearDown(session.dispose);
-      final events = <ActionEvent>[];
-      await session.run(
-        session.root!.props.elements('children').single.props.action('action'),
-        label: 'Go',
-        emit: events.add,
-      );
-      expect(events, hasLength(1));
-      expect(events.single.type, ActionEvent.continueConversation);
-      expect(events.single.params, {'context': payload});
-      final report = intelligentUi.validate(
-        source,
-        policy: const ValidationPolicy(allowedActions: {'ToAssistant'}),
-      );
-      expect(report.issues.map((i) => i.toJson()), isEmpty);
-      expect(report.ok, isTrue);
-    });
+    test(
+      'assistant context does not run, but is refused: $expression',
+      () async {
+        final source = 'root = Col([Button("Go", $expression)])';
+        final session = OpenUiSession(intelligentUi)
+          ..update(source, streaming: false);
+        addTearDown(session.dispose);
+        final events = <ActionEvent>[];
+        await session.run(
+          session.root!.props
+              .elements('children')
+              .single
+              .props
+              .action('action'),
+          label: 'Go',
+          emit: events.add,
+        );
+        expect(events, hasLength(1));
+        expect(events.single.type, ActionEvent.continueConversation);
+        expect(events.single.params, {'context': payload});
+        final report = intelligentUi.validate(
+          source,
+          policy: const ValidationPolicy(allowedActions: {'ToAssistant'}),
+        );
+        // `.steps[0].context` of the same call would give it to a control.
+        expect(report.issues.single.code, 'action-not-allowed');
+      },
+    );
   }
 
   test('state action scanning does not count passive payload twice', () {
@@ -146,7 +153,7 @@ void main() {
     );
   });
 
-  test('nested legacy plan is passive step data', () async {
+  test('nested legacy plan does not run, but is refused', () async {
     const source =
         'root = Col([Button("Go", {steps: [{steps: '
         '[{type: "open_url", url: "https://example.com"}]}]})])';
@@ -164,8 +171,7 @@ void main() {
       source,
       policy: const ValidationPolicy(allowedActions: {}),
     );
-    expect(report.ok, isTrue);
-    expect(report.issues, isEmpty);
+    expect(report.issues.single.code, 'action-not-allowed');
   });
 
   test('legacy action AST honors last duplicate type key', () async {

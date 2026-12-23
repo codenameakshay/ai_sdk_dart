@@ -55,6 +55,49 @@ What a validator reads from the spec:
 | `unknownComponents` | `"drop"` (default) or `"fail"` | `unknown-component` is a warning or an error |
 | `allowedActions` | names of built-in steps and library actions | `action-not-allowed` |
 
+### Allowed actions
+
+With `allowedActions`, two things in a program are an `action-not-allowed` error.
+
+**A call** of a built-in step or a library action that is not in the list, wherever it stands: `@OpenUrl(...)`, `@Pay(...)`.
+
+**A `type` field** that names a step, or can. A control also runs an action that is written as data, such as
+`{type: "open_url", url: "..."}`. Data can reach a control in many ways, so it does not matter where the object stands
+or what the program does with it. There are two such types: `open_url` is `OpenUrl`, and `continue_conversation` is
+`ToAssistant`. When both are in the list, the rule does not apply.
+
+A `type` field is:
+
+- the entry `type` of an object. When an object has the key twice, the last one counts;
+- the argument for a param named `type` of a component, a function or an action;
+- the argument after the `setField` param of a function, as in `@Update(list, "id", 1, "type", value)`, when `setField` is
+  the text `"type"`. When `setField` is not a literal, the field itself counts as computed.
+
+What a Query or Mutation sends to its tool (`tool`, `args`, `refresh`) is not checked. The defaults of a Query are.
+
+The value of the field decides:
+
+1. A string: an error when it is the type of a step that is not in the list. Any other string is fine, so data such as
+   `{type: "hotel"}` is not affected.
+2. A number, true, false or null: fine.
+3. Anything else is computed, a list or an object included. It is an error unless the program cannot make the name of a
+   step. Both names have an underscore, and no operator and no function of the language makes one. So the program cannot
+   when neither of these is true:
+   - its text has a `_` or a `\u` escape, anywhere;
+   - it calls `ToAssistant`, `OpenUrl` or a library action, and it can read the fields of that action: its text has the
+     word `steps`, or it has a computed key. A computed key is an index that is not a literal (`rows[$i]`), or an argument
+     that is not a literal for a param whose name ends in `field` or `key`, in any case.
+
+So `{type: $filter}` is fine in most programs, and an error in one that has an underscore somewhere.
+
+**What a validator cannot see.** It reads only the program. It does not see an action that arrives later: from a Query or
+a Mutation, a bound record, saved state, or a function of the library. It also does not report a control without an
+action, or with an object without a `type`: both send the label of the control to the assistant. The Dart
+`OpenUiSession` checks every step again when it runs, with the same list, and refuses what is not in it. Give it the same
+policy. Another client needs a check of its own at that place.
+
+The list is about actions. A component that opens a link itself, such as `Link` or `Markdown`, does not need `OpenUrl`.
+
 ## 3. Bound-only values
 
 A program reads host data through bound records (`BoundRecord('order', json)` is `$order`). A value
@@ -141,7 +184,7 @@ version. A minor version can add codes; treat an unknown code with `"severity": 
 - `message` is for people. It is not part of the contract and the vectors do not state it.
 - `statementId` is the statement the issue is in, when there is one.
 - `component` is the component or call the issue is about. For `action-not-allowed` it is the
-  component whose prop holds the action.
+  component whose prop holds the action or the object.
 - `path` is omitted when empty. It starts at the statement: `/<param>` and then `/<field>` or
   `/<index>` for each step into an object or list. A component written as its own statement starts a
   new path, and its `statementId` names that statement.
@@ -166,7 +209,7 @@ version. A minor version can add codes; treat an unknown code with `"severity": 
 | `too-many-nodes` | error | over `maxNodes` |
 | `too-deep` | error | over `maxDepth`; reported once |
 | `string-too-long` | error | over `maxStringLength` |
-| `action-not-allowed` | error | a step or action outside `allowedActions` |
+| `action-not-allowed` | error | a step or action outside `allowedActions`, or a `type` field that can name one (section 2) |
 
 ## 6. Conformance vectors
 

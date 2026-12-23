@@ -104,14 +104,16 @@ class FlexRow extends MultiChildRenderObjectWidget {
   );
 
   @override
-  void updateRenderObject(BuildContext context, RenderFlexRow renderObject) =>
-      renderObject
-        ..gap = gap
-        ..justify = justify
-        ..align = align
-        ..wrap = wrap
-        ..childrenPerLine = childrenPerLine
-        ..textDirection = Directionality.maybeOf(context) ?? TextDirection.ltr;
+  void updateRenderObject(BuildContext context, RenderFlexRow renderObject) {
+    renderObject
+      ..gap = gap
+      ..justify = justify
+      ..align = align
+      ..wrap = wrap
+      ..childrenPerLine = childrenPerLine
+      ..textDirection = Directionality.maybeOf(context) ?? TextDirection.ltr
+      .._childrenRebuilt();
+  }
 }
 
 class _FlexRowData extends ContainerBoxParentData<RenderBox> {
@@ -177,6 +179,14 @@ class RenderFlexRow extends RenderBox
     if (v == _childrenPerLine) return;
     _childrenPerLine = v;
     markNeedsLayout();
+  }
+
+  /// A stretched child has a fixed size, so Flutter does not tell this row when
+  /// the content of the child changes. It would overflow the old height.
+  void _childrenRebuilt() {
+    if (_children.any((c) => _alignOf(c) == FlexAlign.stretch)) {
+      markNeedsLayout();
+    }
   }
 
   @override

@@ -90,6 +90,12 @@ out, and the app would say so.
 | Refused answers in all | 26 | 20 |
 | Most tries for one answer | 16 | 5 |
 
+These numbers are for the last recording. We replaced two earlier ones from the same day.
+In the first, our instructions held an example for each kind of page, and the models
+repeated its prices. In the second, one question for each model never got a good answer,
+so Claude had 20 answers and Gemini 24, and we found faults on pages that the script had
+passed. We then fixed the packages, made the script stricter and recorded everything again.
+
 Claude needed the 16 tries for the page after "Approve" on the first plan. It kept
 adding buttons that the app has no answer for, such as "Plan another weekend in
 Porto". A page may repeat at most four words in a row from the instructions, apart

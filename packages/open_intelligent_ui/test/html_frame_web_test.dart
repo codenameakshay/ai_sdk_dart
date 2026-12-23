@@ -4,7 +4,9 @@ library;
 
 import 'dart:async';
 import 'dart:js_interop';
+import 'dart:ui_web' as ui_web;
 
+import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:open_intelligent_ui_web/src/html_document.dart';
@@ -37,6 +39,22 @@ web.HTMLIFrameElement _frame(String name) {
     ..srcdoc = '<script>parent.postMessage("test:$name","*")</script>'.toJS;
   addTearDown(() => frame.remove());
   return frame;
+}
+
+/// The elements of the platform views, which a widget test cannot create.
+class _Views implements ui_web.PlatformViewRegistry {
+  final created = <int, web.HTMLIFrameElement>{};
+
+  @override
+  Object getViewById(int viewId) =>
+      created.putIfAbsent(viewId, web.HTMLIFrameElement.new);
+
+  @override
+  bool registerViewFactory(
+    String viewType,
+    Function viewFactory, {
+    bool isVisible = true,
+  }) => true;
 }
 
 void main() {
@@ -87,5 +105,39 @@ void main() {
         youTubeHost(id: id, title: title);
     expect(Widget.canUpdate(player('a'), player('b')), isFalse);
     expect(Widget.canUpdate(player('a'), player('a', title: 'New')), isTrue);
+  });
+
+  testWidgets('the YouTube frame follows a title that is still streaming', (
+    tester,
+  ) async {
+    final views = _Views();
+    ui_web.debugOverridePlatformViewRegistry(views);
+    addTearDown(() => ui_web.debugOverridePlatformViewRegistry(null));
+    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+      SystemChannels.platform_views,
+      (_) async => null,
+    );
+    addTearDown(
+      () => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+        SystemChannels.platform_views,
+        null,
+      ),
+    );
+    Future<void> player(String title) async {
+      await tester.pumpWidget(
+        Directionality(
+          textDirection: TextDirection.ltr,
+          child: youTubeHost(id: 'aaaaaaaaaaa', title: title),
+        ),
+      );
+      await tester.pump();
+    }
+
+    await player('Big');
+    final frame = views.created.values.single;
+    expect(frame.title, 'Big');
+    await player('Big Buck Bunny');
+    expect(views.created, hasLength(1));
+    expect(frame.title, 'Big Buck Bunny');
   });
 }

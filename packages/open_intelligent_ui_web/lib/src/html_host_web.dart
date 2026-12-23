@@ -34,27 +34,48 @@ Widget youTubeHost({
   required String id,
   required String title,
   String? referrer,
-}) => HtmlElementView.fromTagName(
-  // The element is configured once, so another video needs another element.
-  key: ValueKey(id),
-  tagName: 'iframe',
-  onElementCreated: (element) {
-    final frame = element as web.HTMLIFrameElement
-      ..src = 'https://www.youtube-nocookie.com/embed/$id'
-      ..title = title
-      ..allow =
-          'accelerometer; encrypted-media; gyroscope; picture-in-picture; fullscreen'
-      ..referrerPolicy = 'strict-origin-when-cross-origin';
-    frame.setAttribute(
-      'sandbox',
-      'allow-scripts allow-same-origin allow-presentation allow-popups',
-    );
-    frame.style
-      ..border = '0'
-      ..width = '100%'
-      ..height = '100%';
-  },
-);
+}) => _YouTubeFrame(key: ValueKey(id), id: id, title: title);
+
+/// The iframe is configured once, so another video needs another key. The title
+/// can still grow while the answer streams.
+class _YouTubeFrame extends StatefulWidget {
+  const _YouTubeFrame({super.key, required this.id, required this.title});
+  final String id;
+  final String title;
+  @override
+  State<_YouTubeFrame> createState() => _YouTubeFrameState();
+}
+
+class _YouTubeFrameState extends State<_YouTubeFrame> {
+  web.HTMLIFrameElement? _frame;
+
+  @override
+  void didUpdateWidget(_YouTubeFrame old) {
+    super.didUpdateWidget(old);
+    _frame?.title = widget.title;
+  }
+
+  @override
+  Widget build(BuildContext context) => HtmlElementView.fromTagName(
+    tagName: 'iframe',
+    onElementCreated: (element) {
+      final frame = _frame = element as web.HTMLIFrameElement
+        ..src = 'https://www.youtube-nocookie.com/embed/${widget.id}'
+        ..title = widget.title
+        ..allow =
+            'accelerometer; encrypted-media; gyroscope; picture-in-picture; fullscreen'
+        ..referrerPolicy = 'strict-origin-when-cross-origin';
+      frame.setAttribute(
+        'sandbox',
+        'allow-scripts allow-same-origin allow-presentation allow-popups',
+      );
+      frame.style
+        ..border = '0'
+        ..width = '100%'
+        ..height = '100%';
+    },
+  );
+}
 
 class _WebFrame extends StatefulWidget {
   const _WebFrame({required this.document, required this.onHeight});

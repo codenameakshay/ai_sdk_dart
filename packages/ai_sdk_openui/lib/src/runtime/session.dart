@@ -523,7 +523,7 @@ final class OpenUiSession {
     final declarations = {...?_result?.stateDeclarations}
       ..removeWhere((k, _) => _bound.containsKey(k));
     final key =
-        '${Js.stringify(declarations)}::$_initialStateKey::$restoredStateKey';
+        '${Js.stringify(declarations, argsOnce: true)}::$_initialStateKey::$restoredStateKey';
     if (key != _storeKey) {
       _initializing = true;
       try {

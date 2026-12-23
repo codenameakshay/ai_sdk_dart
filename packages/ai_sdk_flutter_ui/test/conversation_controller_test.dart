@@ -3476,11 +3476,8 @@ void main() {
   });
 
   test('updateMessage is false without an edit-capable backend', () async {
-    final remote = RemoteConversationBackend(
-      transport: RemoteConversationTransport(
-        endpoint: Uri.parse('http://127.0.0.1:1/chat'),
-      ),
-      initial: Conversation(
+    final backend = _NoRetryBackend(
+      Conversation(
         id: 'chat-1',
         messages: [
           ConversationMessage(
@@ -3491,7 +3488,7 @@ void main() {
         ],
       ),
     );
-    final chat = ConversationChatController(ConversationController(remote));
+    final chat = ConversationChatController(ConversationController(backend));
     addTearDown(chat.dispose);
 
     expect(

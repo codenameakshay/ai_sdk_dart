@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:ai_sdk_conversation/ai_sdk_conversation.dart';
+import 'package:ai_sdk_dart/ai_sdk_dart.dart';
 import 'package:ai_sdk_flutter_ui/ai_sdk_flutter_ui.dart';
 import 'package:ai_sdk_remote/ai_sdk_remote.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -97,6 +98,9 @@ class _Request {
   }
 
   void fail(Object error) => _response.completeError(error);
+
+  void refuse(int status) =>
+      _response.complete(http.StreamedResponse(const Stream.empty(), status));
 }
 
 ConversationMessage _user(String id, String text) => ConversationMessage(
@@ -311,6 +315,223 @@ void main() {
       await chat.stop();
       expect(chat.status, ChatStatus.ready);
       expect(texts(), ['Hello']);
+    });
+  });
+
+  group('a retry', () {
+    ConversationRetryAvailability availability() => chat.retryInfo.availability;
+
+    test('asks again after a stop, without the partial answer', () async {
+      open();
+      unawaited(chat.sendText('Hello'));
+      final first = await request(1);
+      expect(chat.retryInfo.isAvailable, isFalse);
+      first.start(_answer('a', 'Hi').sublist(0, 3));
+      await until(ChatStatus.streaming);
+      expect(chat.retryInfo.isAvailable, isFalse);
+      await chat.stop();
+      expect(chat.retryInfo.isAvailable, isTrue);
+
+      unawaited(chat.reload());
+      final second = await request(2);
+      expect(second.messages, ['user: Hello']);
+      expect(texts(), ['Hello']);
+      expect(chat.status, ChatStatus.submitted);
+      second.finish(_answer('b', 'Hi there.'));
+      await until(ChatStatus.ready);
+      expect(texts(), ['Hello', 'Hi there.']);
+      expect(availability(), ConversationRetryAvailability.noFailedTurn);
+    });
+
+    test('is offered for a question that was stopped unanswered', () async {
+      open();
+      unawaited(chat.sendText('Hello'));
+      await request(1);
+      await chat.stop();
+      expect(chat.retryInfo.isAvailable, isTrue);
+    });
+
+    test('keeps the error of a server that refuses again', () async {
+      open();
+      unawaited(chat.sendText('Hello'));
+      (await request(1)).refuse(401);
+      await until(ChatStatus.error);
+      expect(chat.retryInfo.isAvailable, isTrue);
+
+      unawaited(chat.reload());
+      final second = await request(2);
+      expect(chat.error, isNull);
+      second.refuse(401);
+      await until(ChatStatus.error);
+      expect('${chat.error}', contains('401'));
+      await pumpUntil(() => false, tries: 20);
+      expect(server.requests, hasLength(2));
+      expect(texts(), ['Hello']);
+      expect(chat.retryInfo.isAvailable, isTrue);
+    });
+
+    test('that is tapped twice sends one request', () async {
+      open();
+      unawaited(chat.sendText('Hello'));
+      (await request(1)).fail(http.ClientException('offline'));
+      await until(ChatStatus.error);
+      unawaited(chat.reload());
+      unawaited(chat.reload());
+      final second = await request(2);
+      unawaited(chat.reload());
+      await pumpUntil(() => false, tries: 10);
+      expect(server.requests, hasLength(2));
+      expect(chat.error, isNull);
+      second.finish(_answer('a', 'Hi.'));
+      await until(ChatStatus.ready);
+      expect(texts(), ['Hello', 'Hi.']);
+    });
+
+    test('is refused for a turn that called a tool', () async {
+      open();
+      unawaited(chat.sendText('Book it'));
+      (await request(1)).start([
+        ..._question('a', 'c').sublist(0, 2),
+        {'type': 'text-start', 'id': 't'},
+      ]);
+      await until(ChatStatus.streaming);
+      await chat.stop();
+      expect(availability(), ConversationRetryAvailability.unsafe);
+      await expectLater(
+        backend.retryLastTurn(),
+        throwsA(isA<RetryUnsafeError>()),
+      );
+      expect(server.requests, hasLength(1));
+    });
+
+    test('is refused while an approval waits, and for a full answer', () {
+      open([_user('u', 'Delete it'), _waiting('a', 'c')]);
+      expect(availability(), ConversationRetryAvailability.pendingApproval);
+      open([
+        _user('u', 'Hello'),
+        ConversationMessage(
+          id: 'a',
+          role: ConversationRole.assistant,
+          parts: [TextPart(id: 't', text: 'Hi.')],
+        ),
+      ]);
+      expect(availability(), ConversationRetryAvailability.noFailedTurn);
+      open();
+      expect(availability(), ConversationRetryAvailability.noFailedTurn);
+    });
+  });
+
+  group('an edit', () {
+    ConversationMessage thinkingAnswer() => ConversationMessage(
+      id: 'a',
+      role: ConversationRole.assistant,
+      parts: [
+        ReasoningPart(
+          id: 'r',
+          text: 'Hmm.',
+          providerOptions: const {
+            'anthropic': {'signature': 'thought'},
+          },
+        ),
+        TextPart(
+          id: 't',
+          text: 'slider = 1',
+          providerOptions: const {
+            'aiSdkServer': {'signature': 'for slider = 1'},
+          },
+        ),
+        TextPart(
+          id: 't2',
+          text: 'Unchanged.',
+          providerOptions: const {
+            'aiSdkServer': {'signature': 'for Unchanged.'},
+          },
+        ),
+      ],
+    );
+
+    ModelMessage text(String value) =>
+        ModelMessage(role: ModelMessageRole.assistant, content: value);
+
+    test('of an answer is kept and sent without the old signature', () async {
+      open([_user('u', 'Hello'), thinkingAnswer()]);
+      final answer = thinkingAnswer();
+      final slider = answer.parts[1] as TextPart;
+      await backend.updateMessage(
+        ConversationMessage(
+          id: answer.id,
+          role: answer.role,
+          parts: [...answer.parts]
+            ..[1] = TextPart(
+              id: slider.id,
+              text: 'slider = 2',
+              providerOptions: slider.providerOptions,
+            ),
+        ),
+      );
+
+      unawaited(chat.sendText('Next'));
+      final sent = await request(1);
+      final parts = (sent.body['messages'] as List)[1]['parts'] as List;
+      expect(parts, [
+        {
+          'type': 'reasoning',
+          'text': 'Hmm.',
+          'providerMetadata': {
+            'anthropic': {'signature': 'thought'},
+          },
+        },
+        {'type': 'text', 'text': 'slider = 2'},
+        {
+          'type': 'text',
+          'text': 'Unchanged.',
+          'providerMetadata': {
+            'aiSdkServer': {'signature': 'for Unchanged.'},
+          },
+        },
+      ]);
+    });
+
+    test('of an older answer survives the running stream', () async {
+      open([_user('u', 'Hello'), thinkingAnswer()]);
+      unawaited(chat.sendText('Next'));
+      final sent = await request(1);
+      sent.start(_answer('b', 'Hi').sublist(0, 3));
+      await until(ChatStatus.streaming);
+      expect(chat.updateMessage('a', text('slider = 3')), isTrue);
+      expect(chat.error, isNull);
+      sent.finish(_answer('b', 'Hi').sublist(3));
+      await until(ChatStatus.ready);
+      expect(
+        backend.conversation.messages[1].parts.whereType<TextPart>().first.text,
+        'slider = 3',
+      );
+    });
+
+    test('of a message that streams or is unknown throws', () async {
+      open();
+      unawaited(chat.sendText('Hello'));
+      (await request(1)).start(_answer('a', 'Hi').sublist(0, 3));
+      await until(ChatStatus.streaming);
+      final live = backend.conversation.messages.last;
+      await expectLater(backend.updateMessage(live), throwsStateError);
+      await expectLater(
+        backend.updateMessage(_user('unknown', 'x')),
+        throwsArgumentError,
+      );
+      await backend.dispose();
+      await expectLater(backend.updateMessage(live), throwsStateError);
+      await expectLater(backend.retryLastTurn(), throwsStateError);
+    });
+
+    test('does not change a conversation that is restored after it', () async {
+      open([_user('u', 'Hello'), thinkingAnswer()]);
+      final stored = ConversationCodec.encode(backend.conversation);
+      final restoring = chat.conversationController.restore(stored);
+      await backend.updateMessage(_user('u', 'Edited'));
+      await restoring;
+      await pumpUntil(() => texts().first == 'Hello');
+      expect(texts().first, 'Hello');
     });
   });
 }

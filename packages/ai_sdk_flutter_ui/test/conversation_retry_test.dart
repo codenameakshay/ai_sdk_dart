@@ -298,7 +298,7 @@ void main() {
   });
 
   test(
-    'remote retry reports unsupported without contacting the transport',
+    'remote retry without a question does not contact the transport',
     () async {
       final backend = RemoteConversationBackend(
         transport: RemoteConversationTransport(
@@ -308,11 +308,11 @@ void main() {
       );
       expect(
         backend.retryInfo.availability,
-        ConversationRetryAvailability.unsupported,
+        ConversationRetryAvailability.noFailedTurn,
       );
       await expectLater(
         backend.retryLastTurn(),
-        throwsA(isA<RetryUnsupportedError>()),
+        throwsA(isA<RetryUnsafeError>()),
       );
       await backend.dispose();
     },

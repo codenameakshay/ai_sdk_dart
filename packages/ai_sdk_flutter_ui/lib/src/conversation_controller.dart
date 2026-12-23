@@ -544,7 +544,8 @@ class ConversationChatController extends ChatController {
 
   @override
   Future<void> reload({ToolLoopAgent? agent}) async {
-    if (isDisposed) return;
+    // A second tap on a retry button must not disturb the running request.
+    if (isDisposed || isLoading) return;
     final generation = ++_operationGeneration;
     _sending = true;
     _awaitingBackendSnapshot = true;
@@ -725,14 +726,7 @@ class LocalConversationBackend
       );
     }
     final assistant = pair.$2;
-    final hasUnsafePart = assistant.parts.any(
-      (part) =>
-          part is ToolCallPart ||
-          part is ToolResultPart ||
-          part is ApprovalPart ||
-          part is UnknownPart,
-    );
-    if (hasUnsafePart) {
+    if (assistant.parts.any(_mayHaveActed)) {
       throw RetryUnsafeError(
         'This turn may have executed a tool or provider action and cannot be retried safely. Send a new request or recover the turn explicitly.',
       );
@@ -1789,7 +1783,10 @@ class LocalConversationBackend
 
 /// Adapter for a server-owned conversation stream.
 class RemoteConversationBackend
-    implements ConversationBackend, ConversationRetryBackend {
+    implements
+        ConversationBackend,
+        ConversationRetryBackend,
+        ConversationMessageEditBackend {
   RemoteConversationBackend({
     required RemoteConversationTransport transport,
     required Conversation initial,
@@ -1810,24 +1807,98 @@ class RemoteConversationBackend
   /// open stream does not know them, so each of its snapshots gets them.
   final _answers = <String, ApprovalPart>{};
 
+  /// Messages that were edited since the last request started, by id. Its stream
+  /// does not know them either.
+  final _edits = <String, ConversationMessage>{};
+
   @override
   Conversation get conversation => _conversation;
   @override
   Stream<Conversation> get changes => _changes.stream;
 
+  /// Whether [retryLastTurn] can ask the last question again.
+  ///
+  /// It can when that question has no answer, or one that failed or was stopped
+  /// and shows no tool call. The server may still have started a tool that this
+  /// client never saw, when the connection broke just before the call arrived.
+  /// So a tool that must not run twice needs an approval, or a check of its own.
   @override
-  ConversationRetryInfo get retryInfo => const ConversationRetryInfo(
-    ConversationRetryAvailability.unsupported,
-    reason:
-        'Remote retry requires an explicit server idempotency and assistant identity contract.',
-  );
+  ConversationRetryInfo get retryInfo {
+    final question = _conversation.messages.lastIndexWhere(
+      (message) => message.role == ConversationRole.user,
+    );
+    final answers = _conversation.messages.skip(question + 1);
+    final answer = answers.lastOrNull;
+    final hasEnded = switch (answer?.status) {
+      ConversationMessageStatus.failed ||
+      ConversationMessageStatus.interrupted => true,
+      ConversationMessageStatus.streaming || null => _cancellation == null,
+      _ => false,
+    };
+    if (question < 0 || !hasEnded) {
+      return answer?.status == ConversationMessageStatus.pendingApproval
+          ? _pendingApprovalRetryInfo
+          : _noFailedTurnRetryInfo;
+    }
+    return answers.expand((message) => message.parts).any(_mayHaveActed)
+        ? _unsafeRetryInfo
+        : const ConversationRetryInfo(ConversationRetryAvailability.available);
+  }
 
+  /// Removes the partial answer and sends the last question again.
+  ///
+  /// Throws a [RetryUnsafeError] when [retryInfo] does not allow it.
   @override
-  Future<void> retryLastTurn() => Future.error(
-    RetryUnsupportedError(
-      'Remote retry is unavailable until the transport establishes an explicit server idempotency and assistant identity contract.',
-    ),
-  );
+  Future<void> retryLastTurn() async {
+    if (_disposed) throw StateError('Conversation backend is disposed');
+    final info = retryInfo;
+    if (!info.isAvailable) throw RetryUnsafeError(info.reason!);
+    final interruption = interrupt();
+    final epoch = _epoch;
+    await interruption;
+    if (_disposed || epoch != _epoch) return;
+    final question = _conversation.messages.lastIndexWhere(
+      (message) => message.role == ConversationRole.user,
+    );
+    _conversation = Conversation(
+      id: _conversation.id,
+      messages: _conversation.messages.sublist(0, question + 1),
+      metadata: _conversation.metadata,
+      extra: _conversation.extra,
+    );
+    _changes.add(_conversation);
+    await _request();
+  }
+
+  /// Replaces a message in this copy of the conversation. The next request
+  /// sends it.
+  ///
+  /// The server signs the parts of an answer. A text part whose text changes
+  /// loses its provider data, because the server would refuse the old signature.
+  ///
+  /// Throws an [ArgumentError] when no message has the id, and a [StateError]
+  /// while that message streams.
+  @override
+  Future<void> updateMessage(ConversationMessage message) async {
+    if (_disposed) throw StateError('Conversation backend is disposed');
+    final current = _conversation.messages
+        .where((stored) => stored.id == message.id)
+        .firstOrNull;
+    if (current == null) {
+      throw ArgumentError.value(
+        message.id,
+        'message.id',
+        'No message has this id',
+      );
+    }
+    if (_cancellation != null &&
+        identical(current, _currentAssistant(_conversation))) {
+      throw StateError('Cannot edit a message while it streams');
+    }
+    _edits[message.id] = _withoutOldSignatures(message, current);
+    _conversation = _withEdits(_conversation);
+    _changes.add(_conversation);
+  }
 
   @override
   Future<void> send(String text) async {
@@ -1858,6 +1929,7 @@ class RemoteConversationBackend
     final cancellation = RemoteCancellationToken();
     _cancellation = cancellation;
     _answers.clear();
+    _edits.clear();
     final ended = Completer<void>();
     final request = _openRequest = ended.future;
     try {
@@ -1912,6 +1984,7 @@ class RemoteConversationBackend
     if (_disposed || epoch != _epoch) return;
     _conversation = ConversationCodec.decode(encoded);
     _answers.clear();
+    _edits.clear();
     _changes.add(_conversation);
   }
 
@@ -1950,7 +2023,7 @@ class RemoteConversationBackend
 
   void _accept(Conversation value) {
     if (_disposed) return;
-    _conversation = _withAnswers(value);
+    _conversation = _withAnswers(_withEdits(value));
     _changes.add(_conversation);
   }
 
@@ -1960,6 +2033,45 @@ class RemoteConversationBackend
       (_currentAssistant(conversation)?.parts ?? const [])
           .whereType<ApprovalPart>()
           .where((part) => part.status == ApprovalStatus.pending);
+
+  Conversation _withEdits(Conversation value) => _edits.isEmpty
+      ? value
+      : Conversation(
+          id: value.id,
+          messages: [
+            for (final message in value.messages) _edits[message.id] ?? message,
+          ],
+          metadata: value.metadata,
+          extra: value.extra,
+        );
+
+  static ConversationMessage _withoutOldSignatures(
+    ConversationMessage edited,
+    ConversationMessage stored,
+  ) {
+    final texts = {
+      for (final part in stored.parts.whereType<TextPart>()) part.id: part.text,
+    };
+    return ConversationMessage(
+      id: edited.id,
+      role: edited.role,
+      status: edited.status,
+      metadata: edited.metadata,
+      extra: edited.extra,
+      parts: [
+        for (final part in edited.parts)
+          if (part is TextPart && part.text != texts[part.id])
+            TextPart(
+              id: part.id,
+              text: part.text,
+              metadata: part.metadata,
+              extra: part.extra,
+            )
+          else
+            part,
+      ],
+    );
+  }
 
   /// Puts [_answers] into [value], except where the server has settled the
   /// approval itself.
@@ -2646,35 +2758,35 @@ Object? _freezeJsonValue(Object? value) => switch (value) {
   return null;
 }
 
+bool _mayHaveActed(ConversationPart part) =>
+    part is ToolCallPart ||
+    part is ToolResultPart ||
+    part is ApprovalPart ||
+    part is UnknownPart;
+
+const _pendingApprovalRetryInfo = ConversationRetryInfo(
+  ConversationRetryAvailability.pendingApproval,
+  reason: 'Respond to the pending tool approval to continue.',
+);
+const _noFailedTurnRetryInfo = ConversationRetryInfo(
+  ConversationRetryAvailability.noFailedTurn,
+  reason: 'There is no failed assistant turn to retry.',
+);
+const _unsafeRetryInfo = ConversationRetryInfo(
+  ConversationRetryAvailability.unsafe,
+  reason:
+      'This turn may have executed a tool or provider action and cannot be retried safely.',
+);
+
 ConversationRetryInfo _retryInfoForConversation(Conversation value) {
   final pair = _retryPair(value);
   if (pair == null) {
     final pending = value.messages.any(
       (message) => message.status == ConversationMessageStatus.pendingApproval,
     );
-    return pending
-        ? const ConversationRetryInfo(
-            ConversationRetryAvailability.pendingApproval,
-            reason: 'Respond to the pending tool approval to continue.',
-          )
-        : const ConversationRetryInfo(
-            ConversationRetryAvailability.noFailedTurn,
-            reason: 'There is no failed assistant turn to retry.',
-          );
+    return pending ? _pendingApprovalRetryInfo : _noFailedTurnRetryInfo;
   }
-  if (pair.$2.parts.any(
-    (part) =>
-        part is ToolCallPart ||
-        part is ToolResultPart ||
-        part is ApprovalPart ||
-        part is UnknownPart,
-  )) {
-    return const ConversationRetryInfo(
-      ConversationRetryAvailability.unsafe,
-      reason:
-          'This turn may have executed a tool or provider action and cannot be retried safely.',
-    );
-  }
+  if (pair.$2.parts.any(_mayHaveActed)) return _unsafeRetryInfo;
   return const ConversationRetryInfo(ConversationRetryAvailability.available);
 }
 

@@ -206,6 +206,22 @@ void main() {
       expect(box, paints..rrect());
     });
 
+    testWidgets('a theme with no chart colors bursts in the default ones', (
+      tester,
+    ) async {
+      await pumpProgram(
+        tester,
+        _win,
+        theme: OpenUiTheme.light.copyWith(chart: const []),
+      );
+      await tester.tap(find.text('Win'));
+      await tester.pump();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 600));
+      expect(tester.takeException(), isNull);
+      expect(tester.renderObject<RenderBox>(_confetti), paints..rrect());
+    });
+
     testWidgets('already true on first build does not burst', (tester) async {
       await pumpProgram(tester, _win.replaceFirst('false', 'true'));
       await tester.pump(const Duration(milliseconds: 100));

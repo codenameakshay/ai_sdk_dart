@@ -148,6 +148,36 @@ void main() {
       expect(row.getMaxIntrinsicHeight(400), 40);
     });
 
+    testWidgets('the intrinsic height counts children the row has squeezed', (
+      tester,
+    ) async {
+      await _pump(
+        tester,
+        FlexRow(children: [_square(_a, 300), _square(_b, 300)]),
+      );
+      final row = _render(tester);
+      expect(row.size.height, 200);
+      expect(row.getMinIntrinsicHeight(400), 200);
+      expect(row.getMaxIntrinsicHeight(400), 200);
+    });
+
+    testWidgets('the intrinsic height counts every wrapped line', (
+      tester,
+    ) async {
+      await _pump(
+        tester,
+        FlexRow(
+          wrap: true,
+          gap: 10,
+          children: [_box(_a, 300, 20), _box(_b, 300, 40)],
+        ),
+      );
+      final row = _render(tester);
+      expect(row.size.height, 70);
+      expect(row.getMinIntrinsicHeight(400), 70);
+      expect(row.getMaxIntrinsicHeight(400), 70);
+    });
+
     testWidgets('an IntrinsicWidth parent sizes the row to its children', (
       tester,
     ) async {

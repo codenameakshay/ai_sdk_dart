@@ -9,6 +9,9 @@ import 'html_document.dart';
 /// Whether this platform can show a web view.
 bool get canHostWebPages => WebViewPlatform.instance != null;
 
+/// How a page in [htmlPageHost] reports its height.
+const heightReport = HeightReport.channel;
+
 /// A model-written page: JavaScript on, every navigation after the first
 /// load blocked, and one channel that only reports the content height.
 Widget htmlPageHost({
@@ -98,7 +101,10 @@ class _NativeYouTubeState extends State<_NativeYouTube> {
       NavigationDelegate(
         onNavigationRequest: (request) {
           final uri = Uri.tryParse(request.url);
-          return uri != null && uri.scheme == 'https' && isYouTubeHost(uri.host)
+          final allowed = request.isMainFrame
+              ? isYouTubePageHost
+              : isYouTubeHost;
+          return uri != null && uri.scheme == 'https' && allowed(uri.host)
               ? NavigationDecision.navigate
               : NavigationDecision.prevent;
         },

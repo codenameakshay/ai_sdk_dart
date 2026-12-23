@@ -121,8 +121,8 @@ class _FakeDelegate extends PlatformNavigationDelegate {
   @override
   Future<void> setOnPageFinished(PageEventCallback cb) async => onFinished = cb;
 
-  Future<NavigationDecision> ask(String url) async =>
-      await onRequest!(NavigationRequest(url: url, isMainFrame: true));
+  Future<NavigationDecision> ask(String url, {bool mainFrame = true}) async =>
+      await onRequest!(NavigationRequest(url: url, isMainFrame: mainFrame));
 }
 
 _FakePlatform _install() {
@@ -448,7 +448,7 @@ void main() {
         NavigationDecision.navigate,
       );
       expect(
-        await d.ask('https://i.ytimg.com/vi/$id/hq.jpg'),
+        await d.ask('https://i.ytimg.com/vi/$id/hq.jpg', mainFrame: false),
         NavigationDecision.navigate,
       );
       expect(
@@ -461,6 +461,29 @@ void main() {
         NavigationDecision.prevent,
       );
       expect(await d.ask('not a url at all'), NavigationDecision.prevent);
+    });
+
+    testWidgets('the player page itself cannot leave for a Google site', (
+      tester,
+    ) async {
+      final platform = _install();
+      await pumpProgram(tester, 'root = Col([YouTube("$id")])');
+      final d = platform.controllers.single.delegate!;
+      for (final url in [
+        'https://accounts.google.com/',
+        'https://www.google.com/url?q=https://evil.test/',
+        'https://i.ytimg.com/vi/$id/hq.jpg',
+      ]) {
+        expect(await d.ask(url), NavigationDecision.prevent, reason: url);
+      }
+      expect(
+        await d.ask('https://www.youtube-nocookie.com/embed/$id'),
+        NavigationDecision.navigate,
+      );
+      expect(
+        await d.ask('https://evil.test/', mainFrame: false),
+        NavigationDecision.prevent,
+      );
     });
   });
 }

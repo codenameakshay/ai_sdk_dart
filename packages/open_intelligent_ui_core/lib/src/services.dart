@@ -87,6 +87,10 @@ final class OpenUiServices {
 
   /// Images for `Image`, `SearchImage` and YouTube thumbnails. Null (the
   /// default) blocks them all; see [networkImages] and [allowImageHosts].
+  ///
+  /// It does not reach inside an `HtmlView` page from open_intelligent_ui_web:
+  /// that page may load images from any https host. Leave that package out to
+  /// keep every image behind this loader.
   final OpenUiImageLoader? imageLoader;
 
   /// Icons by name, tried before the built-in set. Null or a null result
@@ -102,7 +106,11 @@ final class OpenUiServices {
   /// members, so pass a const or long-lived map.
   final Map<String, MarkdownFenceBuilder>? markdownFences;
 
-  /// Opens an http(s) URL; without an openUrl it does nothing.
+  /// Gives [url] to the host's openUrl function; without one it does nothing.
+  ///
+  /// Links and actions in an answer only ever pass http(s) URLs. A host's own
+  /// component can pass any scheme, such as `mailto:`, and the function decides
+  /// what to do with it. open_intelligent_ui's default opens it outside the app.
   Future<void> openUrl(Uri url) => _openUrl?.call(url) ?? Future<void>.value();
 
   /// Copies text; the default uses the system clipboard.

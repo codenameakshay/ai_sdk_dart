@@ -8,6 +8,7 @@ import 'package:ai_sdk_dart/ai_sdk_dart.dart';
 import 'package:ai_sdk_provider/ai_sdk_provider.dart';
 
 import 'streaming_controller_base.dart';
+import 'tool_history.dart';
 
 export 'package:ai_sdk_conversation/ai_sdk_conversation.dart'
     show ConversationMessageStatus;
@@ -239,23 +240,72 @@ class ChatController extends StreamingControllerBase {
   ToolApprovalReplay? _pendingApprovalReplay;
   ToolLoopAgent? _approvalAgent;
 
-  // What the running turn has added up to its latest step, and the entry
-  // that it answers.
+  // What the running turn has added, and the entry that it answers. The latest
+  // step is in it once one of its tools starts, or when it waits for approval.
   List<ModelMessage> _turnMessages = const [];
   ChatMessage? _turnEntry;
+
+  // What is known about the calls of the latest step in [_turnMessages], by
+  // call id. A running call counts as interrupted until its result arrives.
+  final _callOutcomes = <String, LanguageModelV4ToolResultPart>{};
 
   // The tool messages of turns that did not finish, by [_turnEntry]. They go
   // to the model but not into [messages]. Without them, the model would not
   // know that a tool has run, and could ask for it again.
   final _unfinishedTurns = Map<ChatMessage, List<ModelMessage>>.identity();
 
-  void _keepToolMessages() {
-    final turn = _turnMessages;
-    final entry = _turnEntry;
+  // The text that an interrupted entry adds to the text in [_unfinishedTurns].
+  final _newText = Map<ChatMessage, String>.identity();
+
+  // How many assistant messages of [_turnMessages] came before the text in
+  // [_streamBuffer], and the text of the later ones that were kept.
+  var _stepsBeforeText = 0;
+  var _keptText = '';
+
+  /// The messages of the running turn, with a result for each call. Leaves out
+  /// a last step in which no tool started and the user refused nothing.
+  List<ModelMessage> _settleTurn() {
+    var turn = _turnMessages;
+    final step = turn.lastIndexWhere((m) => localCalls(m).isNotEmpty);
+    if (step >= 0 &&
+        turn.skip(step + 1).every((m) => m.role != ModelMessageRole.tool) &&
+        !localCalls(
+          turn[step],
+        ).any((call) => _callOutcomes.containsKey(call.toolCallId))) {
+      turn = turn.sublist(0, step);
+    }
+    final waiting = {
+      for (final request in _pendingApprovalRequests)
+        request.toolCall.toolCallId,
+    };
+    final settled = answerOpenCalls(
+      turn,
+      (call) =>
+          _callOutcomes[call.toolCallId] ??
+          failedCallResult(
+            call,
+            waiting.contains(call.toolCallId)
+                ? unansweredCallText
+                : interruptedCallText,
+          ),
+    );
     _turnMessages = const [];
+    _callOutcomes.clear();
+    return settled;
+  }
+
+  void _keepToolMessages() {
+    final turn = _settleTurn();
+    final entry = _turnEntry;
+    _keptText = '';
     if (entry == null) return;
     if (turn.any((m) => m.role == ModelMessageRole.tool)) {
       _unfinishedTurns[entry] = [...?_unfinishedTurns[entry], ...turn];
+      _keptText = turn
+          .where((m) => m.role == ModelMessageRole.assistant)
+          .skip(_stepsBeforeText)
+          .map((m) => m.text)
+          .join();
     }
     final kept = _unfinishedTurns[entry];
     if (kept == null) return;
@@ -296,18 +346,16 @@ class ChatController extends StreamingControllerBase {
     final streamingId = _streamingMessageId;
     _streamingMessageId = null;
     if (commitPartial && _streamBuffer.isNotEmpty) {
-      _entries.add(
-        ChatMessage(
-          id: streamingId ?? _generateId(),
-          message: ModelMessage(
-            role: ModelMessageRole.assistant,
-            content: _streamBuffer.toString(),
-          ),
-          status: ConversationMessageStatus.interrupted,
-          provider: model?.provider,
-          modelId: model?.modelId,
-        ),
+      final text = _streamBuffer.toString();
+      final partial = ChatMessage(
+        id: streamingId ?? _generateId(),
+        message: ModelMessage(role: ModelMessageRole.assistant, content: text),
+        status: ConversationMessageStatus.interrupted,
+        provider: model?.provider,
+        modelId: model?.modelId,
       );
+      _entries.add(partial);
+      if (_keptText.isNotEmpty) _newText[partial] = _rest(text, _keptText);
     }
     _streamBuffer.clear();
     _streamingReasoning = '';
@@ -315,6 +363,11 @@ class ChatController extends StreamingControllerBase {
     await subscription?.cancel();
     await errorSubscription?.cancel();
   }
+
+  /// The part of [text] after [said], the text of the kept steps that [text]
+  /// starts with.
+  static String _rest(String text, String said) =>
+      text.startsWith(said) ? text.substring(said.length) : text;
 
   void _discardApprovalState() {
     _pendingApprovalRequests = const [];
@@ -366,6 +419,15 @@ class ChatController extends StreamingControllerBase {
       _unfinishedTurns[updated] = kept;
     }
     if (identical(_turnEntry, entry)) _turnEntry = updated;
+    // The kept steps still say the start of the old text. Leave it out of the
+    // new text too, when that still starts with it.
+    if (_newText.remove(entry) case final rest?) {
+      final old = entry.message.text;
+      final said = old.substring(0, old.length - rest.length);
+      if (message.text.startsWith(said)) {
+        _newText[updated] = message.text.substring(said.length);
+      }
+    }
     notifyListenersSafely(immediate: true, content: true);
     return true;
   }
@@ -447,6 +509,12 @@ class ChatController extends StreamingControllerBase {
       argumentsFingerprint: request?.argumentsFingerprint,
       policyRevision: request?.policyRevision,
     );
+    if (request != null && !approved) {
+      _callOutcomes[request.toolCall.toolCallId] = failedCallResult(
+        request.toolCall,
+        deniedCallText(reason),
+      );
+    }
     _pendingApprovalRequests = _pendingApprovalRequests
         .where((request) => request.approvalId != approvalId)
         .toList();
@@ -491,6 +559,11 @@ class ChatController extends StreamingControllerBase {
     _streamingReasoning = '';
     _errorPartialContent = '';
     _pendingApprovalRequests = const [];
+    _stepsBeforeText = consumeApprovals
+        ? _turnMessages
+              .where((m) => m.role == ModelMessageRole.assistant)
+              .length
+        : 0;
     if (consumeApprovals) {
       _pendingApprovalReplay = null;
       _approvalAgent = null;
@@ -502,17 +575,46 @@ class ChatController extends StreamingControllerBase {
       _lastToolCalls = const [];
       _lastToolResults = const [];
       _turnMessages = const [];
+      _callOutcomes.clear();
       _turnEntry = _entries.lastOrNull;
     }
     _status = ChatStatus.submitted;
     _error = null;
-    final history = [
-      for (final e in _entries) ...[e.message, ...?_unfinishedTurns[e]],
-    ];
+    final history = answerOpenCalls([
+      for (final e in _entries) ...[
+        if (_newText[e] case final text?) ...[
+          if (text.isNotEmpty)
+            ModelMessage(role: ModelMessageRole.assistant, content: text),
+        ] else
+          e.message,
+        ...?_unfinishedTurns[e],
+      ],
+    ], (call) => failedCallResult(call, interruptedCallText));
+    void keepTurn(List<LanguageModelV4Message> messages) {
+      final added = messages.skip(history.length);
+      _turnMessages = [...added.map(ModelMessage.fromProvider)];
+    }
+
     void onStepStart(GenerateTextExperimentalStepStartEvent event) {
       if (!isCurrentRequest(requestId)) return;
-      final added = event.messages.skip(history.length);
-      _turnMessages = [...added.map(ModelMessage.fromProvider)];
+      keepTurn(event.messages);
+      _callOutcomes.clear();
+    }
+
+    void onToolStart(GenerateTextExperimentalToolCallStartEvent event) {
+      if (!isCurrentRequest(requestId)) return;
+      keepTurn(event.messages);
+      _callOutcomes[event.toolCall.toolCallId] = failedCallResult(
+        event.toolCall,
+        interruptedCallText,
+      );
+    }
+
+    void onToolEnd(GenerateTextExperimentalToolCallFinishEvent event) {
+      if (!isCurrentRequest(requestId)) return;
+      if (event.toolResult case final result?) {
+        _callOutcomes[result.toolCallId] = result;
+      }
     }
 
     notifyListenersSafely(immediate: true, status: true, content: true);
@@ -527,6 +629,8 @@ class ChatController extends StreamingControllerBase {
               toolApprovalResponses: approvals,
               abortSignal: abortSignal,
               onStepStart: onStepStart,
+              onToolExecutionStart: onToolStart,
+              onToolExecutionEnd: onToolEnd,
             )
           : await agent.resume(
               replay: approvalReplay,
@@ -534,6 +638,8 @@ class ChatController extends StreamingControllerBase {
               toolApprovalResponses: approvals,
               abortSignal: abortSignal,
               onStepStart: onStepStart,
+              onToolExecutionStart: onToolStart,
+              onToolExecutionEnd: onToolEnd,
             );
       if (!isCurrentRequest(requestId)) return;
       _status = ChatStatus.streaming;
@@ -551,6 +657,9 @@ class ChatController extends StreamingControllerBase {
         if (!isCurrentRequest(requestId)) return;
         if (event is StreamTextErrorEvent) {
           _handleError(event.error, requestId);
+        } else if (event is StreamTextToolResultEvent && !event.preliminary) {
+          // Also reports calls that never start, such as one with bad input.
+          _callOutcomes[event.toolResult.toolCallId] = event.toolResult;
         } else if (event is StreamTextReasoningDeltaEvent) {
           _streamingReasoning += event.delta;
           notifyListenersSafely(immediate: false, content: true);
@@ -712,17 +821,25 @@ class ChatController extends StreamingControllerBase {
       _reasoningText = reasoningText;
     }
 
+    List<ModelMessage> turnMessages() => [
+      ...?approvalReplay?.messages,
+      for (final message in responseMessages.takeWhile(
+        (message) => message.role == LanguageModelV4Role.tool,
+      ))
+        ModelMessage.fromProvider(message),
+      for (final step in steps) ..._replayMessagesForStep(step),
+    ];
+
     if (approvals.isNotEmpty) {
       _approvalAgent = agent;
+      _turnMessages = turnMessages();
+      _callOutcomes.clear();
+      final replay = ToolApprovalReplay(
+        messages: _turnMessages,
+        requests: approvals,
+      );
       _pendingApprovalReplay = ToolApprovalReplay(
-        messages: [
-          ...?approvalReplay?.messages,
-          for (final message in responseMessages.takeWhile(
-            (message) => message.role == LanguageModelV4Role.tool,
-          ))
-            ModelMessage.fromProvider(message),
-          for (final step in steps) ..._replayMessagesForStep(step),
-        ],
+        messages: settledReplayMessages(replay),
         requests: approvals,
       );
       _pendingApprovalRequests = approvals;
@@ -733,21 +850,33 @@ class ChatController extends StreamingControllerBase {
       return;
     }
 
-    _turnMessages = const [];
-    _turnEntry = null;
     final assistantMessage = ModelMessage(
       role: ModelMessageRole.assistant,
       content: _streamBuffer.toString(),
     );
-    _entries.add(
-      ChatMessage(
-        id: streamingId ?? _generateId(),
-        message: assistantMessage,
-        provider: model?.provider,
-        modelId: model?.modelId,
-        finishReason: finishReason,
-      ),
+    final committed = ChatMessage(
+      id: streamingId ?? _generateId(),
+      message: assistantMessage,
+      provider: model?.provider,
+      modelId: model?.modelId,
+      finishReason: finishReason,
     );
+    _entries.add(committed);
+    // The run stopped at a tool without `execute`. The next request needs the
+    // call, because the app can append its result.
+    if (_turnEntry case final entry? when _hasOpenCall(steps)) {
+      _unfinishedTurns[entry] = [
+        ...?_unfinishedTurns[entry],
+        ...turnMessages(),
+      ];
+      _newText[committed] = _rest(
+        assistantMessage.text,
+        steps.map((step) => step.text).join(),
+      );
+    }
+    _turnMessages = const [];
+    _callOutcomes.clear();
+    _turnEntry = null;
     _streamBuffer.clear();
     _streamingReasoning = '';
     _status = ChatStatus.ready;
@@ -756,6 +885,16 @@ class ChatController extends StreamingControllerBase {
       final result = onFinish?.call(assistantMessage);
       if (result is Future<void>) unawaited(result.catchError((_) {}));
     } catch (_) {}
+  }
+
+  static bool _hasOpenCall(List<GenerateTextStep> steps) {
+    if (steps.isEmpty) return false;
+    final results = {
+      for (final result in steps.last.toolResults) result.toolCallId,
+    };
+    return steps.last.toolCalls.any(
+      (call) => !call.providerExecuted && !results.contains(call.toolCallId),
+    );
   }
 
   /// Merges [previous] and [current] by the key returned from [keyOf],
@@ -854,8 +993,10 @@ class ChatController extends StreamingControllerBase {
       ..clear()
       ..addAll(restored);
     _turnMessages = const [];
+    _callOutcomes.clear();
     _turnEntry = null;
     _unfinishedTurns.clear();
+    _newText.clear();
     _reasoningText = '';
     _lastUsage = null;
     _lastSources = const [];
@@ -873,8 +1014,10 @@ class ChatController extends StreamingControllerBase {
     nextRequestId++;
     isDisposed = true;
     _turnMessages = const [];
+    _callOutcomes.clear();
     _turnEntry = null;
     _unfinishedTurns.clear();
+    _newText.clear();
     _cancelActiveRequestSync();
     super.dispose();
   }

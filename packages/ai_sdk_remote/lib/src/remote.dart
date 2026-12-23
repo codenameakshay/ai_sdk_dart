@@ -98,6 +98,7 @@ class RemoteConversationTransport {
     required this.endpoint,
     http.Client? client,
     this.authHeaders,
+    this.body,
     Map<String, String> headers = const {},
   }) : _client = client ?? http.Client(),
        _headers = Map.unmodifiable(headers),
@@ -111,6 +112,26 @@ class RemoteConversationTransport {
   /// An error it throws arrives on the stream from [send], and no request is
   /// made.
   final FutureOr<Map<String, String>> Function()? authHeaders;
+
+  /// Returns fields to add to the JSON body of a request, such as the chat's id
+  /// or a choice of the user. Without it, the body has only `messages`.
+  ///
+  /// ```dart
+  /// body: (conversation) => {'id': conversation.id, 'quality': 'fast'},
+  /// ```
+  ///
+  /// The server must treat these fields as untrusted: anyone can send any
+  /// value. Never put a user id or a permission in them. Use [authHeaders].
+  ///
+  /// `ai_sdk_server` signs parts of the conversation for the `id` that it gets.
+  /// So send an `id` only for chats that had it from their first message, and
+  /// keep it the same. Otherwise the server refuses a chat with tool calls.
+  ///
+  /// It is called for each request. An error it throws arrives on the stream
+  /// from [send], and no request is made. The same happens with an
+  /// [ArgumentError] when it returns `messages`, which the transport sets.
+  final FutureOr<Map<String, Object?>> Function(Conversation conversation)?
+  body;
   final http.Client _client;
   final bool _ownsClient;
   final Map<String, String> _headers;
@@ -139,7 +160,7 @@ class RemoteConversationTransport {
   /// - [RemoteProtocolException] when the response breaks the protocol.
   /// - [UnsupportedError] when the conversation has a part that the protocol
   ///   cannot carry, such as a provider file reference.
-  /// - Errors from [authHeaders] and from the HTTP client.
+  /// - Errors from [authHeaders], from [body] and from the HTTP client.
   Stream<Conversation> send(
     Conversation conversation, {
     RemoteCancellationToken? cancellation,
@@ -236,6 +257,16 @@ class RemoteConversationTransport {
       // HTTP request. Provider-scoped references cannot be represented by the
       // UI-message protocol and must fail instead of becoming a null URL.
       final uiMessages = _toUiMessages(conversation);
+      final fields = body == null
+          ? const <String, Object?>{}
+          : await _beforeAbort(body!(conversation), abortTrigger);
+      if (fields.containsKey('messages')) {
+        throw ArgumentError.value(
+          'messages',
+          'body',
+          'The transport sets this field',
+        );
+      }
       final headers = <String, String>{
         ..._headers,
         if (authHeaders != null)
@@ -250,7 +281,7 @@ class RemoteConversationTransport {
       final request =
           http.AbortableRequest('POST', endpoint, abortTrigger: abortTrigger)
             ..headers.addAll(headers)
-            ..body = jsonEncode({'messages': uiMessages});
+            ..body = jsonEncode({...fields, 'messages': uiMessages});
       final response = await _client.send(request);
       final streamVersion = response.headers['x-vercel-ai-ui-message-stream'];
       if (response.statusCode < 200 || response.statusCode >= 300) {

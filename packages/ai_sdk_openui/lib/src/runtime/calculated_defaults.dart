@@ -221,10 +221,14 @@ final class CalculatedDefaults {
   bool _isCurrent(_Known known) {
     final now = context();
     return known.state.entries.every(
-          (read) => Js.objectIs(now.getState(read.key), read.value),
+          (read) =>
+              Js.objectIs(now.getState(read.key), read.value) &&
+              now.problemOf?.call(read.key) == null,
         ) &&
         known.refs.entries.every(
-          (read) => Js.objectIs(now.resolveRef(read.key), read.value),
+          (read) =>
+              Js.objectIs(now.resolveRef(read.key), read.value) &&
+              now.problemOf?.call(read.key) == null,
         );
   }
 

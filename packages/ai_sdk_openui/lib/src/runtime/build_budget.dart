@@ -17,8 +17,14 @@ final class TextTooLong implements Exception {
 /// characters each. A short program can build thousands of long texts, or
 /// run loops inside loops, that each stay below their own limit.
 final class BuildBudget {
-  BuildBudget([int left = page]) : this._(left, _Pool(), {});
-  BuildBudget._(this._left, this._pool, this._reached, [this._isPart = false]);
+  BuildBudget([int left = page]) : this._(left, _Pool(), {}, null, false);
+  BuildBudget._(
+    this._left,
+    this._pool,
+    this._reached,
+    this._whole, [
+    this._isPart = true,
+  ]);
 
   /// The budget of a page. A table of 10,000 rows with 12 texts each needs a
   /// quarter of it.
@@ -29,7 +35,11 @@ final class BuildBudget {
 
   /// What all the [part]s of this budget share.
   final _Pool _pool;
+
   final bool _isPart;
+
+  /// What a part was made from, when it counts there and not in the [_pool].
+  final BuildBudget? _whole;
 
   /// The limits that values of this evaluation have reached.
   final Set<String> _reached;
@@ -54,12 +64,22 @@ final class BuildBudget {
         : min(_pool.left, 2000),
     _pool,
     quiet ? {} : _reached,
-    true,
+    null,
   );
+
+  /// A quiet [part] for an action. While less than half of the page is used,
+  /// it counts there: a table of actions can need as much as one of texts.
+  BuildBudget forAction() => _left > page ~/ 2
+      ? BuildBudget._(_left - page ~/ 2, _pool, {}, this)
+      : part(quiet: true);
 
   /// Whether [size] more is within the budget.
   bool spend(int size) {
-    if (_isPart) _pool.left -= size;
+    if (_whole case final whole?) {
+      whole._left -= size;
+    } else if (_isPart) {
+      _pool.left -= size;
+    }
     return (_left -= size) >= 0;
   }
 

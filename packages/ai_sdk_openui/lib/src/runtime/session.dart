@@ -96,23 +96,51 @@ final class OpenUiElement {
 
 /// [v] as a host reads it. [shape] is its JSON Schema, where a param has one:
 /// it says which steps an action slot takes.
-Object? _public(Object? v, CompiledSchema schema, [Object? shape]) =>
-    switch (v) {
-      ElementNode() => OpenUiElement._(v, schema),
-      ActionPlan() => OpenUiAction._plan(v, slotSteps(shape)),
-      ReactiveAssign() => OpenUiBinding._(v),
-      List() => switch (_shape(shape, null)) {
-        // `@Each` in a list gives a list in it, which hosts flatten.
-        final item => [
-          for (final x in v) _public(x, schema, item == false ? shape : item),
-        ],
-      },
-      Map() => {
-        for (final MapEntry(:key, :value) in v.entries)
-          '$key': _public(value, schema, _shape(shape, '$key')),
-      },
-      _ => v,
-    };
+///
+/// [problem] is why a value in [v] is missing, if one is: a slot for an action
+/// must not look as if it had none.
+Object? _public(
+  Object? v,
+  CompiledSchema schema, [
+  Object? shape,
+  String? problem,
+]) => switch (v) {
+  null when problem != null && _takesAction(shape) => OpenUiAction._plan(
+    ActionPlan.empty.stoppedBy(problem),
+    slotSteps(shape),
+  ),
+  ElementNode() => OpenUiElement._(v, schema),
+  ActionPlan() => OpenUiAction._plan(v, slotSteps(shape)),
+  ReactiveAssign() => OpenUiBinding._(v),
+  List() => switch (_shape(shape, null)) {
+    // `@Each` in a list gives a list in it, which hosts flatten.
+    final item => [
+      for (final x in v)
+        _public(x, schema, item == false ? shape : item, problem),
+    ],
+  },
+  Map() => {
+    for (final MapEntry(:key, :value) in v.entries)
+      '$key': _public(value, schema, _shape(shape, '$key'), problem),
+  },
+  _ => v,
+};
+
+/// Whether an action fits [shape].
+bool _takesAction(Object? shape) =>
+    slotSteps(shape) != null || _options(shape).any(_takesAction);
+
+/// Whether a text fits [shape].
+bool _takesText(Object? shape) => switch (_options(shape)) {
+  [] =>
+    shape is! Map ||
+        !shape.containsKey(r'$ref') && (shape['type'] ?? 'string') == 'string',
+  final options => options.any(_takesText),
+};
+
+List<Object?> _options(Object? shape) => shape is Map
+    ? (shape['anyOf'] ?? shape['oneOf']) as List? ?? const []
+    : const [];
 
 /// The JSON Schema that [shape] gives the field [key] of an object, or an
 /// item of a list for a null [key]. Null when it can be anything; false when
@@ -157,7 +185,8 @@ final class Props {
 
   Object? operator [](String name) => _cache.putIfAbsent(
     name,
-    () => _public(_raw[name], _schema, _shapeOf(name)),
+    () =>
+        _public(_raw[name], _schema, _shapeOf(name), missingProps(_node)[name]),
   );
 
   Object? _shapeOf(String name) => _schema.components[_typeName]
@@ -182,9 +211,22 @@ final class Props {
   /// The elements in a slot, with nested lists (from `@Each`) flattened.
   List<OpenUiElement> elements(String name) => [..._flatElements(this[name])];
 
+  /// Why a text of the element is missing, if one is. It can be the label, and
+  /// a control must not send a part of it.
+  String? get _missingText => missingProps(_node).entries
+      .where((entry) => _takesText(_shapeOf(entry.key)))
+      .firstOrNull
+      ?.value;
+
   OpenUiAction? action(String name) {
     final v = this[name];
-    if (missingProp(_node, name) case final problem?) {
+    final sendsLabel =
+        v == null ||
+        v is Map &&
+            (!Js.truthy(v['type']) ||
+                _actionOfType[v['type']] == 'ToAssistant');
+    if (missingProps(_node)[name] ?? (sendsLabel ? _missingText : null)
+        case final problem?) {
       final plan = v is OpenUiAction ? v._plan : null;
       return OpenUiAction._plan(
         (plan ?? ActionPlan.empty).stoppedBy(problem),
@@ -494,11 +536,17 @@ final class OpenUiSession {
             restoredStateKey == _restoredStateKey)) {
       return;
     }
+    if (_streaming && !streaming) {
+      // A statement can be there now that was left out while it streamed.
+      _refused.removeAll(_stopped.values);
+      _stopped.clear();
+    }
     // A refusal belongs to the answer that is shown. While that still streams,
     // each chunk is the same answer.
     if (text != _text && !_streaming) {
       _refused.clear();
       _stopped.clear();
+      _unsent = {};
     }
     _text = text;
     _streaming = streaming;
@@ -973,11 +1021,15 @@ final class OpenUiSession {
   /// Why the statement or `$variable` [name] has no value, when a limit is the
   /// reason.
   String? _problemOfName(String name) =>
+      _unsent[name] ??
       _result?.meta.leftOut
           .where((issue) => issue.statementId == name)
           .firstOrNull
           ?.message ??
       _calculated.problemOf(name);
+
+  /// The Queries that are not sent, and why. What reads one is not complete.
+  Map<String, String> _unsent = {};
 
   /// What a Query of this answer could not build for its call.
   String? _queryProblem;
@@ -988,15 +1040,16 @@ final class OpenUiSession {
     final snapshot = _store.snapshot;
     final budget = BuildBudget();
     String? problem;
+    _unsent = {};
     QueryNode queryNode(QueryStatementInfo q) {
-      var isComplete = true;
+      String? missing;
       Object? eval(Ast? node) {
         if (node == null) return null;
         final own = budget.isUsedUp ? budget.part() : budget;
         final misses = own.misses;
         final value = evaluate(node, _context.copyWith(budget: own));
         if (own.misses != misses) {
-          isComplete = false;
+          missing ??= own.problem;
           if (!own.isKnown) problem ??= own.problem;
         }
         return value;
@@ -1009,7 +1062,12 @@ final class OpenUiSession {
           '__openuiScriptRevision': _scriptRevision,
       };
       final args = eval(q.argsAst), refreshInterval = eval(q.refreshAst);
-      final send = isComplete;
+      final send = missing == null;
+      if (missing case final missing?) {
+        _unsent[q.statementId] = missing;
+        // The defaults that read it are not complete either.
+        _queryRevision++;
+      }
       return QueryNode(
         statementId: q.statementId,
         toolName: toolName,
@@ -1022,25 +1080,33 @@ final class OpenUiSession {
       );
     }
 
+    final statements = result?.queryStatements ?? const <QueryStatementInfo>[];
+    final nodes = <String, QueryNode>{};
+    int unsent;
+    do {
+      // One that reads a Query above or below that is not sent isn't either.
+      unsent = _unsent.length;
+      for (final q in statements) {
+        if (!_unsent.containsKey(q.statementId)) {
+          nodes[q.statementId] = queryNode(q);
+        }
+      }
+    } while (_unsent.length != unsent);
     _queries.evaluateQueries([
-      for (final q in result?.queryStatements ?? const <QueryStatementInfo>[])
-        queryNode(q),
+      for (final q in statements) nodes[q.statementId]!,
     ]);
+    String toolOf(Ast? node) {
+      if (node == null) return '';
+      final own = budget.part();
+      final name = evaluate(node, _context.copyWith(budget: own));
+      if (!own.isKnown) problem ??= own.problem;
+      return own.problem == null ? Js.string(name ?? '') : '';
+    }
+
     _queries.registerMutations([
       for (final m
           in result?.mutationStatements ?? const <MutationStatementInfo>[])
-        MutationNode(
-          statementId: m.statementId,
-          toolName: Js.string(
-            m.toolAst == null
-                ? ''
-                : evaluate(
-                        m.toolAst!,
-                        _context.copyWith(budget: budget.part()),
-                      ) ??
-                      '',
-          ),
-        ),
+        MutationNode(statementId: m.statementId, toolName: toolOf(m.toolAst)),
     ]);
     _queryProblem = problem;
     _queryRevision++;
@@ -1118,7 +1184,12 @@ final class OpenUiSession {
             p.expr,
             _context.copyWith(extraScope: {r'$value': value}, budget: budget),
           );
-          if (budget.problem ?? _tooLargeFor(p.target, next)
+          // What the user gives can't double itself, however long it is.
+          final isPlain = switch (p.expr) {
+            StateRefNode(:final name) => name == r'$value',
+            _ => false,
+          };
+          if (budget.problem ?? (isPlain ? null : _tooLargeFor(p.target, next))
               case final problem?) {
             _refuseOnce('${p.target}: $problem');
             return;
@@ -1385,19 +1456,27 @@ final class OpenUiSession {
       ? null
       : (_stoppedPlan(plan, nodeId)?.plan ?? plan).problem;
 
-  /// The [_planId]s of the plans that a tap could not run.
-  final Set<String> _stopped = {};
+  /// The [_planId]s of the plans that a tap could not run, and the errors.
+  final Map<String, String> _stopped = {};
 
   /// A tap on [plan] sends nothing: its values are not complete, because of
   /// [problem]. That is in [errors], unless the page reported it already.
   void _stop(ActionPlan plan, String problem) {
-    final isNew = _stopped.add(_planId(plan));
-    if (issues.any((message) => message.endsWith(problem))) {
-      if (isNew) _onChange();
-      return;
+    final id = _planId(plan), message = 'Action did not run: $problem';
+    final isNew = !_stopped.containsKey(id);
+    _stopped[id] = message;
+    if (!issues.any((message) => message.endsWith(problem))) {
+      _refuseOnce(message);
+    } else if (isNew) {
+      _onChange();
     }
-    final name = plan.steps.isEmpty ? '' : ' @${_actionOf(plan.steps.first)}';
-    _refuseOnce('Action$name did not run: $problem');
+  }
+
+  /// [plan] runs, so the error of an earlier tap on it is gone.
+  void _started(ActionPlan plan) {
+    final message = _stopped.remove(_planId(plan));
+    if (message == null || _stopped.containsValue(message)) return;
+    if (_refused.remove(message)) _onChange();
   }
 
   /// Puts [message] in [errors], once, and gives it back.
@@ -1870,6 +1949,7 @@ final class OpenUiSession {
     final resumes = stopped != null && stopped.run.phase != ActionPhase.done;
     final current = resumes ? stopped.plan : plan;
     if (current.problem case final problem?) return _stop(plan, problem);
+    if (_stopped.isNotEmpty) _started(plan);
     final steps = current.steps;
     // A write the host is still checking never runs again meanwhile, and
     // blocks the rest of its plan.
@@ -2180,7 +2260,7 @@ final class OpenUiSession {
     final activePlan = _activePlans[nodeId];
     final problem = activePlan == null ? _problemOf(plan, nodeId) : null;
     if (problem != null) {
-      final tapped = _stopped.contains(_planId(plan));
+      final tapped = _stopped.containsKey(_planId(plan));
       // One that is part done has failed at its step already.
       final run = _stoppedPlan(plan, nodeId)?.run;
       final failed = tapped || run?.phase == ActionPhase.failed;

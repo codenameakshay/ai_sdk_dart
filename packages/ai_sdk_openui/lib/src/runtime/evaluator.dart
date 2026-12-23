@@ -500,9 +500,8 @@ Object? _evaluate(Ast node, EvaluationContext ctx, IsReactiveProp? reactive) {
       return value;
     case StateRefNode(:final name):
       return ctx.extraScope?[name] ?? ctx._readState(name);
-    case RefNode(:final name):
-      return ctx.resolveRef(name);
-    case RuntimeRefNode(:final name):
+    case RefNode(:final name) || RuntimeRefNode(:final name):
+      ctx._noteProblem(name);
       return ctx.resolveRef(name);
     case ArrNode(:final elements):
       if (!ctx._spend('A list', 1 + _itemSize * elements.length)) return null;
@@ -718,7 +717,7 @@ ActionPlan _evaluateAction(
   EvaluationContext ctx,
   ActionPlan Function(EvaluationContext ctx) build,
 ) {
-  final own = ctx.budget?.part(quiet: true);
+  final own = ctx.budget?.forAction();
   if (own == null) return build(ctx);
   final messages = <String>[];
   final plan = build(ctx.copyWith(budget: own, reportError: messages.add));
@@ -731,7 +730,7 @@ ActionPlan _evaluateAction(
 /// The props of an element that reached a limit, and which one: a control
 /// without its action would send its label.
 final Expando<Map<String, String>> _missingOf = Expando();
-String? missingProp(ElementNode el, String prop) => _missingOf[el]?[prop];
+Map<String, String> missingProps(ElementNode el) => _missingOf[el] ?? const {};
 
 /// What [build] gives for [prop], which is noted in [missing] when a value in
 /// it is missing.

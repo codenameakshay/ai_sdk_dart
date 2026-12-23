@@ -1,6 +1,12 @@
 # ai_sdk_cohere
 
-Cohere provider for [AI SDK Dart](https://pub.dev/packages/ai_sdk_dart). Supports language models, text embeddings, and reranking via the Cohere API.
+Use Cohere models with [AI SDK Dart](https://pub.dev/packages/ai_sdk_dart): text, streaming, tools, embeddings and reranking.
+
+A community package, not made by Cohere. **It is not tested against the live API.**
+Its tests use fakes and recorded wire formats.
+
+The adapter sends no JSON schema: with `generateObject` and `Output.object`, the schema is only part
+of the instructions. The `reasoning` setting is ignored.
 
 ## Installation
 
@@ -14,7 +20,7 @@ dependencies:
 
 The top-level `cohere` factory reads
 `const String.fromEnvironment('COHERE_API_KEY')`. Use it with
-`fvm dart run --define=COHERE_API_KEY=... bin/app.dart`, or read
+`dart run --define=COHERE_API_KEY=... bin/app.dart`, or read
 `Platform.environment['COHERE_API_KEY']` yourself and pass `apiKey:` to
 `CohereProvider` in server and CLI apps.
 

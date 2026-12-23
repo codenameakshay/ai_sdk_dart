@@ -6,7 +6,7 @@ ai_sdk_dart and ai_sdk_flutter_ui.
 Install:
 
 ```sh
-fvm flutter pub add open_intelligent_ui_chat
+flutter pub add open_intelligent_ui_chat
 ```
 
 ## Use
@@ -37,6 +37,10 @@ AiChatScaffold(
   chatMessageBuilder: chat.buildMessage,
 );
 ```
+
+> **Using `material_ui`?** New apps from `flutter create` in Flutter 3.50 do. Our widgets work there.
+> Add one wrapper to use your app's colors: see
+> [Using the Flutter packages in a `material_ui` app](https://github.com/codenameakshay/ai_sdk_dart/blob/main/docs/material-ui.md).
 
 `OpenUiChat` advertises only the components its builders draw. Pass the builders of the plugins you
 add, as above.

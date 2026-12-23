@@ -4,6 +4,10 @@ Shared base for [AI SDK Dart](https://pub.dev/packages/ai_sdk_dart) providers th
 speak the **OpenAI Chat Completions** wire format over SSE — `ai_sdk_openai`,
 `ai_sdk_azure`, `ai_sdk_groq`, and `ai_sdk_mistral`.
 
+```sh
+dart pub add ai_sdk_openai_compatible ai_sdk_provider dio
+```
+
 This is **infrastructure**, not a vendor provider: it has no callable factory of
 its own. It implements tool calling, multimodal content, structured output, and
 streaming **once** so the four providers above inherit them. See
@@ -16,7 +20,7 @@ import 'package:ai_sdk_openai_compatible/ai_sdk_openai_compatible.dart';
 import 'package:ai_sdk_provider/ai_sdk_provider.dart';
 import 'package:dio/dio.dart';
 
-LanguageModelV4 myModel(String modelId) => OpenAICompatibleChatLanguageModel(
+LanguageModelV4 myModel(String modelId, String apiKey) => OpenAICompatibleChatLanguageModel(
   config: OpenAICompatibleConfig(
     provider: 'groq',
     baseUrl: 'https://api.groq.com/openai/v1',

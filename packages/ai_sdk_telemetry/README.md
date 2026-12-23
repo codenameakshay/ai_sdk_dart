@@ -1,6 +1,30 @@
 # ai_sdk_telemetry
 
-Optional OTLP/HTTP JSON metrics export for `ai_sdk_dart`.
+Send the metrics of [AI SDK Dart](https://pub.dev/packages/ai_sdk_dart), such as latency, retries and tool counts, to an OpenTelemetry collector. It needs `dart:io`, so it does not run on the web.
+
+```sh
+dart pub add ai_sdk_dart ai_sdk_telemetry
+```
+
+```dart
+import 'package:ai_sdk_dart/ai_sdk_dart.dart';
+import 'package:ai_sdk_telemetry/ai_sdk_telemetry.dart';
+
+final sink = OtlpHttpMetricSink(
+  endpoint: Uri.parse('http://127.0.0.1:4318/v1/metrics'),
+  // Says why an export failed.
+  onDiagnostic: (error, [stackTrace]) => print(error),
+);
+final result = await generateText(
+  model: model,
+  prompt: 'Hello',
+  telemetry: TelemetrySettings(isEnabled: true, metricSink: sink),
+);
+print(result.text);
+await sink.dispose(); // sends what is left
+```
+
+## How it works
 
 `OtlpHttpMetricSink` implements the core `TelemetryMetricSink` interface with
 a bounded in-memory queue. Call `flush()` at an application-defined boundary

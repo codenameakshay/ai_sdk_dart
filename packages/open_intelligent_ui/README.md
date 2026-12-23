@@ -6,7 +6,14 @@ while it streams, keeps its `$state` local, and sends only `@ToAssistant` back t
 
 It ports every component of the reference library (layout, text, inputs, media, tables, charts,
 maps, drawings, games) with its light and dark theme tokens. The language and the library spec
-live in the pure-Dart [`ai_sdk_openui`](../ai_sdk_openui), which this package re-exports.
+live in the pure-Dart [`ai_sdk_openui`](https://pub.dev/packages/ai_sdk_openui), which this package re-exports.
+
+```sh
+flutter pub add open_intelligent_ui
+```
+
+It is a community port, not made by the authors of Open Intelligent UI. Part of
+[AI SDK Dart](https://pub.dev/packages/ai_sdk_dart).
 
 ## Use
 
@@ -28,6 +35,10 @@ OpenUiScope(
   ),
 );
 ```
+
+> **Using `material_ui`?** New apps from `flutter create` in Flutter 3.50 do. Our widgets work there.
+> Add one wrapper to use your app's colors: see
+> [Using the Flutter packages in a `material_ui` app](https://github.com/codenameakshay/ai_sdk_dart/blob/main/docs/material-ui.md).
 
 Nothing reaches the network until you allow it. Without `imageLoader` every image shows its
 placeholder, and without `mapTiles` a `Map` draws no tiles. Without `searchImages` a `SearchImage`
@@ -57,6 +68,8 @@ The YouTube thumbnail is an image, so `imageLoader` blocks it too.
 `package:open_intelligent_ui/chat.dart` plugs answers into `ai_sdk_flutter_ui`:
 
 ```dart
+import 'package:ai_sdk_dart/ai_sdk_dart.dart';
+import 'package:ai_sdk_flutter_ui/ai_sdk_flutter_ui.dart';
 import 'package:open_intelligent_ui/chat.dart';
 import 'package:open_intelligent_ui/open_intelligent_ui.dart';
 
@@ -96,7 +109,7 @@ OpenUiScope(
 
 `chartFence` gets a `MarkdownFence` with `tag`, `info`, `body` and `isComplete`, and returns a
 widget or null for the plain block. A fence that is still streaming reaches it with `isComplete`
-false. The [core README](../open_intelligent_ui_core/README.md#markdown-code-fences) has a full
+false. The [core README](https://github.com/codenameakshay/ai_sdk_dart/blob/main/packages/open_intelligent_ui_core/README.md#markdown-code-fences) has a full
 ```` ```chart ```` example that draws the `Chart` component.
 
 ## Packages
@@ -152,6 +165,8 @@ tokens from it. Without a registered theme, the reference's light or dark tokens
 Build the theme from the host, so colors and the body font follow the app:
 
 ```dart
+import 'package:flutter/material.dart';
+
 final host = ThemeData(colorSchemeSeed: Colors.indigo);
 final app = ThemeData(
   colorScheme: host.colorScheme,
@@ -235,6 +250,7 @@ Pin the clock and the randomness so output does not change between runs. `Impure
 
 ```dart
 import 'package:ai_sdk_openui/intelligent_ui.dart';
+import 'package:flutter_test/flutter_test.dart';
 
 setUp(() {
   Impure.useUtc();
@@ -301,6 +317,6 @@ Inter 4.1 variable font (OFL). Icons come from the lucide library, `package:open
 (lucide-react 0.562.0's outlines, drawn at the reference's 1.8 stroke, with its names and aliases). The umbrella turns
 them on. An `OpenUiTheme` built with `fontFamily: null` uses the platform font.
 
-The [example](example) app renders the reference's 45 gallery programs offline, in light and
-dark, and has a chat demo that runs on a scripted offline model. [`DESIGN.md`](DESIGN.md)
+The [example](https://github.com/codenameakshay/ai_sdk_dart/tree/main/packages/open_intelligent_ui/example) app renders the reference's 45 gallery programs offline, in light and
+dark, and has a chat demo that runs on a scripted offline model. [`DESIGN.md`](https://github.com/codenameakshay/ai_sdk_dart/blob/main/packages/open_intelligent_ui/DESIGN.md)
 records the architecture, its reviews and every known difference from the reference.

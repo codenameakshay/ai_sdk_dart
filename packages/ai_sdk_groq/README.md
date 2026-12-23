@@ -1,6 +1,11 @@
 # ai_sdk_groq
 
-Groq provider for [AI SDK Dart](https://pub.dev/packages/ai_sdk_dart). Run GPT-OSS, Qwen, and other open models at ultra-low latency via the Groq API.
+Use the open models that Groq hosts, such as GPT-OSS and Qwen, with [AI SDK Dart](https://pub.dev/packages/ai_sdk_dart): text, streaming, tools and structured output.
+
+A community package, not made by Groq. **It is not tested against the live API.**
+Its tests use fakes and recorded wire formats.
+
+The package has no embeddings, and ignores the `reasoning` setting.
 
 ## Installation
 
@@ -14,7 +19,7 @@ dependencies:
 
 The top-level `groq` factory reads
 `const String.fromEnvironment('GROQ_API_KEY')`. Use it with
-`fvm dart run --define=GROQ_API_KEY=gsk_... bin/app.dart`, or read
+`dart run --define=GROQ_API_KEY=gsk_... bin/app.dart`, or read
 `Platform.environment['GROQ_API_KEY']` yourself and pass `apiKey:` to
 `GroqProvider` in server and CLI apps.
 
@@ -26,7 +31,7 @@ import 'package:ai_sdk_groq/ai_sdk_groq.dart';
 
 final result = await generateText(
   model: groq('openai/gpt-oss-20b'),
-  prompt: 'Say hello at lightning speed!',
+  prompt: 'Say hello!',
 );
 print(result.text);
 ```

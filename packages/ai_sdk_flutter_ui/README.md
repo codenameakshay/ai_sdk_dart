@@ -12,6 +12,8 @@ No heavy platform dependencies: attachments and link-opening are exposed as call
 pulling in `image_picker`/`file_selector`/`url_launcher`. Everything themes via
 `Theme.of(context)`.
 
+<img src="https://raw.githubusercontent.com/codenameakshay/ai_sdk_dart/main/packages/ai_sdk_flutter_ui/screenshots/approval.webp" width="400" alt="A chat that asks the user to approve or deny a tool call.">
+
 ## Installation
 
 ```yaml
@@ -21,6 +23,17 @@ dependencies:
   ai_sdk_openai: ^3.2.0   # or another provider
 ```
 
+New here? [Build a Flutter chat](https://pub.dev/packages/ai_sdk_dart#build-a-flutter-chat) is a
+complete app that needs no key.
+
+> **Using `material_ui`?** New apps from `flutter create` in Flutter 3.50 do. Our widgets work there.
+> Add one wrapper to use your app's colors: see
+> [Using the Flutter packages in a `material_ui` app](https://github.com/codenameakshay/ai_sdk_dart/blob/main/docs/material-ui.md).
+
+> **Keep provider keys out of your app.** `openai(...)` below reads a key that `--dart-define`
+> compiles into the app, where anyone can read it. That is for your own machine only. For users, run
+> the model on a server and use a [conversation backend](#conversation-backends).
+
 ## How it works
 
 Controllers drive a [`ToolLoopAgent`](https://pub.dev/packages/ai_sdk_dart) — you build the
@@ -28,6 +41,9 @@ agent (which owns the model, tools, and step settings) and hand it to the contro
 the model/tool configuration in one place and lets a single agent back multiple controllers.
 
 ```dart
+import 'package:ai_sdk_dart/ai_sdk_dart.dart';
+import 'package:ai_sdk_openai/ai_sdk_openai.dart';
+
 final agent = ToolLoopAgent(
   model: openai.responses('gpt-6-luna'),
   instructions: 'You are a helpful assistant.',

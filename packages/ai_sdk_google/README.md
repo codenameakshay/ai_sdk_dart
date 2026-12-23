@@ -1,6 +1,10 @@
 # ai_sdk_google
 
-Google Generative AI provider for [AI SDK Dart](https://pub.dev/packages/ai_sdk_dart). Supports Gemini language models, text embeddings and text-to-speech.
+Use Gemini models with [AI SDK Dart](https://pub.dev/packages/ai_sdk_dart): text, streaming, tools, structured output, embeddings and text-to-speech.
+
+A community package, not made by Google. It is checked against the live API: the
+[results](https://github.com/codenameakshay/ai_sdk_dart/blob/main/docs/provider-canaries.md)
+name each model, each check, and what no check covers.
 
 ## Installation
 
@@ -14,7 +18,7 @@ dependencies:
 
 The top-level `google` factory reads
 `const String.fromEnvironment('GOOGLE_API_KEY')`. Use it with
-`fvm dart run --define=GOOGLE_API_KEY=AIza... bin/app.dart`, or read
+`dart run --define=GOOGLE_API_KEY=AIza... bin/app.dart`, or read
 `Platform.environment['GOOGLE_API_KEY']` yourself and pass `apiKey:` to
 `GoogleGenerativeAIProvider` in server and CLI apps.
 

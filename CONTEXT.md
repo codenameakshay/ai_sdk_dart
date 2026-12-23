@@ -104,7 +104,7 @@ ai_sdk_provider — the seam: model interfaces, content/stream parts, abort sign
   ├── ai_sdk_realtime (unpublished preview)
   └── ai_sdk_dart — core: core functions, tool loop, Output, middleware, registry, agent
         ▲
-        └── ai_sdk_json_schema, ai_sdk_mcp, ai_sdk_telemetry, ai_sdk_flutter_ui
+        └── ai_sdk_json_schema, ai_sdk_mcp, ai_sdk_server, ai_sdk_telemetry, ai_sdk_flutter_ui
 
 ai_sdk_conversation ◄── ai_sdk_remote ◄── ai_sdk_flutter_ui
 ```
@@ -119,6 +119,7 @@ ai_sdk_conversation ◄── ai_sdk_remote ◄── ai_sdk_flutter_ui
 | `ai_sdk_anthropic`, `ai_sdk_google`, `ai_sdk_cohere`, `ai_sdk_ollama` | provider | Providers |
 | `ai_sdk_json_schema` | dart | Optional JSON Schema validation |
 | `ai_sdk_mcp` | dart | MCP client |
+| `ai_sdk_server` | dart, provider | Chat backend: signed history, tool approval, UI-message stream |
 | `ai_sdk_telemetry` | dart | OTLP/HTTP metrics export |
 | `ai_sdk_conversation` | — | Conversation snapshots and codec |
 | `ai_sdk_remote` | conversation | Trusted-backend UI-message-stream transport |
@@ -131,7 +132,8 @@ ai_sdk_conversation ◄── ai_sdk_remote ◄── ai_sdk_flutter_ui
 - Companions never create a reverse dependency into the seam or core. `ai_sdk_conversation` is a
   persistence format, not a provider-prompt converter; `ai_sdk_remote` is a transport, not a
   persistence format (`docs/adr/0005-v3-public-contract.md`).
-- `examples/remote_backend` is the reference trusted backend for `ai_sdk_remote`.
+- `examples/remote_backend` is a trusted backend built with `ai_sdk_server`. Its `js/` folder holds the
+  JavaScript reference server for `ai_sdk_remote`.
 
 ## Intentionally omitted
 
@@ -141,5 +143,6 @@ Next.js/Node/Edge runtime glue. Flutter controllers replace the hooks
 (`docs/adr/0002-v6-parity-scope.md`).
 
 The UI-message stream protocol is no longer omitted: `ai_sdk_remote` consumes it from a trusted
-backend (`docs/adr/0006-remote-conversation-transport.md`). The SDK does not produce that stream
-on a Dart server, and does not retry or resume a disconnected stream.
+backend (`docs/adr/0006-remote-conversation-transport.md`), and `ai_sdk_server` produces it on a
+Dart server (`docs/adr/0007-dart-chat-backend.md`). The SDK does not retry or resume a disconnected
+stream.

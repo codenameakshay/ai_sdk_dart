@@ -1,13 +1,14 @@
 # ai_sdk_openui
 
-OpenUI Lang 1.0 in pure Dart, and the
-[Open Intelligent UI](https://github.com/thesysdev/open-intelligent-ui) component library spec.
+Let an AI model answer with an interactive UI instead of prose. This is OpenUI Lang 1.0 in pure
+Dart, with the [Open Intelligent UI](https://github.com/thesysdev/open-intelligent-ui) component
+library spec. It is a community port, not made by the authors of either.
 
 The model answers with a small program instead of prose. This package parses it while it
 streams, evaluates it against local `$state` and your tools, and generates the system prompt
 that teaches the model the language. It has no Flutter dependency, so a Dart server can build
 the prompt or check a program. Render it in Flutter with
-[`open_intelligent_ui`](../open_intelligent_ui).
+[`open_intelligent_ui`](https://pub.dev/packages/open_intelligent_ui).
 
 It is a line-by-line port of `@openuidev/lang-core` 1.0.0 (parser, streaming parser,
 validation, evaluator, store, query manager, prompt generator, message envelope, statement
@@ -17,6 +18,10 @@ reference app's library at commit `9df2e64`: 55 components, 59 `@functions`,
 `@CopyToClipboard`, the chat and dashboard prompt options, and the demo data tools.
 `package:ai_sdk_openui/lang_core.dart` exports the low-level lang-core surface under its
 JavaScript names.
+
+```sh
+dart pub add ai_sdk_openui
+```
 
 ## Use
 

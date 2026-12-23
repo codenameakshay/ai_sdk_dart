@@ -6,7 +6,7 @@ flutter_map, latlong2 and http.
 Install:
 
 ```sh
-fvm flutter pub add open_intelligent_ui_maps
+flutter pub add open_intelligent_ui_maps
 ```
 
 ## Use

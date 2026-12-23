@@ -7,11 +7,11 @@ tables, SVG, Markdown, code, the 13 built-in icons, and the builder and service 
 Install:
 
 ```sh
-fvm flutter pub add open_intelligent_ui_core
+flutter pub add open_intelligent_ui_core
 ```
 
 Before a release is on pub.dev, pin `ai_sdk_openui` and `open_intelligent_ui_core` to one commit as git
-dependencies, with no overrides: see [docs/git-dependencies.md](../../docs/git-dependencies.md).
+dependencies, with no overrides: see [docs/git-dependencies.md](https://github.com/codenameakshay/ai_sdk_dart/blob/main/docs/git-dependencies.md).
 
 ## Use
 
@@ -32,6 +32,10 @@ OpenUiScope(
   child: OpenUiView(session: session, builders: openUiCoreBuilders),
 );
 ```
+
+> **Using `material_ui`?** New apps from `flutter create` in Flutter 3.50 do. Our widgets work there.
+> Add one wrapper to use your app's colors: see
+> [Using the Flutter packages in a `material_ui` app](https://github.com/codenameakshay/ai_sdk_dart/blob/main/docs/material-ui.md).
 
 `intelligentUiFor` removes the components this core cannot draw (Map, MapMarker, Math, HtmlView and
 YouTube). Add them with `composeBuilders` and the plugin packages.
@@ -88,6 +92,8 @@ in an answer and the chat's prose fallback. A fence with no builder stays a plai
 This example draws a ```` ```chart ```` fence whose body is a list of rows with the `Chart` component:
 
 ```dart
+import 'package:flutter/widgets.dart';
+
 const fences = <String, MarkdownFenceBuilder>{'chart': chartFence};
 
 Widget? chartFence(BuildContext context, MarkdownFence fence) =>
@@ -145,6 +151,8 @@ tokens from it. Without a registered theme, the reference's light or dark tokens
 Build the theme from the host, so colors and the body font follow the app:
 
 ```dart
+import 'package:flutter/material.dart';
+
 final host = ThemeData(colorSchemeSeed: Colors.indigo);
 final app = ThemeData(
   colorScheme: host.colorScheme,
@@ -228,6 +236,7 @@ Pin the clock and the randomness so output does not change between runs. `Impure
 
 ```dart
 import 'package:ai_sdk_openui/intelligent_ui.dart';
+import 'package:flutter_test/flutter_test.dart';
 
 setUp(() {
   Impure.useUtc();

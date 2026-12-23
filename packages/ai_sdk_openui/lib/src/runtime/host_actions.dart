@@ -24,6 +24,19 @@ final class ActionFailure extends ActionResult {
 
 /// One run of a handled action. Send [idempotencyKey] with the write: a
 /// retry of the same write sends the same key.
+///
+/// A plan of several steps that fails goes on at the failed step: finished
+/// steps, `@Set` included, do not run again. If the user changed nothing, the
+/// step gets the same [params] and key as before, even when the plan's own
+/// `@Set`, a Query or the clock would now give other params. If the user
+/// corrected a value it uses, it gets the new params and a new key. A plan
+/// whose finished steps the model has rewritten starts from its first step.
+///
+/// The failed step's params are saved for a retry after a restore, except
+/// those of a step that reads a `BoundRecord`: that step is computed again. It
+/// gets the same key when it gives the same params, and is a new write with a
+/// new key when it does not, as when it also reads the clock, a Query, a
+/// Mutation's result, or a `$variable` that the plan itself has overwritten.
 final class ActionInvocation {
   const ActionInvocation({
     required this.name,

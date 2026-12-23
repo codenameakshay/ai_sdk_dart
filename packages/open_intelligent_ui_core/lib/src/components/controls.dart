@@ -1235,9 +1235,9 @@ Widget buildCheckbox(BuildContext context, OpenUiNode node) {
     alignment: AlignmentDirectional.centerStart,
     widthFactor: 1,
     heightFactor: 1,
+    // The text beside the box is the label.
     child: Semantics(
       checked: checked,
-      label: label,
       child: Press(
         radius: boxRadius,
         onTap: (_) => f.set(!checked),
@@ -1542,7 +1542,8 @@ Widget buildRadioGroup(BuildContext context, OpenUiNode node) {
       mainAxisSize: MainAxisSize.min,
       children: [
         if (_nonEmpty(label) != null) ...[
-          Text(label!, style: _labelStyle(theme)),
+          // The group has the label already.
+          ExcludeSemantics(child: Text(label!, style: _labelStyle(theme))),
           const SizedBox(height: 10),
         ],
         _RadioKeys(

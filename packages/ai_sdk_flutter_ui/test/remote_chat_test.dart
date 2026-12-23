@@ -752,6 +752,35 @@ void main() {
       await expectLater(backend.retryLastTurn(), throwsStateError);
     });
 
+    test('keeps an answer to an approval that came after it', () async {
+      final waiting = ConversationMessage(
+        id: 'a',
+        role: ConversationRole.assistant,
+        status: ConversationMessageStatus.pendingApproval,
+        parts: [..._waiting('a', 'c').parts, ..._waiting('a', 'd').parts],
+      );
+      open([_user('u', 'Delete both'), waiting]);
+      await backend.updateMessage(
+        ConversationMessage(
+          id: waiting.id,
+          role: waiting.role,
+          status: waiting.status,
+          parts: waiting.parts,
+          metadata: const {'open': true},
+        ),
+      );
+      chat.addToolApprovalResponse(approvalId: 'ok-c', approved: true);
+      await backend.updateMessage(_user('u', 'Delete both, please'));
+      expect(
+        backend.conversation.messages.last.parts
+            .whereType<ApprovalPart>()
+            .first
+            .status,
+        ApprovalStatus.approved,
+      );
+      expect(backend.conversation.messages.last.metadata, {'open': true});
+    });
+
     test('does not change a conversation that is restored after it', () async {
       open([_user('u', 'Hello'), thinkingAnswer()]);
       final stored = ConversationCodec.encode(backend.conversation);

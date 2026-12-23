@@ -1898,8 +1898,18 @@ class RemoteConversationBackend
         identical(current, _currentAssistant(_conversation))) {
       throw StateError('Cannot edit a message while it streams');
     }
-    _edits[message.id] = _withoutOldSignatures(message, current);
-    _conversation = _withEdits(_conversation);
+    // Only this message changes. An older edit of another message can be
+    // behind what the conversation holds now, such as an approval's answer.
+    final edited = _edits[message.id] = _withoutOldSignatures(message, current);
+    _conversation = Conversation(
+      id: _conversation.id,
+      messages: [
+        for (final stored in _conversation.messages)
+          identical(stored, current) ? edited : stored,
+      ],
+      metadata: _conversation.metadata,
+      extra: _conversation.extra,
+    );
     _changes.add(_conversation);
   }
 

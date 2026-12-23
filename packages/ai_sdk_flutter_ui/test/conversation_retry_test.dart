@@ -606,6 +606,27 @@ void main() {
     },
   );
 
+  test('chat reload does nothing while a local request runs', () async {
+    final model = HoldingTextModel('partial answer');
+    final backend = LocalConversationBackend(
+      agent: ToolLoopAgent(model: model),
+      initial: _empty(),
+    );
+    final chat = ConversationChatController(ConversationController(backend));
+    addTearDown(chat.dispose);
+
+    unawaited(chat.sendText('hello'));
+    await pumpUntil(() => chat.status == ChatStatus.streaming);
+    await chat.reload();
+    expect(chat.error, isNull);
+    expect(chat.status, ChatStatus.streaming);
+
+    model.finish();
+    await pumpUntil(() => chat.status == ChatStatus.ready);
+    expect(chat.status, ChatStatus.ready);
+    expect(chat.messages.last.text, 'partial answer');
+  });
+
   test('conversation chat keeps the failed partial in messages', () async {
     final model = HoldingTextModel('partial answer');
     final backend = LocalConversationBackend(

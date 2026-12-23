@@ -1003,11 +1003,13 @@ Widget buildSegmentedControl(BuildContext context, OpenUiNode node) {
                 ),
             ],
           )
-        : SingleChildScrollView(
-            scrollDirection: Axis.horizontal,
-            child: Row(
-              spacing: 2,
-              children: [for (final (i, o) in choices.indexed) segment(i, o)],
+        : ScrollsSideways(
+            child: SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              child: Row(
+                spacing: 2,
+                children: [for (final (i, o) in choices.indexed) segment(i, o)],
+              ),
             ),
           ),
   );

@@ -10,6 +10,7 @@ import '../services.dart';
 import '../theme.dart';
 import '../view.dart';
 import 'table.dart';
+import 'flex_row.dart' show ScrollsSideways;
 
 // A port of the reference's small Markdown renderer. It never interprets HTML.
 // Inline: **bold**, *italic*, ~~strike~~, `code`, [text](https://...).
@@ -581,14 +582,16 @@ class MarkdownBlocks extends StatelessWidget {
             color: theme.surface,
             borderRadius: BorderRadius.circular(theme.radii.md),
           ),
-          child: SingleChildScrollView(
-            scrollDirection: Axis.horizontal,
-            child: Text(
-              fence.body,
-              style: base.copyWith(
-                fontFamily: theme.monoFontFamily,
-                fontSize: theme.fontSizeOf('Markdown.code', 13),
-                height: 1.6,
+          child: ScrollsSideways(
+            child: SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              child: Text(
+                fence.body,
+                style: base.copyWith(
+                  fontFamily: theme.monoFontFamily,
+                  fontSize: theme.fontSizeOf('Markdown.code', 13),
+                  height: 1.6,
+                ),
               ),
             ),
           ),

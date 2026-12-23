@@ -9,9 +9,13 @@ const _b = Key('b');
 Widget _box(Key key, double width, double height) =>
     SizedBox(key: key, width: width, height: height);
 
-/// A square that fills whatever width it is given, so its height follows it.
-Widget _square(Key key, double width) =>
-    SizedBox(key: key, width: width, child: const AspectRatio(aspectRatio: 1));
+/// A square that fills whatever width it is given up to [width], so its height
+/// follows it. It has no word that would keep it wide.
+Widget _square(Key key, double width) => ConstrainedBox(
+  key: key,
+  constraints: BoxConstraints(maxWidth: width),
+  child: const AspectRatio(aspectRatio: 1),
+);
 
 Future<void> _pump(WidgetTester tester, FlexRow row, {double width = 400}) =>
     tester.pumpWidget(

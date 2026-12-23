@@ -7,6 +7,7 @@ import 'package:flutter/rendering.dart';
 
 import '../theme.dart';
 import '../view.dart';
+import 'flex_row.dart' show minContentWidth;
 import 'markdown.dart';
 
 final _numeric = RegExp(
@@ -477,26 +478,6 @@ class RenderIuiTable extends RenderBox
     );
   }
 
-  /// A cell's CSS min-content width, from Flutter's intrinsic widths. A
-  /// LayoutBuilder cannot report one: release builds count it as 0, and the
-  /// flag makes debug builds do the same instead of throwing.
-  double _minContent(RenderBox child) {
-    var checking = false;
-    assert(() {
-      checking = RenderObject.debugCheckingIntrinsics;
-      RenderObject.debugCheckingIntrinsics = true;
-      return true;
-    }());
-    try {
-      return child.getMinIntrinsicWidth(double.infinity);
-    } finally {
-      assert(() {
-        RenderObject.debugCheckingIntrinsics = checking;
-        return true;
-      }());
-    }
-  }
-
   ({double min, double max}) _measure(RenderBox child, _CellParentData data) {
     switch (data.kind) {
       case _Kind.header || _Kind.numeric:
@@ -504,7 +485,7 @@ class RenderIuiTable extends RenderBox
         return (min: w, max: w);
       case _Kind.text:
         return (
-          min: _minContent(child),
+          min: minContentWidth(child),
           max: child.getMaxIntrinsicWidth(double.infinity),
         );
       case _Kind.component:

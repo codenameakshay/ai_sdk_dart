@@ -303,6 +303,8 @@ bool _readsProps(ParseResult result, CompiledSchema schema) {
     switch (value) {
       case Ast():
         walkAst(value, visit);
+      case String():
+        reads |= value.contains('props');
       case ElementNode(:final props):
         props.values.forEach(walk);
       case List():

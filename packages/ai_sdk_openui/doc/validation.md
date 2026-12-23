@@ -71,10 +71,14 @@ A `type` field is:
 - the entry `type` of an object. The key is its text after the escapes of a string, and `$type` is the key `type`. When
   an object has the key twice, the last one counts;
 - the argument for a param named `type` of a component, a function or an action;
-- the argument after the `setField` param of a function, as in `@Update(list, "id", 1, "type", value)`, when `setField` is
-  the text `"type"` or is not a literal.
+- the argument after the one for a param named `setField`, as in `@Update(list, "id", 1, "type", value)`, when the
+  argument for `setField` is the text `"type"` or is not a literal.
 
 What a Query or Mutation sends to its tool (`tool`, `args`, `refresh`) is not checked. The defaults of a Query are.
+
+Both rules read what can run: the root with all that it refers to, the defaults of the `$variables`, and every Query and
+Mutation. A statement that the root does not reach is not read. In a component of the tree, an argument that another
+error drops is not read either, and nor is a component that such an error drops: the report has that other error.
 
 The value of the field decides:
 
@@ -90,13 +94,12 @@ Rule 4 has one exception: the `type` param of a component, as in `Chart($kind, r
 until the program reads the props of an element. So it is an error only in a program that can read them, which is one
 where any of these is true:
 
-- it has the member `.props`;
-- a string in it has the text `props`, after its escapes;
+- it has the member `props`: `.props`, also written `."props"` or `.$props`;
+- a string in it has the text `props`, after its escapes. This is any string, also the text of a `Text`;
 - it has a computed key. A computed key is an index that is not a literal (`rows[$i]`), or an argument that is not a
   literal for a param of a function or an action whose name ends in `field` or `key`, in any case.
 
-For this, the program is the root with all that it refers to, the defaults of the `$variables`, and all arguments of
-every Query and Mutation.
+For this, the program is again what can run, and here all arguments of a Query or Mutation count.
 
 **What a validator cannot see.** It reads only the program. It does not see an action that arrives later: from a Query or
 a Mutation, a bound record, saved state, or a function of the library. It also does not report:

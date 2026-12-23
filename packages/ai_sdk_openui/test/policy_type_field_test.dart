@@ -200,6 +200,9 @@ void main() {
           'Text(@Count([{type: \$filter}]) + "")])\n\$filter = "hotel"',
       'root = Col(@Each(rows, "r", Text({type: r.kind, name: r.name}.type)))\n'
           'rows = [{kind: "hotel", name: "Sun"}]',
+      // The type of a component, in a program with the word for its props.
+      'root = Col([Chart(\$kind, [], "year"), Text("The props of a film")])\n'
+          '\$kind = "bar"',
       // The type of a component, in a program that reads a computed field.
       'root = Col([Chart(\$kind, rows, "year"), Text(rows[\$i].year)])\n'
           '\$kind = "bar"\n\$i = 0\nrows = [{year: "2026"}]',

@@ -1096,6 +1096,8 @@ final class OpenUiSession {
         )) {
       return;
     }
+    // The tree may still be the one from before this update.
+    _dirty = true;
     for (final plan in _shownPlans) {
       final key = _planKey(plan);
       if (_retries.containsKey(key) || !plan.steps.any(_isHandled)) continue;

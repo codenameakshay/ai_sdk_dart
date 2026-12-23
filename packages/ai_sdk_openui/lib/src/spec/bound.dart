@@ -1,5 +1,9 @@
 /// A read-only record the host gives a session, such as a server tool result. A program reads it as
-/// `$name`; writes to it are ignored and it is never part of `OpenUiSession.state`.
+/// `$name`; writes to it are ignored and `OpenUiSession.state` never holds the record itself.
+///
+/// The params of a handled action are saved while it is pending or its plan has failed, so a param that a
+/// program reads from a record is in the state until then. A failed plan does not save the params of an action
+/// with a bound-only param.
 final class BoundRecord {
   BoundRecord(this.name, this.value, {this.description = '', this.schema}) {
     if (!_identifier.hasMatch(name)) {

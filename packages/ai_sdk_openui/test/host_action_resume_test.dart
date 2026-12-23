@@ -714,6 +714,27 @@ void main() {
         expect(host.log, ['Order{}', 'Pay{"amount":100}', 'Pay{"amount":200}']);
       });
 
+      test('resumes when the state comes with a later version of the '
+          'answer', () async {
+        final host = _Host();
+        final before = host.open(program);
+        await _tap(before);
+        final s = host.open(
+          r'$amount = 100'
+          '\n'
+          r'root = Out($amount)',
+        );
+        expect(s.root, isNotNull);
+        s.update(
+          program,
+          streaming: false,
+          restoredState: _savedBefore330(before),
+        );
+        _type(s, 200);
+        await _tap(s);
+        expect(host.log, ['Order{}', 'Pay{"amount":100}', 'Pay{"amount":200}']);
+      });
+
       test('blocks an unknown plan when the user corrects a value before the '
           'control is built', () async {
         final host = _Host(failures: 0)..gated = true;

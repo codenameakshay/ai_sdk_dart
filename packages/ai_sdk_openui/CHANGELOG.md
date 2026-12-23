@@ -16,6 +16,12 @@
 - `OpenUiSession` checks `allowedActions` when a step runs, also for a step from a Query or from
   saved state. A refused step sends nothing, the steps after it do not run, and `errors` names
   the action.
+- **Security fix: a control whose slot takes only certain steps (`Steps`, `S.actionRef`) could
+  run another one** when the program computed the action or wrote it as data. `OpenUiSession`
+  now checks each step when it runs. A step that the slot does not list does not run, stops its
+  plan and is in `errors`. This affects you if a component of your own library has such a slot,
+  also without `allowedActions`. The components of this package have none. You only need to
+  update. A slot that is a union with something else, such as a string, still takes any step.
 - Added `OpenUiAnswers.policy`, the policy for the sessions of all answers.
 
 ---

@@ -155,6 +155,27 @@ void main() {
         '@Each',
       ),
       (
+        'in records that each round holds',
+        '@Each(@Range(0, 1000), "i", @Each(@Range(0, 1000), "j", '
+            '{${[for (var k = 0; k < 100; k++) 'k$k: 1'].join(', ')}}))',
+        '',
+        'A record',
+      ),
+      (
+        'in lists that each round holds',
+        '@Each(@Range(0, 1000), "i", @Each(@Range(0, 1000), "j", '
+            '[${List.filled(500, '1').join(', ')}]))',
+        '',
+        'A list',
+      ),
+      (
+        'in components that each round holds',
+        '@Each(@Range(0, 1000), "i", @Each(@Range(0, 1000), "j", '
+            '${'Col([' * 40}"x"${'])' * 40}))',
+        '',
+        'Col',
+      ),
+      (
         'in lists that every row picks from a list',
         '@Each(r, "a", Text(r.n))',
         'r = @Each(@Range(1, 10000), "i", {n: i})',
@@ -260,7 +281,12 @@ void main() {
           expect(session.issues.length, inInclusiveRange(1, 2));
           expect(
             session.issues,
-            everyElement(matches(r'^@Set\(\$[ab]\): the value is too large$')),
+            everyElement(
+              matches(
+                r'^@Set\(\$[ab]\): (the value is too large|'
+                r'"\+": more than 1000000 characters)$',
+              ),
+            ),
           );
           expect(session.state[r'$done'], isFalse);
           final now = jsonEncode(session.state);
@@ -298,6 +324,59 @@ void main() {
         expect(session.state[r'$name'], 'Anna');
       },
     );
+
+    test('may keep large lists next to a large saved one', () async {
+      final row = {for (var i = 0; i < 12; i++) 'field$i': 'text $i'};
+      final rows = [
+        for (var i = 0; i < 5000; i++) {...row, 'n': i},
+      ];
+      final session = await _open(
+        r'root = Button("Go", Action([@Set($seen, @Filter($rows, "n", ">", 9)), '
+        r'@Set($a, @Filter(q, "n", ">", 9)), @Set($b, @Sort(q, "n", "desc")), '
+        r'@Set($c, q)]))'
+        '\n'
+        'q = Query("rows", {}, [])\n'
+        r'$rows = []'
+        '\n'
+        r'$seen = []'
+        '\n'
+        r'$a = []'
+        '\n'
+        r'$b = []'
+        '\n'
+        r'$c = []',
+        state: {r'$rows': rows.take(2500).toList()},
+        rows: rows,
+      );
+      await session.run(
+        session.root!.props.action('action'),
+        label: 'Go',
+        emit: (_) {},
+      );
+      expect(session.issues, isEmpty);
+      expect(session.state[r'$seen'], hasLength(2490));
+      expect(session.state[r'$c'], hasLength(5000));
+    });
+
+    test('has no error any more when it works again', () async {
+      final session = await _open(
+        r'root = Col([Button("Grow", Action([@Set($a, @Each(@Range(0, 1000), '
+        r'"i", $long))])), Button("Go", Action([@Set($a, 2)]))])'
+        '\n'
+        '\$a = 1\n\$long = "$_long"',
+      );
+      Future<void> tap(int index) => session.run(
+        _children(session)[index].props.action('action'),
+        label: 'Go',
+        emit: (_) {},
+      );
+      await tap(0);
+      expect(session.issues, [r'@Set($a): the value is too large']);
+      expect(session.state[r'$a'], 1);
+      await tap(1);
+      expect(session.issues, isEmpty);
+      expect(session.state[r'$a'], 2);
+    });
 
     test('may still change a small value next to a large saved one', () async {
       final session = await _open(

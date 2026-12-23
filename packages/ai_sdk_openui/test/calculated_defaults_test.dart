@@ -332,6 +332,23 @@ void main() {
       expect(session.errors, isEmpty);
     });
 
+    test('saves a chain of thousands of defaults in a moment', () {
+      const count = 6000;
+      final session = _open(
+        [
+          r'root = Text($v0 + "!")',
+          for (var i = 0; i < count; i++) '\$v$i = \$v${i + 1}',
+          '\$v$count = 1',
+          r'$now = @Now()',
+          r'$later = $now',
+        ].join('\n'),
+      );
+      expect(_shown(session), '1!');
+      final watch = Stopwatch()..start();
+      expect(session.state, hasLength(count + 1));
+      expect(watch.elapsed, lessThan(const Duration(seconds: 1)));
+    });
+
     test('has no value for a circle that closes while it streams', () {
       const program = 'root = Text("[" + \$a + "]")\n\$a = \$b + 1\n';
       final session = _open(program);

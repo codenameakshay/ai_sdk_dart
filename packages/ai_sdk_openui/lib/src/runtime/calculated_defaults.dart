@@ -321,8 +321,8 @@ final class CalculatedDefaults {
   Object? _bounded(Object? expression, EvaluationContext context, int most) {
     final nodes = context.nodes;
     final own = nodes == null || most < nodes.max;
-    // A long text with a few `+` copies it a few times.
-    final budget = BuildBudget(most * 10);
+    // It also counts what a default builds on the way to its value.
+    final budget = BuildBudget(most * 50);
     try {
       final value = _calculate(
         expression,

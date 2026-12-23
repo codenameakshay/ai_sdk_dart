@@ -90,6 +90,13 @@ for (const [release, ai] of [['7.0.111', pinned], ['7.1.18', current]]) {
       assert.ok(done(), `timed out in ${this.status}: ${this.error}`);
     }
 
+    // Waits for the whole answer, because text arrives word by word.
+    async untilAnswered(text) {
+      await this.until(
+        () => this.status === 'ready' && this.text.includes(text),
+      );
+    }
+
     async ask(text) {
       await this.sendMessage({ text });
       assert.equal(this.error, undefined);
@@ -145,7 +152,7 @@ for (const [release, ai] of [['7.0.111', pinned], ['7.1.18', current]]) {
       approved: false,
       reason: 'Keep it',
     });
-    await chat.until(() => chat.text.includes('It did not work'));
+    await chat.untilAnswered('It did not work');
     assert.equal(chat.messages.length, 2);
     assert.equal(chat.part('tool-delete_note').state, 'output-denied');
     assert.match(chat.text, /Reason: Keep it/);
@@ -162,7 +169,7 @@ for (const [release, ai] of [['7.0.111', pinned], ['7.1.18', current]]) {
     const pending = structuredClone(chat.messages);
     const { id } = chat.part('tool-delete_note').approval;
     await chat.addToolApprovalResponse({ id, approved: true });
-    await chat.until(() => chat.text.endsWith('Done: {"deleted":"Shopping"}'));
+    await chat.untilAnswered('Done: {"deleted":"Shopping"}');
     assert.equal(chat.messages.length, 2);
     await chat.ask('Hi');
     assert.equal(chat.status, 'ready');
@@ -170,7 +177,7 @@ for (const [release, ai] of [['7.0.111', pinned], ['7.1.18', current]]) {
     const replay = new Chat({ id: chat.id });
     replay.messages = pending;
     await replay.addToolApprovalResponse({ id, approved: true });
-    await replay.until(() => replay.text.includes('already used'));
+    await replay.untilAnswered('already used');
   });
 
   test(`${release}: a new question leaves an approval unanswered`, async () => {

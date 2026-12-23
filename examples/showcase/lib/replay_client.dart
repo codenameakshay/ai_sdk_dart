@@ -21,18 +21,16 @@ class NoRecordedAnswer implements Exception {
 
 /// The answers of one model, as `server/tool/record.dart` stored them.
 class Recording {
-  Recording._(this.modelId, this._answers, this._unanswered);
+  Recording._(this._answers, this._unanswered);
 
   factory Recording.fromJson(String source) {
     final json = jsonDecode(source) as Map<String, dynamic>;
     return Recording._(
-      json['model'] as String,
       (json['answers'] as Map).cast(),
       (json['unanswered'] as Map).cast(),
     );
   }
 
-  final String modelId;
   final Map<String, Map<dynamic, dynamic>> _answers;
   final Map<String, List<dynamic>> _unanswered;
 

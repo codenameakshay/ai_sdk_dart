@@ -22,6 +22,13 @@ void main() {
       if (package.uri.pathSegments.reversed.skip(1).first case final name
           when name != 'ai_sdk_dart') // a link to the root README
         'packages/$name/README.md',
+    for (final package in Directory(
+      '${root.path}/packages',
+    ).listSync().whereType<Directory>())
+      if (Directory('${package.path}/skills') case final skills
+          when skills.existsSync())
+        for (final skill in skills.listSync())
+          '${skill.path}/SKILL.md'.substring(root.path.length + 1),
     // The other example pages show members without their class.
     for (final name in ['anthropic', 'google', 'mcp', 'openai'])
       'packages/ai_sdk_$name/example/example.md',

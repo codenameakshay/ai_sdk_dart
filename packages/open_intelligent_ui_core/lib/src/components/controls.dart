@@ -1018,8 +1018,11 @@ Widget buildSlider(BuildContext context, OpenUiNode node) {
   final value = raw.isFinite ? raw.clamp(min, max).toDouble() : min;
   final unit = node.props.string('unit') ?? '';
   final prefix = RegExp(r'^[$€£¥₹]').hasMatch(unit);
-  String readoutOf(double v) =>
-      prefix ? '$unit${_numberText(v)}' : '${_numberText(v)}$unit';
+  // "2 people", but "20%", "3/5", "2x" and "5k".
+  final word = RegExp(r'^(?![xkKMB]$)\p{L}', unicode: true).hasMatch(unit);
+  String readoutOf(double v) => prefix
+      ? '$unit${_numberText(v)}'
+      : '${_numberText(v)}${word ? ' ' : ''}$unit';
   double snap(double v) {
     final snapped = min + ((v - min) / step).round() * step;
     return double.parse(snapped.clamp(min, max).toStringAsFixed(10));

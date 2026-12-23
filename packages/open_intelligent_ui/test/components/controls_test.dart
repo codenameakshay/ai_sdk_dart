@@ -1316,4 +1316,29 @@ void main() {
       );
     });
   });
+
+  testWidgets('a word as the unit of a Slider stands apart from the number', (
+    tester,
+  ) async {
+    for (final (unit, shown) in [
+      ('nights', '4 nights'),
+      ('km', '4 km'),
+      ('km/h', '4 km/h'),
+      ('người', '4 người'),
+      (' cups', '4 cups'),
+      ('%', '4%'),
+      ('°C', '4°C'),
+      ('/5', '4/5'),
+      ('x', '4x'),
+      ('k', '4k'),
+      ('€', '€4'),
+      ('', '4'),
+    ]) {
+      await pumpProgram(
+        tester,
+        'root = Slider(4, 0, 10, 1, "How much", "$unit")',
+      );
+      expect(find.text(shown), findsOneWidget, reason: unit);
+    }
+  });
 }

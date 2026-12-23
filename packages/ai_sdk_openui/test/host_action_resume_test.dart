@@ -921,6 +921,60 @@ void main() {
       });
     });
 
+    test('of a restored session does not copy a value that an earlier '
+        'session read from a record', () async {
+      final host = _Host(failures: 9);
+      const program =
+          r'$t = 0'
+          '\n'
+          'root = Out([a, b])\n'
+          r'a = Out(1, Action([@Set($t, $bill.total)]))'
+          '\n'
+          r'b = Out(2, Action([@Order(), @Set($t, 0), @Pay($t)]))';
+      final records = [
+        BoundRecord('bill', {'total': 424242}),
+      ];
+      final before = host.open(program, records: records);
+      await _tap(before, index: 1, node: 'a');
+      final s = host.open(program, records: records, state: _saved(before));
+      await _tap(s, index: 2);
+      expect(host.named('Pay').single.params, {'amount': 424242});
+      expect(s.state[r'$t'], 0);
+      expect(jsonEncode(s.state), isNot(contains('424242')));
+    });
+
+    for (final (name, program) in [
+      (
+        'a binding',
+        r'root = Out(1, Action([@Order(), @Set($t, 0), @Pay($t)]), $t = $bill.total + $value)',
+      ),
+      (
+        'a binding in a loop over a record',
+        r'root = Out(@Each($bill.items, "i", Out(1, Action([@Order(), @Set($t, 0), @Pay($t)]), $t = i.amount + $value)))',
+      ),
+    ]) {
+      test('has no value that $name read from a record', () async {
+        final host = _Host(failures: 9);
+        final s = host.open(
+          '\$t = 0\n$program',
+          records: [
+            BoundRecord('bill', {
+              'total': 424242,
+              'items': [
+                {'amount': 424242},
+              ],
+            }),
+          ],
+        );
+        final index = name.contains('loop') ? 1 : 0;
+        s.field('field', _element(s, index).props['field']).set(0);
+        expect(s.state[r'$t'], 424242);
+        await _tap(s, index: index);
+        expect(host.named('Pay').single.params, {'amount': 424242});
+        expect(jsonEncode(s.state), isNot(contains('424242')));
+      });
+    }
+
     test('of a step that reads a record and the clock gives a new write after '
         'a restore', () async {
       var now = DateTime.utc(2026, 12, 23, 10);

@@ -35,7 +35,8 @@ final class ActionFailure extends ActionResult {
 /// The failed step's params are saved for a retry after a restore, except
 /// those of a step that reads a `BoundRecord`: that step is computed again. It
 /// gets the same key when it gives the same params, and is a new write with a
-/// new key when it does not, as when it also reads the clock or a Query.
+/// new key when it does not, as when it also reads the clock, a Query, a
+/// Mutation's result, or a `$variable` that the plan itself has overwritten.
 final class ActionInvocation {
   const ActionInvocation({
     required this.name,

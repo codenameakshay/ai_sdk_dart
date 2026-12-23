@@ -8,9 +8,12 @@ import '../lang/validation.dart';
 /// A two-way binding: writing `$value` runs [expr] and stores the result in
 /// [target]. Bound inputs receive this instead of the state's value.
 final class ReactiveAssign implements JsFields {
-  const ReactiveAssign(this.target, this.expr);
+  const ReactiveAssign(this.target, this.expr, {this.eachLists = const []});
   final String target;
   final Ast expr;
+
+  /// The lists of the `@Each` loops around the binding's control.
+  final List<Ast> eachLists;
 
   @override
   Map<String, Object?> get jsFields => {
@@ -328,7 +331,7 @@ Object? evaluate(Ast node, EvaluationContext ctx, [IsReactiveProp? reactive]) {
         obj is List ? Js.numberToString(Js.toNumber(idx)) : Js.string(idx),
       );
     case AssignNode(:final target, :final value):
-      return ReactiveAssign(target, value);
+      return ReactiveAssign(target, value, eachLists: ctx.eachLists);
   }
 }
 

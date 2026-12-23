@@ -3,8 +3,8 @@
 ///
 /// Single values can still get there. While a handled action is pending or unknown, its params are saved for
 /// `OpenUiSession.resolveAction`, and they can hold a value read from a record. A program can also copy a
-/// value into a `$variable` with `@Set`. `OpenUiAnswers` writes the state into the message text, which hosts
-/// usually send back to the model.
+/// value into a `$variable` with `@Set` or a `$binding`. `OpenUiAnswers` writes the state into the message
+/// text, which hosts usually send back to the model.
 final class BoundRecord {
   BoundRecord(this.name, this.value, {this.description = '', this.schema}) {
     if (!_identifier.hasMatch(name)) {

@@ -179,6 +179,11 @@ const _actionPlansStateKey = '__plans';
 /// Beside `__plans`, which older versions read: they skip this entry.
 const _planRetriesStateKey = '__retries';
 
+/// The names of the `$variables` filled from a host's record, also
+/// beside `__plans`. Without them a restored session would save such a value
+/// again with a stopped plan.
+const _recordVariablesStateKey = '__records';
+
 /// lang-core `unwrapFieldValue`: form fields store `{value, componentType}`.
 Object? _unwrapField(Object? v) =>
     v is Map && v.containsKey('value') ? v['value'] : v;
@@ -495,6 +500,9 @@ final class OpenUiSession {
         _resolve('$key');
       }
     }
+    if (saved[_recordVariablesStateKey] case final List names) {
+      _recordVariables.addAll(names.whereType<String>());
+    }
     final savedPlans = saved[_actionPlansStateKey];
     if (savedPlans is! Map) return;
     for (final MapEntry(:key, :value) in savedPlans.entries) {
@@ -554,7 +562,8 @@ final class OpenUiSession {
 
   /// The `$state` and form fields, as JSON to persist and pass back as
   /// `initialState`.
-  Map<String, Object?> get state => _actions.isEmpty && _plans.isEmpty
+  Map<String, Object?> get state =>
+      _actions.isEmpty && _plans.isEmpty && _recordVariables.isEmpty
       ? _store.snapshot
       : Map.unmodifiable({
           ..._store.snapshot,
@@ -580,6 +589,8 @@ final class OpenUiSession {
                     'message': ?r.message,
                   },
               },
+            if (_recordVariables.isNotEmpty)
+              _recordVariablesStateKey: [..._recordVariables],
             if (_retries.isNotEmpty)
               _planRetriesStateKey: {
                 for (final MapEntry(:key, :value) in _retries.entries)
@@ -806,7 +817,11 @@ final class OpenUiSession {
             p.expr,
             _context.copyWith(extraScope: {r'$value': value}),
           );
-          _write(p.target, next);
+          _write(
+            p.target,
+            next,
+            fromRecord: _fromRecord([p.expr, ...p.eachLists], null),
+          );
         },
       );
     }
@@ -989,7 +1004,7 @@ final class OpenUiSession {
       name: actionBaseKey('', name, {'value': read(name)}),
   };
 
-  /// The `$variables` a `@Set` filled from a host's record.
+  /// The `$variables` a `@Set` or a `$binding` filled from a host's record.
   final Set<String> _recordVariables = {};
 
   /// Whether [node] of [plan] can hold a value from a host's record. A loop
@@ -1004,13 +1019,17 @@ final class OpenUiSession {
         }
       });
     }
-    return _refsOf([node, ...lists]).any(
-      (name) =>
-          _bound.containsKey(name) ||
-          _recordVariables.contains(name) ||
-          (retry?.beforeFromRecord.contains(name) ?? false),
-    );
+    return _fromRecord([node, ...lists], retry);
   }
+
+  bool _fromRecord(Iterable<Ast?> nodes, PlanRetry? retry) =>
+      _bound.isNotEmpty &&
+      _refsOf(nodes).any(
+        (name) =>
+            _bound.containsKey(name) ||
+            _recordVariables.contains(name) ||
+            (retry?.beforeFromRecord.contains(name) ?? false),
+      );
 
   /// Reads `$variables` as they were before a stopped plan's own steps wrote
   /// them, so its retry computes what its first run did.

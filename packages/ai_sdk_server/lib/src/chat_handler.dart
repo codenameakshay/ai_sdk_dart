@@ -443,15 +443,22 @@ class ChatHandler {
       );
     }
     // Without shared storage, only the instance that asked knows whether the
-    // answer was used.
-    if (claimApproval != null || answered.instance == _instance) return null;
-    _report(
-      StateError(
-        'An approval came from another instance, or from before a restart. Set '
-        'claimApproval to accept it.',
-      ),
-      StackTrace.current,
-    );
+    // answer was used. Likewise, a handler with shared storage cannot know
+    // whether an instance-bound approval was already used in memory.
+    if (claimApproval != null
+        ? answered.instance.isEmpty
+        : answered.instance == _instance) {
+      return null;
+    }
+    if (claimApproval == null) {
+      _report(
+        StateError(
+          'An approval came from another instance, or from before a restart. '
+          'Set claimApproval to accept it.',
+        ),
+        StackTrace.current,
+      );
+    }
     return const ChatException(
       'This question is no longer open. Ask again.',
       code: 'approval-not-open',

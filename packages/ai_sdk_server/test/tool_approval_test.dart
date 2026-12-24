@@ -414,6 +414,29 @@ void main() {
     expect('${bench.errors.single}', contains('claimApproval'));
   });
 
+  test(
+    'an instance with a store does not run an approval issued without one',
+    () async {
+      final bench = _Bench();
+      final approved = (await bench.ask()).answer(approved: true);
+      // The first instance runs the call and records it only in memory.
+      await bench.send(approved);
+      expect(bench.deleted, hasLength(1));
+
+      // Another instance with a shared store cannot tell whether the first
+      // instance already ran it, so it must refuse the instance-bound id.
+      final claimed = <String>{};
+      final done = await bench.send(
+        approved,
+        to: bench.handlerWith(claimed.add),
+      );
+      expect(bench.deleted, hasLength(1));
+      expect(claimed, isEmpty);
+      expect(_result(done).isError, isTrue);
+      expect(_result(done).output, 'This question is no longer open. Ask again.');
+    },
+  );
+
   test('an old approval is too late', () async {
     final claimed = <String>[];
     final bench = _Bench(

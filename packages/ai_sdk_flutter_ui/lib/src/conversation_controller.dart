@@ -694,6 +694,35 @@ class ConversationChatController extends ChatController {
   }
 }
 
+/// [saved] as a backend that starts with it has it: nothing streams.
+///
+/// An app can save a conversation in the middle of an answer. Without the run
+/// that wrote it, that answer has ended, in the same state as after a stop.
+Conversation _withoutStreams(Conversation saved) {
+  bool streams(ConversationMessage message) =>
+      message.status == ConversationMessageStatus.streaming;
+  if (!saved.messages.any(streams)) return saved;
+  return Conversation(
+    id: saved.id,
+    messages: [
+      for (final message in saved.messages)
+        if (!streams(message))
+          message
+        else
+          ConversationMessage(
+            id: message.id,
+            role: message.role,
+            status: ConversationMessageStatus.interrupted,
+            parts: message.parts,
+            metadata: message.metadata,
+            extra: message.extra,
+          ),
+    ],
+    metadata: saved.metadata,
+    extra: saved.extra,
+  );
+}
+
 /// The last assistant message after the last user message, if any.
 ConversationMessage? _currentAssistant(Conversation conversation) {
   for (final message in conversation.messages.reversed) {
@@ -747,9 +776,9 @@ class LocalConversationBackend
   LocalConversationBackend({
     required this._agent,
     required Conversation initial,
-  }) : _conversation = initial {
+  }) : _conversation = _withoutStreams(initial) {
     // Runs and sends nothing: an open question only becomes answerable.
-    _restorePendingApproval(initial);
+    _restorePendingApproval(_conversation);
   }
 
   final ToolLoopAgent _agent;
@@ -1442,7 +1471,7 @@ class LocalConversationBackend
     await interruption;
     if (_disposed || epoch != _epoch) return;
     // ConversationCodec.decode is intentionally pure. No agent call occurs.
-    final restored = ConversationCodec.decode(encoded);
+    final restored = _withoutStreams(ConversationCodec.decode(encoded));
     _restorePendingApproval(restored);
     _publish(restored);
   }
@@ -1858,7 +1887,7 @@ class RemoteConversationBackend
   RemoteConversationBackend({
     required this._transport,
     required Conversation initial,
-  }) : _conversation = initial;
+  }) : _conversation = _withoutStreams(initial);
 
   final RemoteConversationTransport _transport;
   Conversation _conversation;
@@ -2093,7 +2122,7 @@ class RemoteConversationBackend
     final epoch = _epoch;
     await interruption;
     if (_disposed || epoch != _epoch) return;
-    _conversation = ConversationCodec.decode(encoded);
+    _conversation = _withoutStreams(ConversationCodec.decode(encoded));
     _answers.clear();
     _unsentAnswers = const {};
     _edits.clear();

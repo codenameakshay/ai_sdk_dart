@@ -67,4 +67,17 @@ void main() {
     expect(findTooltip('Pace'), findsOneWidget);
     handle.dispose();
   });
+
+  testWidgets('a screen reader hears a labelled DatePicker date once', (
+    tester,
+  ) async {
+    final handle = tester.ensureSemantics();
+    await pumpProgram(tester, 'root = DatePicker("2026-03-10", "Due")');
+    final data = tester
+        .getSemantics(find.text('03/10/2026'))
+        .getSemanticsData();
+    expect(data.label, 'Due');
+    expect(data.value, '2026-03-10');
+    handle.dispose();
+  });
 }

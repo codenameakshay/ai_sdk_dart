@@ -1648,7 +1648,7 @@ Widget buildDatePicker(BuildContext context, OpenUiNode node) {
       label: _nonEmpty(label) == null
           ? OpenUiLocalizations.of(context).date
           : null,
-      excludeSemantics: _nonEmpty(label) == null,
+      excludeSemantics: true,
       value: current == null ? null : _formatDate(current),
       child: Press(
         radius: theme.radii.md,

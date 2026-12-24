@@ -5,7 +5,13 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:open_intelligent_ui/open_intelligent_ui.dart';
 import 'package:open_intelligent_ui_core/src/components/chart.dart'
-    show areaFill, chartCategoryStyle, chartFormat, chartTickStyle, niceStep;
+    show
+        areaFill,
+        axisStep,
+        chartCategoryStyle,
+        chartFormat,
+        chartTickStyle,
+        niceStep;
 
 import '../gallery_fixture.dart';
 import '../support/pump.dart';
@@ -156,6 +162,12 @@ void main() {
         expect(f(0), '0%');
       },
     );
+  });
+
+  test('axisStep keeps the step of ordinary values and takes huge ones', () {
+    expect(axisStep(-23.6, 1.4), 5);
+    expect(axisStep(-11.8, 0.7), 2.5);
+    expect(axisStep(-1e308, 1e308), 5e307);
   });
 
   group('niceStep', () {
@@ -1198,6 +1210,22 @@ void main() {
         brightness: Brightness.dark,
       );
       expect(_plot, paints..rrect(color: OpenUiTheme.dark.chart[0]));
+    });
+
+    testWidgets('extreme values do not throw in bar, stacked, scatter, or pie', (
+      tester,
+    ) async {
+      for (final program in [
+        'root = Col([Chart("bar", [{m: "a", v: -1e308}, {m: "b", v: 1e308}], "m", ["v"])])',
+        'root = Col([Chart("bar", [{m: "a", v: 1.7e308}], "m", ["v"])])',
+        'root = Col([Chart("bar", [{m: "a", a: 1e308, b: 1e308}], "m", ["a", "b"], null, null, true)])',
+        'root = Col([Chart("scatter", [{x: -1e308, y: 1.7e308}, {x: 1e308, y: -1.7e308}], "x", ["y"])])',
+        'root = Col([Chart("pie", [{m: "a", v: 1e308}, {m: "b", v: 1e308}], "m", ["v"])])',
+      ]) {
+        await pumpProgram(tester, program);
+        expect(tester.takeException(), isNull, reason: program);
+      }
+      expect(find.text('50%'), findsNWidgets(2));
     });
   });
 }

@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import '../runtime/builtins.dart' show builtinStepSpecs;
+import '../runtime/host_actions.dart' show actionStateKey;
 import '../runtime/response_bundle.dart' show parseResponseBundle;
 import 'ast.dart';
 import 'message.dart';
@@ -135,9 +136,9 @@ final class ValidationReport {
 /// Checks [program] against [schema] and [policy] without running it. Works
 /// from a spec's JSON Schema alone, so a server needs no library object.
 ///
-/// With [ValidationPolicy.allowedActions], a text with `]]>openui:` marker
-/// lines is also checked as the stored message that a client reads it as: the
-/// program of its last content section, and the saved state of its context.
+/// A text with `]]>openui:` marker lines is also checked as the stored message
+/// that a client reads it as: the program of its last content section and, for
+/// [ValidationPolicy.allowedActions], the saved state of its context.
 ValidationReport validateProgram(
   String program,
   CompiledSchema schema, {
@@ -155,18 +156,18 @@ ValidationReport validateProgram(
     boundSchemas: boundSchemas,
   );
   final report = check(program);
-  if (policy.allowedActions == null || !program.contains(']]>')) return report;
+  if (!program.contains(']]>')) return report;
   final stored = parseResponseBundle(program, streaming: false).program;
   final seen = {for (final issue in report.issues) jsonEncode(issue.toJson())};
   final issues = [
     ...report.issues,
     if (stored != program)
       for (final issue in check(stored).issues)
-        if (issue.code == 'action-not-allowed' &&
-            seen.add(jsonEncode(issue.toJson())))
-          issue,
+        if (!issue.isWarning && seen.add(jsonEncode(issue.toJson()))) issue,
   ];
-  _Walk(policy, schema, issues).saved(parseMessage(program).context, '');
+  if (policy.allowedActions != null) {
+    _Walk(policy, schema, issues).saved(parseMessage(program).context, '');
+  }
   return ValidationReport(
     issues: issues,
     hasRoot: report.hasRoot,
@@ -403,7 +404,7 @@ final class _Walk {
     }
   }
 
-  /// The `type` fields of saved state, which is JSON.
+  /// The `type` fields and cut-off saved actions of saved state, which is JSON.
   void saved(Object? v, String path) {
     switch (v) {
       case List():
@@ -412,9 +413,35 @@ final class _Walk {
         }
       case Map():
         if (v.containsKey('type')) _type(v['type'], 'context', path, null);
+        if (v[actionStateKey] case final Map actions) {
+          _savedActions(actions, '$path/$actionStateKey');
+        }
         for (final e in v.entries) {
           saved(e.value, '$path/${e.key}');
         }
+    }
+  }
+
+  void _savedActions(Map<Object?, Object?> actions, String path) {
+    final allowed = policy.allowedActions;
+    if (allowed == null) return;
+    for (final MapEntry(:key, :value) in actions.entries) {
+      if (value is! Map) continue;
+      final phase = value['phase'];
+      if (phase != 'pending' && phase != 'unknown') continue;
+      final attempt = value['attempt'];
+      if (attempt is! num || !attempt.isFinite || attempt < 0) continue;
+      final name = value['name'] is String ? value['name'] as String : '';
+      if (!allowed.contains(name)) {
+        issues.add(
+          ValidationIssue(
+            code: 'action-not-allowed',
+            message: 'Action @$name is not allowed',
+            statementId: 'context',
+            path: '$path/$key',
+          ),
+        );
+      }
     }
   }
 

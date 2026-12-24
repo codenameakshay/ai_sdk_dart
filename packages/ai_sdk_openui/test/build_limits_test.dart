@@ -536,5 +536,25 @@ void main() {
       expect(session.state[r'$name'], 'Anna Maria');
       expect(session.state[r'$rows'], hasLength(59994));
     });
+
+    test('MovingAvg with a large window runs in linear time', () async {
+      final watch = Stopwatch()..start();
+      final session = await _open(
+        r'root = Col([Text(@Last(@MovingAvg($rows, "", 15000)) + ""), '
+        r'Text(@Join(@MovingAvg([1e16, 1, 1, 1], "", 2)))])'
+        '\n'
+        r'$rows = []',
+        state: {
+          r'$rows': [for (var i = 1; i <= 30000; i++) i],
+        },
+      );
+      expect(watch.elapsed, lessThan(const Duration(seconds: 2)));
+      expect(session.issues, isEmpty);
+      expect(_children(session).first.props['text'], '22500.5');
+      expect(
+        _children(session).last.props['text'],
+        '10000000000000000, 5000000000000000, 1, 1',
+      );
+    });
   });
 }

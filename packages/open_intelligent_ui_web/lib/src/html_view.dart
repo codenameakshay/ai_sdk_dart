@@ -13,6 +13,9 @@ import 'html_host.dart' as host;
 /// The page may load images from any https host; `OpenUiServices.imageLoader`
 /// does not see them.
 Widget buildHtmlView(BuildContext context, OpenUiNode node) {
+  if (node.props.incompleteProps.contains('html')) {
+    return const SizedBox.shrink();
+  }
   final raw = node.props.number('height');
   return HtmlPage(
     html: node.props.string('html') ?? '',

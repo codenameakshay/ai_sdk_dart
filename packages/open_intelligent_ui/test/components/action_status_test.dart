@@ -192,9 +192,9 @@ void main() {
       'Pressable([Text("Tile")], @Pay("o-2"))])',
       library: library(),
     );
-    await tester.tap(find.byTooltip('Pay'));
+    await tester.tap(findTooltip('Pay'));
     await tester.pump();
-    await tester.tap(find.byTooltip('Pay'));
+    await tester.tap(findTooltip('Pay'));
     await tester.pump();
     expect(calls, hasLength(1));
     expect(find.byType(CircularProgressIndicator), findsOneWidget);
@@ -246,7 +246,7 @@ void main() {
       'root = Col([IconButton("credit-card", @Pay("o-1"), "Pay")])',
       library: library(),
     );
-    await tester.tap(find.byTooltip('Pay'));
+    await tester.tap(findTooltip('Pay'));
     await tester.pump();
     pending!.complete(const ActionFailure('Card declined'));
     await tester.pump();

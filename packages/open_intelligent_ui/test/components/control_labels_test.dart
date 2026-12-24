@@ -1,5 +1,6 @@
 import 'package:flutter/semantics.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart' show DatePickerDialog;
 
 import '../support/pump.dart';
 
@@ -51,4 +52,48 @@ void main() {
     );
     handle.dispose();
   });
+
+  testWidgets('a screen reader hears an IconButton label once, not again as '
+      'a tooltip', (tester) async {
+    final handle = tester.ensureSemantics();
+    await pumpProgram(
+      tester,
+      'root = IconButton("plus", @ToAssistant("a"), "Pace")',
+    );
+    final data = tester
+        .getSemantics(find.bySemanticsLabel('Pace'))
+        .getSemanticsData();
+    expect(data.label, 'Pace');
+    expect(data.tooltip, isEmpty);
+    expect(findTooltip('Pace'), findsOneWidget);
+    handle.dispose();
+  });
+
+  for (final (program, label) in [
+    ('DatePicker("2026-03-10", "Due")', 'Due'),
+    ('DatePicker("2026-03-10")', 'Date'),
+  ]) {
+    testWidgets(
+      'a screen reader hears the date of a $label picker once and can '
+      'open it',
+      (tester) async {
+        final handle = tester.ensureSemantics();
+        await pumpProgram(tester, 'root = $program');
+        expect(
+          tester.getSemantics(find.bySemanticsLabel(label)),
+          isSemantics(
+            label: label,
+            value: '2026-03-10',
+            isButton: true,
+            isFocusable: true,
+            hasTapAction: true,
+          ),
+        );
+        tester.semantics.tap(find.semantics.byLabel(label));
+        await tester.pumpAndSettle();
+        expect(find.byType(DatePickerDialog), findsOneWidget);
+        handle.dispose();
+      },
+    );
+  }
 }

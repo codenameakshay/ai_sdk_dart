@@ -31,6 +31,7 @@ void main() {
     expect(value('@Round(1234, -2)'), 1200);
     expect(value('@Round(123.456, -1)'), 120);
     expect(value('@Round(1.005, 2)'), 1);
+    expect(value('@Round(1.23, 64)'), 1.23);
   });
 
   test('@Sort puts accented letters after their base letter', () {

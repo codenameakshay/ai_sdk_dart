@@ -26,24 +26,32 @@ Widget buildIcon(BuildContext context, OpenUiNode node) => Align(
 bool canSearchPhotos(OpenUiServices services) => services.searchImages != null;
 
 /// `SearchImage(query, aspectRatio?, radius?, fit?)`.
-Widget buildSearchImage(BuildContext context, OpenUiNode node) =>
-    canSearchPhotos(node.services)
-    ? Photo(
-        query: node.props.string('query') ?? '',
-        aspectRatio: node.props.number('aspectRatio'),
-        radius: node.props['radius'],
-        fit: node.props.string('fit'),
-      )
-    : const SizedBox.shrink();
+Widget buildSearchImage(BuildContext context, OpenUiNode node) {
+  if (!canSearchPhotos(node.services)) return const SizedBox.shrink();
+  final incomplete =
+      (node.isStreaming && node.element.isPartial) ||
+      node.props.incompleteProps.contains('query');
+  return Photo(
+    query: incomplete ? '' : (node.props.string('query') ?? ''),
+    aspectRatio: node.props.number('aspectRatio'),
+    radius: node.props['radius'],
+    fit: node.props.string('fit'),
+  );
+}
 
 /// `Image(src, alt, aspectRatio?, radius?, fit?)`.
-Widget buildImage(BuildContext context, OpenUiNode node) => Photo(
-  query: node.props.string('alt') ?? '',
-  src: node.props.string('src'),
-  aspectRatio: node.props.number('aspectRatio'),
-  radius: node.props['radius'],
-  fit: node.props.string('fit'),
-);
+Widget buildImage(BuildContext context, OpenUiNode node) {
+  final partial = node.isStreaming && node.element.isPartial;
+  final incompleteSrc = partial || node.props.incompleteProps.contains('src');
+  final incompleteAlt = partial || node.props.incompleteProps.contains('alt');
+  return Photo(
+    query: incompleteAlt ? '' : (node.props.string('alt') ?? ''),
+    src: incompleteSrc ? null : node.props.string('src'),
+    aspectRatio: node.props.number('aspectRatio'),
+    radius: node.props['radius'],
+    fit: node.props.string('fit'),
+  );
+}
 
 /// Searches made through each [OpenUiServices.searchImages], by query. A
 /// failure or an empty answer is retried next time.

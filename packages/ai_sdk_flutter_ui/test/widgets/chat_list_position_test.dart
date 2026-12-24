@@ -359,6 +359,41 @@ void main() {
     expect(scroll.offset, offset);
   });
 
+  testWidgets('a card that grows at the end stays where the user opened it', (
+    tester,
+  ) async {
+    final controller = chatWith(_messages(40));
+    var open = false;
+    late StateSetter setOpen;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: ChatMessageList(
+            controller: controller,
+            scrollController: scroll,
+            messageBuilder: (_, message, _) => message.text != 'message 39'
+                ? SizedBox(height: 60, child: Text(message.text))
+                : StatefulBuilder(
+                    builder: (_, set) {
+                      setOpen = set;
+                      return SizedBox(
+                        height: open ? 2000 : 60,
+                        child: Text(message.text),
+                      );
+                    },
+                  ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expectAtEnd(tester, 'message 39');
+    final offset = scroll.offset;
+    setOpen(() => open = true);
+    await tester.pumpAndSettle();
+    expect(scroll.offset, offset);
+  });
+
   testWidgets('switching from a scrolled-up chat to a single-message chat '
       'opens at its end and follows new assistant messages', (tester) async {
     final first = chatWith(_messages(40));

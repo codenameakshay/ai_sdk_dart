@@ -300,6 +300,7 @@ base class OpenUiChat {
     if (controller case final ConversationChatController conversation) {
       final currentId = conversation.conversationController.conversation.id;
       if (_conversationId != currentId) {
+        // Another chat, whose messages can have the same ids.
         _conversationId = currentId;
         _committedEntries.clear();
         _answers.retain(const []);
@@ -313,10 +314,7 @@ base class OpenUiChat {
           previous != null &&
           _writing != id &&
           (controller is ConversationChatController
-              ? previous.status != ConversationMessageStatus.streaming &&
-                    (previous.message.role != entry.message.role ||
-                        _answerText(previous.message) !=
-                            _answerText(entry.message))
+              ? _startsOver(previous, entry)
               : !identical(previous, entry));
       if (replaced) {
         _answers.remove(id);
@@ -350,6 +348,16 @@ base class OpenUiChat {
     ]);
   }
 }
+
+/// Whether [entry] is a new answer with the id of [previous], as after a retry.
+/// An answer that goes on after an approval begins with the text it had, and a
+/// saved edit has the same status.
+bool _startsOver(ChatMessage previous, ChatMessage entry) =>
+    previous.status != ConversationMessageStatus.streaming &&
+    previous.status != entry.status &&
+    !(_answerText(entry.message) ?? '').startsWith(
+      _answerText(previous.message) ?? '',
+    );
 
 /// The text of an answer: its content, or the text of its text parts, which is
 /// how `ConversationChatController` stores assistant messages.

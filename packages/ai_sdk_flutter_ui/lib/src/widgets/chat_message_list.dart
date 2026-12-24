@@ -138,7 +138,9 @@ class _ChatMessageListState extends State<ChatMessageList> {
   late bool _ownsScrollController;
   bool _pinnedToBottom = true;
   bool _scrollScheduled = false;
-  bool _hasSyncedInitialPosition = false;
+
+  /// The height of the list, once it is known.
+  double? _viewport;
 
   /// While the list is on its way to the end, where it does not count as
   /// scrolled up.
@@ -200,10 +202,8 @@ class _ChatMessageListState extends State<ChatMessageList> {
   }) {
     _ownsScrollController = externalController == null;
     _scrollController = externalController ?? ScrollController();
-    _hasSyncedInitialPosition = false;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
-      _hasSyncedInitialPosition = true;
       // Another offset is one that the app chose, or that a PageStorage kept.
       if (opens &&
           (_messageCount ?? 0) > 0 &&
@@ -264,16 +264,15 @@ class _ChatMessageListState extends State<ChatMessageList> {
     return false;
   }
 
+  /// Keeps the end in view when a keyboard or a panel takes room from the list.
+  /// Not when the content grows: a card that the user opens must stay in view.
   bool _handleScrollMetricsNotification(
     ScrollMetricsNotification notification,
   ) {
-    if (notification.depth != 0 || !_hasSyncedInitialPosition || _goesToEnd) {
-      return false;
-    }
-    if (_pinnedToBottom &&
-        ScrollBottomPolicy.distanceFromBottom(notification.metrics) > 0.5) {
-      _scheduleScrollToBottom();
-    }
+    if (notification.depth != 0) return false;
+    final before = _viewport;
+    final now = _viewport = notification.metrics.viewportDimension;
+    if (before != null && now < before) _resume();
     return false;
   }
 

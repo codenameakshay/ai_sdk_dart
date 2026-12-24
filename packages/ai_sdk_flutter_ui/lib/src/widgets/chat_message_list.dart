@@ -273,21 +273,23 @@ class _ChatMessageListState extends State<ChatMessageList> {
     if (notification.depth != 0) return false;
     final before = _viewport;
     final now = _viewport = notification.metrics.viewportDimension;
-    if (before == null) return false;
-    if (now != before) {
-      _resume();
-    } else if (_pinnedToBottom &&
-        !_goesToEnd &&
-        !_scrollScheduled &&
-        _animations == 0 &&
-        !widget.controller.isLoading &&
-        ScrollBottomPolicy.distanceFromBottom(_scrollController.position) > 1) {
-      _pinnedToBottom = false;
-    }
+    if (before != null && now != before) _resume();
     return false;
   }
 
-  void _pointerDown(PointerEvent event) => _pointers.add(event.pointer);
+  void _pointerDown(PointerEvent event) {
+    _pointers.add(event.pointer);
+    _userMoves(event);
+  }
+
+  /// Before the user moves the list. When a card that they opened has moved the
+  /// end far away, they want to read it, and not to go to that end.
+  void _userMoves(PointerEvent _) {
+    if (_goesToEnd || _scrollScheduled || _animations > 0) return;
+    _pinnedToBottom &= ScrollBottomPolicy.isNearBottomController(
+      _scrollController,
+    );
+  }
 
   void _pointerUp(PointerEvent event) {
     _pointers.remove(event.pointer);
@@ -466,6 +468,8 @@ class _ChatMessageListState extends State<ChatMessageList> {
           onPointerDown: _pointerDown,
           onPointerUp: _pointerUp,
           onPointerCancel: _pointerUp,
+          onPointerSignal: _userMoves,
+          onPointerPanZoomStart: _userMoves,
           child: NotificationListener<ScrollMetricsNotification>(
             onNotification: _handleScrollMetricsNotification,
             child: NotificationListener<ScrollNotification>(

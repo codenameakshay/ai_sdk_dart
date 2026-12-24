@@ -4,6 +4,7 @@ import 'dart:math' as math;
 import 'package:ai_sdk_conversation/ai_sdk_conversation.dart';
 import 'package:ai_sdk_dart/ai_sdk_dart.dart';
 import 'package:ai_sdk_flutter_ui/ai_sdk_flutter_ui.dart';
+import 'package:flutter/gestures.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -393,9 +394,14 @@ void main() {
     await tester.pumpAndSettle();
     expect(scroll.offset, offset);
     // Reading on in the card does not jump to its end.
+    final list = tester.getCenter(find.byType(ChatMessageList));
+    final wheel = TestPointer(1, PointerDeviceKind.mouse)..hover(list);
+    await tester.sendEventToBinding(wheel.scroll(const Offset(0, 100)));
+    await tester.pumpAndSettle();
+    expect(scroll.offset, closeTo(offset + 100, 1));
     await tester.drag(find.byType(ChatMessageList), const Offset(0, -100));
     await tester.pumpAndSettle();
-    expect(scroll.position.extentAfter, greaterThan(1500));
+    expect(scroll.offset, closeTo(offset + 200, 21));
   });
 
   testWidgets('a rotation keeps the newest message in view', (tester) async {

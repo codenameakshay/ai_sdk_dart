@@ -9,9 +9,7 @@ import 'streaming_controller_base.dart';
 
 /// Holds a JSON object for the UI while the model writes it.
 ///
-/// With a [model] and a [schema], call [submit]. [T] then has to be
-/// `Map<String, dynamic>`, because the parts of an object are JSON that your
-/// schema has not converted yet:
+/// With a [model] and a [schema], call [submit]:
 ///
 /// ```dart
 /// final book = ObjectStreamController<Map<String, dynamic>>(
@@ -22,13 +20,14 @@ import 'streaming_controller_base.dart';
 ///   }),
 /// );
 /// await book.submit('Suggest a book.');
-/// // Show book.value with a ListenableBuilder.
+/// // Show book.value with a ListenableBuilder. It grows while the model writes.
 /// // In State.dispose:
 /// book.dispose();
 /// ```
 ///
-/// For a class of your own, convert the values yourself and pass the stream to
-/// [bind]. This class is what `useObject` is in the JavaScript AI SDK.
+/// [T] can also be a class of your own, which the [schema] makes. For a stream
+/// that does not come from [submit], use [bind]. This class is what `useObject`
+/// is in the JavaScript AI SDK.
 class ObjectStreamController<T> extends StreamingControllerBase {
   /// Creates a controller whose [value] is `initialValue`. The
   /// `notificationScheduler` is for tests: it decides when listeners hear about
@@ -50,8 +49,9 @@ class ObjectStreamController<T> extends StreamingControllerBase {
   /// [bind] works without it.
   final LanguageModelV4? model;
 
-  /// Describes the object for [submit]. [bind] works without it. The last value
-  /// is checked with it, but [value] stays the JSON.
+  /// Describes the object for [submit] and makes a [T] of it. [bind] works
+  /// without it. When [T] is a map, the schema checks the last value, but [value]
+  /// stays the JSON.
   final Schema<T>? schema;
 
   /// Called when the stream has ended without an error, with the last value. It
@@ -174,8 +174,8 @@ class ObjectStreamController<T> extends StreamingControllerBase {
   /// Listen to the controller, or use [onFinish]. A failure of the model shows
   /// in [error].
   ///
-  /// [T] has to be `Map<String, dynamic>`. With another type, the first value
-  /// ends the run with a type error in [error].
+  /// When [T] is a map, each part is the JSON so far. For another type, the
+  /// [schema] converts it, and a part that it cannot convert yet is left out.
   ///
   /// Throws a [StateError] when [model] or [schema] is null.
   Future<void> submit(String prompt) async {
@@ -201,10 +201,7 @@ class ObjectStreamController<T> extends StreamingControllerBase {
         abortSignal: abortSignal,
       );
       if (!isCurrentRequest(requestId)) return;
-      _listenToStream(
-        result.partialOutputStream.map((value) => value as T),
-        requestId,
-      );
+      _listenToStream(_valuesOf(result, schema), requestId);
     } catch (err) {
       if (!isCurrentRequest(requestId) || abortSignal.isCancelled) return;
       activeRequestId = null;
@@ -218,6 +215,23 @@ class ObjectStreamController<T> extends StreamingControllerBase {
         if (result is Future<void>) unawaited(result.catchError((_) {}));
       } catch (_) {}
     }
+  }
+
+  /// The parts of the answer as values of [T]. The last part is the whole JSON.
+  static Stream<T> _valuesOf<T>(StreamTextResult<T> result, Schema<T> schema) {
+    // A map stays the JSON as the model wrote it.
+    if (const <String, dynamic>{} is T) {
+      return result.partialOutputStream.map((value) => value as T);
+    }
+    return result.partialOutputStream.expand((part) {
+      try {
+        return [schema.fromJson(part! as Map<String, dynamic>)];
+      } catch (_) {
+        // Something that the schema needs has not arrived yet. When it never
+        // arrives, the run fails.
+        return const [];
+      }
+    });
   }
 
   /// Shows the values of a [stream] of your own. Each one replaces the one

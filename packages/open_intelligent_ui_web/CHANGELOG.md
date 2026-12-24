@@ -9,6 +9,7 @@
 - Fixed: a card in a stretched row overflowed when the page in an `HtmlView` reported its height.
 - Fixed: a `YouTube` could show another video when a limit of `ai_sdk_openui` left out a part of its
   video id. It now takes no space.
+- Fixed: an `HtmlView` could show a page that a limit had cut. It now takes no space.
 - New dependency: `material_ui`.
 
 ---

@@ -6,6 +6,8 @@
   `RemoteProtocolException`, and `isRemoteConnectionError`, for a connection that failed.
 - Fixed: a tool result that is a string showed in quotes in a chat with a server. Its `outputKind`
   is now `text`.
+- Fixed: a name in `headers` or `authHeaders` with other capitals, such as `Content-Type`, could
+  replace a header of the protocol, and the server refused the request.
 - Docs: the exceptions are documented in full.
 - The major version is for the move of the Flutter packages to `material_ui`: there is no breaking
   API change here, and this package still needs only Dart 3.11.1.

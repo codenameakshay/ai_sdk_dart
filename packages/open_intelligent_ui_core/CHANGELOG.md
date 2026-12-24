@@ -17,6 +17,10 @@
 - **Fixed: a page with many rows, grids or tables inside each other could take very long to draw.**
   This affects apps that show programs from a model or a user. You only need to update. After six
   levels, a container now shows its children below each other.
+- **Fixed: very large numbers and wrong sizes could replace a part of a page with an error**, in a
+  `Chart`, a `Slider` and an `Svg`. A `Slider` also stored a wrong number above 9 * 10^18.
+- **Fixed: a photo was requested while its address was still being written**, and also when a limit
+  left out a part of the address or of the search. It now waits for the whole one.
 - **Fixed: a choice could be stored without a part of its value.** This closes the known gap of
   3.3.1, on pages over a limit of `ai_sdk_openui`. A control now stores nothing while a limit left
   out a part of one of its props. An `Input` or a `TextArea` then takes no text, a `Timer` does not
@@ -47,7 +51,12 @@
   open now, and in the language of the page.
 - Fixed: the date picker of iOS could be empty for one frame while the keyboard closed
   ([flutter/flutter#193343](https://github.com/flutter/flutter/issues/193343)).
-- Fixed: a screen reader read the label of a `RadioGroup`, a `Checkbox` and a `Timer` twice.
+- Fixed: a screen reader read the label of a `RadioGroup`, a `Checkbox`, a `Timer` and an
+  `IconButton`, and the date of a `DatePicker`, twice. It could not open a `DatePicker` without a
+  label. What to do: a test that finds an `IconButton` with `find.byTooltip` can use
+  `find.bySemanticsLabel`.
+- Fixed: a `Select` without a value showed a choice whose value is an empty text.
+- Fixed: from right to left, the middle marks of a `Slider` stood beside their place.
 - Fixed: bold text inside italic text, and italic inside bold, showed asterisks.
 - **Fixed: some very long Markdown texts could freeze the page.** This affects apps that show text
   from a model or a user. You only need to update. The label of a link can no longer have a `[`.

@@ -208,7 +208,7 @@ one that its `body` callback returns.
 - **A question that still waits for the user:** without `claimApproval`, the server can't
   know whether that approval was used before. It does not run the tool, and the card says
   that the question is no longer open. The same happens when another instance gets the
-  answer.
+  answer, and once for the questions that wait while you turn `claimApproval` on.
 
 `claimApproval` marks an approval as used, in one step, and returns false when it already
 was. For one server, a file for each approval is enough, on a disk that keeps its files

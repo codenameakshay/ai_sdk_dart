@@ -1,5 +1,9 @@
 ## 4.0.0
 
+- **Security fix: an approval could be used again after you turn on `claimApproval`.** The new store
+  did not know that the server had already used it. In 3.3.0 and 3.3.1, for approvals that are
+  younger than `approvalLifetime`. What to do: update. A question from before the change is now no
+  longer open, and the user has to ask again.
 - **Changed: `onError` also gets each refused request**, as a `ChatException` with the reason in its
   `toString`. Before, a refusal left no trace. What to do: if `onError` raises an alarm, leave out
   the statuses that you expect, such as 401.
@@ -14,8 +18,12 @@
 - Added `ChatTurn.headers`, the headers of the request. Like `body`, they are untrusted input.
 - Fixed: an answer to a question from before a restart got "The approval came too late". It now
   reads "This question is no longer open. Ask again."
-- Fixed: a denial that arrives after an approval of the same question says that the call may have
-  run.
+- Fixed: a denial that arrives after an approval of the same question, too late, or after a restart
+  says that the call may have run.
+- Fixed: a changed request could go on with a chat whose question was still open. The tool did not
+  run, but the model was called.
+- Fixed: a cancel inside `needsApproval` or a streaming tool ends the run, and is no longer reported
+  as an error.
 - Fixed: `ChatTurn.abortSignal` no longer fires after a complete answer.
 - Docs: use a 4xx status for a `ChatException` that the user should read. The chat widgets show no
   text of a 5xx.

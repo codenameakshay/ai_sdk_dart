@@ -17,7 +17,8 @@
 - Fixed: a screen reader read the pins of a map without their numbers and out of order, and the
   whole map as "Show every place". What to do: a test that finds a pin by its exact name for screen
   readers has to add the number, as in "2, Museum".
-- Fixed: a pin is not selected any more when a limit of `ai_sdk_openui` left out a part of its name.
+- Fixed: a pin is not selected any more when a limit of `ai_sdk_openui` left out a part of its name,
+  and has no pin when it left out a part of its position.
 - Of two labels that overlap, the later one hides. The label of the selected pin always shows, and
   tooltips and screen readers have every name.
 - Labels and the credit use the font of the theme. The credit is larger, and links to

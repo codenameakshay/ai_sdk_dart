@@ -34,6 +34,10 @@
 - Changed: the text of an error says more, for your log: see `ai_sdk_provider` 4.0.0. The text of
   `SchemaValidationException` has the path and the message of the first 5 issues, without the input
   values. The model and the user still get the short text.
+- Changed: when a tool throws an error of this SDK, its text for the model, the user and the saved
+  chat is one line of at most 500 characters. The page of a failed server came whole before.
+- Fixed: the text of a `SchemaValidationException` could have an input value, such as an email
+  address, and the model could read the path of a schema file.
 - Fixed: `text` of `streamText` was empty when the provider left out the end of a text block.
 - Fixed: a cancel between two tries is an `AiOperationCancelledError`, and leaves no timer that
   keeps a program open.

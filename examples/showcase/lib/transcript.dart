@@ -6,7 +6,6 @@ import 'package:material_ui/material_ui.dart';
 import 'demo.dart';
 import 'home_page.dart' show answerWidth;
 import 'live_test_page.dart';
-import 'page_complete.dart';
 import 'replay_client.dart';
 import 'trips.dart';
 
@@ -30,9 +29,6 @@ class _TranscriptState extends State<Transcript> {
   /// when the next question arrives.
   final _turns = <String, GlobalKey>{};
   late String? _lastQuestion = _questionId();
-
-  /// Whether an answer has arrived since the trip was opened.
-  var _hasNewAnswer = false;
 
   ConversationChatController get _chat => widget.trips.chat;
   List<ConversationMessage> get _messages =>
@@ -60,7 +56,6 @@ class _TranscriptState extends State<Transcript> {
   }
 
   void _showNewQuestion() {
-    _hasNewAnswer |= _chat.isLoading;
     final question = _questionId();
     if (question == _lastQuestion) return;
     _lastQuestion = question;
@@ -122,7 +117,6 @@ class _TranscriptState extends State<Transcript> {
                               trips: widget.trips,
                               messages: turn,
                               isLast: index == turns.length - 1,
-                              isNew: _hasNewAnswer && index == turns.length - 1,
                             ),
                           ),
                         ),
@@ -141,15 +135,11 @@ class _Turn extends StatelessWidget {
     required this.trips,
     required this.messages,
     required this.isLast,
-    required this.isNew,
   });
 
   final Trips trips;
   final List<ConversationMessage> messages;
   final bool isLast;
-
-  /// Whether the user has waited for this answer.
-  final bool isNew;
 
   @override
   Widget build(BuildContext context) {
@@ -176,7 +166,7 @@ class _Turn extends StatelessWidget {
               ),
           if (message.role == ConversationRole.assistant &&
               message.status == ConversationMessageStatus.complete)
-            _Source(message: message, isNew: isNew),
+            _Source(message: message),
         ],
         if (isLast)
           if (chat.isLoading)
@@ -201,9 +191,8 @@ class _Turn extends StatelessWidget {
 
 /// Which model wrote an answer, and when.
 class _Source extends StatelessWidget {
-  const _Source({required this.message, required this.isNew});
+  const _Source({required this.message});
   final ConversationMessage message;
-  final bool isNew;
 
   @override
   Widget build(BuildContext context) {
@@ -220,8 +209,8 @@ class _Source extends StatelessWidget {
     if (text == null) return const SizedBox.shrink();
     return Padding(
       padding: const EdgeInsets.only(top: 8),
-      child: PageComplete(
-        isNew: isNew,
+      child: Semantics(
+        container: true,
         child: Text(
           text,
           style: theme.textTheme.bodySmall?.copyWith(

@@ -108,9 +108,10 @@ extension ShowcaseTester on WidgetTester {
     await settle();
   }
 
-  /// How often a screen reader says that a page is complete, from now on. Like
-  /// Android and iOS, it reads a live region that is new or has a new label.
-  int Function() countCompletePages() {
+  /// How often a screen reader says something that begins with [text], from now
+  /// on. Like Android, it reads a live region that is new or has a new label,
+  /// and only when that is on the screen.
+  int Function() countAnnouncements(String text) {
     final owner = binding.renderViews.single.owner!.semanticsOwner!;
     var count = 0;
     var known = <int, String>{};
@@ -118,10 +119,10 @@ extension ShowcaseTester on WidgetTester {
       final labels = <int, String>{};
       bool visit(SemanticsNode node) {
         final SemanticsData(:label, :flagsCollection) = node.getSemanticsData();
-        if (flagsCollection.isLiveRegion) {
+        if (flagsCollection.isLiveRegion && !flagsCollection.isHidden) {
           labels[node.id] = label;
           final isRead = label != known[node.id];
-          if (isRead && label.startsWith('The page is complete.')) count++;
+          if (isRead && label.startsWith(text)) count++;
         }
         node.visitChildren(visit);
         return true;

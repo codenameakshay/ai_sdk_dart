@@ -112,20 +112,26 @@ class _NoSaves extends LocalConversationBackend {
 }
 
 void main() {
-  for (final id in ['chat-2', 'chat-1']) {
-    testWidgets('a restored $id with the same message ids starts from its own '
-        'state', (tester) async {
+  for (final (name, id, throughBackend) in [
+    ('another chat', 'chat-2', false),
+    ('another chat, restored in the backend,', 'chat-2', true),
+    ('an older state of the chat', 'chat-1', false),
+  ]) {
+    testWidgets('$name with the same message ids starts from its own state', (
+      tester,
+    ) async {
       final controller = await _pump(
         tester,
         _chat('chat-1', _answer('message-2')),
       );
+      final conversation = controller.conversationController;
+      final saved = ConversationCodec.encode(_chat(id, _answer('message-2')));
       await tester.runAsync(
-        () => controller.conversationController.restore(
-          ConversationCodec.encode(_chat(id, _answer('message-2'))),
-        ),
+        () => throughBackend
+            ? conversation.backend.restore(saved)
+            : conversation.restore(saved),
       );
       await tester.pumpAndSettle();
-      expect(controller.conversationController.restoreCount, 1);
       expect(find.text('Hi Bob'), findsNothing);
       expect(find.text('Hi Ana'), findsOneWidget);
     });

@@ -50,7 +50,7 @@ base class OpenUiChat {
       policy: policy,
       onSave: _onSave,
     );
-    _restores = _restoreCount;
+    _shown = _conversation;
     controller.addListener(_prune);
   }
 
@@ -97,7 +97,7 @@ base class OpenUiChat {
 
   late final OpenUiAnswers _answers;
   final Map<String, ChatMessage> _committedEntries = {};
-  int _restores = 0;
+  (String, int)? _shown;
   String? _writing;
   bool _sendingAction = false;
   bool _disposed = false;
@@ -290,10 +290,15 @@ base class OpenUiChat {
     }());
   }
 
-  int get _restoreCount => switch (controller) {
-    final ConversationChatController chat =>
-      chat.conversationController.restoreCount,
-    _ => 0,
+  /// The stored chat that [controller] shows: its id, and how often one was
+  /// restored. An app can also restore through the backend, which only the id
+  /// tells.
+  (String, int)? get _conversation => switch (controller) {
+    ConversationChatController(:final conversationController) => (
+      conversationController.conversation.id,
+      conversationController.restoreCount,
+    ),
+    _ => null,
   };
 
   /// Drops the sessions of answers that left the transcript (reload, clear),
@@ -301,9 +306,10 @@ base class OpenUiChat {
   /// committed answer its final text.
   void _prune() {
     if (_disposed) return;
-    if (_restores != _restoreCount) {
+    final conversation = _conversation;
+    if (_shown != conversation) {
       // Another stored chat, whose messages can have the same ids.
-      _restores = _restoreCount;
+      _shown = conversation;
       _committedEntries.clear();
       _answers.retain(const []);
     }

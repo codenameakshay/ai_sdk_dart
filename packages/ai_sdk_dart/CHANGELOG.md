@@ -2,10 +2,11 @@
 
 - **Security fix: a tool made with the constructor `Tool()` ignored its `needsApproval`**, and could
   run without asking the user. In every version up to 3.3.1. This affects you only if you make a
-  tool with `Tool(...)`, or with a subclass of it, and give it a `needsApproval` and an
-  `executeDynamic`. Tools from `tool()`, `toolWithContext()` and `dynamicTool()` always asked, and
-  so did tools with `ToolApprovalPolicy.always`. What to do: update, or make the tool with `tool()`.
-  `execute` of the constructor works now too.
+  tool with `Tool(...)`, or with a subclass of it, and give it a `needsApproval` (or
+  `needsApprovalDynamic` without `approvalPolicy`) and an `executeDynamic`. Tools from `tool()`,
+  `toolWithContext()` and `dynamicTool()` always asked, and so did tools with
+  `ToolApprovalPolicy.always`. What to do: update, or make the tool with `tool()`. `execute` of the
+  constructor works now too.
 - **Security fix: one approval could run a repeated call again.** When the model made the same call
   with the same id and arguments once more in a run, it ran without a new question. In every version
   up to 3.3.1. This affects you only if you pass `toolApprovalResponses` to `generateText`,

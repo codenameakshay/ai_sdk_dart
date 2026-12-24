@@ -144,6 +144,38 @@ void main() {
     expect((chat.error! as ConversationFailedError).cause, isNull);
   });
 
+  test('an error goes when the conversation controller asks again', () async {
+    open([_refuses, _breaks, _answers]);
+    addTearDown(chat.dispose);
+    await chat.sendText('Hi');
+    await until(ChatStatus.error);
+    final first = chat.error! as ConversationFailedError;
+
+    // An app can use both controllers of one conversation.
+    await chat.conversationController.retryLastTurn();
+    await pumpUntil(() => chat.error != null && chat.error != first);
+    final second = chat.error! as ConversationFailedError;
+    expect(second.cause, isWrongKey());
+    expect(second.cause, isNot(same(first.cause)));
+
+    await chat.conversationController.retryLastTurn();
+    await until(ChatStatus.ready);
+    expect(chat.error, isNull);
+    expect(chat.messages.last.text, 'Hello.');
+  });
+
+  test('an error goes with the conversation that a restore replaces', () async {
+    open([_refuses]);
+    addTearDown(chat.dispose);
+    await chat.sendText('Hi');
+    await until(ChatStatus.error);
+    await chat.conversationController.restore(
+      ConversationCodec.encode(Conversation(id: 'other', messages: const [])),
+    );
+    await until(ChatStatus.ready);
+    expect(chat.error, isNull);
+  });
+
   test('a run that fails after dispose says nothing', () async {
     final gate = StreamController<LanguageModelV4StreamPart>();
     addTearDown(() => unawaited(gate.close()));

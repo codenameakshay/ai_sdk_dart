@@ -324,6 +324,8 @@ class ConversationChatController extends ChatController {
         _messageEditQueues.clear();
         // A restored conversation can hold that answer again.
         _replacedAnswerId = null;
+        // The error was about the conversation before.
+        _conversationError = null;
       }
       _snapshot = _withPendingMessageEdits(conversationController.conversation);
       _awaitingBackendSnapshot = false;
@@ -351,6 +353,9 @@ class ConversationChatController extends ChatController {
   final _messageEditQueues = <String, Future<void>>{};
   final _pendingMessageEdits = <String, _PendingMessageEdit>{};
   Object? _conversationError;
+
+  /// The [_conversationError] that came from the failed answer in [_snapshot].
+  ConversationFailedError? _answerError;
   ChatStatus _conversationStatus = ChatStatus.ready;
 
   @override
@@ -728,6 +733,18 @@ class ConversationChatController extends ChatController {
   void _refreshFromSnapshot() {
     if (isDisposed) return;
     final assistant = _shownAssistant();
+    final failure = assistant?.status == ConversationMessageStatus.failed
+        ? _errorOf(assistant!)
+        : null;
+    // The backend can also be asked without this controller. Then the answer
+    // does not fail any more, or fails for another reason.
+    if (_conversationError != null &&
+        identical(_conversationError, _answerError) &&
+        (failure == null ||
+            failure.cause != _answerError!.cause ||
+            failure.serverText != _answerError!.serverText)) {
+      _conversationError = null;
+    }
     if (_conversationError != null) {
       _conversationStatus = ChatStatus.error;
     } else if (_sending && (_awaitingBackendSnapshot || assistant == null)) {
@@ -739,18 +756,7 @@ class ConversationChatController extends ChatController {
           ChatStatus.awaitingApproval,
         ConversationMessageStatus.failed => () {
           if (!_failureDismissed) {
-            _conversationError ??= ConversationFailedError(
-              serverText: switch (assistant!.metadata['error']) {
-                final String text when text.isNotEmpty => text,
-                _ => null,
-              },
-              cause: switch (conversationController.backend) {
-                LocalConversationBackend(:final _failure?)
-                    when _failure.messageId == assistant.id =>
-                  _failure.error,
-                _ => null,
-              },
-            );
+            _conversationError = _answerError = failure;
           }
           return ChatStatus.error;
         }(),
@@ -759,6 +765,20 @@ class ConversationChatController extends ChatController {
     }
     notifyListenersSafely(immediate: true, status: true, content: true);
   }
+
+  ConversationFailedError _errorOf(ConversationMessage answer) =>
+      ConversationFailedError(
+        serverText: switch (answer.metadata['error']) {
+          final String text when text.isNotEmpty => text,
+          _ => null,
+        },
+        cause: switch (conversationController.backend) {
+          LocalConversationBackend(:final _failure?)
+              when _failure.messageId == answer.id =>
+            _failure.error,
+          _ => null,
+        },
+      );
 
   /// The answer of the current turn, or null while a message that is being
   /// sent replaces it. A local backend stops that answer first, and publishes

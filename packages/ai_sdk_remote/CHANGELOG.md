@@ -2,6 +2,11 @@
 
 - Added `body` to `RemoteConversationTransport`: it adds fields to the body of a request, such as a
   chat id. Send an `id` only for chats that had it from their first message.
+- Added `statusCode` and `serverText`, the server's sentence for the user, to
+  `RemoteProtocolException`, and `isRemoteConnectionError`, for a connection that failed.
+- Fixed: a tool result that is a string showed in quotes in a chat with a server. Its `outputKind`
+  is now `text`.
+- Docs: the exceptions are documented in full.
 - The major version is for the move of the Flutter packages to `material_ui`: there is no breaking
   API change here, and this package still needs only Dart 3.11.1.
 

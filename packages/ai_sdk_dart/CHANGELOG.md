@@ -1,5 +1,24 @@
 ## 4.0.0
 
+- **Security fix: a tool made with the constructor `Tool()` ignored its `needsApproval`**, and could
+  run without asking the user. In every version up to 3.3.1. This affects you only if you make a
+  tool with `Tool(...)`, or with a subclass of it, and give it a `needsApproval` and an
+  `executeDynamic`. Tools from `tool()`, `toolWithContext()` and `dynamicTool()` always asked, and
+  so did tools with `ToolApprovalPolicy.always`. What to do: update, or make the tool with `tool()`.
+  `execute` of the constructor works now too.
+- **Security fix: one approval could run a repeated call again.** When the model made the same call
+  with the same id and arguments once more in a run, it ran without a new question. In every version
+  up to 3.3.1. This affects you only if you pass `toolApprovalResponses` to `generateText`,
+  `streamText`, or `generate` and `stream` of a `ToolLoopAgent`. `ToolLoopAgent.resume` and `ai_sdk_server`
+  always asked again, and so do the chat widgets since 3.0.0. What to do: update. One answer is now
+  for one call.
+- **Changed: `generateObject` and `streamObject` try a failed request again**, up to 2 times, as
+  `generateText` does. After the last try they throw an `AiRetryError`. What to do: if you catch
+  `AiApiCallError` there, also catch `AiRetryError` and read its `lastError`. `maxRetries: 0` turns
+  the tries off.
+- **Changed: `ai_sdk_dart` exports the types of its own API**, such as `LanguageModelV4` and the
+  types for approvals. What to do: if the analyzer now calls an import of `ai_sdk_provider`
+  unnecessary, remove it, or run `dart fix --apply`.
 - Added `stopOnToolWithoutExecute` to `generateText`, `streamText` and `ToolLoopAgent`. With true, a
   run stops when the model calls a tool without `execute`, so that your app can run it and send the
   result back. The default is false, and nothing changes.
@@ -7,6 +26,23 @@
   for a call that was cancelled or timed out.
 - `streamText` sends the result of a tool as soon as the earlier calls of the step are done, and no
   longer only after the whole step.
+- Added `ToolApprovalReplay.fromResponse` and `answer(approved: ...)` for a request, and
+  [`example/approval_cli.dart`](https://github.com/codenameakshay/ai_sdk_dart/blob/main/packages/ai_sdk_dart/example/approval_cli.dart),
+  which asks on the terminal before a tool runs.
+- Added to `MockLanguageModelV4`: `delay`, to try a Stop button and time limits, and `respond`, to
+  choose the answer from the prompt.
+- Fixed: `text` of `streamText` was empty when the provider left out the end of a text block.
+- Fixed: a cancel between two tries is an `AiOperationCancelledError`, and leaves no timer that
+  keeps a program open.
+- Fixed: `ToolLoopAgent.resume` with a total time limit always fails as timed out, not sometimes as
+  cancelled.
+- Fixed: when a validator refuses the input of a tool, the model reads which fields are wrong and
+  why.
+- Fixed: `Output.choice` reads an answer between Markdown fences.
+- Fixed: `extractReasoningMiddleware` takes every reasoning block out of a text, not only the first.
+- Fixed: `simulateStreamingMiddleware` gives the input of a tool call as JSON.
+- Docs: every public member has an API comment. Wrong ones are corrected, such as the one of
+  `never`, which turns `maxSteps` off.
 - The major version is for the move of the Flutter packages to `material_ui`: there is no breaking
   API change here, and this package still needs only Dart 3.11.1.
 

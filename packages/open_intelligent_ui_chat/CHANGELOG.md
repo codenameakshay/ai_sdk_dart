@@ -9,6 +9,8 @@
 - Added `OpenUiChat.toolCallBuilder`, which draws the tool calls of a message above its page, with
   their results and the state of their approval. Its types are `OpenUiToolCall` and
   `OpenUiToolCallBuilder`.
+- **Fixed: the values of controls that are bound to state, such as `Input($city)`, did not show with
+  the user's message.**
 - New direct dependencies: `material_ui`, `ai_sdk_conversation` and `ai_sdk_provider`.
 
 ---

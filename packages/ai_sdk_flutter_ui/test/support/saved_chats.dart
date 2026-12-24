@@ -27,12 +27,7 @@ ConversationController open(String id) {
     ),
   );
   chat.changes.listen((_) {
-    final json = ConversationCodec.encode(chat.conversation);
-    for (final message in json['messages'] as List) {
-      // The app can be closed before the rest arrives. So save it as stopped.
-      if (message['status'] == 'streaming') message['status'] = 'interrupted';
-    }
-    saved[id] = jsonEncode(json);
+    saved[id] = jsonEncode(ConversationCodec.encode(chat.conversation));
   });
   return chat;
 }

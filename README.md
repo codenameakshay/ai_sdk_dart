@@ -188,6 +188,7 @@ class MyApp extends StatelessWidget {
 
 Run it with `flutter run -d chrome`, or on any device. Send any message, and the app asks you to approve or deny `bookTable`. Approve it, and your function runs: the card shows "Booked for 2." The mock says the same either way.
 
+- **A real model, on your own machine only:** run `flutter pub add ai_sdk_anthropic`, make `model` an `anthropic('claude-haiku-5-5')`, and start with `flutter run --dart-define=ANTHROPIC_API_KEY=your-key`. When an answer fails, such as for a wrong key, the debug console has the reason.
 - **Your own cards, saved chats, several chats:** see the [guide of `ai_sdk_flutter_ui`](https://github.com/codenameakshay/ai_sdk_dart/blob/main/packages/ai_sdk_flutter_ui/README.md).
 - **An app that still uses `package:flutter/material.dart`** can show these widgets too: see [Moving to 4.0.0 and `material_ui`](https://github.com/codenameakshay/ai_sdk_dart/blob/main/docs/material-ui.md).
 
@@ -372,7 +373,7 @@ All of them do text, streaming, tools and image input, as far as the model you p
 
 **What is tested:** Claude and Gemini are checked against the live APIs, last on 22 December 2026. The [results](https://github.com/codenameakshay/ai_sdk_dart/blob/main/docs/provider-canaries.md) name each model and each check, and what no check covers. **OpenAI, Azure, Mistral, Groq, Cohere and Ollama are not tested live.** Their tests use fakes and recorded wire formats.
 
-For your own provider, start from [`ai_sdk_openai_compatible`](https://pub.dev/packages/ai_sdk_openai_compatible) or [`ai_sdk_provider`](https://pub.dev/packages/ai_sdk_provider), which has the type of all models, `LanguageModelV4`.
+For your own provider, start from [`ai_sdk_openai_compatible`](https://pub.dev/packages/ai_sdk_openai_compatible) or [`ai_sdk_provider`](https://pub.dev/packages/ai_sdk_provider).
 
 **Two ways to pass a key:** create the provider yourself and pass `apiKey:`, as the starts above do. Or use the ready-made `anthropic(...)`, `google(...)` and so on. They do not read the environment. They need the key when the program is compiled: `dart run --define=ANTHROPIC_API_KEY=your-key bin/main.dart`. Name the file: without it, Dart ignores the key.
 
@@ -381,7 +382,7 @@ For your own provider, start from [`ai_sdk_openai_compatible`](https://pub.dev/p
 | What happens | What it throws |
 |---|---|
 | The provider refuses the request, such as for a wrong key | `AiApiCallError`, with `message` and `statusCode` |
-| The provider is overloaded, or you reached its rate limit | `AiRetryError`, after two more tries (`maxRetries: 2`) |
+| The provider is overloaded, or you reached its rate limit | `AiRetryError`, after two more tries (`maxRetries: 2`). The provider can ask for a long wait, so set a deadline |
 | An answer does not fit your schema | `AiNoObjectGeneratedError`, with the `text`. The SDK does not ask again |
 | A deadline passes | `TimeoutException`, from `dart:async` |
 | You cancel | `AiOperationCancelledError` |

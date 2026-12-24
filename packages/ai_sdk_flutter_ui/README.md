@@ -151,6 +151,10 @@ memory. They are not in `messages`, so they are lost if you save and restore tha
 Each `ChatMessage` in `chatMessages` has the `toolCalls` and `toolResults` of its turn, and
 `AiChatScaffold` shows their cards above the answer. These live in memory too.
 
+**When an answer fails**, such as for a wrong key, `error` has the reason. A `ConversationController`
+chat shows its user a general sentence. The reason is in the debug console, and in the `cause` of the
+`ConversationFailedError` that `error` then is.
+
 If a stream fails mid-answer, the text that came through moves to `errorPartialContent`. It is not
 added to `messages`, so `reload()` retries the same user turn. The next request, `clearError()`,
 `stop()`, and `clear()` discard it.
@@ -380,12 +384,7 @@ ConversationController open(String id) {
     ),
   );
   chat.changes.listen((_) {
-    final json = ConversationCodec.encode(chat.conversation);
-    for (final message in json['messages'] as List) {
-      // The app can be closed before the rest arrives. So save it as stopped.
-      if (message['status'] == 'streaming') message['status'] = 'interrupted';
-    }
-    saved[id] = jsonEncode(json);
+    saved[id] = jsonEncode(ConversationCodec.encode(chat.conversation));
   });
   return chat;
 }
@@ -431,8 +430,7 @@ class _ChatsPageState extends State<ChatsPage> {
 
 - **Saved:** texts, reasoning, files, sources, tool calls with their results, and open questions. A
   question that waited when the app was closed can still be answered.
-- **An answer that still runs** is saved as stopped. A chat with the status `streaming` would wait for
-  the rest after a restart, and take no new message.
+- **An answer that still ran** when the app was closed comes back as stopped.
 - **Restoring runs nothing.** It calls no model and no tool.
 - **With a server**, use a `RemoteConversationBackend` with a transport of its own for each chat. Keep
   the id of a chat, and send it as the

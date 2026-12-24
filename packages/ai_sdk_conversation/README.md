@@ -29,7 +29,7 @@ final restored = ConversationCodec.decode(
 print(restored == conversation); // true
 ```
 
-**What it is for:** the chats of a `ConversationController` from [`ai_sdk_flutter_ui`](https://pub.dev/packages/ai_sdk_flutter_ui), and those that [`ai_sdk_remote`](https://pub.dev/packages/ai_sdk_remote) streams from a server. Both give you a `Conversation`. [Save and restore chats](https://pub.dev/packages/ai_sdk_flutter_ui#save-and-restore-chats) is a complete app with several chats. Like that app, save a message with the status `streaming` as `interrupted`: after a restart, nothing goes on with it.
+**What it is for:** the chats of a `ConversationController` from [`ai_sdk_flutter_ui`](https://pub.dev/packages/ai_sdk_flutter_ui), and those that [`ai_sdk_remote`](https://pub.dev/packages/ai_sdk_remote) streams from a server. Both give you a `Conversation`. [Save and restore chats](https://pub.dev/packages/ai_sdk_flutter_ui#save-and-restore-chats) is a complete app with several chats.
 
 **What it can't do:** it does not turn the `ModelMessage`s of `ai_sdk_dart` into a `Conversation`, or back. So it can't save a `ChatController`, or the messages of your own `generateText` loop.
 

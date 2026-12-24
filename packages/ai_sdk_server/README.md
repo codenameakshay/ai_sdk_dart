@@ -269,14 +269,18 @@ The user sees as little as possible, and `onError` gets the full error:
 | A tool throws | "An error occurred." in its card. The model reads the same | The error |
 | You throw a `ChatException` in `authenticate` or `tools` | Its message | The exception |
 | You throw a `ChatException` in `run` or in a tool | Its message | Nothing |
-| `authenticate` returns null | "Sign in first." | The refusal |
+| `authenticate` returns null | "Sign in first." | A `ChatException` with status 401 |
 | The chat has parts that this server did not sign | "This chat cannot go on. Please start a new one." | What is wrong, and why it can be |
 | An approval comes after `approvalLifetime` | "The approval came too late. Ask for it again." in the card | Nothing |
 | An approval comes after a restart, without `claimApproval` | "This question is no longer open. Ask again." in the card | The reason |
 | The server can't be reached | "No connection to the server. Check your internet connection and try again." | – |
 
-Choose other words than "An error occurred." with `errorText`. The last text comes from the
-app: `AiSdkUiStrings` changes it.
+- Choose other words than "An error occurred." with `errorText`. The last text comes from the
+  app: `AiSdkUiStrings` changes it.
+- **`onError` gets every refused request**, as a `ChatException` with a `statusCode`. If it
+  raises an alarm, leave out what is normal, such as a 401.
+- **Give a `ChatException` for the user a 4xx status**, such as 429 for a full quota. The chat
+  widgets don't show the text of a 5xx, because other servers put exceptions there.
 
 A tool error is replaced **before the model reads it**, so the model cannot repeat
 it either. This is also why you should pass `turn.tools` to the run and not your

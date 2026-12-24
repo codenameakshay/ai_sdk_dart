@@ -97,5 +97,47 @@ void main() {
         reason: 'the stats are those of the whole text',
       );
     });
+
+    test('a fake fence in context does not bypass non-action policy limits', () {
+      const text =
+          'root = Col([Col([Col([Text("AAAAAAAAAAAAAAAAAAAA"), '
+          'UnknownComp()])])])\n'
+          ']]>openui:context\n'
+          '```\n'
+          'root = Text("ok")\n'
+          '```';
+      const policy = ValidationPolicy(
+        maxNodes: 2,
+        maxDepth: 2,
+        maxStringLength: 10,
+        unknownComponents: UnknownComponentPolicy.fail,
+      );
+      final report = intelligentUi.validate(text, policy: policy);
+      expect(report.ok, isFalse);
+      expect(
+        report.issues.where((i) => !i.isWarning).map((i) => i.code),
+        containsAll([
+          'unknown-component',
+          'too-deep',
+          'string-too-long',
+          'too-many-nodes',
+        ]),
+      );
+    });
+
+    test('a content marker in a string does not bypass policy limits', () {
+      const text =
+          'root = Text("\n'
+          ']]>openui:content\n'
+          "root = Col([Col([Text('hi')])])\n"
+          '#")';
+      const policy = ValidationPolicy(maxNodes: 2, maxDepth: 2);
+      final report = intelligentUi.validate(text, policy: policy);
+      expect(report.ok, isFalse);
+      expect(
+        report.issues.where((i) => !i.isWarning).map((i) => i.code),
+        containsAll(['too-deep', 'too-many-nodes']),
+      );
+    });
   });
 }

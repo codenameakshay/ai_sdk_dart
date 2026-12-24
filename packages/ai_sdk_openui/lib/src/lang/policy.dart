@@ -155,18 +155,18 @@ ValidationReport validateProgram(
     boundSchemas: boundSchemas,
   );
   final report = check(program);
-  if (policy.allowedActions == null || !program.contains(']]>')) return report;
+  if (!program.contains(']]>')) return report;
   final stored = parseResponseBundle(program, streaming: false).program;
   final seen = {for (final issue in report.issues) jsonEncode(issue.toJson())};
   final issues = [
     ...report.issues,
     if (stored != program)
       for (final issue in check(stored).issues)
-        if (issue.code == 'action-not-allowed' &&
-            seen.add(jsonEncode(issue.toJson())))
-          issue,
+        if (!issue.isWarning && seen.add(jsonEncode(issue.toJson()))) issue,
   ];
-  _Walk(policy, schema, issues).saved(parseMessage(program).context, '');
+  if (policy.allowedActions != null) {
+    _Walk(policy, schema, issues).saved(parseMessage(program).context, '');
+  }
   return ValidationReport(
     issues: issues,
     hasRoot: report.hasRoot,

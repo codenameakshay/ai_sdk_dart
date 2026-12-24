@@ -3,14 +3,19 @@
 //
 // Prints which types of ai_sdk_provider the public API of ai_sdk_dart needs and
 // does not export, as JSON.
+//
+// The mirrors leave out typedefs and records. The test reads the typedefs from
+// the source.
 import 'dart:convert';
 import 'dart:mirrors';
 
 import 'package:ai_sdk_dart/ai_sdk_dart.dart';
+import 'package:ai_sdk_dart/test.dart';
 
 void main() {
-  // Keeps the import: the mirrors see only libraries that are loaded.
+  // Keeps the imports: the mirrors see only libraries that are loaded.
   generateText;
+  mockText;
   final exported = _exports(_library('package:ai_sdk_dart/ai_sdk_dart.dart'));
   final ofProvider = _exports(
     _library('package:ai_sdk_provider/ai_sdk_provider.dart'),
@@ -21,7 +26,12 @@ void main() {
 
   final signatures = <String, Set<String>>{};
   final seen = <String>{};
-  for (final MapEntry(key: name, value: declaration) in exported.entries) {
+  // An app imports `test.dart` next to the main library.
+  final api = {
+    ...exported,
+    ..._exports(_library('package:ai_sdk_dart/test.dart')),
+  };
+  for (final MapEntry(key: name, value: declaration) in api.entries) {
     if (ofProvider.contains(declaration)) continue;
     for (final type in _named(declaration)) {
       seen.add(_name(type));
@@ -49,12 +59,11 @@ void main() {
 
   // The cases of sealed types, and the errors.
   final cases = <String>{
-    for (final type in ofProvider.whereType<ClassMirror>())
-      if (type.superclass?.originalDeclaration case final ClassMirror parent
-          when parent.isAbstract &&
-              exported.containsValue(parent) &&
-              isMissing(type))
-        _name(type),
+    for (final type in ofProvider.whereType<ClassMirror>().where(isMissing))
+      for (final parent in [?type.superclass, ...type.superinterfaces])
+        if (parent.originalDeclaration case final ClassMirror sealed
+            when sealed.isAbstract && exported.containsValue(sealed))
+          _name(type),
   };
 
   Map<String, List<String>> lists(Map<String, Set<String>> sets) =>
@@ -65,6 +74,7 @@ void main() {
       'parts': lists(parts),
       'cases': cases.toList(),
       'seen': seen.toList(),
+      'missing': [for (final type in ofProvider.where(isMissing)) _name(type)],
     }),
   );
 }
@@ -129,8 +139,10 @@ Set<DeclarationMirror> _named(DeclarationMirror declaration) {
   }
 
   visit(declaration);
-  if (declaration is TypedefMirror) add(declaration.referent);
   if (declaration is ClassMirror) {
+    for (final variable in declaration.typeVariables) {
+      add(variable.upperBound);
+    }
     declaration.declarations.values.forEach(visit);
     for (final parent in [
       ?declaration.superclass,

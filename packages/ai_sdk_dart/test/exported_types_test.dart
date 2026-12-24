@@ -11,9 +11,10 @@ import 'package:test/test.dart';
 /// ai_sdk_dart does not export, and would need a second import.
 void main() {
   late Map<String, dynamic> report;
+  late String root;
 
   setUpAll(() async {
-    final root = Directory('packages').existsSync()
+    root = Directory('packages').existsSync()
         ? Directory.current.absolute.path
         : Directory('../..').absolute.path;
     final folder = Directory.systemTemp.createTempSync('exported-types-');
@@ -45,8 +46,22 @@ void main() {
     expect(report['cases'], isEmpty, reason: add);
   });
 
+  test('every provider type in a typedef is exported', () {
+    final missing = RegExp('\\b(${(report['missing'] as List).join('|')})\\b');
+    final typedefs = RegExp(r'^typedef [^;]*;', multiLine: true);
+    final found = [
+      for (final file in Directory(
+        '$root/packages/ai_sdk_dart/lib',
+      ).listSync(recursive: true).whereType<File>())
+        for (final match in typedefs.allMatches(file.readAsStringSync()))
+          match[0]!,
+    ];
+    expect(found, contains(contains('ToolApprovalPolicySelector')));
+    expect(found.where(missing.hasMatch), isEmpty, reason: add);
+  });
+
   test('the check sees the types it is about', () {
-    // A parameter, a field, a type argument, and a type in a typedef.
+    // A parameter, a field and a type argument.
     expect(
       report['seen'],
       containsAll([

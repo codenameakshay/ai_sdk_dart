@@ -129,7 +129,8 @@ class _ChatPageState extends State<ChatPage> {
 
 **Per-message state:** `chatMessages` (`List<ChatMessage>`) is `messages` with a stable `id`
 per message. A generated turn also records the agent's `provider` and `modelId` and its
-`finishReason`. A turn cut short by `stop()` has `status == ConversationMessageStatus.interrupted`.
+`finishReason`. A turn cut short by `stop()`, or by a new message while it waits for an approval, has
+`status == ConversationMessageStatus.interrupted`.
 Key per-message UI state (an "answered by" label, a "stopped" marker) by `id`, not by list index.
 Pass `generateId` to the constructor to choose the id format.
 
@@ -150,6 +151,9 @@ a [conversation backend](#conversation-backends) to keep them.
 If a stream fails mid-answer, the text that came through moves to `errorPartialContent`. It is not
 added to `messages`, so `reload()` retries the same user turn. The next request, `clearError()`,
 `stop()`, and `clear()` discard it.
+
+When a turn goes on after an approval, `streamingContent` and `errorPartialContent` have only the
+text that came since then. The finished message has all of it.
 
 > All three controllers expose an `isStreaming` bool. `ChatController` additionally exposes the
 > richer `status`/`isLoading` (`isStreaming` there is just `status == ChatStatus.streaming`).

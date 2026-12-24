@@ -2470,6 +2470,16 @@ void main() {
           toolName: 'lookup',
           error: {'message': 'lookup failed'},
         )
+        ..emitToolInputEnd(
+          toolCallId: 'busy-call',
+          toolName: 'lookup',
+          input: const {},
+        )
+        ..emitToolError(
+          toolCallId: 'busy-call',
+          toolName: 'lookup',
+          error: const AiApiCallError('Overloaded', statusCode: 529),
+        )
         ..emitToolResult(
           const LanguageModelV4ToolResultPart(
             toolCallId: 'denied-call',
@@ -2494,6 +2504,8 @@ void main() {
       expect(error.output, {'message': 'lookup failed'});
       expect(error.outputKind, 'error_json');
       expect(error.isError, isTrue);
+      final busy = results.singleWhere((part) => part.callId == 'busy-call');
+      expect(busy.output, 'AiApiCallError: Overloaded');
       final denied = results.singleWhere(
         (part) => part.callId == 'denied-call',
       );

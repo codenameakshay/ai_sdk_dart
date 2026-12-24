@@ -62,6 +62,8 @@ class AiSdkUiStrings {
         'No connection to the server. Check your internet connection and try '
         'again.',
     this.requestFailed = 'Something went wrong. Please try again.',
+    this.denied = 'Denied',
+    this.toolDenied = 'Tool call denied',
   });
 
   /// The hint in an empty [ChatComposer].
@@ -188,6 +190,12 @@ class AiSdkUiStrings {
 
   /// Shown when a server failed and wrote no text for the user.
   final String requestFailed;
+
+  /// The heading of a tool card whose call the user, or a rule, did not allow.
+  final String denied;
+
+  /// What a screen reader says for [denied].
+  final String toolDenied;
 }
 
 /// Gives the chat widgets below it other labels, for example in the user's

@@ -86,6 +86,24 @@ void main() {
     expect(errorMessage(42), '42');
   });
 
+  test('errorMessage leaves out what an SDK error adds for a log', () {
+    expect(
+      errorMessage(_SdkError('Overloaded', ' (status 529)')),
+      '_SdkError: Overloaded',
+    );
+    final page = '<html>\n${'x' * 900}';
+    expect(errorMessage(_SdkError(page, ' (status 502)')), '_SdkError: $page');
+    expect(
+      errorMessage(Exception('Schema validation failed (2 issues): /a: b')),
+      'Schema validation failed (2 issues): /a: b',
+    );
+    expect(
+      errorMessage(const _Text('Schema validation failed (2 issues): /a: b')),
+      'Schema validation failed (2 issues).',
+    );
+    expect(errorMessage(const _Text('other: text')), 'other: text');
+  });
+
   test(
     'enrichErrors lists the available components for an unknown component',
     () {
@@ -250,4 +268,29 @@ void main() {
     expect(errors.single.component, 'Nope');
     expect(errors.single.hint, 'Available components: Card, Stack');
   });
+}
+
+/// Has the form of an error of `ai_sdk_dart`, which cuts a long message.
+class _SdkError implements Exception {
+  _SdkError(this.message, this.detail);
+
+  final String message;
+  final String detail;
+
+  @override
+  String toString() {
+    final own = message.length <= 500
+        ? message
+        : message.replaceAll('\n', ' ').substring(0, 500);
+    return '_SdkError: $own$detail';
+  }
+}
+
+class _Text implements Exception {
+  const _Text(this.text);
+
+  final String text;
+
+  @override
+  String toString() => text;
 }

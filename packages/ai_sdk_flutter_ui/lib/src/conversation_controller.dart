@@ -8,6 +8,7 @@ import 'package:ai_sdk_remote/ai_sdk_remote.dart';
 import 'package:flutter/foundation.dart' show debugPrint;
 
 import 'chat_controller.dart';
+import 'error_text.dart' show shortErrorText;
 import 'tool_history.dart';
 
 /// Where a chat that you can store gets its answers.
@@ -36,8 +37,10 @@ abstract interface class ConversationBackend {
   /// Stops the running answer. What has arrived stays, with the status
   /// [ConversationMessageStatus.interrupted].
   ///
-  /// With the backends of this package, an open approval can still be answered
-  /// after it.
+  /// A turn that waits for an approval has nothing to stop. With the backends of
+  /// this package, it keeps the status
+  /// [ConversationMessageStatus.pendingApproval], and its question can still be
+  /// answered, also in the saved conversation.
   Future<void> interrupt();
 
   /// Replaces the conversation with a stored one, as `ConversationCodec.encode`
@@ -1002,6 +1005,8 @@ class LocalConversationBackend
   @override
   Future<void> send(String text) async {
     if (_disposed) throw StateError('Conversation backend is disposed');
+    // The new message takes the place of an open question.
+    if (_waitsForApproval) _endLiveTurn();
     final interruption = interrupt();
     final epoch = _epoch;
     await interruption;
@@ -1290,9 +1295,22 @@ class LocalConversationBackend
     // A tool of the stopped run can go on for long. The next answer must not
     // wait for it.
     _resumeInFlight = null;
-    if (_liveMessageId != null && !_disposed) {
-      _publishLive(ConversationMessageStatus.interrupted);
-    }
+    // A turn that waits for the user has nothing to stop. Its question stays
+    // open, also in the chat that an app saves now.
+    if (!_waitsForApproval) _endLiveTurn();
+  }
+
+  ConversationMessageStatus? get _liveStatus => _conversation.messages
+      .where((message) => message.id == _liveMessageId)
+      .firstOrNull
+      ?.status;
+
+  bool get _waitsForApproval =>
+      _liveStatus == ConversationMessageStatus.pendingApproval;
+
+  void _endLiveTurn() {
+    if (_liveStatus == ConversationMessageStatus.interrupted) return;
+    _publishLive(ConversationMessageStatus.interrupted);
   }
 
   /// Ends the live turn as failed and stops its run. When an event cannot be
@@ -1507,7 +1525,7 @@ class LocalConversationBackend
       try {
         output = _freezeJsonValue(error);
       } on UnsupportedError {
-        output = error.toString();
+        output = shortErrorText(error);
       }
       _addToolResult(
         ToolResultPart(

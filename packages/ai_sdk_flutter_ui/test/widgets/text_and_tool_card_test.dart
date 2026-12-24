@@ -97,7 +97,11 @@ void main() {
       rows.add((
         tester.getTopLeft(find.byElementPredicate((e) => e == element)).dy,
         '[${card.call.toolName}'
-            '${output is ToolResultOutputText ? ': ${output.text}' : ''}]',
+            '${switch (output) {
+              ToolResultOutputText(:final text) => ': $text',
+              ToolResultOutputExecutionDenied() => ' denied',
+              _ => '',
+            }}]',
       ));
     }
     for (final entry in chat.chatMessages) {
@@ -164,7 +168,7 @@ void main() {
     expect(transcript(tester), [
       'Clean up',
       '[read: read done]',
-      '[delete: Tool execution denied.]',
+      '[delete denied]',
       answer,
     ]);
 

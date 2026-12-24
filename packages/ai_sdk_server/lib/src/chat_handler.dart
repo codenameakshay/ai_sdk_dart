@@ -110,8 +110,27 @@ class ChatHandler {
   /// Chooses the text that the client sees for an error. Return null for the
   /// default, which gives no detail.
   ///
-  /// For a failed tool, the model reads the same text. A failed input arrives
-  /// as an [InvalidToolInput].
+  /// It is asked for every text that a user can read: a failed run, a failed
+  /// tool, a refused request and an approval that cannot count. So it is also
+  /// the place to translate them. [ChatException.code] tells these cases apart:
+  ///
+  /// ```dart
+  /// errorText: (error) => switch (error) {
+  ///   ChatException(code: 'sign-in-required') => 'Bitte melde dich an.',
+  ///   ChatException(code: 'unverified-chat') =>
+  ///     'Dieser Chat kann nicht weitergehen. Bitte beginne einen neuen.',
+  ///   ChatException(code: null, :final message) => message, // your own
+  ///   _ => 'Da ist etwas schiefgegangen.',
+  /// },
+  /// ```
+  ///
+  /// A callback that returns a text for every error replaces the texts of
+  /// refusals too, also that of a [ChatException] which the app throws. The
+  /// status code of a refusal stays the same.
+  ///
+  /// For a failed tool and for an approval, the model reads the same text. A
+  /// failed input arrives as an [InvalidToolInput]. When the callback throws, the
+  /// client gets the default text, and [onError] gets what it threw.
   final String? Function(Object error)? errorText;
 
   /// Receives every error in full, with whatever private data it holds.
@@ -164,7 +183,11 @@ class ChatHandler {
   Future<ChatResponse> handle(ChatRequest request) async {
     try {
       if (request.method != 'POST') {
-        throw const ChatException('Use POST.', statusCode: 405);
+        throw const ChatException(
+          'Use POST.',
+          statusCode: 405,
+          code: 'invalid-request',
+        );
       }
       final mediaType = request.headers['content-type']?.split(';').first;
       // A cross-site form cannot send this type, so this also stops the
@@ -173,11 +196,16 @@ class ChatHandler {
         throw const ChatException(
           'The content type must be application/json.',
           statusCode: 415,
+          code: 'invalid-request',
         );
       }
       final userId = await authenticate(request);
       if (userId == null || userId.isEmpty) {
-        throw const ChatException('Sign in first.', statusCode: 401);
+        throw const ChatException(
+          'Sign in first.',
+          statusCode: 401,
+          code: 'sign-in-required',
+        );
       }
       final body = _parse(await _read(request));
       final chatId = body['id'];
@@ -219,12 +247,9 @@ class ChatHandler {
           ),
         ).stream,
       );
-    } on ChatException catch (error, stackTrace) {
-      _report(error, stackTrace);
-      return _refusal(error);
     } catch (error, stackTrace) {
       _report(error, stackTrace);
-      return _refusal(const ChatException(_defaultText, statusCode: 500));
+      return _refusal(error);
     }
   }
 
@@ -326,7 +351,13 @@ class ChatHandler {
         !isFirst &&
         (answered.approved || !_wasDenied(answered))) {
       return finish(
-        'This approval was already used. It is not known how the call ended.',
+        _textFor(
+          const ChatException(
+            'This approval was already used. It is not known how the call '
+            'ended.',
+            code: 'approval-already-used',
+          ),
+        ),
         isError: true,
       );
     }
@@ -335,11 +366,19 @@ class ChatHandler {
       encoder.sendDenied(call.toolCallId);
       return;
     }
-    if (closed != null) return finish(closed, isError: true);
+    if (closed != null) return finish(_textFor(closed), isError: true);
     final tool = guarded[call.toolName];
     final execute = tool?.executeDynamic;
     if (tool == null || execute == null) {
-      return finish('This tool is no longer available.', isError: true);
+      return finish(
+        _textFor(
+          const ChatException(
+            'This tool is no longer available.',
+            code: 'tool-unavailable',
+          ),
+        ),
+        isError: true,
+      );
     }
     try {
       final input = call.input;
@@ -348,7 +387,12 @@ class ChatHandler {
           : tool.inputSchema.fromJson(
               input is Map<String, dynamic>
                   ? input
-                  : throw const SafeToolError('The tool input was not valid.'),
+                  : throw SafeToolError(
+                      _describe(
+                        const InvalidToolInput('It is not a JSON object.'),
+                        StackTrace.current,
+                      ),
+                    ),
             );
       final options = ToolExecutionOptions(
         toolCallId: call.toolCallId,
@@ -389,12 +433,14 @@ class ChatHandler {
     }
   }
 
-  /// Why the question can no longer be answered, in words for the user, or null
-  /// while it can.
-  String? _whyClosed(AnsweredCall answered) {
+  /// Why the question can no longer be answered, or null while it can.
+  ChatException? _whyClosed(AnsweredCall answered) {
     final age = DateTime.now().difference(answered.issuedAt);
     if (age >= approvalLifetime) {
-      return 'The approval came too late. Ask for it again.';
+      return const ChatException(
+        'The approval came too late. Ask for it again.',
+        code: 'approval-too-late',
+      );
     }
     // Without shared storage, only the instance that asked knows whether the
     // answer was used.
@@ -406,7 +452,10 @@ class ChatHandler {
       ),
       StackTrace.current,
     );
-    return 'This question is no longer open. Ask again.';
+    return const ChatException(
+      'This question is no longer open. Ask again.',
+      code: 'approval-not-open',
+    );
   }
 
   Future<bool> _claim(AnsweredCall answered) async {
@@ -432,6 +481,7 @@ class ChatHandler {
     final tooLarge = ChatException(
       'The request body is larger than $maxBodyBytes bytes.',
       statusCode: 413,
+      code: 'body-too-large',
     );
     final declared = int.tryParse(request.headers['content-length'] ?? '');
     if (declared != null && declared > maxBodyBytes) throw tooLarge;
@@ -446,15 +496,22 @@ class ChatHandler {
         if (bytes.length + chunk.length > maxBodyBytes) return fail(tooLarge);
         bytes.add(chunk);
       },
-      onError: (Object _) => fail(const ChatException('The body broke off.')),
+      onError: (Object _) => fail(
+        const ChatException('The body broke off.', code: 'invalid-request'),
+      ),
       onDone: () {
         if (!done.isCompleted) done.complete();
       },
     );
     final timer = Timer(
       bodyTimeout,
-      () =>
-          fail(const ChatException('The body took too long.', statusCode: 408)),
+      () => fail(
+        const ChatException(
+          'The body took too long.',
+          statusCode: 408,
+          code: 'body-timeout',
+        ),
+      ),
     );
     try {
       await done.future;
@@ -473,13 +530,21 @@ class ChatHandler {
     } on FormatException {
       // Refused below, without repeating the client's text.
     }
-    throw const ChatException('The request body must be a JSON object.');
+    throw const ChatException(
+      'The request body must be a JSON object.',
+      code: 'invalid-request',
+    );
   }
 
   /// Reports [error] and returns the text for the model and the client.
   String _describe(Object error, StackTrace stackTrace) {
     if (error is SafeToolError) return error.text;
     if (error is! ChatException) _report(error, stackTrace);
+    return _textFor(error);
+  }
+
+  /// The text of the app for [error], or else a default one without detail.
+  String _textFor(Object error) {
     String? chosen;
     try {
       chosen = errorText?.call(error);
@@ -506,15 +571,18 @@ class ChatHandler {
     }
   }
 
-  static ChatResponse _refusal(ChatException error) => ChatResponse(
-    statusCode: error.statusCode,
-    headers: {
-      'content-type': 'application/json; charset=utf-8',
-      'cache-control': 'no-store',
-      if (error.statusCode == 405) 'allow': 'POST',
-    },
-    body: Stream.value(utf8.encode(jsonEncode({'error': error.message}))),
-  );
+  ChatResponse _refusal(Object error) {
+    final statusCode = error is ChatException ? error.statusCode : 500;
+    return ChatResponse(
+      statusCode: statusCode,
+      headers: {
+        'content-type': 'application/json; charset=utf-8',
+        'cache-control': 'no-store',
+        if (statusCode == 405) 'allow': 'POST',
+      },
+      body: Stream.value(utf8.encode(jsonEncode({'error': _textFor(error)}))),
+    );
+  }
 
   static const _defaultText = 'An error occurred.';
 

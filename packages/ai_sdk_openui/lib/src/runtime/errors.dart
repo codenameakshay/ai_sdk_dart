@@ -1,3 +1,5 @@
+import 'dart:math';
+
 import '../lang/validation.dart';
 import 'mcp.dart';
 
@@ -84,8 +86,31 @@ String errorMessage(Object error) => switch (error) {
   ArgumentError(:final Object message) => '$message',
   UnsupportedError(:final String message) => message,
   FormatException(:final message) => message,
-  _ => '$error'.replaceFirst(RegExp(r'^Exception: '), ''),
+  _ => _shortText(error).replaceFirst(RegExp(r'^Exception: '), ''),
 };
+
+/// The text of [error] without the cause that the errors of `ai_sdk_dart` add to
+/// it for a log. The text here can reach a user.
+///
+/// This package does not depend on `ai_sdk_dart`, so it cannot name the types.
+String _shortText(Object error) {
+  final text = '$error';
+  final schema = RegExp(
+    r'^Schema validation failed \(\d+ issues\)(?=: )',
+  ).stringMatch(text);
+  if (schema != null) return '$schema.';
+  try {
+    final short = '${error.runtimeType}: ${(error as dynamic).message}';
+    final start = short.split('\n').first;
+    // A long message is cut in the text.
+    if (text.startsWith(start.substring(0, min(start.length, 100)))) {
+      return short;
+    }
+  } on NoSuchMethodError {
+    // It has no message of its own.
+  }
+  return text;
+}
 
 /// lang-core `enrichErrors`: parser validation errors as [OpenUiError]s with fix hints.
 List<OpenUiError> enrichErrors(

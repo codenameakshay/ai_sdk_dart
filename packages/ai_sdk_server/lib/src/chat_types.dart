@@ -102,13 +102,35 @@ class ChatTurn {
 /// because other servers put exceptions there.
 class ChatException implements Exception {
   /// Creates a refusal. [statusCode] is a 4xx or 5xx status.
-  const ChatException(this.message, {this.statusCode = 400});
+  const ChatException(this.message, {this.statusCode = 400, this.code});
 
   /// The text that the client sees.
   final String message;
 
-  /// The HTTP status of the response.
+  /// The HTTP status of the response. It has no meaning for an error that comes
+  /// after the response has started, such as the `approval-` ones of [code].
   final int statusCode;
+
+  /// What happened, for code that must not depend on the English [message], such
+  /// as `ChatHandler.errorText` in an app that translates.
+  ///
+  /// The handler itself uses these, and they do not change:
+  ///
+  /// | Code | Meaning |
+  /// | --- | --- |
+  /// | `sign-in-required` | `authenticate` returned no user |
+  /// | `unverified-chat` | The history has a part that this server did not sign, such as after a new secret. The chat cannot go on |
+  /// | `approval-not-open` | The answer to a question from another instance, or from before a restart |
+  /// | `approval-too-late` | The answer came after `approvalLifetime` |
+  /// | `approval-already-used` | The question was answered before. The call may have run |
+  /// | `tool-unavailable` | The user approved a tool that `tools` no longer has |
+  /// | `too-many-messages` | More messages than `maxMessages` |
+  /// | `body-too-large` | More bytes than `maxBodyBytes` |
+  /// | `body-timeout` | The body took longer than `bodyTimeout` |
+  /// | `invalid-request` | A fault of the client: its method, its content type, its JSON or the form of its messages |
+  ///
+  /// Null for an exception of the app, unless the app sets it.
+  final String? code;
 
   @override
   String toString() => 'ChatException($statusCode): $message';

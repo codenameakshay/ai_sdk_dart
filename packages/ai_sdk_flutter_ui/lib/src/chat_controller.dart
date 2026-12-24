@@ -200,8 +200,8 @@ class ChatController extends StreamingControllerBase {
 
   Object? _error;
 
-  /// What made the last turn fail, or null. The next request and [clear] remove
-  /// it. So does [clearError], as long as [status] is [ChatStatus.error].
+  /// What made the last turn fail, or null. The next request, [clearError] and
+  /// [clear] remove it, and [stop] does not.
   Object? get error => _error;
 
   /// Live content of the currently-streaming assistant message.
@@ -511,15 +511,14 @@ class ChatController extends StreamingControllerBase {
   /// Alias for [reload] — mirrors the JS `useChat` `regenerate()` method.
   Future<void> regenerate({ToolLoopAgent? agent}) => reload(agent: agent);
 
-  /// Clear the current error and reset [status] to [ChatStatus.ready].
-  ///
-  /// Mirrors the JS `useChat` `clearError()` method.
+  /// Removes the [error], also one that [stop] left. A [status] of
+  /// [ChatStatus.error] becomes [ChatStatus.ready].
   void clearError() {
     if (isDisposed) return;
-    if (_status == ChatStatus.error) {
+    if (_status == ChatStatus.error || _error != null) {
       _error = null;
       _errorPartialContent = '';
-      _status = ChatStatus.ready;
+      if (_status == ChatStatus.error) _status = ChatStatus.ready;
       notifyListenersSafely(immediate: true, status: true, content: true);
     }
   }

@@ -9,6 +9,10 @@
 - Added `OpenUiChat.toolCallBuilder`, which draws the tool calls of a message above its page, with
   their results and the state of their approval. Its types are `OpenUiToolCall` and
   `OpenUiToolCallBuilder`.
+- **Security fix: a page could show what the user had entered in a page of another chat**, after
+  `ConversationController.restore`, when both messages had the same id. That is normal with a
+  `LocalConversationBackend`. The answer after a retry had the same fault. Since 3.1.0. You only need to
+  update.
 - **Fixed: the values of controls that are bound to state, such as `Input($city)`, did not show with
   the user's message.**
 - Debug builds print the mistakes in the page of a new answer once, such as an unknown component or

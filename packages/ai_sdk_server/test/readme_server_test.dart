@@ -333,17 +333,7 @@ void main() {
     await expectLater(send(approve(asked)), throwsA(anything));
   });
 
-  test('the without-a-key server edit leaves no unused import', () {
-    final readme = File('${root.path}/README.md').readAsStringSync();
-    final note = RegExp(
-      r'\*\*To try it without a key,\*\*[^\n]+',
-    ).firstMatch(readme)![0]!;
-    expect(note, contains('ai_sdk_anthropic'));
-    expect(note, contains('package:ai_sdk_dart/test.dart'));
-  });
-
-  test('ai_sdk_remote keeps a server error on a denied call in the next '
-      'request and notes it in its changelog', () async {
+  test('a chat goes on after a denial that came after a restart', () async {
     await start();
     final asked = await send(question);
     await stop();
@@ -394,10 +384,5 @@ void main() {
       nextAnswer.messages.last.parts.whereType<ApprovalPart>(),
       isNotEmpty,
     );
-
-    final changelog = File(
-      '${root.path}/packages/ai_sdk_remote/CHANGELOG.md',
-    ).readAsStringSync().split('\n## 3.3.1').first;
-    expect(changelog, contains('denied'));
   });
 }

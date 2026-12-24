@@ -35,6 +35,11 @@
   pixels of the end it went on following, also during the user's own drag. Now any scroll up stops
   it, by finger, wheel, trackpad or keyboard, and nothing moves the list while a finger is on it. It
   follows again when the user is back at the end or sends a message.
+- **Fixed: a keyboard or a panel that opened covered the newest message** of a reader at the end.
+- **Fixed: a second tap on an approval could end the turn with an error**, while another question
+  still waited. The first answer counts.
+- **Fixed: `AiChatScaffold` offered Retry although a tool may have run**, when a
+  `ConversationChatController` was its `controller`. You only need to update.
 - **Changed: a tool call that the user denied no longer looks like an error.** The card has a
   neutral color and `AiSdkUiStrings.denied`, and shows a reason only when somebody gave one. A
   `toolCallBuilder` gets a `ToolResultOutputExecutionDenied`.
@@ -55,6 +60,13 @@
 - Fixed: `clearError` removes an error that is still there after `stop`.
 - Fixed: the reason that a user gave for a refusal is stored with the approval in a
   `LocalConversationBackend`, so the model also gets it after a stop.
+- Fixed: when a question had to be asked again, earlier ones of the same turn, whose tool had run,
+  showed as open too.
+- Fixed: the reason of a denial was lost when the app was closed while a second question waited.
+- Fixed: a chat that was restored during a request stayed in the state `submitted`, and could show
+  the error of the old request.
+- Fixed: long file names, large text and long button labels overflowed in attachments and in the
+  approval card.
 - Fixed: `ConversationChatController.reload()` does nothing while a request runs.
 - **Fixed: the chat could overflow for one frame while the iOS keyboard closed**
   ([flutter/flutter#193343](https://github.com/flutter/flutter/issues/193343)).

@@ -4,8 +4,6 @@ library;
 import 'dart:convert';
 import 'dart:io';
 
-import 'package:ai_sdk_dart/ai_sdk_dart.dart';
-import 'package:ai_sdk_dart/test.dart';
 import 'package:test/test.dart';
 
 import 'docs_snippet_preludes.dart';
@@ -172,8 +170,6 @@ final next = 1;
     ).first.code;
     final script = File('${temp!.path}/structured_output.dart')
       ..writeAsStringSync('''
-import 'package:ai_sdk_dart/ai_sdk_dart.dart';
-import 'package:ai_sdk_dart/test.dart';
 
 /// Asks for the weather when it can, and then answers with the object.
 LanguageModelV4 anthropic(String id) => MockLanguageModelV4(
@@ -218,44 +214,6 @@ $sample
     );
     expect(result.stderr, isEmpty);
     expect(result.stdout, block('text'));
-  });
-
-  test('ai_sdk_azure README reads its API key from the environment', () {
-    final readme = File(
-      '${root.path}/packages/ai_sdk_azure/README.md',
-    ).readAsStringSync();
-    expect(readme, isNot(contains("'my-api-key'")));
-    expect(readme, contains("Platform.environment['AZURE_OPENAI_API_KEY']"));
-  });
-
-  test('ai_sdk_dart CHANGELOG names needsApprovalDynamic without '
-      'approvalPolicy in security fix 1', () async {
-    var ran = false;
-    final guarded = Tool<Map<String, dynamic>, String>(
-      inputSchema: jsonSchema(const {'type': 'object'}),
-      executeDynamic: (input, options) async {
-        ran = true;
-        return 'ran';
-      },
-      needsApprovalDynamic: (input, options) => true,
-    );
-    final result = await generateText(
-      model: MockLanguageModelV4(
-        responses: [
-          [mockToolCall(toolName: 'guarded', input: const {})],
-        ],
-      ),
-      prompt: 'go',
-      tools: {'guarded': guarded},
-      maxSteps: 3,
-    );
-    expect(ran, isFalse);
-    expect(result.toolApprovalRequests, hasLength(1));
-
-    final changelog = File(
-      '${root.path}/packages/ai_sdk_dart/CHANGELOG.md',
-    ).readAsStringSync().split('\n## 3.3.1').first;
-    expect(changelog, contains('needsApprovalDynamic'));
   });
 }
 

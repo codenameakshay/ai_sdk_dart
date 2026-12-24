@@ -348,10 +348,10 @@ class ChatHandler {
       // denial either: the call may have run by then.
       final text = answered.approved
           ? closed
-          : ChatException(
+          : const ChatException(
               'The user denied this tool call, but the question was no longer '
               'open. It is not known whether the call ran before.',
-              code: closed.code,
+              code: 'denial-not-open',
             );
       return finish(_textFor(text), isError: true);
     }

@@ -287,7 +287,7 @@ The user sees as little as possible, and `onError` gets the full error:
 
 **Other words, or another language:** `errorText` is asked for each of these texts except the last
 one, which `AiSdkUiStrings` changes in the app. Return null to keep ours. `ChatException.code` tells
-the cases apart:
+the cases apart. The model reads these texts too, so `denial-not-open` must not ask for a new try:
 
 ```dart
 String? errorText(Object error) => switch (error) {

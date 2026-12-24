@@ -1727,6 +1727,10 @@ class LocalConversationBackend
             LanguageModelV4ToolApprovalResponse(
               approvalId: request.approvalId,
               approved: approval.status == ApprovalStatus.approved,
+              reason: switch (approval.extra['reason']) {
+                final String reason => reason,
+                _ => null,
+              },
               toolCallId: request.toolCall.toolCallId,
               toolName: request.toolCall.toolName,
               argumentsFingerprint: request.argumentsFingerprint,

@@ -262,7 +262,7 @@ export CHAT_SECRET=write-32-or-more-random-characters-here
 dart run
 ```
 
-In PowerShell, use `$env:` as above. Make up the secret once and keep it: with another one, the server refuses the chats that it signed before. **To try it without a key,** delete the lines `final claude = …` and `final model = …`, paste the whole `final model = MockLanguageModelV4(…);` of the Flutter chat above there, and import `package:ai_sdk_dart/test.dart`.
+In PowerShell, use `$env:` as above. Make up the secret once and keep it: with another one, the server refuses the chats that it signed before. **To try it without a key,** replace `final claude = …` and `final model = …` with the `model` of the Flutter chat above, and the `ai_sdk_anthropic` import with `package:ai_sdk_dart/test.dart`.
 
 **The app:** in the [Flutter chat](#build-a-flutter-chat) above, run `flutter pub add ai_sdk_remote`. In `lib/main.dart`, delete `agent`, `model`, `bookTable` and the two `ai_sdk_dart` imports. Then put this in place of `chat`, with the import at the top:
 

@@ -332,4 +332,13 @@ void main() {
     await start(otherSecret: 'another-secret-with-32-characters-in-it');
     await expectLater(send(approve(asked)), throwsA(anything));
   });
+
+  test('the without-a-key server edit leaves no unused import', () {
+    final readme = File('${root.path}/README.md').readAsStringSync();
+    final note = RegExp(
+      r'\*\*To try it without a key,\*\*[^\n]+',
+    ).firstMatch(readme)![0]!;
+    expect(note, contains('ai_sdk_anthropic'));
+    expect(note, contains('package:ai_sdk_dart/test.dart'));
+  });
 }

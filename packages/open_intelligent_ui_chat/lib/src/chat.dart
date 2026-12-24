@@ -50,6 +50,9 @@ base class OpenUiChat {
       policy: policy,
       onSave: _onSave,
     );
+    if (controller case final ConversationChatController conversation) {
+      _conversationId = conversation.conversationController.conversation.id;
+    }
     controller.addListener(_prune);
   }
 
@@ -96,6 +99,7 @@ base class OpenUiChat {
 
   late final OpenUiAnswers _answers;
   final Map<String, ChatMessage> _committedEntries = {};
+  String? _conversationId;
   String? _writing;
   bool _sendingAction = false;
   bool _disposed = false;
@@ -292,15 +296,28 @@ base class OpenUiChat {
   /// or were replaced by another text, so their Query timers stop. Feeds a
   /// committed answer its final text.
   void _prune() {
+    if (_disposed) return;
+    if (controller case final ConversationChatController conversation) {
+      final currentId = conversation.conversationController.conversation.id;
+      if (_conversationId != currentId) {
+        _conversationId = currentId;
+        _committedEntries.clear();
+        _answers.retain(const []);
+      }
+    }
     final entries = {for (final m in controller.chatMessages) m.id: m};
     _committedEntries.removeWhere((id, _) => !entries.containsKey(id));
     for (final MapEntry(key: id, value: entry) in entries.entries) {
       final previous = _committedEntries[id];
       final replaced =
           previous != null &&
-          !identical(previous, entry) &&
           _writing != id &&
-          controller is! ConversationChatController;
+          (controller is ConversationChatController
+              ? previous.status != ConversationMessageStatus.streaming &&
+                    (previous.message.role != entry.message.role ||
+                        _answerText(previous.message) !=
+                            _answerText(entry.message))
+              : !identical(previous, entry));
       if (replaced) {
         _answers.remove(id);
         _committedEntries.remove(id);

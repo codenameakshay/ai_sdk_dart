@@ -74,6 +74,24 @@ class AiApiCallError extends AiSdkError {
   /// The underlying error (typically a `DioException`), when wrapped.
   final Object? cause;
 
+  /// Has the [message] and the [statusCode], for a log. An error without a
+  /// status, such as a failed connection, has its [cause] instead.
+  ///
+  /// It does not have the [url], the [responseHeaders] or the [responseBody]. A
+  /// body that is not JSON is the [message], and its text is cut here.
+  @override
+  String toString() {
+    final status = statusCode;
+    if (status == null) return _withCause(this, cause);
+    final own = _ownText(
+      this,
+      maxLength: message == responseBody?.trim() ? 200 : 500,
+    );
+    return RegExp('\\b$status\\b').hasMatch(message)
+        ? own
+        : '$own (status $status)';
+  }
+
   static bool isInstance(Object error) => error is AiApiCallError;
 
   /// Builds an [AiApiCallError] from a materialized provider HTTP error
@@ -210,6 +228,12 @@ class AiNoObjectGeneratedError extends AiSdkError {
   final LanguageModelV4Usage? usage;
   final Object? cause;
 
+  /// Has the [message] and the [cause] on one line, for a log.
+  ///
+  /// It does not have what the model wrote. Read [text] for that.
+  @override
+  String toString() => _withCause(this, cause, modelText: text);
+
   static bool isInstance(Object error) => error is AiNoObjectGeneratedError;
 }
 
@@ -221,6 +245,10 @@ class AiNoImageGeneratedError extends AiSdkError {
     : super(message);
 
   final Object? cause;
+
+  /// Has the [message] and the [cause] on one line, for a log.
+  @override
+  String toString() => _withCause(this, cause);
 
   static bool isInstance(Object error) => error is AiNoImageGeneratedError;
 }
@@ -234,6 +262,10 @@ class AiNoSpeechGeneratedError extends AiSdkError {
 
   final Object? cause;
 
+  /// Has the [message] and the [cause] on one line, for a log.
+  @override
+  String toString() => _withCause(this, cause);
+
   static bool isInstance(Object error) => error is AiNoSpeechGeneratedError;
 }
 
@@ -245,6 +277,10 @@ class AiNoTranscriptGeneratedError extends AiSdkError {
     : super(message);
 
   final Object? cause;
+
+  /// Has the [message] and the [cause] on one line, for a log.
+  @override
+  String toString() => _withCause(this, cause);
 
   static bool isInstance(Object error) => error is AiNoTranscriptGeneratedError;
 }
@@ -274,5 +310,92 @@ class AiRetryError extends AiSdkError {
   /// errors from earlier releases.
   final List<Object> errors;
 
+  /// Has the [message], the number of [attempts] and the [lastError] on one
+  /// line, for a log.
+  @override
+  String toString() =>
+      '${_ownText(this)} ($attempts ${attempts == 1 ? 'attempt' : 'attempts'}, '
+      'last error: ${_causeText(lastError)})';
+
   static bool isInstance(Object error) => error is AiRetryError;
+}
+
+/// The type and the message of [error]. A long message is cut.
+String _ownText(AiSdkError error, {int maxLength = 500}) =>
+    '${error.runtimeType}: ${_cut(error.message, maxLength)}';
+
+String _withCause(AiSdkError error, Object? cause, {String modelText = ''}) {
+  final own = _ownText(error);
+  if (cause == null) return own;
+  final text = _causeText(cause, said: error.message, modelText: modelText);
+  return text.isEmpty ? own : '$own (cause: $text)';
+}
+
+/// What [cause] tells a developer, on one line of limited length.
+///
+/// Leaves out the first line when it only repeats [said]. Leaves out the values
+/// that Dart puts into its own errors, because they can come from the model or
+/// from a user, and the query of a URL, because it can have a key.
+String _causeText(Object cause, {String said = '', String modelText = ''}) {
+  final text = switch (cause) {
+    // The SDK puts what the model wrote after the colon.
+    AiInvalidToolInputError(:final message) =>
+      '${cause.runtimeType}: ${message.split(':').first}',
+    FormatException() => _formatText(cause, modelText),
+    ArgumentError(:final name, :final Object? message) => [
+      '${cause.runtimeType}',
+      ?name,
+      if (message is String) message,
+    ].join(': '),
+    TypeError() => _typeText('$cause'),
+    // The receiver and the arguments come later, or in brackets in JavaScript.
+    NoSuchMethodError() => '$cause'.split(RegExp(r'\n| \(')).first,
+    Exception() || Error() || String() => '$cause',
+    // For example a decoded response.
+    _ => '${cause.runtimeType}',
+  };
+  final repeated = said.isEmpty
+      ? null
+      : RegExp(
+          '^[^\\n]*${RegExp.escape(said)}[ \\t]*(?:\\n|\$)',
+        ).matchAsPrefix(text);
+  return _cut(
+    text
+        .substring(repeated?.end ?? 0)
+        .replaceAllMapped(
+          RegExp(r'(\b\w+://)(?:[^\s/?#@]*@)?([^\s?#]*)(?:[?#]\S*)?'),
+          (url) => '${url[1]}${url[2]}',
+        )
+        .replaceAll(RegExp(r'\s+'), ' ')
+        .trim(),
+    400,
+  );
+}
+
+/// The fault without its source. In JavaScript, the message can quote the
+/// source, or be nothing else.
+String _formatText(FormatException error, String modelText) {
+  final message = error.message.startsWith('SyntaxError')
+      ? error.message.replaceFirst(RegExp('".*"', dotAll: true), '"…"')
+      : error.message;
+  return [
+    '${error.runtimeType}',
+    if (message.isNotEmpty && !modelText.contains(message)) ': $message',
+    if (error.offset case final offset?) ' (at character ${offset + 1})',
+  ].join();
+}
+
+/// The fault without the value, which JavaScript puts before the types.
+String _typeText(String text) {
+  final types = RegExp("type '[^']*' is not a subtype.*").stringMatch(text);
+  return 'TypeError: ${types ?? text.replaceFirst('TypeError: ', '')}';
+}
+
+/// [text] as it is, or on one line and cut when it is longer than [maxLength].
+String _cut(String text, int maxLength) {
+  if (text.runes.length <= maxLength) return text;
+  final line = text.replaceAll(RegExp(r'\s+'), ' ').trim().runes;
+  return line.length <= maxLength
+      ? String.fromCharCodes(line)
+      : '${String.fromCharCodes(line.take(maxLength))}…';
 }

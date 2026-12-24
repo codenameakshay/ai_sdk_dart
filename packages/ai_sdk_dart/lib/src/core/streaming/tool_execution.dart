@@ -7,6 +7,7 @@ import 'package:meta/meta.dart';
 import '../cancellation.dart';
 import '../generate_text.dart';
 import '../shared/common_helpers.dart';
+import '../shared/short_line.dart';
 import '../shared/stream_outcome.dart';
 import '../timeout_helpers.dart';
 import '../../tools/schema_validation.dart';
@@ -286,7 +287,16 @@ bool _endsRun(Object error) =>
 LanguageModelV4ToolResultPart _errorResult(
   LanguageModelV4ToolCallPart call,
   Object error,
-) => _failedResult(call, error.toString());
+) => _failedResult(call, _shortText(error));
+
+/// The text of [error] for the model. It also reaches the user and a stored
+/// chat, so it leaves out the details that `toString` has for a log.
+String _shortText(Object error) => switch (error) {
+  AiSdkError(:final message) => '${error.runtimeType}: $message',
+  SchemaValidationException(:final issues) =>
+    'Schema validation failed (${issues.length} issues).',
+  _ => error.toString(),
+};
 
 LanguageModelV4ToolResultPart _failedResult(
   LanguageModelV4ToolCallPart call,
@@ -306,21 +316,12 @@ String describeInputIssues(SchemaValidationException error) {
   const maxIssues = 10;
   final issues = error.issues;
   return [
-    '$error',
+    _shortText(error),
     for (final issue in issues.take(maxIssues))
-      '- ${issue.path.isEmpty ? 'The input' : _short(issue.path, 100)}: '
-          '${_short(issue.message, 200)}',
+      '- ${issue.path.isEmpty ? 'The input' : shortLine(issue.path, 100)}: '
+          '${shortLine(issue.message, 200)}',
     if (issues.length > maxIssues) 'And ${issues.length - maxIssues} more.',
   ].join('\n');
-}
-
-/// [text] on one line, with at most [length] characters.
-String _short(String text, int length) {
-  final line = text.replaceAll(RegExp(r'\s+'), ' ').trim();
-  final characters = line.runes;
-  return characters.length <= length
-      ? line
-      : '${String.fromCharCodes(characters.take(length))}…';
 }
 
 Future<Object?> _resolveFinalToolOutput(

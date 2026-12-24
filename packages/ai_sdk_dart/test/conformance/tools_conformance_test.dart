@@ -519,7 +519,7 @@ void main() {
               schemaPath: '#/type',
             ),
           ]).toString(),
-          'Schema validation failed (1 issues).',
+          'Schema validation failed (1 issues): (root): invalid',
         );
       },
     );

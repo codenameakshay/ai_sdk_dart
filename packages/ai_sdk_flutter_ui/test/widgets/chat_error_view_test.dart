@@ -1,3 +1,4 @@
+import 'package:ai_sdk_dart/ai_sdk_dart.dart';
 import 'package:ai_sdk_flutter_ui/ai_sdk_flutter_ui.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -52,6 +53,34 @@ void main() {
 
       await tester.tap(find.byKey(const ValueKey('chat-error-dismiss')));
       expect(dismissed, isTrue);
+    });
+
+    testWidgets('leaves out what the text of an error has for a log', (
+      tester,
+    ) async {
+      for (final (error, text) in <(Object, String)>[
+        (
+          const AiRetryError(
+            message: 'Retry attempts exhausted.',
+            attempts: 3,
+            lastError: AiApiCallError('private', statusCode: 503),
+          ),
+          'AiRetryError: Retry attempts exhausted.',
+        ),
+        (
+          const AiApiCallError('Overloaded', statusCode: 529),
+          'AiApiCallError: Overloaded',
+        ),
+        (
+          SchemaValidationException(const [
+            SchemaValidationIssue(path: '/token', message: 'private'),
+          ]),
+          'Schema validation failed (1 issues).',
+        ),
+      ]) {
+        await tester.pumpWidget(_wrap(ChatErrorView(error: error)));
+        expect(find.text(text), findsOneWidget);
+      }
     });
 
     testWidgets('a long text leaves room for the composer', (tester) async {

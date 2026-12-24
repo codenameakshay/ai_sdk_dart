@@ -1,3 +1,4 @@
+import 'package:ai_sdk_dart/ai_sdk_dart.dart';
 import 'package:ai_sdk_remote/ai_sdk_remote.dart';
 
 import 'conversation_controller.dart' show ConversationFailedError;
@@ -15,6 +16,15 @@ String errorText(Object error, AiSdkUiStrings strings) => switch (error) {
     serverText,
   RemoteProtocolException() => strings.requestFailed,
   _ when isRemoteConnectionError(error) => strings.connectionFailed,
+  _ => shortErrorText(error),
+};
+
+/// The text of [error] without the details that `toString` has for a log, such
+/// as the cause.
+String shortErrorText(Object error) => switch (error) {
+  AiSdkError(:final message) => '${error.runtimeType}: $message',
+  SchemaValidationException(:final issues) =>
+    'Schema validation failed (${issues.length} issues).',
   _ => error.toString(),
 };
 

@@ -124,7 +124,7 @@ void main() {
             throw const AiApiCallError('retry', isRetryable: true);
           },
         ),
-        throwsA(isA<AiApiCallError>()),
+        throwsA(isA<AiOperationCancelledError>()),
       );
     },
   );
@@ -200,7 +200,10 @@ void main() {
             responseHeaders: {'Retry-After': '60'},
           ),
         );
-        final ended = expectLater(retry, throwsA(isA<AiApiCallError>()));
+        final ended = expectLater(
+          retry,
+          throwsA(isA<AiOperationCancelledError>()),
+        );
         await Future<void>.delayed(Duration.zero);
         stop.cancel();
         await ended;
@@ -243,7 +246,7 @@ void main() {
     expect(token._events.hasListener, isTrue);
     token.cancel();
 
-    await expectLater(retry, throwsA(isA<AiApiCallError>()));
+    await expectLater(retry, throwsA(isA<AiOperationCancelledError>()));
     await Future<void>.delayed(Duration.zero);
     expect(token._events.hasListener, isFalse);
     sleeping.complete();

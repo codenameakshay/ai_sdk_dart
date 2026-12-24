@@ -136,10 +136,9 @@ Future<T> withRetry<T>({
           duration: delay,
           abortSignal: abortSignal,
         );
-        if (cancelled) rethrow;
-      } else if (abortSignal?.isCancelled ?? false) {
-        rethrow;
+        if (cancelled) throw const AiOperationCancelledError();
       }
+      throwIfCancelled(abortSignal);
       // A timer can end a little early. The provider asked for a longer wait,
       // so send nothing in the time that is left.
       if (remaining != null && requestedDelay >= remaining) {

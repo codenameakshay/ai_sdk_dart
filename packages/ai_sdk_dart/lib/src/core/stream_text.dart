@@ -533,13 +533,13 @@ Future<StreamTextResult<TOutput>> streamText<TOutput>({
           }
         }
 
-        void endToolInput(String id) {
+        void endToolInput(String id, {Object? input}) {
           openToolInputs.remove(id);
           final inputBuffer = toolInputBuffers[id]?.toString() ?? '';
           final event = StreamTextToolInputEndEvent(
             toolCallId: id,
             toolName: toolInputNames[id] ?? '',
-            input: _safeParseStreamToolInput(inputBuffer),
+            input: input ?? _safeParseStreamToolInput(inputBuffer),
             inputBuffer: inputBuffer,
           );
           fullController.add(event);
@@ -905,7 +905,9 @@ Future<StreamTextResult<TOutput>> streamText<TOutput>({
         }
         for (final call in stepToolCalls) {
           if (openToolInputs.contains(call.toolCallId)) {
-            endToolInput(call.toolCallId);
+            // The deltas can be missing too, but the call has the input.
+            final hasDeltas = toolInputBuffers[call.toolCallId]!.isNotEmpty;
+            endToolInput(call.toolCallId, input: hasDeltas ? null : call.input);
           }
         }
         for (final entry in reasoningBuffers.entries) {

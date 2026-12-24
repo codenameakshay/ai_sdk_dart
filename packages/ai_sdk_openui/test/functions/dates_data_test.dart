@@ -231,6 +231,8 @@ const _cases = <String, List<(String, Object?)>>{
     (r'@Histogram([5, 5], 1).value', [2]),
     (r'@Histogram([1, 2], 0)', null),
     (r'@Histogram([{v: 0.2}, {w: 1}].v, 2, 0, 1).value', [1, 0]),
+    (r'@Histogram([0, 1e20], 5).value', [1, 0, 0, 0, 1]),
+    (r'@Histogram([-1e308, 1e308], 5).value', [1, 0, 0, 0, 1]),
   ],
   'Stats': [
     (

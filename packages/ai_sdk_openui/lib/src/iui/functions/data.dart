@@ -92,10 +92,10 @@ int? _tryParseDay(Object? value) {
 /// floor(log10(x)) for x > 0, exact at powers of ten where `math.log` drifts.
 int _floorLog10(num x) {
   var e = (math.log(x) / math.ln10).floor();
-  while (math.pow(10, e) > x) {
+  while (math.pow(10.0, e) > x) {
     e--;
   }
-  while (math.pow(10, e + 1) <= x) {
+  while (math.pow(10.0, e + 1) <= x) {
     e++;
   }
   return e;
@@ -359,12 +359,16 @@ final List<FunctionSpec> dataFunctions = [
       var hi =
           a['max'] as num? ?? (values.isEmpty ? 1 : values.reduce(math.max));
       if (hi <= lo) hi = lo + 1;
-      final width = (hi - lo) / n;
+      final width = (hi - lo).isFinite ? (hi - lo) / n : hi / n - lo / n;
       final decimals = math.max(0, 1 - _floorLog10(width));
       final counts = List<int>.filled(n, 0);
       for (final v in values) {
         if (v < lo || v > hi) continue;
-        counts[math.min(n - 1, ((v - lo) / width).floor())]++;
+        final diff = v - lo;
+        final bucket = (diff.isFinite ? diff / width : v / width - lo / width)
+            .floor()
+            .clamp(0, n - 1);
+        counts[bucket]++;
       }
       final out = <Map<String, Object?>>[];
       for (var i = 0; i < n; i++) {

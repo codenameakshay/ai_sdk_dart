@@ -399,6 +399,54 @@ void main() {
     expect(find.bySemanticsLabel(RegExp('Aufruf abgelehnt')), findsOneWidget);
     semantics.dispose();
   });
+
+  testWidgets('an ordinary tool error whose text happens to be "Tool '
+      'execution denied." stays an error', (tester) async {
+    const card = ToolCallCard(
+      call: LanguageModelV4ToolCallPart(
+        toolCallId: 'c1',
+        toolName: 'book',
+        input: {},
+      ),
+      result: LanguageModelV4ToolResultPart(
+        toolCallId: 'c1',
+        toolName: 'book',
+        isError: true,
+        output: ToolResultOutputText('Tool execution denied.'),
+      ),
+    );
+    await show(tester, card);
+    expect(find.text('Error'), findsOneWidget);
+    expect(find.text('Tool execution denied.'), findsOneWidget);
+    expect(find.text('Abgelehnt'), findsNothing);
+
+    final ordinaryAgent = ToolLoopAgent(
+      model: model,
+      maxSteps: 3,
+      tools: {
+        'book': tool<Map<String, dynamic>, String>(
+          inputSchema: jsonSchema({'type': 'object'}),
+          execute: (_, _) => throw 'Tool execution denied.',
+        ),
+      },
+    );
+    final conversation = ConversationController(
+      LocalConversationBackend(
+        agent: ordinaryAgent,
+        initial: Conversation(id: 'chat', messages: const []),
+      ),
+    );
+    await show(
+      tester,
+      AiChatScaffold.conversation(conversationController: conversation),
+    );
+    unawaited(conversation.send('Book'));
+    await settle(tester);
+    expect(find.text('Error'), findsOneWidget);
+    expect(find.text('Tool execution denied.'), findsOneWidget);
+    expect(find.text('Abgelehnt'), findsNothing);
+    await tester.pumpWidget(const SizedBox());
+  });
 }
 
 /// Asks for a call, and fails when it gets the answer.

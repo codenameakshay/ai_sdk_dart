@@ -16,9 +16,6 @@ String? denialReason(LanguageModelV4ToolResultOutput output) =>
     switch (output) {
       ToolResultOutputExecutionDenied(:final reason) =>
         _defaultReasons.contains(reason) ? '' : reason,
-      // How the core tells the model of a denial without a reason.
-      ToolResultOutputText(:final text) when text == 'Tool execution denied.' =>
-        '',
       _ => null,
     };
 
@@ -51,7 +48,7 @@ LanguageModelV4ToolResultPart withDenial(
   final reason = switch (result.output) {
     // The core gives the model the reason itself as the text of the error.
     ToolResultOutputText(:final text) when isRejected =>
-      denialReason(result.output) ?? text,
+      _defaultReasons.contains(text) ? '' : text,
     ToolResultOutputExecutionDenied() => denialReason(result.output)!,
     _ => null,
   };

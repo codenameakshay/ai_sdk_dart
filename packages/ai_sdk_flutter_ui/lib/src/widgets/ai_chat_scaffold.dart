@@ -6,11 +6,13 @@ import 'package:material_ui/material_ui.dart';
 
 import '../chat_controller.dart';
 import '../conversation_controller.dart';
+import '../error_text.dart';
 import 'assistant_message_view.dart';
 import 'chat_composer.dart';
 import 'chat_error_view.dart';
 import 'chat_message_list.dart';
 import 'material_host.dart';
+import 'scaffold_transcript.dart';
 import 'scroll_to_bottom_button.dart';
 import 'tool_approval_card.dart';
 import 'ui_strings.dart';
@@ -73,6 +75,7 @@ class AiChatScaffold extends StatefulWidget {
     required this.agent,
     this.messageBuilder,
     this.chatMessageBuilder,
+    this.toolCallBuilder,
     this.errorBuilder,
     this.approvalBuilder,
     this.statusBuilder,
@@ -92,6 +95,7 @@ class AiChatScaffold extends StatefulWidget {
     required this.conversationController,
     this.messageBuilder,
     this.chatMessageBuilder,
+    this.toolCallBuilder,
     this.errorBuilder,
     this.approvalBuilder,
     this.statusBuilder,
@@ -124,6 +128,14 @@ class AiChatScaffold extends StatefulWidget {
   /// Optional row builder that receives each row's [ChatMessage], forwarded
   /// to [ChatMessageList]. Takes precedence over [messageBuilder].
   final ChatMessageEntryBuilder? chatMessageBuilder;
+
+  /// Optional builder for the cards of tool calls, forwarded to
+  /// [ChatMessageList]. Return null for the default card.
+  ///
+  /// It is not called when [messageBuilder] or [chatMessageBuilder] is set,
+  /// because those draw whole rows. A question for an approval has its own
+  /// [approvalBuilder].
+  final ChatToolCallBuilder? toolCallBuilder;
 
   /// Optional override for the inline error state.
   final ChatScaffoldErrorBuilder? errorBuilder;
@@ -198,13 +210,17 @@ class _AiChatScaffoldState extends State<AiChatScaffold> {
         Expanded(
           child: Stack(
             children: [
-              ChatMessageList(
+              ScaffoldTranscript(
                 controller: _controller,
-                messageBuilder: widget.messageBuilder,
-                chatMessageBuilder: widget.chatMessageBuilder,
-                padding: widget.listPadding,
-                scrollController: _scrollController,
-                emptyState: widget.emptyState,
+                child: ChatMessageList(
+                  controller: _controller,
+                  messageBuilder: widget.messageBuilder,
+                  chatMessageBuilder: widget.chatMessageBuilder,
+                  toolCallBuilder: widget.toolCallBuilder,
+                  padding: widget.listPadding,
+                  scrollController: _scrollController,
+                  emptyState: widget.emptyState,
+                ),
               ),
               PositionedDirectional(
                 end: 12,
@@ -273,10 +289,8 @@ class _AiChatScaffoldState extends State<AiChatScaffold> {
       panels.add(_buildErrorView(context, error));
     }
 
-    if (controller.status == ChatStatus.awaitingApproval) {
-      for (final request in controller.pendingApprovalRequests) {
-        panels.add(_buildApprovalView(context, request));
-      }
+    for (final request in openQuestions(controller)) {
+      panels.add(_buildApprovalView(context, request));
     }
 
     final statusView = _buildStatusView(context, controller.status);
@@ -301,7 +315,9 @@ class _AiChatScaffoldState extends State<AiChatScaffold> {
 
     return ChatErrorView(
       error: error,
-      onRetry: (_conversationAdapter?.retryInfo.isAvailable ?? true)
+      onRetry:
+          canRetryError(error) &&
+              (_conversationAdapter?.retryInfo.isAvailable ?? true)
           ? _retryLastRequest
           : null,
       onDismiss: _controller.clearError,
@@ -390,19 +406,26 @@ class _AiChatScaffoldState extends State<AiChatScaffold> {
     final hasInlineToolCalls = parts.any(
       (part) => part is LanguageModelV4ToolCallPart,
     );
+    // Only a controller of the app can have other calls than these.
+    final shownCalls = transcriptCallIds(_controller);
 
     final metadataParts = <LanguageModelV4ContentPart>[
-      if (!hasInlineToolCalls) ..._controller.lastToolCalls,
+      if (!hasInlineToolCalls)
+        for (final call in _controller.lastToolCalls)
+          if (!shownCalls.contains(call.toolCallId)) call,
       if (!hasInlineSources) ..._controller.lastSources,
     ];
     if (metadataParts.isEmpty) return null;
 
-    return AssistantMessageView(
-      message: ModelMessage.parts(
-        role: ModelMessageRole.assistant,
-        parts: metadataParts,
+    return ToolCallBuilderScope(
+      builder: widget.toolCallBuilder,
+      child: AssistantMessageView(
+        message: ModelMessage.parts(
+          role: ModelMessageRole.assistant,
+          parts: metadataParts,
+        ),
+        toolResults: _controller.lastToolResults,
       ),
-      toolResults: _controller.lastToolResults,
     );
   }
 

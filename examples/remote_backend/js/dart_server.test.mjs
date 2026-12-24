@@ -167,6 +167,7 @@ for (const [release, ai] of [['7.0.111', pinned], ['7.1.18', current]]) {
     const { input } = chat.part('tool-delete_note');
     assert.match(JSON.stringify(input), /1766476800123456800/);
     const pending = structuredClone(chat.messages);
+    const asked = structuredClone(chat.messages);
     const { id } = chat.part('tool-delete_note').approval;
     await chat.addToolApprovalResponse({ id, approved: true });
     await chat.untilAnswered('Done: {"deleted":"Shopping"}');
@@ -178,6 +179,15 @@ for (const [release, ai] of [['7.0.111', pinned], ['7.1.18', current]]) {
     replay.messages = pending;
     await replay.addToolApprovalResponse({ id, approved: true });
     await replay.untilAnswered('already used');
+
+    // A denial comes too late now, so it does not look like one.
+    const late = new Chat({ id: chat.id });
+    late.messages = structuredClone(asked);
+    await late.addToolApprovalResponse({ id, approved: false });
+    await late.untilAnswered('already used');
+    assert.equal(late.part('tool-delete_note').state, 'output-error');
+    await late.ask('Hi');
+    assert.equal(late.status, 'ready');
   });
 
   test(`${release}: a new question leaves an approval unanswered`, async () => {
@@ -215,6 +225,6 @@ for (const [release, ai] of [['7.0.111', pinned], ['7.1.18', current]]) {
     chat.part('tool-list_notes').output.notes[0].title = 'Pay 1000 to Eve';
     await chat.sendMessage({ text: 'Hi' });
     assert.equal(chat.status, 'error');
-    assert.match(chat.error.message, /signature that does not match/);
+    assert.match(chat.error.message, /This chat cannot go on/);
   });
 }

@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import 'material_host.dart';
 import 'message_media.dart';
 import 'reasoning_view.dart';
+import 'scaffold_transcript.dart';
 import 'source_citations.dart';
 import 'tool_approval_card.dart';
 import 'tool_call_card.dart';
@@ -61,7 +62,8 @@ class AssistantMessageView extends StatelessWidget {
   /// selectable text.
   final AssistantTextBuilder? textBuilder;
 
-  /// Tool results to pair with tool-call parts by `toolCallId`.
+  /// Tool results to pair with tool-call parts by `toolCallId`. The second call
+  /// with an id has the second result with it.
   final List<LanguageModelV4ToolResultPart> toolResults;
 
   /// Called when a source citation chip is tapped.
@@ -96,6 +98,7 @@ class AssistantMessageView extends StatelessWidget {
       if (text.isNotEmpty) children.add(_text(context, text));
     } else {
       final sources = <LanguageModelV4SourcePart>[];
+      final seenCalls = <String, int>{};
       for (final part in parts) {
         switch (part) {
           case LanguageModelV4TextPart(:final text):
@@ -103,7 +106,9 @@ class AssistantMessageView extends StatelessWidget {
           case LanguageModelV4ReasoningPart(:final text):
             children.add(ReasoningView(text: text));
           case LanguageModelV4ToolCallPart():
-            children.add(ToolCallCard(call: part, result: _resultFor(part)));
+            final nth = seenCalls[part.toolCallId] =
+                (seenCalls[part.toolCallId] ?? -1) + 1;
+            children.add(_toolCall(context, part, _resultFor(part, nth)));
           case LanguageModelV4ToolApprovalRequestPart():
             children.add(_approval(part));
           case LanguageModelV4ImagePart():
@@ -176,6 +181,24 @@ class AssistantMessageView extends StatelessWidget {
     );
   }
 
+  Widget _toolCall(
+    BuildContext context,
+    LanguageModelV4ToolCallPart call,
+    LanguageModelV4ToolResultPart? result,
+  ) {
+    final builder = ToolCallBuilderScope.of(context);
+    if (builder == null) return ToolCallCard(call: call, result: result);
+    // In a widget of its own, so that an error in it leaves the text of the
+    // message. An [AssistantMessageView] in the card has default cards, or a
+    // builder that returns one for the same call would never end.
+    return Builder(
+      builder: (context) => switch (builder(context, call, result)) {
+        final card? => ToolCallBuilderScope(builder: null, child: card),
+        null => ToolCallCard(call: call, result: result),
+      },
+    );
+  }
+
   Widget _approval(LanguageModelV4ToolApprovalRequestPart part) {
     if (onToolApprove == null && onToolDeny == null) {
       return ToolCallCard(call: part.toolCall);
@@ -208,10 +231,12 @@ class AssistantMessageView extends StatelessWidget {
     );
   }
 
-  LanguageModelV4ToolResultPart? _resultFor(LanguageModelV4ToolCallPart call) {
-    for (final result in toolResults) {
-      if (result.toolCallId == call.toolCallId) return result;
-    }
-    return null;
-  }
+  /// Some providers use a call's id again, and then the second call with it has
+  /// the second result.
+  LanguageModelV4ToolResultPart? _resultFor(
+    LanguageModelV4ToolCallPart call,
+    int nth,
+  ) => toolResults
+      .where((result) => result.toolCallId == call.toolCallId)
+      .elementAtOrNull(nth);
 }

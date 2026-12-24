@@ -56,6 +56,8 @@ class ChatMessage {
     this.provider,
     this.modelId,
     this.finishReason,
+    this.toolCalls = const [],
+    this.toolResults = const [],
   });
 
   /// Stable identifier, unique within the controller.
@@ -81,6 +83,37 @@ class ChatMessage {
   /// Why the model ended the turn. Null when the model did not generate this
   /// message, and when [status] is [ConversationMessageStatus.interrupted].
   final LanguageModelV4FinishReason? finishReason;
+
+  /// The tool calls of the turn that this message answers.
+  ///
+  /// A user message has them when its turn ended without an answer, such as
+  /// after a stop. Empty when [message] itself has the calls in its parts.
+  ///
+  /// They live in memory only and are not in [ChatController.messages]. An app
+  /// that saves its chats uses a `ConversationBackend`, which keeps them.
+  final List<LanguageModelV4ToolCallPart> toolCalls;
+
+  /// The results of [toolCalls], also in memory only. A call that was cut off
+  /// has none.
+  final List<LanguageModelV4ToolResultPart> toolResults;
+
+  /// This message with the calls in [turn], which got no answer.
+  ChatMessage _withUnfinished(List<ModelMessage> turn) {
+    final parts = [for (final message in turn) ...?message.parts];
+    return ChatMessage(
+      id: id,
+      message: message,
+      status: status,
+      provider: provider,
+      modelId: modelId,
+      finishReason: finishReason,
+      toolCalls: [...parts.whereType<LanguageModelV4ToolCallPart>()],
+      toolResults: [
+        for (final result in parts.whereType<LanguageModelV4ToolResultPart>())
+          if (!isCutOff(result)) result,
+      ],
+    );
+  }
 }
 
 /// Holds a chat for the UI: the messages, the answer that streams in, approvals
@@ -179,7 +212,13 @@ class ChatController extends StreamingControllerBase {
   /// [clear] restores the current contents of [initialMessages]. Each message
   /// object keeps its original id across clears, including when reordered;
   /// repeated occurrences of the same object have separate ids.
-  List<ChatMessage> get chatMessages => List.unmodifiable(_entries);
+  List<ChatMessage> get chatMessages => List.unmodifiable([
+    for (final entry in _entries)
+      switch (_unfinishedTurns[entry]) {
+        final turn? => _shownEntries[turn] ??= entry._withUnfinished(turn),
+        null => entry,
+      },
+  ]);
 
   ChatStatus _status = ChatStatus.ready;
 
@@ -289,6 +328,10 @@ class ChatController extends StreamingControllerBase {
   // to the model but not into [messages]. Without them, the model would not
   // know that a tool has run, and could ask for it again.
   final _unfinishedTurns = Map<ChatMessage, List<ModelMessage>>.identity();
+
+  // The entries in [chatMessages] with such a turn, so that an entry stays the
+  // same object until it changes.
+  final _shownEntries = Expando<ChatMessage>();
 
   // The text that an interrupted entry adds to the text in [_unfinishedTurns].
   final _newText = Map<ChatMessage, String>.identity();
@@ -475,10 +518,12 @@ class ChatController extends StreamingControllerBase {
       provider: entry.provider,
       modelId: entry.modelId,
       finishReason: entry.finishReason,
+      toolCalls: entry.toolCalls,
+      toolResults: entry.toolResults,
     );
     _entries[index] = updated;
     if (_unfinishedTurns.remove(entry) case final kept?) {
-      _unfinishedTurns[updated] = kept;
+      _unfinishedTurns[updated] = [...kept];
     }
     if (identical(_turnEntry, entry)) _turnEntry = updated;
     // The kept steps still say the start of the old text. Leave it out of the
@@ -832,14 +877,13 @@ class ChatController extends StreamingControllerBase {
         // that the user approved or denied are only in the messages, which
         // hold what this run added and never the history.
         responseMessages = (await streamResult.response).messages;
-        toolResults = _mergeById(
-          [
-            for (final message in responseMessages)
-              ...message.content.whereType<LanguageModelV4ToolResultPart>(),
-          ],
-          toolResults,
-          (r) => r.toolCallId,
-        );
+        toolResults = [
+          for (final message in responseMessages.takeWhile(
+            (message) => message.role == LanguageModelV4Role.tool,
+          ))
+            ...message.content.whereType<LanguageModelV4ToolResultPart>(),
+          ...toolResults,
+        ];
       }
       reasoningText = await streamResult.reasoningText;
     } catch (_) {
@@ -865,12 +909,10 @@ class ChatController extends StreamingControllerBase {
         ? _mergeById(_lastSources, sources, (s) => '${s.id}|${s.url}')
         : sources;
     _lastToolCalls = mergeMetadata
-        ? _mergeById(_lastToolCalls, toolCalls, (c) => c.toolCallId)
+        ? [..._lastToolCalls, ...toolCalls]
         : toolCalls;
     _lastToolResults = mergeMetadata
-        ? _inCallOrder(
-            _mergeById(_lastToolResults, toolResults, (r) => r.toolCallId),
-          )
+        ? _inCallOrder([..._lastToolResults, ...toolResults])
         : toolResults;
     if (reasoningText.isNotEmpty || !mergeMetadata) {
       _reasoningText = reasoningText;
@@ -911,17 +953,21 @@ class ChatController extends StreamingControllerBase {
       role: ModelMessageRole.assistant,
       content: _streamBuffer.toString(),
     );
+    final openEntry = _hasOpenCall(steps) ? _turnEntry : null;
     final committed = ChatMessage(
       id: streamingId ?? _generateId(),
       message: assistantMessage,
       provider: model?.provider,
       modelId: model?.modelId,
       finishReason: finishReason,
+      // [openEntry] has them already. These getters return copies.
+      toolCalls: openEntry == null ? lastToolCalls : const [],
+      toolResults: openEntry == null ? lastToolResults : const [],
     );
     _entries.add(committed);
     // The run stopped at a tool without `execute`. The next request needs the
     // call, because the app can append its result.
-    if (_turnEntry case final entry? when _hasOpenCall(steps)) {
+    if (openEntry case final entry?) {
       _unfinishedTurns[entry] = [
         ...?_unfinishedTurns[entry],
         ...turnMessages(),
@@ -975,14 +1021,18 @@ class ChatController extends StreamingControllerBase {
   }
 
   /// Sorts [results] like [_lastToolCalls]. An approved call runs after the
-  /// other calls of its step, so its result arrives late.
+  /// other calls of its step, so its result arrives late. Some providers use a
+  /// call's id again, and then the second call has the second result.
   List<LanguageModelV4ToolResultPart> _inCallOrder(
     List<LanguageModelV4ToolResultPart> results,
   ) {
-    final byId = {for (final result in results) result.toolCallId: result};
+    final left = [...results];
     return [
-      for (final call in _lastToolCalls) ?byId.remove(call.toolCallId),
-      ...byId.values,
+      for (final call in _lastToolCalls)
+        if (left.indexWhere((r) => r.toolCallId == call.toolCallId) case final i
+            when i >= 0)
+          left.removeAt(i),
+      ...left,
     ];
   }
 

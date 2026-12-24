@@ -7,6 +7,7 @@ import '../theme/ai_motion.dart';
 import 'assistant_message_view.dart';
 import 'chat_message_bubble.dart';
 import 'material_host.dart';
+import 'scaffold_transcript.dart';
 import 'scroll_bottom_policy.dart';
 import 'streaming_text_view.dart';
 import 'typing_indicator.dart';
@@ -37,6 +38,19 @@ typedef ChatMessageEntryBuilder =
       bool isStreaming,
     );
 
+/// Builds the card of one tool call in the transcript.
+///
+/// [result] is null while the tool runs, and when a stop or an error cut it
+/// off. One with [LanguageModelV4ToolResultPart.preliminary] can still change,
+/// and one with [LanguageModelV4ToolResultPart.isError] is an error. Return null
+/// for the default [ToolCallCard].
+typedef ChatToolCallBuilder =
+    Widget? Function(
+      BuildContext context,
+      LanguageModelV4ToolCallPart call,
+      LanguageModelV4ToolResultPart? result,
+    );
+
 /// Renders a [ChatController]'s message history as a natural transcript.
 ///
 /// The default composition is Claude-style: **user** messages are soft,
@@ -63,6 +77,7 @@ class ChatMessageList extends StatefulWidget {
     required this.controller,
     this.messageBuilder,
     this.chatMessageBuilder,
+    this.toolCallBuilder,
     this.padding = const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
     this.scrollController,
     this.emptyState,
@@ -79,6 +94,15 @@ class ChatMessageList extends StatefulWidget {
   /// Optional custom row builder that receives each row's [ChatMessage].
   /// Takes precedence over [messageBuilder].
   final ChatMessageEntryBuilder? chatMessageBuilder;
+
+  /// Optional builder for the cards of tool calls. The rest of the transcript
+  /// keeps its default look.
+  ///
+  /// With it, the list also shows the calls that a plain [ChatController] keeps
+  /// in [ChatMessage.toolCalls]. It is not called when [messageBuilder] or
+  /// [chatMessageBuilder] is set, because those draw whole rows. A question for
+  /// an approval is not a card of the transcript.
+  final ChatToolCallBuilder? toolCallBuilder;
 
   /// Padding around the list.
   final EdgeInsetsGeometry padding;
@@ -203,9 +227,26 @@ class _ChatMessageListState extends State<ChatMessageList> {
         final status = widget.controller.status;
         final hasCustomBuilder =
             widget.messageBuilder != null || entries != null;
-        final lastMessage = messages.isEmpty ? null : messages.last;
+        final inScaffold = ScaffoldTranscript.isAround(
+          context,
+          widget.controller,
+        );
+        final shown = hasCustomBuilder
+            ? null
+            : _Transcript(
+                messages,
+                entries: inScaffold || widget.toolCallBuilder != null
+                    ? widget.controller.chatMessages
+                    : const [],
+                waitingCalls: {
+                  if (inScaffold)
+                    for (final request in openQuestions(widget.controller))
+                      request.toolCall.toolCallId,
+                },
+              );
         final hasRenderedAssistant =
-            lastMessage?.role == ModelMessageRole.assistant;
+            messages.lastOrNull?.role == ModelMessageRole.assistant &&
+            (shown?.hasContent(messages.length - 1) ?? true);
 
         // A custom builder keeps the simple contract (a pending row only when
         // there is streaming text). The default composition also surfaces a
@@ -244,7 +285,7 @@ class _ChatMessageListState extends State<ChatMessageList> {
               final message = messages[index];
               final isNew = !_seen.contains(message);
               final row = entries == null
-                  ? _buildRow(context, messages, index)
+                  ? _buildRow(context, messages, index, shown)
                   : widget.chatMessageBuilder!(
                       context,
                       entries[index],
@@ -260,7 +301,11 @@ class _ChatMessageListState extends State<ChatMessageList> {
                   ),
                 );
               }
-              return isNew ? AiEntrance(child: row) : row;
+              // Always in the same widget, or a card would lose its state.
+              return AiEntrance(
+                duration: isNew ? AiMotion.entrance : Duration.zero,
+                child: row,
+              );
             },
           ),
         );
@@ -319,22 +364,52 @@ class _ChatMessageListState extends State<ChatMessageList> {
     BuildContext context,
     List<ModelMessage> messages,
     int index,
+    _Transcript? shown,
   ) {
-    final message = messages[index];
     final builder = widget.messageBuilder;
-    final strings = AiSdkUiStringsScope.of(context);
-    if (builder != null) return builder(context, message, false);
+    if (builder != null || shown == null) {
+      return builder!(context, messages[index], false);
+    }
+    return ToolCallBuilderScope(
+      builder: widget.toolCallBuilder,
+      child: _buildDefaultRow(context, shown, index),
+    );
+  }
 
+  Widget _buildDefaultRow(BuildContext context, _Transcript shown, int index) {
+    final row = _buildMessage(context, shown, index);
+    final calls = shown.unfinishedCalls(index);
+    if (calls.isEmpty) return row;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        row,
+        _assistantTurn(
+          context,
+          AssistantMessageView(
+            message: ModelMessage.parts(
+              role: ModelMessageRole.assistant,
+              parts: calls,
+            ),
+            toolResults: shown.results(index),
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildMessage(BuildContext context, _Transcript shown, int index) {
+    final strings = AiSdkUiStringsScope.of(context);
+    final message = shown.message(index);
     if (message.role == ModelMessageRole.user) {
       return ChatMessageBubble(message: message);
     }
+    // Such as an answer that failed before its first word.
+    if (!shown.hasContent(index)) return const SizedBox.shrink();
     final plainText = message.parts == null ? message.content?.trim() : null;
     final assistantTurn = _assistantTurn(
       context,
-      AssistantMessageView(
-        message: message,
-        toolResults: _toolResultsFor(messages, index),
-      ),
+      AssistantMessageView(message: message, toolResults: shown.results(index)),
     );
     if (plainText != null && plainText.isNotEmpty) {
       return Semantics(
@@ -347,33 +422,6 @@ class _ChatMessageListState extends State<ChatMessageList> {
       );
     }
     return assistantTurn;
-  }
-
-  /// Tool results for `messages[index]`: inline results on the message itself
-  /// plus immediately following [ModelMessageRole.tool] messages.
-  List<LanguageModelV4ToolResultPart> _toolResultsFor(
-    List<ModelMessage> messages,
-    int index,
-  ) {
-    final parts = messages[index].parts;
-    if (parts == null || !parts.any((p) => p is LanguageModelV4ToolCallPart)) {
-      return const [];
-    }
-    final byId = <String, LanguageModelV4ToolResultPart>{};
-    for (
-      var i = index;
-      i < messages.length &&
-          (i == index || messages[i].role == ModelMessageRole.tool);
-      i++
-    ) {
-      if (messages[i].parts case final rowParts?) {
-        for (final part
-            in rowParts.whereType<LanguageModelV4ToolResultPart>()) {
-          byId[part.toolCallId] = part;
-        }
-      }
-    }
-    return byId.values.toList(growable: false);
   }
 
   /// Flush assistant layout: a small leading marker + the content column.
@@ -394,6 +442,134 @@ class _ChatMessageListState extends State<ChatMessageList> {
         ),
       ),
     );
+  }
+}
+
+/// What the default composition shows of [messages].
+class _Transcript {
+  _Transcript(
+    this.messages, {
+    required this.entries,
+    required this.waitingCalls,
+  });
+
+  final List<ModelMessage> messages;
+
+  /// [ChatController.chatMessages], when the list shows the calls that are only
+  /// in there.
+  final List<ChatMessage> entries;
+
+  /// The ids of the calls that a question below the list shows.
+  final Set<String> waitingCalls;
+
+  ChatMessage? _entry(int index) =>
+      index < entries.length &&
+          identical(entries[index].message, messages[index])
+      ? entries[index]
+      : null;
+
+  /// `messages[index]` with the tool calls of its turn, but without those that
+  /// wait for an answer.
+  ModelMessage message(int index) {
+    final message = messages[index];
+    if (message.role != ModelMessageRole.assistant) return message;
+    final parts = message.parts;
+    final hasCalls =
+        parts?.any((part) => part is LanguageModelV4ToolCallPart) ?? false;
+    if (!hasCalls) {
+      final calls = _entry(index)?.toolCalls ?? const [];
+      if (calls.isEmpty) return message;
+      return ModelMessage.parts(
+        role: message.role,
+        parts: [
+          ...calls,
+          ...?parts,
+          if (parts == null) LanguageModelV4TextPart(text: message.text),
+        ],
+      );
+    }
+    // A provider can use a call's id again, so only the last message is meant.
+    if (index != messages.length - 1 || waitingCalls.isEmpty) return message;
+    return ModelMessage.parts(
+      role: message.role,
+      parts: [
+        for (final part in parts!)
+          if (part is! LanguageModelV4ToolCallPart ||
+              !waitingCalls.contains(part.toolCallId))
+            part,
+      ],
+    );
+  }
+
+  /// The calls of a turn without an answer after the message at [index]: one of
+  /// the user, or a tool message with a result from the app.
+  List<LanguageModelV4ToolCallPart> unfinishedCalls(int index) =>
+      messages[index].role == ModelMessageRole.assistant
+      ? const []
+      : _entry(index)?.toolCalls ?? const [];
+
+  /// Whether [AssistantMessageView] draws anything for the message at [index].
+  bool hasContent(int index) {
+    final shown = message(index);
+    return shown.parts?.any(
+          (part) => switch (part) {
+            LanguageModelV4TextPart(:final text) => text.isNotEmpty,
+            LanguageModelV4RedactedReasoningPart() ||
+            LanguageModelV4ToolResultPart() ||
+            LanguageModelV4ToolApprovalResponse() ||
+            LanguageModelV4OpaquePart() => false,
+            _ => true,
+          },
+        ) ??
+        (shown.content ?? '').isNotEmpty;
+  }
+
+  /// The results for the calls of the message at [index]: its own, those in the
+  /// tool messages right after it, and for a call that the app runs itself those
+  /// in any tool message before the next user message.
+  List<LanguageModelV4ToolResultPart> results(int index) {
+    final isAnswer = messages[index].role == ModelMessageRole.assistant;
+    final calls = isAnswer
+        ? (message(index).parts ?? const <LanguageModelV4ContentPart>[])
+              .whereType<LanguageModelV4ToolCallPart>()
+        : unfinishedCalls(index);
+    // Some providers use a call's id again, in one turn too.
+    final open = <String, int>{};
+    for (final call in calls) {
+      open.update(call.toolCallId, (count) => count + 1, ifAbsent: () => 1);
+    }
+    final byId = <String, List<LanguageModelV4ToolResultPart>>{};
+    void add(LanguageModelV4ToolResultPart result) {
+      final count = open[result.toolCallId];
+      if (count == null) return;
+      final known = byId[result.toolCallId] ??= [];
+      if (known.length == count || (known.lastOrNull?.preliminary ?? false)) {
+        known.removeLast();
+      }
+      known.add(result);
+    }
+
+    _entry(index)?.toolResults.forEach(add);
+    for (var i = isAnswer ? index : index + 1; i < messages.length; i++) {
+      final role = messages[i].role;
+      final isTool = role == ModelMessageRole.tool;
+      if (i != index && !isTool && isAnswer || role == ModelMessageRole.user) {
+        break;
+      }
+      final parts = messages[i].parts ?? const <LanguageModelV4ContentPart>[];
+      if (isTool || isAnswer) {
+        parts.whereType<LanguageModelV4ToolResultPart>().forEach(add);
+      }
+      if (i == index) continue;
+      // The results after a later call with the same id are for that one.
+      for (final call in [
+        ...parts.whereType<LanguageModelV4ToolCallPart>(),
+        ...?_entry(i)?.toolCalls,
+      ]) {
+        open.remove(call.toolCallId);
+      }
+    }
+    return [for (final results in byId.values) ...results];
   }
 }
 

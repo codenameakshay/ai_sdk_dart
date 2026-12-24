@@ -320,6 +320,31 @@ void main() {
       expect(bench.lastResult['output'], ['text', contains('already used')]);
     });
 
+    test('and a denial that is sent again stays one', () async {
+      final bench = _Bench();
+      final denied = (await bench.ask()).answer(approved: false);
+      await bench.send(denied);
+      final again = await bench.send(denied);
+      expect(_result(again).outputKind, 'execution_denied');
+      expect(bench.deleted, isEmpty);
+    });
+
+    test('and a denial after an approval says that the call may have '
+        'run', () async {
+      final bench = _Bench();
+      final asked = await bench.ask();
+      await bench.send(asked.answer(approved: true));
+      final done = await bench.send(asked.answer(approved: false));
+      expect(bench.deleted, hasLength(1));
+      expect(_result(done).output, contains('It is not known how'));
+      expect(bench.lastResult['output'], ['text', contains('already used')]);
+      // The chat goes on after it.
+      final next = await bench.send(done.ask('And now?'));
+      expect(next.messages.last.status, ConversationMessageStatus.complete);
+      // The model must not read later that the call was denied: it ran.
+      expect(bench.lastResult['output'], ['text', contains('already used')]);
+    });
+
     test('as the app records it', () async {
       final claimed = <String>{};
       final bench = _Bench(claimApproval: (id) async => claimed.add(id));
@@ -339,7 +364,7 @@ void main() {
     final approved = (await bench.ask()).answer(approved: true);
     final done = await bench.send(approved, to: bench.handlerWith());
     expect(bench.deleted, isEmpty);
-    expect(_result(done).output, contains('too late'));
+    expect(_result(done).output, 'This question is no longer open. Ask again.');
     expect('${bench.errors.single}', contains('claimApproval'));
   });
 

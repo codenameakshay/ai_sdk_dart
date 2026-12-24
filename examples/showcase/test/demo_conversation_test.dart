@@ -385,6 +385,25 @@ void main() {
     await tester.closeShowcase(trips);
   });
 
+  testWidgets('a refusal shows what the server says', (tester) async {
+    final trips = Trips(
+      storage: MemoryTripStorage(),
+      recordings: recordings,
+      server: (url: Uri.parse('http://127.0.0.1:1/chat'), token: 'secret'),
+      httpClient: MockClient(
+        (_) async => http.Response(
+          '{"error": "The server has no key for this model."}',
+          400,
+          headers: {'content-type': 'application/json'},
+        ),
+      ),
+    );
+    await tester.pumpShowcase(trips);
+    await tester.tapText(planPrompt);
+    expect(find.text('The server has no key for this model.'), findsOneWidget);
+    await tester.closeShowcase(trips);
+  });
+
   testWidgets('a typed question gets the same follow-ups as a tapped one', (
     tester,
   ) async {

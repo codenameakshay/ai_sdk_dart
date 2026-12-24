@@ -409,7 +409,8 @@ class _OpenUiUserMessageState extends State<OpenUiUserMessage> {
 
 /// The filled form fields in a user turn's context, as react-ui's
 /// `GenUIUserMessage` lists them: the first object in the context, flat
-/// `{name: {value}}` or nested by form name.
+/// `{name: {value}}` or nested by form name. Controls that are bound to state,
+/// as `Input($city)` is, send `{$city: "Rome"}` instead.
 @visibleForTesting
 List<(String, String)> formFields(Object? context) {
   final state = switch (context) {
@@ -419,18 +420,32 @@ List<(String, String)> formFields(Object? context) {
     _ => const <String, Object?>{},
   };
   bool isField(Object? v) => v is Map && v.containsKey('value');
+  final bound = [
+    for (final MapEntry(:key, :value) in state.entries)
+      if (key.startsWith(r'$') && _isPlain(value))
+        if (jsString(value) case final text when text.isNotEmpty)
+          (key.substring(1), text),
+  ];
   final nested = state.values.any(
     (v) => v is Map && !isField(v) && v.values.any(isField),
   );
   final groups = nested
       ? state.values.whereType<Map<Object?, Object?>>()
       : [state];
-  return [
+  final fields = [
     for (final group in groups)
       for (final MapEntry(:key, :value) in group.entries)
         if (isField(value) && _shown((value as Map)['value']))
           ('$key', jsString(value['value'])),
   ];
+  return fields.isEmpty ? bound : fields;
 }
+
+/// Whether [value] is what a control stores, and not data of the page.
+bool _isPlain(Object? value) =>
+    value is String ||
+    value is num ||
+    value is bool ||
+    value is List && value.every((item) => item is! List && _isPlain(item));
 
 bool _shown(Object? v) => v != null && v != '';

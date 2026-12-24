@@ -1,6 +1,7 @@
 import 'package:ai_sdk_conversation/ai_sdk_conversation.dart';
 import 'package:ai_sdk_dart/ai_sdk_dart.dart';
 import 'package:ai_sdk_flutter_ui/ai_sdk_flutter_ui.dart';
+import 'package:ai_sdk_provider/ai_sdk_provider.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -134,6 +135,63 @@ void main() {
 
       expect(find.text('first user'), findsOneWidget);
       expect(find.text('first assistant'), findsOneWidget);
+    });
+
+    testWidgets('has no row for an answer without content', (tester) async {
+      final controller = ChatController(
+        initialMessages: const [
+          ModelMessage(role: ModelMessageRole.user, content: 'Hello'),
+          ModelMessage.parts(role: ModelMessageRole.assistant, parts: []),
+          ModelMessage.parts(
+            role: ModelMessageRole.tool,
+            parts: [
+              LanguageModelV4ToolResultPart(
+                toolCallId: 'c1',
+                toolName: 'book',
+                output: ToolResultOutputText('Booked'),
+              ),
+            ],
+          ),
+          ModelMessage(role: ModelMessageRole.assistant, content: 'Hi'),
+        ],
+      );
+      addTearDown(controller.dispose);
+      await tester.pumpWidget(_wrap(ChatMessageList(controller: controller)));
+      expect(find.byType(AssistantMessageView), findsOneWidget);
+      expect(find.text('Hi'), findsOneWidget);
+    });
+
+    testWidgets('shows that a conversation answer has begun before its first '
+        'word', (tester) async {
+      // A fake backend: a real one ends an answer that it does not write.
+      final backend = FakeConversationBackend();
+      final controller = ConversationChatController(
+        ConversationController(backend),
+      );
+      addTearDown(controller.dispose);
+      await tester.pumpWidget(_wrap(ChatMessageList(controller: controller)));
+      backend.publish(
+        Conversation(
+          id: 'chat',
+          messages: [
+            ConversationMessage(
+              id: 'u',
+              role: ConversationRole.user,
+              parts: [TextPart(id: 't', text: 'Hello')],
+            ),
+            ConversationMessage(
+              id: 'a',
+              role: ConversationRole.assistant,
+              status: ConversationMessageStatus.streaming,
+              parts: const [],
+            ),
+          ],
+        ),
+      );
+      await tester.pump();
+      expect(find.byType(TypingIndicator), findsOneWidget);
+      expect(find.byType(AssistantMessageView), findsNothing);
+      await tester.pumpWidget(const SizedBox());
     });
 
     testWidgets('announces user and assistant message roles', (tester) async {

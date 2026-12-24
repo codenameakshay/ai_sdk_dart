@@ -978,6 +978,26 @@ void main() {
       );
     });
 
+    test('reads the state that controls are bound to', () {
+      expect(
+        formFields([
+          'User clicked: Go',
+          {
+            r'$city': 'Rome',
+            r'$days': 4.0,
+            r'$tags': ['food', 'art'],
+            r'$note': '',
+            r'$none': <Object?>[],
+            r'$rows': [
+              {'id': 1},
+            ],
+            'user': 'not state',
+          },
+        ]),
+        [('city', 'Rome'), ('days', '4'), ('tags', 'food,art')],
+      );
+    });
+
     test('has no fields without an object', () {
       expect(formFields('text'), isEmpty);
       expect(formFields(null), isEmpty);

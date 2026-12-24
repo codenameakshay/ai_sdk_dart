@@ -347,6 +347,16 @@ class _SynchronouslyFailingEditBackend extends LocalConversationBackend {
   }
 }
 
+/// A backend that shows [shown] instead of its conversation while it is set.
+class _AheadBackend extends LocalConversationBackend {
+  _AheadBackend({required super.agent, required super.initial});
+
+  Conversation? shown;
+
+  @override
+  Conversation get conversation => shown ?? super.conversation;
+}
+
 class _DelayedEditBackend extends LocalConversationBackend {
   _DelayedEditBackend({required super.agent, required super.initial});
 
@@ -1350,9 +1360,10 @@ void main() {
       noUser.respondToApproval(approvalId: 'approval-1', approved: true),
       throwsA(anything),
     );
+    // The answer reached nobody, so the question is open again.
     expect(
       noUser.conversation.messages.single.status,
-      ConversationMessageStatus.streaming,
+      ConversationMessageStatus.pendingApproval,
     );
     await noUser.dispose();
   });
@@ -3967,31 +3978,28 @@ void main() {
   });
 
   test('backend status wins over a stale streaming adapter snapshot', () async {
-    final streamingMessage = ConversationMessage(
-      id: 'a1',
-      role: ConversationRole.assistant,
-      status: ConversationMessageStatus.streaming,
-      parts: [TextPart(id: 'p1', text: 'old')],
+    Conversation withStatus(ConversationMessageStatus status) => Conversation(
+      id: 'chat-1',
+      messages: [
+        ConversationMessage(
+          id: 'a1',
+          role: ConversationRole.assistant,
+          status: status,
+          parts: [TextPart(id: 'p1', text: 'old')],
+        ),
+      ],
     );
-    final backend = LocalConversationBackend(
+    final backend = _AheadBackend(
       agent: _textAgent('unused'),
-      initial: Conversation(id: 'chat-1', messages: [streamingMessage]),
-    );
+      initial: withStatus(ConversationMessageStatus.complete),
+    )..shown = withStatus(ConversationMessageStatus.streaming);
     final chat = ConversationChatController(ConversationController(backend));
     addTearDown(chat.dispose);
+    expect(chat.isStreaming, isTrue);
 
-    final update = backend.updateMessage(
-      ConversationMessage(
-        id: 'a1',
-        role: ConversationRole.assistant,
-        status: ConversationMessageStatus.complete,
-        parts: [TextPart(id: 'p1', text: 'old')],
-      ),
-    );
-    expect(
-      chat.chatMessages.single.status,
-      ConversationMessageStatus.streaming,
-    );
+    // The backend has finished, and the listeners have not heard of it yet.
+    backend.shown = null;
+    expect(chat.isStreaming, isTrue);
     expect(
       chat.updateMessage(
         'a1',
@@ -3999,7 +4007,6 @@ void main() {
       ),
       isTrue,
     );
-    await update;
     await Future<void>.delayed(Duration.zero);
     expect(chat.chatMessages.single.message.text, 'edited');
   });

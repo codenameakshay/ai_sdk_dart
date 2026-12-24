@@ -6,6 +6,7 @@ import 'package:ai_sdk_conversation/ai_sdk_conversation.dart';
 import 'package:ai_sdk_dart/ai_sdk_dart.dart';
 import 'package:ai_sdk_provider/ai_sdk_provider.dart';
 import 'package:ai_sdk_remote/ai_sdk_remote.dart';
+import 'package:flutter/foundation.dart' show debugPrint;
 
 import 'chat_controller.dart';
 import 'tool_history.dart';
@@ -126,6 +127,23 @@ abstract interface class ConversationMessageEditBackend {
   /// conversation must win: a write that finishes after
   /// [ConversationBackend.restore] was called must not change it.
   Future<void> updateMessage(ConversationMessage message);
+}
+
+/// The answer of a [ConversationChatController] failed.
+///
+/// It is the [ChatController.error] when the server ended the answer with an
+/// error, or when a restored conversation ends with a failed answer.
+class ConversationFailedError extends StateError {
+  /// Creates an error with the text that the server sent, if any.
+  ConversationFailedError({this.serverText})
+    : super('Conversation request failed.');
+
+  /// What the server wrote for the user, such as the message of a
+  /// `ChatException`. Null when it wrote nothing.
+  final String? serverText;
+
+  @override
+  String toString() => serverText ?? super.toString();
 }
 
 /// A retry was refused. Nothing was sent.
@@ -567,9 +585,7 @@ class ConversationChatController extends ChatController {
       await conversationController.send(text);
     } catch (error) {
       if (generation != _operationGeneration || isDisposed) return;
-      _conversationError = error;
-      _conversationStatus = ChatStatus.error;
-      notifyListenersSafely(immediate: true, status: true, content: true);
+      _fail(error);
     } finally {
       if (generation == _operationGeneration && !isDisposed) {
         _sending = false;
@@ -635,9 +651,7 @@ class ConversationChatController extends ChatController {
           })
           .catchError((error) {
             if (generation != _operationGeneration || isDisposed) return;
-            _conversationError = error;
-            _conversationStatus = ChatStatus.error;
-            notifyListenersSafely(immediate: true, status: true);
+            _fail(error);
           }),
     );
   }
@@ -683,15 +697,24 @@ class ConversationChatController extends ChatController {
       await conversationController.retryLastTurn();
     } catch (error) {
       if (generation != _operationGeneration || isDisposed) return;
-      _conversationError = error;
-      _conversationStatus = ChatStatus.error;
-      notifyListenersSafely(immediate: true, status: true, content: true);
+      _fail(error);
     } finally {
       if (generation == _operationGeneration && !isDisposed) {
         _sending = false;
         _refreshFromSnapshot();
       }
     }
+  }
+
+  void _fail(Object error) {
+    _conversationError = error;
+    _conversationStatus = ChatStatus.error;
+    assert(() {
+      // The screen has a sentence for users. A developer needs the error.
+      debugPrint('ai_sdk_flutter_ui: the chat request failed: $error');
+      return true;
+    }());
+    notifyListenersSafely(immediate: true, status: true, content: true);
   }
 
   void _refreshFromSnapshot() {
@@ -708,7 +731,12 @@ class ConversationChatController extends ChatController {
           ChatStatus.awaitingApproval,
         ConversationMessageStatus.failed => () {
           if (!_failureDismissed) {
-            _conversationError ??= StateError('Conversation request failed.');
+            _conversationError ??= ConversationFailedError(
+              serverText: switch (assistant!.metadata['error']) {
+                final String text when text.isNotEmpty => text,
+                _ => null,
+              },
+            );
           }
           return ChatStatus.error;
         }(),
@@ -769,6 +797,35 @@ class ConversationChatController extends ChatController {
   }
 }
 
+/// [saved] as a backend that starts with it has it: nothing streams.
+///
+/// An app can save a conversation in the middle of an answer. Without the run
+/// that wrote it, that answer has ended, in the same state as after a stop.
+Conversation _withoutStreams(Conversation saved) {
+  bool streams(ConversationMessage message) =>
+      message.status == ConversationMessageStatus.streaming;
+  if (!saved.messages.any(streams)) return saved;
+  return Conversation(
+    id: saved.id,
+    messages: [
+      for (final message in saved.messages)
+        if (!streams(message))
+          message
+        else
+          ConversationMessage(
+            id: message.id,
+            role: message.role,
+            status: ConversationMessageStatus.interrupted,
+            parts: message.parts,
+            metadata: message.metadata,
+            extra: message.extra,
+          ),
+    ],
+    metadata: saved.metadata,
+    extra: saved.extra,
+  );
+}
+
 /// The last assistant message after the last user message, if any.
 ConversationMessage? _currentAssistant(Conversation conversation) {
   for (final message in conversation.messages.reversed) {
@@ -827,9 +884,9 @@ class LocalConversationBackend
   LocalConversationBackend({
     required this._agent,
     required Conversation initial,
-  }) : _conversation = initial {
+  }) : _conversation = _withoutStreams(initial) {
     // Runs and sends nothing: an open question only becomes answerable.
-    _restorePendingApproval(initial);
+    _restorePendingApproval(_conversation);
   }
 
   final ToolLoopAgent _agent;
@@ -1551,7 +1608,7 @@ class LocalConversationBackend
     await interruption;
     if (_disposed || epoch != _epoch) return;
     // ConversationCodec.decode is intentionally pure. No agent call occurs.
-    final restored = ConversationCodec.decode(encoded);
+    final restored = _withoutStreams(ConversationCodec.decode(encoded));
     _restorePendingApproval(restored);
     _publish(restored);
   }
@@ -1963,11 +2020,12 @@ class RemoteConversationBackend
         ConversationMessageEditBackend {
   /// Creates a backend that goes on from `initial`. It sends nothing.
   ///
-  /// [dispose] also disposes the transport, so give each backend its own.
+  /// The backend owns its transport and disposes it in [dispose]. Make a new
+  /// transport for each backend, such as one for each chat.
   RemoteConversationBackend({
     required this._transport,
     required Conversation initial,
-  }) : _conversation = initial;
+  }) : _conversation = _withoutStreams(initial);
 
   final RemoteConversationTransport _transport;
   Conversation _conversation;
@@ -1982,6 +2040,10 @@ class RemoteConversationBackend
   /// The user's answers, by approval id, that no request has carried yet. The
   /// open stream does not know them, so each of its snapshots gets them.
   final _answers = <String, ApprovalPart>{};
+
+  /// The answers of a request that got no response. Their questions are open
+  /// again, and [retryLastTurn] can send the same answers once more.
+  var _unsentAnswers = const <String, ApprovalPart>{};
 
   /// Messages that were edited since the last request started, by id. Its stream
   /// does not know them either.
@@ -1998,8 +2060,18 @@ class RemoteConversationBackend
   /// and shows no tool call. The server may still have started a tool that this
   /// client never saw, when the connection broke just before the call arrived.
   /// So a tool that must not run twice needs an approval, or a check of its own.
+  ///
+  /// It can also send an answer to an approval again, when the request with it
+  /// got no response. The question is open again until then. The server can have
+  /// received the first answer, so it must accept each approval only once, as
+  /// `ChatHandler` does.
   @override
   ConversationRetryInfo get retryInfo {
+    if (_unsentAnswers.isNotEmpty) {
+      return const ConversationRetryInfo(
+        ConversationRetryAvailability.available,
+      );
+    }
     final question = _conversation.messages.lastIndexWhere(
       (message) => message.role == ConversationRole.user,
     );
@@ -2021,7 +2093,8 @@ class RemoteConversationBackend
         : const ConversationRetryInfo(ConversationRetryAvailability.available);
   }
 
-  /// Removes the partial answer and sends the last question again.
+  /// Removes the partial answer and sends the last question again, or sends the
+  /// answers to approvals that got no response.
   ///
   /// Throws a [RetryUnsafeError] when [retryInfo] does not allow it.
   @override
@@ -2029,6 +2102,12 @@ class RemoteConversationBackend
     if (_disposed) throw StateError('Conversation backend is disposed');
     final info = retryInfo;
     if (!info.isAvailable) throw RetryUnsafeError(info.reason!);
+    if (_unsentAnswers.isNotEmpty) {
+      _answers.addAll(_unsentAnswers);
+      _conversation = _withAnswers(_conversation);
+      _changes.add(_conversation);
+      return _request();
+    }
     final interruption = interrupt();
     final epoch = _epoch;
     await interruption;
@@ -2114,7 +2193,10 @@ class RemoteConversationBackend
     final epoch = _epoch;
     final cancellation = RemoteCancellationToken();
     _cancellation = cancellation;
+    final answers = {..._answers};
+    var hasResponse = false;
     _answers.clear();
+    _unsentAnswers = const {};
     _edits.clear();
     final ended = Completer<void>();
     final request = _openRequest = ended.future;
@@ -2124,11 +2206,18 @@ class RemoteConversationBackend
         cancellation: cancellation,
       )) {
         if (_disposed || epoch != _epoch) return;
+        hasResponse = true;
         _accept(value);
       }
     } catch (error) {
       if (!_disposed && epoch == _epoch) {
-        _setLastAssistantStatusForLatestTurn(ConversationMessageStatus.failed);
+        if (hasResponse || answers.isEmpty) {
+          _setLastAssistantStatusForLatestTurn(
+            ConversationMessageStatus.failed,
+          );
+        } else {
+          _askAgain(answers);
+        }
         rethrow;
       }
     } finally {
@@ -2171,8 +2260,9 @@ class RemoteConversationBackend
     final epoch = _epoch;
     await interruption;
     if (_disposed || epoch != _epoch) return;
-    _conversation = ConversationCodec.decode(encoded);
+    _conversation = _withoutStreams(ConversationCodec.decode(encoded));
     _answers.clear();
+    _unsentAnswers = const {};
     _edits.clear();
     _changes.add(_conversation);
   }
@@ -2188,6 +2278,8 @@ class RemoteConversationBackend
       _conversation,
     ).where((part) => _approvalId(part) == approvalId).firstOrNull;
     if (binding == null) return;
+    // The user decides anew.
+    _unsentAnswers = const {};
     _answers[approvalId] = ApprovalPart(
       id: binding.id,
       callId: binding.callId,
@@ -2345,9 +2437,55 @@ class RemoteConversationBackend
     _changes.add(_conversation);
   }
 
+  /// Opens the questions of [answers] again, which reached nobody.
+  void _askAgain(Map<String, ApprovalPart> answers) {
+    final current = _currentAssistant(_conversation);
+    if (current == null) return;
+    _unsentAnswers = answers;
+    _conversation = Conversation(
+      id: _conversation.id,
+      messages: [
+        for (final message in _conversation.messages)
+          if (!identical(message, current))
+            message
+          else
+            ConversationMessage(
+              id: message.id,
+              role: message.role,
+              status: ConversationMessageStatus.pendingApproval,
+              metadata: message.metadata,
+              extra: message.extra,
+              parts: [
+                for (final part in message.parts)
+                  if (part is ApprovalPart &&
+                      answers[_approvalId(part)]?.callId == part.callId)
+                    ApprovalPart(
+                      id: part.id,
+                      callId: part.callId,
+                      status: ApprovalStatus.pending,
+                      approvalId: part.approvalId,
+                      toolName: part.toolName,
+                      argumentsFingerprint: part.argumentsFingerprint,
+                      policyVersion: part.policyVersion,
+                      metadata: part.metadata,
+                      extra: {...part.extra}..remove('reason'),
+                    )
+                  else
+                    part,
+              ],
+            ),
+      ],
+      metadata: _conversation.metadata,
+      extra: _conversation.extra,
+    );
+    _changes.add(_conversation);
+  }
+
   static String _approvalId(ApprovalPart approval) =>
       approval.approvalId ?? approval.id;
 
+  /// Stops the open request and disposes the transport of this backend, which
+  /// no other backend can use after that.
   @override
   Future<void> dispose() async {
     if (_disposed) return;

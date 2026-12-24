@@ -54,6 +54,35 @@ void main() {
       expect(dismissed, isTrue);
     });
 
+    testWidgets('a long text leaves room for the composer', (tester) async {
+      tester.view.physicalSize = const Size(390, 480);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      await tester.pumpWidget(
+        _wrap(
+          Column(
+            children: [
+              const Expanded(child: SizedBox()),
+              ChatErrorView(error: 'x' * 500, onRetry: () {}, onDismiss: () {}),
+              const SizedBox(height: 80, child: Text('Composer')),
+            ],
+          ),
+        ),
+      );
+      expect(tester.takeException(), isNull);
+      expect(find.text('x' * 500), findsOneWidget);
+    });
+
+    testWidgets('a text has the direction of its language', (tester) async {
+      await tester.pumpWidget(
+        _wrap(const ChatErrorView(error: 'الخادم مشغول.')),
+      );
+      expect(
+        tester.widget<Text>(find.text('الخادم مشغول.')).textDirection,
+        TextDirection.rtl,
+      );
+    });
+
     testWidgets('omits both actions when no callbacks are given', (
       tester,
     ) async {

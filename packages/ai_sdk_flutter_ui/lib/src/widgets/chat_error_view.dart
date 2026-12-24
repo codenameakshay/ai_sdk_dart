@@ -1,6 +1,8 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../error_text.dart';
 import '../theme/ai_motion.dart';
+import 'content_direction.dart';
 import 'material_host.dart';
 import 'ui_strings.dart';
 
@@ -35,11 +37,15 @@ class ChatErrorView extends StatelessWidget {
     this.retryLabel,
   });
 
-  /// The error to surface. Rendered via [Object.toString] unless [message] is
-  /// given.
+  /// The error to surface, unless [message] is given.
+  ///
+  /// For an error of a chat server, this shows the text that the server wrote
+  /// for the user, or [AiSdkUiStrings.connectionFailed] or
+  /// [AiSdkUiStrings.requestFailed]. Any other error shows its
+  /// [Object.toString].
   final Object error;
 
-  /// Optional human-friendly message shown instead of `error.toString()`.
+  /// Optional human-friendly message shown instead of the text of [error].
   final String? message;
 
   /// When provided, a retry button is shown.
@@ -58,7 +64,7 @@ class ChatErrorView extends StatelessWidget {
     final scheme = Theme.of(context).colorScheme;
     final textTheme = Theme.of(context).textTheme;
     final strings = AiSdkUiStringsScope.of(context);
-    final text = message ?? error.toString();
+    final text = message ?? errorText(error, strings);
     final onRetry = this.onRetry;
     final onDismiss = this.onDismiss;
 
@@ -82,10 +88,18 @@ class ChatErrorView extends StatelessWidget {
             Expanded(
               child: Padding(
                 padding: const EdgeInsets.only(top: 1),
-                child: Text(
-                  text,
-                  style: textTheme.bodyMedium?.copyWith(
-                    color: scheme.onErrorContainer,
+                // A long text scrolls, so that it leaves room for the composer.
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxHeight: 160),
+                  child: SingleChildScrollView(
+                    primary: false,
+                    child: Text(
+                      text,
+                      textDirection: contentDirection(text),
+                      style: textTheme.bodyMedium?.copyWith(
+                        color: scheme.onErrorContainer,
+                      ),
+                    ),
                   ),
                 ),
               ),

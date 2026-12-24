@@ -58,6 +58,10 @@ class AiSdkUiStrings {
     this.documentSource = _documentSource,
     this.document = _document,
     this.toolCall = _toolCall,
+    this.connectionFailed =
+        'No connection to the server. Check your internet connection and try '
+        'again.',
+    this.requestFailed = 'Something went wrong. Please try again.',
   });
 
   /// The hint in an empty [ChatComposer].
@@ -178,6 +182,12 @@ class AiSdkUiStrings {
 
   /// What a screen reader says for a [ToolCallCard]. It gets the tool's name.
   final AiSdkUiFormatter toolCall;
+
+  /// Shown when a request did not reach the server, or its connection broke.
+  final String connectionFailed;
+
+  /// Shown when a server failed and wrote no text for the user.
+  final String requestFailed;
 }
 
 /// Gives the chat widgets below it other labels, for example in the user's

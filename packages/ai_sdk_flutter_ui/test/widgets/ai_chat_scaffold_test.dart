@@ -257,6 +257,9 @@ void main() {
         find.byKey(const ValueKey('tool-approval-approve')),
         findsOneWidget,
       );
+      // The question shows the call, so the transcript does not.
+      expect(find.byType(ToolCallCard), findsNothing);
+      expect(find.byType(AssistantMessageView), findsNothing);
 
       await tester.tap(find.byKey(const ValueKey('tool-approval-approve')));
       await pumpTesterUntil(
@@ -264,6 +267,80 @@ void main() {
         () => find.text('final answer').evaluate().isNotEmpty,
       );
       expect(find.text('final answer'), findsOneWidget);
+      expect(find.byType(ToolCallCard), findsOneWidget);
+    });
+
+    for (final status in [
+      ConversationMessageStatus.failed,
+      ConversationMessageStatus.interrupted,
+    ]) {
+      testWidgets('a question of an answer that is ${status.name} shows as a '
+          'tool card only', (tester) async {
+        final conversation = ConversationController(
+          LocalConversationBackend(
+            agent: approvalAgent(repeatCallAfterApproval: false),
+            initial: Conversation(
+              id: 'chat',
+              messages: [
+                ConversationMessage(
+                  id: 'u',
+                  role: ConversationRole.user,
+                  parts: [TextPart(id: 't', text: 'Delete it')],
+                ),
+                ConversationMessage(
+                  id: 'a',
+                  role: ConversationRole.assistant,
+                  status: status,
+                  parts: [
+                    ToolCallPart(
+                      id: 'call',
+                      callId: 'c1',
+                      name: 'deleteFile',
+                      arguments: const {},
+                    ),
+                    ApprovalPart(
+                      id: 'approval',
+                      callId: 'c1',
+                      approvalId: 'ok',
+                      status: ApprovalStatus.pending,
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        );
+        await tester.pumpWidget(
+          _wrap(
+            AiChatScaffold.conversation(conversationController: conversation),
+          ),
+        );
+        await tester.pump(const Duration(seconds: 1));
+        expect(find.byType(ToolApprovalCard), findsNothing);
+        expect(find.byType(ToolCallCard), findsOneWidget);
+        await tester.pumpWidget(const SizedBox());
+      });
+    }
+
+    testWidgets('a message list without the scaffold keeps a waiting call', (
+      tester,
+    ) async {
+      final conversation = ConversationController(
+        LocalConversationBackend(
+          agent: approvalAgent(repeatCallAfterApproval: false),
+          initial: Conversation(id: 'approval', messages: const []),
+        ),
+      );
+      final controller = ConversationChatController(conversation);
+      addTearDown(controller.dispose);
+      await tester.pumpWidget(_wrap(ChatMessageList(controller: controller)));
+      await tester.runAsync(() => conversation.send('approve local'));
+      await pumpTesterUntil(
+        tester,
+        () => controller.status == ChatStatus.awaitingApproval,
+      );
+      await tester.pump();
+      expect(find.byType(ToolCallCard), findsOneWidget);
     });
 
     testWidgets('conversation constructor streams a remote backend', (
@@ -775,7 +852,7 @@ void main() {
     );
 
     testWidgets(
-      'renders trailing tool and source metadata without keeping stale prior-turn content',
+      'keeps the tool card of an earlier turn, and only the sources of the last one',
       (tester) async {
         final controller = ChatController();
         addTearDown(controller.dispose);
@@ -823,8 +900,8 @@ void main() {
         await pumpTesterUntil(tester, () => agent.invocations.length == 2);
         await tester.pump();
 
-        expect(find.text('lookupWeather'), findsNothing);
-        expect(find.text('sunny'), findsNothing);
+        expect(find.text('lookupWeather'), findsOneWidget);
+        expect(find.text('sunny'), findsOneWidget);
         expect(find.text('Weather source'), findsNothing);
 
         agent.invocations.last.emitText('Second answer');
@@ -835,8 +912,8 @@ void main() {
         );
         await tester.pump();
 
-        expect(find.text('lookupWeather'), findsNothing);
-        expect(find.text('sunny'), findsNothing);
+        expect(find.text('lookupWeather'), findsOneWidget);
+        expect(find.text('sunny'), findsOneWidget);
         expect(find.text('Weather source'), findsNothing);
       },
     );

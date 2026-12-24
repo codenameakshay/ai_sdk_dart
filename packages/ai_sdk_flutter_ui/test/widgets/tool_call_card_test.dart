@@ -99,13 +99,13 @@ void main() {
 
     for (final (output, text) in const [
       (ToolResultOutputJson({'deleted': 1}), '{\n  "deleted": 1\n}'),
+      (ToolResultOutputJson('Booked for 2.'), 'Booked for 2.'),
+      (ToolResultOutputErrorJson('No table left.'), 'No table left.'),
       (ToolResultOutputErrorJson(['gone']), '[\n  "gone"\n]'),
       (ToolResultOutputErrorText('no such file'), 'no such file'),
       (ToolResultOutputExecutionDenied('not allowed'), 'not allowed'),
     ]) {
-      testWidgets('shows the content of a ${output.runtimeType}', (
-        tester,
-      ) async {
+      testWidgets('shows "$text" for a ${output.runtimeType}', (tester) async {
         await tester.pumpWidget(
           _wrap(
             ToolCallCard(

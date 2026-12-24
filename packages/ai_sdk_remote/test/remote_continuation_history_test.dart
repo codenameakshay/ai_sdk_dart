@@ -8,6 +8,53 @@ import 'package:test/test.dart';
 
 void main() {
   test(
+    'a tool result that is a string is text, and other data is JSON',
+    () async {
+      final frames = [
+        {'type': 'start', 'messageId': 'a1'},
+        for (final (id, output) in [
+          ('c1', 'Booked for 2.'),
+          ('c2', {'ok': true}),
+        ]) ...[
+          {
+            'type': 'tool-input-available',
+            'toolCallId': id,
+            'toolName': 'book',
+            'input': <String, Object?>{},
+          },
+          {'type': 'tool-output-available', 'toolCallId': id, 'output': output},
+        ],
+        {'type': 'finish'},
+      ];
+      final transport = RemoteConversationTransport(
+        endpoint: Uri.parse('https://backend.test/chat'),
+        client: MockClient(
+          (_) async => http.Response(
+            '${frames.map((frame) => 'data: ${jsonEncode(frame)}\n\n').join()}'
+            'data: [DONE]\n\n',
+            200,
+            headers: {
+              'content-type': 'text/event-stream',
+              'x-vercel-ai-ui-message-stream': 'v1',
+            },
+          ),
+        ),
+      );
+      addTearDown(transport.dispose);
+      final answer = await transport
+          .send(Conversation(id: 'chat', messages: const []))
+          .last;
+      expect(
+        [
+          for (final part in answer.messages.last.parts)
+            if (part is ToolResultPart) part.outputKind,
+        ],
+        ['text', 'json'],
+      );
+    },
+  );
+
+  test(
     'repeated output retains the existing result identity and metadata',
     () async {
       final client = MockClient((_) async {

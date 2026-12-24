@@ -787,6 +787,63 @@ void main() {
     );
   });
 
+  for (final (name, type, status, body, text) in [
+    (
+      'the error of a JSON body',
+      'application/json; charset=utf-8',
+      429,
+      '{"error": "Come back\\n  tomorrow. ✓"}',
+      'Come back tomorrow. ✓',
+    ),
+    ('the text of a 4xx', 'text/plain', 403, 'No access.', 'No access.'),
+    ('no more than 500 characters', 'text/plain', 400, '😀' * 600, '😀' * 500),
+    ('nothing of an HTML page', 'text/html', 502, '<h1>Bad gateway</h1>', null),
+    ('nothing of the text of a 5xx', 'text/plain', 500, 'at main.dart:1', null),
+    ('nothing of other JSON', 'application/json', 400, '{"error": 7}', null),
+    ('nothing of broken JSON', 'application/json', 400, '{"error": "', null),
+    ('nothing of an empty body', 'text/plain', 401, ' ', null),
+    ('nothing of a huge body', 'text/plain', 400, 'a' * 70000, null),
+  ]) {
+    test('a refused request gives its status and $name', () async {
+      final transport = RemoteConversationTransport(
+        endpoint: Uri.parse('https://chat.test'),
+        client: MockClient(
+          (_) async => http.Response.bytes(
+            utf8.encode(body),
+            status,
+            headers: {'content-type': type},
+          ),
+        ),
+      );
+      addTearDown(transport.dispose);
+      final error = await transport
+          .send(Conversation(id: 'c1', messages: const []))
+          .drain<Object?>()
+          .then<Object?>((_) => null, onError: (Object error) => error);
+      expect(
+        error,
+        isA<RemoteProtocolException>()
+            .having((error) => error.statusCode, 'statusCode', status)
+            .having((error) => error.serverText, 'serverText', text)
+            .having((error) => error.message, 'message', contains('$status')),
+      );
+      expect(isRemoteConnectionError(error!), isFalse);
+    });
+  }
+
+  test('a failed secure connection is a connection error', () async {
+    server.listen((request) => request.response.close());
+    final transport = RemoteConversationTransport(
+      endpoint: endpoint.replace(scheme: 'https'),
+    );
+    addTearDown(transport.dispose);
+    await expectLater(
+      transport.send(Conversation(id: 'c1', messages: const [])),
+      emitsError(predicate<Object>(isRemoteConnectionError)),
+    );
+    expect(isRemoteConnectionError(StateError('other')), isFalse);
+  });
+
   test('does not close a client injected and owned by the caller', () async {
     final client = MockClient((request) async => http.Response('ok', 200));
     final transport = RemoteConversationTransport(

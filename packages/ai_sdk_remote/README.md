@@ -16,6 +16,7 @@ import 'package:ai_sdk_remote/ai_sdk_remote.dart';
 final transport = RemoteConversationTransport(
   endpoint: Uri.parse('https://example.com/chat'),
   authHeaders: () => {'Authorization': 'Bearer $sessionToken'},
+  body: (conversation) => {'id': conversation.id},
 );
 final question = Conversation(
   id: 'chat-1',
@@ -39,6 +40,13 @@ transport.dispose();
 `sessionToken` is your user's own sign-in token, never a provider key. For a chat
 screen, give the transport to a `RemoteConversationBackend` from
 [`ai_sdk_flutter_ui`](https://pub.dev/packages/ai_sdk_flutter_ui).
+
+- **`body`** adds fields to each request. Send the id of the chat from its first message on: the
+  [server guide](https://pub.dev/packages/ai_sdk_server#the-flutter-client) says why.
+- **One transport for each chat.** `dispose` ends its open requests, and a
+  `RemoteConversationBackend` disposes the transport that you gave it.
+- **Errors** arrive on the stream: a `RemoteProtocolException` when the server refuses the request,
+  and the error of the HTTP client when it can't be reached.
 
 ## How it works
 

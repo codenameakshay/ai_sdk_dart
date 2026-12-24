@@ -40,6 +40,7 @@ ConversationController remoteChat() => ConversationController(
     transport: RemoteConversationTransport(
       endpoint: Uri.parse('http://127.0.0.1:8080/chat'),
       authHeaders: () => {'Authorization': 'Bearer demo'}, // the user's session
+      body: (chat) => {'id': chat.id}, // from the first message of a chat on
     ),
     initial: Conversation(id: 'chat-1', messages: const []),
   ),
@@ -62,6 +63,12 @@ class MyApp extends StatelessWidget {
 ```
 
 - The chat shows streaming text, tool calls and approval cards by itself.
+- To change the card of one tool, pass `toolCallBuilder`, and for the question
+  before a tool runs `approvalBuilder`. Do not use `chatMessageBuilder` for this:
+  it replaces the whole row, with its text and its other cards.
+- To save a chat, listen to `chat.changes` and store
+  `ConversationCodec.encode(chat.conversation)`. "Save and restore chats" in the
+  package's `README.md` has a complete app with several chats.
 - `AiChatScaffold.conversation` disposes its controller when it leaves the
   tree. With tabs, keep it in an `IndexedStack`, or pass
   `disposeConversationController: false` and dispose it yourself.

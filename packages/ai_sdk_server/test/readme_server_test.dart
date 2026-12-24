@@ -1,0 +1,199 @@
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:ai_sdk_conversation/ai_sdk_conversation.dart';
+import 'package:ai_sdk_remote/ai_sdk_remote.dart';
+import 'package:http/http.dart' as http;
+import 'package:test/test.dart';
+
+/// Runs the server of the root README, changed only as the texts say: with the
+/// mock instead of a provider, and with `claimApproval` from the server guide.
+void main() {
+  final root = Directory('packages').existsSync()
+      ? Directory.current
+      : Directory('../..').absolute;
+  List<String> samples(String path) => [
+    for (final match in RegExp(
+      r'```dart\n(.*?)```',
+      dotAll: true,
+    ).allMatches(File('${root.path}/$path').readAsStringSync()))
+      match[1]!,
+  ];
+
+  /// The declaration of [name] in [code], up to the next empty line.
+  String declaration(String code, String name) =>
+      RegExp('final $name = .*?(?=\n\n)', dotAll: true).firstMatch(code)![0]!;
+
+  final page = samples('README.md');
+  final server = page.singleWhere((code) => code.contains('ChatHandler('));
+  final app = page.singleWhere((code) => code.contains('runApp('));
+  final claimApproval = samples(
+    'packages/ai_sdk_server/README.md',
+  ).singleWhere((code) => code.contains('Future<bool> claimApproval'));
+  final secret = RegExp(
+    r'CHAT_SECRET=(\S+)',
+  ).firstMatch(File('${root.path}/README.md').readAsStringSync())![1]!;
+
+  late Directory folder;
+  late int port;
+  Process? process;
+  final log = StringBuffer();
+
+  Future<void> start({bool claims = false, String? otherSecret}) async {
+    final file = File('${folder.path}/chat_server.dart');
+    var code = server
+        .replaceFirst(
+          "import 'package:ai_sdk_anthropic/ai_sdk_anthropic.dart';",
+          "import 'package:ai_sdk_dart/test.dart';",
+        )
+        .replaceFirst(declaration(server, 'claude'), declaration(app, 'model'))
+        .replaceAll('8080', '$port');
+    if (claims) {
+      code =
+          '${code.replaceFirst('ChatHandler(', 'ChatHandler(claimApproval: claimApproval,')}\n$claimApproval';
+    }
+    file.writeAsStringSync(code);
+    final started = process = await Process.start(
+      Platform.resolvedExecutable,
+      ['--packages=${root.path}/.dart_tool/package_config.json', file.path],
+      environment: {'CHAT_SECRET': otherSecret ?? secret},
+      workingDirectory: folder.path,
+    );
+    started.stderr.transform(utf8.decoder).listen(log.write);
+    await started.stdout
+        .transform(utf8.decoder)
+        .firstWhere((text) => text.contains('Listening'));
+  }
+
+  Future<void> stop() async {
+    process?.kill();
+    await process?.exitCode;
+    process = null;
+  }
+
+  setUp(() async {
+    log.clear();
+    folder = Directory.systemTemp.createTempSync('readme-server-');
+    final free = await ServerSocket.bind(InternetAddress.loopbackIPv4, 0);
+    port = free.port;
+    await free.close();
+  });
+  tearDown(() async {
+    await stop();
+    folder.deleteSync(recursive: true);
+  });
+
+  Uri url() => Uri.parse('http://127.0.0.1:$port/chat');
+  Future<Conversation> send(Conversation chat, {String token = 'demo'}) =>
+      RemoteConversationTransport(
+        endpoint: url(),
+        authHeaders: () => {'Authorization': 'Bearer $token'},
+        body: (chat) => {'id': chat.id},
+      ).send(chat).last;
+  final question = Conversation(
+    id: 'chat-1',
+    messages: [
+      ConversationMessage(
+        id: 'm1',
+        role: ConversationRole.user,
+        parts: [TextPart(id: 'p1', text: 'A table for two')],
+      ),
+    ],
+  );
+  Conversation approve(Conversation asked) => Conversation(
+    id: asked.id,
+    messages: [
+      for (final message in asked.messages)
+        ConversationMessage(
+          id: message.id,
+          role: message.role,
+          metadata: message.metadata,
+          parts: [
+            for (final part in message.parts)
+              if (part is ApprovalPart)
+                ApprovalPart(
+                  id: part.id,
+                  approvalId: part.approvalId,
+                  callId: part.callId,
+                  toolName: part.toolName,
+                  status: ApprovalStatus.approved,
+                  extra: part.extra,
+                  metadata: part.metadata,
+                )
+              else
+                part,
+          ],
+        ),
+    ],
+  );
+  Object? resultOf(Conversation chat) =>
+      chat.messages.last.parts.whereType<ToolResultPart>().single.output;
+
+  test('it asks before it books, and then books', () async {
+    await start();
+    final asked = await send(question);
+    expect(
+      asked.messages.last.parts.whereType<ApprovalPart>().single.status,
+      ApprovalStatus.pending,
+    );
+    final booked = await send(approve(asked));
+    expect(resultOf(booked), contains('Booked for 2.'));
+    expect(booked.messages.last.parts.whereType<TextPart>(), isNotEmpty);
+    expect(log.toString(), isEmpty);
+  });
+
+  test('a web page of this computer may call it, and no other', () async {
+    await start();
+    Future<Map<String, String>> preflight(String origin) async {
+      final request = http.Request('OPTIONS', url())
+        ..headers['origin'] = origin
+        ..headers['access-control-request-method'] = 'POST';
+      final client = http.Client();
+      addTearDown(client.close);
+      return (await client.send(request)).headers;
+    }
+
+    final allowed = await preflight('http://localhost:54321');
+    expect(allowed['access-control-allow-origin'], 'http://localhost:54321');
+    expect(allowed['access-control-allow-headers'], contains('authorization'));
+    expect(
+      await preflight('https://example.com'),
+      isNot(contains('access-control-allow-origin')),
+    );
+  });
+
+  test('a request without the token is refused', () async {
+    await start();
+    await expectLater(send(question, token: 'other'), throwsA(anything));
+  });
+
+  test('after a restart, a question that waited is too late', () async {
+    await start();
+    final asked = await send(question);
+    await stop();
+    await start();
+    expect(
+      resultOf(await send(approve(asked))),
+      contains('The approval came too late.'),
+    );
+    expect(log.toString(), contains('claimApproval'));
+  });
+
+  test('with claimApproval of the guide, it is answered once', () async {
+    await start(claims: true);
+    final asked = await send(question);
+    await stop();
+    await start(claims: true);
+    final answered = approve(asked);
+    expect(resultOf(await send(answered)), contains('Booked for 2.'));
+    expect(resultOf(await send(answered)), contains('already used'));
+  });
+
+  test('with another secret, a chat with tool calls is refused', () async {
+    await start();
+    final asked = await send(question);
+    await stop();
+    await start(otherSecret: 'another-secret-with-32-characters-in-it');
+    await expectLater(send(approve(asked)), throwsA(anything));
+  });
+}

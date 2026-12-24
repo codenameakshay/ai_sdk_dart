@@ -24,7 +24,8 @@ dependencies:
 ```
 
 New here? [Build a Flutter chat](https://pub.dev/packages/ai_sdk_dart#build-a-flutter-chat) is a
-complete app that needs no key.
+complete app that needs no key. It uses a `ConversationController`, which can also
+[save chats](#save-and-restore-chats) and [talk to a server](#conversation-backends).
 
 > **Needs Flutter 3.44 or later.** The widgets use the [`material_ui`](https://pub.dev/packages/material_ui)
 > package. An app that still uses `package:flutter/material.dart` works too, and needs a wrapper to pass on its
@@ -283,9 +284,49 @@ class _ChatScreenState extends State<ChatScreen> {
 }
 ```
 
-Need more control? Compose the pieces yourself — e.g. `ChatMessageList` over your own scroll view
-plus a custom `ChatComposer`, or a custom `messageBuilder` that renders `ToolCallCard`,
-`ReasoningView`, and `SourceCitations` inline for richer turns.
+Need more control? Compose the pieces yourself: `ChatMessageList` over your own scroll view plus a
+`ChatComposer`. A `messageBuilder` or `chatMessageBuilder` draws each whole row, so the default look
+and its tool cards are gone there. To change only the cards, use the builders of the next section.
+
+### Your own cards for tools
+
+`toolCallBuilder` draws the card of a call and its result, and `approvalBuilder` draws the question
+before a tool runs:
+
+```dart
+final screen = AiChatScaffold.conversation(
+  conversationController: chat,
+  toolCallBuilder: (context, call, result) {
+    if (call.toolName != 'bookTable') return null; // the default card
+    if (result == null) return const Text('Booking …');
+    return Text(result.isError ? 'Not booked' : 'Your table is booked');
+  },
+  approvalBuilder: (context, controller, request) => ToolApprovalCard(
+    request: request,
+    title: 'Book this table?',
+    inputBuilder: (context, input) =>
+        Text('For ${(input as Map)['guests']} guests'),
+    onApprove: (reason) => controller.addToolApprovalResponse(
+      approvalId: request.approvalId,
+      approved: true,
+      reason: reason,
+    ),
+    onDeny: (reason) => controller.addToolApprovalResponse(
+      approvalId: request.approvalId,
+      approved: false,
+      reason: reason,
+    ),
+  ),
+);
+```
+
+- **`toolCallBuilder`:** `result` is null while the tool runs, and when it was cut off. It is not
+  called when you draw the rows yourself with `messageBuilder` or `chatMessageBuilder`.
+- **`approvalBuilder`:** the user decides by what the card shows, so show everything that matters.
+  You can return any widget that calls `addToolApprovalResponse`.
+- **Colors and shapes** of the default cards follow the `ThemeData` of your app.
+- **Answers as widgets** have a `toolCallBuilder` of their own, on
+  [`OpenUiChat`](https://pub.dev/packages/open_intelligent_ui_chat#tool-calls-beside-a-page).
 
 ## Riverpod and Bloc lifecycle recipes
 
@@ -300,6 +341,98 @@ Persist `ConversationCodec.encode(controller.conversation)` and restore with
 `backend.restore(encoded)` before attaching the screen. Restore only decodes
 the snapshot and never executes tools. Call `interrupt()` before replacing or
 disposing a backend.
+
+## Save and restore chats
+
+A `ConversationController` holds a `Conversation`, which `ConversationCodec` turns into JSON and back.
+This app has several chats, saves each one after every change, and opens the last one again:
+
+```dart
+import 'dart:convert';
+
+import 'package:ai_sdk_conversation/ai_sdk_conversation.dart';
+import 'package:ai_sdk_dart/ai_sdk_dart.dart';
+import 'package:ai_sdk_dart/test.dart';
+import 'package:ai_sdk_flutter_ui/ai_sdk_flutter_ui.dart';
+import 'package:material_ui/material_ui.dart';
+
+void main() => runApp(const MaterialApp(home: ChatsPage()));
+
+/// The chats as JSON, by id. Keep them in a file, a database or on your server:
+/// this map is empty again after a restart.
+final saved = <String, String>{};
+
+final agent = ToolLoopAgent(
+  model: MockLanguageModelV4(response: [mockText('Hello from a mock.')]),
+);
+
+ConversationController open(String id) {
+  final json = saved[id];
+  final chat = ConversationController(
+    LocalConversationBackend(
+      agent: agent,
+      initial: json == null
+          ? Conversation(id: id, messages: const [])
+          : ConversationCodec.decode(jsonDecode(json) as Map<String, dynamic>),
+    ),
+  );
+  chat.changes.listen((_) {
+    saved[id] = jsonEncode(ConversationCodec.encode(chat.conversation));
+  });
+  return chat;
+}
+
+class ChatsPage extends StatefulWidget {
+  const ChatsPage({super.key});
+
+  @override
+  State<ChatsPage> createState() => _ChatsPageState();
+}
+
+class _ChatsPageState extends State<ChatsPage> {
+  late var _chat = open(saved.keys.lastOrNull ?? 'chat-1');
+
+  Future<void> _show(String id) async {
+    Navigator.pop(context);
+    await _chat.interrupt(); // an answer that still arrives is saved as stopped
+    if (mounted) setState(() => _chat = open(id));
+  }
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    appBar: AppBar(title: Text(_chat.conversation.id)),
+    drawer: Drawer(
+      child: ListView(
+        children: [
+          for (final id in saved.keys)
+            ListTile(title: Text(id), onTap: () => _show(id)),
+          ListTile(
+            title: const Text('New chat'),
+            onTap: () => _show('chat-${saved.length + 1}'),
+          ),
+        ],
+      ),
+    ),
+    body: AiChatScaffold.conversation(
+      key: ObjectKey(_chat), // a new chat gets a new screen
+      conversationController: _chat,
+    ),
+  );
+}
+```
+
+- **Saved:** texts, reasoning, files, sources, tool calls with their results, and open questions. A
+  question that waited when the app was closed can still be answered.
+- **Restoring runs nothing.** It calls no model and no tool.
+- **With a server**, use a `RemoteConversationBackend` with a transport of its own for each chat. Keep
+  the id of a chat, and send it as the
+  [server guide](https://pub.dev/packages/ai_sdk_server#what-is-safe-and-what-is-not) says.
+- **A `ChatController` can't be saved this way.** Its messages are `ModelMessage`s, which have no JSON
+  form. Start with a `ConversationController` if you want to keep chats.
+- **Files are part of the JSON**, so a chat with images can get large.
+
+The [showcase](https://github.com/codenameakshay/ai_sdk_dart/tree/main/examples/showcase) does the same with a file on each platform, and with
+answers as widgets.
 
 ## Conversation backends
 

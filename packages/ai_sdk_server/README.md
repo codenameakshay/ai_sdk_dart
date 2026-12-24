@@ -21,6 +21,8 @@ dart pub add ai_sdk_server ai_sdk_dart ai_sdk_anthropic # or another provider
 
 ## A server
 
+In `bin/chat_server.dart`:
+
 ```dart
 import 'dart:io';
 
@@ -33,12 +35,10 @@ Future<void> main() async {
   final env = Platform.environment;
   final model = AnthropicProvider(apiKey: env['ANTHROPIC_API_KEY']);
   final chat = ChatHandler(
-    secret: env['CHAT_SECRET']!, // 32 or more random characters
+    secret: env['CHAT_SECRET']!, // 32 or more random characters, always the same
     // Look up your own user session here. Return the user's id, or null.
     authenticate: (request) =>
         request.headers['authorization'] == 'Bearer demo' ? 'user-1' : null,
-    // More than one instance, or a restart, needs a real store here:
-    // claimApproval: (id) => database.insertIfNew('approvals', id),
     run: (turn) => streamText(
       model: model('claude-haiku-5-5'),
       messages: turn.messages,
@@ -46,6 +46,8 @@ Future<void> main() async {
       maxSteps: 5,
       abortSignal: turn.abortSignal,
     ),
+    // Without this, nobody sees why a run failed.
+    onError: (error, stackTrace) => stderr.writeln('$error\n$stackTrace'),
   );
   final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 8080);
   server.listen(chat.serve);
@@ -54,7 +56,16 @@ Future<void> main() async {
 
 This listens on your own machine only. Before you bind it to `InternetAddress.anyIPv4`,
 replace the demo token: anyone who knows it can spend your key.
-Make a secret with `openssl rand -base64 32`. `ToolLoopAgent.stream` works in `run` too.
+`ToolLoopAgent.stream` works in `run` too.
+
+- **The secret** is any text of 32 or more characters that nobody can guess. Make it
+  up once, and give the server the same one at every start. See
+  [After a restart](#after-a-restart).
+- **Without a key:** use a `MockLanguageModelV4` from `package:ai_sdk_dart/test.dart`
+  as the model. The [start](https://github.com/codenameakshay/ai_sdk_dart/blob/main/README.md#ship-it-without-a-key-in-the-app)
+  does that, with a tool and an app. The
+  [example backend](https://github.com/codenameakshay/ai_sdk_dart/tree/main/examples/remote_backend)
+  has a model that reacts to words in the question.
 
 ## The Flutter client
 
@@ -64,6 +75,7 @@ import 'package:ai_sdk_remote/ai_sdk_remote.dart';
 final transport = RemoteConversationTransport(
   endpoint: Uri.parse('https://example.com/chat'),
   authHeaders: () => {'Authorization': 'Bearer $sessionToken'},
+  body: (conversation) => {'id': conversation.id}, // see "The chat id"
 );
 await for (final conversation in transport.send(history)) {
   show(conversation);
@@ -71,6 +83,12 @@ await for (final conversation in transport.send(history)) {
 ```
 
 `ai_sdk_flutter_ui` builds a chat screen on this transport.
+
+**The chat id.** The server signs tool calls and results for the `id` that it gets. So
+send one, make it different for each chat, and keep it when you save the chat. A chat
+that comes back under another id, or that had none before, is refused once it has tool
+calls. Without an id, a user can move their own signed parts from one of their chats to
+another.
 
 ## Choose a model for each request
 
@@ -172,13 +190,36 @@ that changes or invents such a part gets a 400.
   or repeat them. Do not let a tool result alone prove that something happened
   just now: check it on the server.
 
-The chat id is the `id` that `useChat` sends. `ai_sdk_remote` sends
-one only when its `body` callback returns it. Without
-one, a user can move their own signed parts from one of their chats to another.
-With one, keep it stable: a chat that comes back under a new id is refused.
+`useChat` sends a [chat id](#the-flutter-client) by itself. `ai_sdk_remote` sends the
+one that its `body` callback returns.
 
-To change the secret, move the old one to `previousSecrets`. Chats with tool calls
-that no known secret signed are refused.
+## After a restart
+
+- **The same secret:** every chat goes on.
+- **Another secret:** the server refuses each chat that has tool calls, for good. To change
+  the secret, move the old one to `previousSecrets`, and keep it there while old chats
+  matter.
+- **A question that still waits for the user:** without `claimApproval`, the server can't
+  know whether that approval was used before. It does not run the tool, and the card says
+  that the approval came too late. The same happens when another instance gets the answer.
+
+`claimApproval` marks an approval as used, in one step, and returns false when it already
+was. For one server, a file for each approval is enough:
+
+```dart
+Future<bool> claimApproval(String id) async {
+  try {
+    await File('.approvals/$id').create(recursive: true, exclusive: true);
+    return true;
+  } on PathExistsException {
+    return false; // used before
+  }
+}
+```
+
+Pass it as `claimApproval: claimApproval`. Several servers need a place that they share,
+such as a database table with the id as its unique key. You can delete an entry after
+`approvalLifetime`.
 
 ## Your part
 
@@ -191,7 +232,11 @@ that no known secret signed are refused.
 - **Rate limits and spending.** Limit them in `authenticate`, and set
   `maxOutputTokens` and `maxSteps`.
 - **CORS**, for Flutter web and other browser clients on another site. The
-  handler sets no CORS headers. With `dart:io`:
+  handler sets no CORS headers. While you develop, `flutter run -d chrome` takes a
+  different port each time, so let in every origin that starts with
+  `http://localhost:`, as the
+  [start](https://github.com/codenameakshay/ai_sdk_dart/blob/main/README.md#ship-it-without-a-key-in-the-app)
+  does. For your site, with `dart:io`:
 
   ```dart
   server.listen((request) async {
@@ -211,8 +256,18 @@ that no known secret signed are refused.
 
 ## Errors
 
-The client sees "An error occurred." The full error goes to `onError`. Choose
-other words with `errorText`, or throw a `ChatException`, whose message is shown.
+The user sees as little as possible, and `onError` gets the full error:
+
+| What happens | The user sees | `onError` |
+| --- | --- | --- |
+| The model fails, such as for a wrong key | "An error occurred.", with a Retry button | The error |
+| A tool throws | "An error occurred." in its card. The model reads the same | The error |
+| You throw a `ChatException`, in `authenticate`, `tools`, `run` or a tool | Its message | Nothing |
+| `authenticate` returns null | "Sign in first." | Nothing |
+| The chat has parts that this server did not sign | That the request is invalid | Nothing |
+| An approval comes too late, or after a restart | "The approval came too late. Ask for it again." in the card | The reason, after a restart |
+
+Choose other words than "An error occurred." with `errorText`.
 
 A tool error is replaced **before the model reads it**, so the model cannot repeat
 it either. This is also why you should pass `turn.tools` to the run and not your

@@ -86,6 +86,18 @@ AiChatScaffold(
 );
 ```
 
+[Answers as widgets](https://github.com/codenameakshay/ai_sdk_dart/blob/main/README.md#answers-as-widgets) is the same in an app that runs without a
+key.
+
+- **Tools** of the agent work as before, with `maxSteps` and approval. A page shows without the tool calls of its
+  message. To draw them above it, pass a
+  [`toolCallBuilder`](https://pub.dev/packages/open_intelligent_ui_chat#tool-calls-beside-a-page). The `tools:` of
+  `OpenUiChat` are something else: the page itself calls them, with `Query` and `Mutation`.
+- **With a `ConversationController`**, such as for a server, give it
+  `controller: ConversationChatController(conversation)` and `send: conversation.send` instead of the agent, and
+  `buildMessage` to `AiChatScaffold.conversation`.
+- **Everything else** of the scaffold, such as `emptyState`, stays as it is.
+
 The model does not know today's date, so an answer with dates can start in the wrong year: put the date into
 the instructions too, for example `'Today is ${DateTime.now().toIso8601String().substring(0, 10)}.'`
 

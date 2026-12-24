@@ -26,12 +26,15 @@ signatures in the package source, not from memory.
   compiled in with `--define` (`ollama` needs no key, and `AzureOpenAIProvider`
   needs `endpoint:` and `apiKey:`). In a script or on a server, construct the
   provider and pass `apiKey:`, as below.
-- **Ask before a tool writes, deletes, sends or pays.** Set
-  `approvalPolicy: ToolApprovalPolicy.always` on the tool. The run then stops,
-  and a chat from `ai_sdk_flutter_ui` (or a client talking to `ai_sdk_server`)
-  asks the user. In a command line program, omit `approvalPolicy` and ask inside
-  `execute` instead, before changing anything, and return a refusal as the
-  result.
+- **Ask before a tool writes, deletes, sends or pays.** There are two ways:
+  - In an app or on a server, set `approvalPolicy: ToolApprovalPolicy.always` on
+    the tool. The run then ends at the call, and a chat from `ai_sdk_flutter_ui`
+    (or a client talking to `ai_sdk_server`) asks the user and goes on. The
+    answer can come later, or from another device.
+  - In a program where the user sits in front of it, such as a command line
+    tool, omit `approvalPolicy` and ask inside `execute`, before changing
+    anything. It can wait for the answer. Return a refusal as the result. With
+    `approvalPolicy`, nothing would ask: the run ends without a text.
 - **Do not write a model id from memory.** Take it from the Providers table in
   `ai_sdk_dart`'s `README.md`, or from the provider's own list of models. If you
   can open neither, ask the developer.

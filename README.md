@@ -116,21 +116,22 @@ export ANTHROPIC_API_KEY=your-key
 dart run
 ```
 
-The answer appears piece by piece. For another provider, change the package, the provider and the model id: see [Providers](#providers). To use Claude in the first script too, create `claude` there as above, and pass `model: claude('claude-haiku-5-5')` instead of the mock.
+In PowerShell, write `$env:ANTHROPIC_API_KEY = 'your-key'` instead of `export`. The answer appears piece by piece. For another provider, change the package, the provider and the model id: see [Providers](#providers). The same `claude` can replace the mock in the first script.
 
 ## Build a Flutter chat
 
-A chat that asks the user before a tool runs. It needs no key, because a mock plays the model here too, with fixed answers.
+A chat that asks the user before a tool runs. It needs Flutter 3.44 or later, and no key: a mock plays the model here too, with fixed answers.
 
 ```sh
 flutter create hello_chat
 cd hello_chat
-flutter pub add ai_sdk_dart ai_sdk_flutter_ui
+flutter pub add ai_sdk_conversation ai_sdk_dart ai_sdk_flutter_ui material_ui
 ```
 
 Delete `test/widget_test.dart`, which tests the counter of the template. Then replace `lib/main.dart` with this:
 
 ```dart
+import 'package:ai_sdk_conversation/ai_sdk_conversation.dart';
 import 'package:ai_sdk_dart/ai_sdk_dart.dart';
 import 'package:ai_sdk_dart/test.dart';
 import 'package:ai_sdk_flutter_ui/ai_sdk_flutter_ui.dart';
@@ -138,17 +139,24 @@ import 'package:material_ui/material_ui.dart';
 
 void main() => runApp(const MyApp());
 
-final chat = ChatController();
+final chat = ConversationController(
+  LocalConversationBackend(
+    agent: agent,
+    initial: Conversation(id: 'chat-1', messages: const []),
+  ),
+);
 
 final agent = ToolLoopAgent(
-  model: MockLanguageModelV4(
-    responses: [
-      [mockToolCall(toolName: 'bookTable', input: {'guests': 2})],
-      [mockText('I am a mock, so I always say this. Connect a real model next.')],
-    ],
-  ),
+  model: model,
   tools: {'bookTable': bookTable},
   maxSteps: 5,
+);
+
+final model = MockLanguageModelV4(
+  responses: [
+    [mockToolCall(toolName: 'bookTable', input: {'guests': 2})],
+    [mockText('I am a mock, so I always say this. Connect a real model next.')],
+  ],
 );
 
 final bookTable = tool(
@@ -169,9 +177,8 @@ class MyApp extends StatelessWidget {
   Widget build(BuildContext context) => MaterialApp(
     home: Scaffold(
       appBar: AppBar(title: const Text('Table for two')),
-      body: AiChatScaffold(
-        controller: chat,
-        agent: agent,
+      body: AiChatScaffold.conversation(
+        conversationController: chat,
         emptyState: const Center(child: Text('Ask for a table for two.')),
       ),
     ),
@@ -179,15 +186,16 @@ class MyApp extends StatelessWidget {
 }
 ```
 
-Run it with `flutter run -d chrome`, or on any device. Send any message, and the app asks you to approve or deny `bookTable`. Approve it, and your function runs: the card shows "Booked for 2." Deny it, and the card shows that the call was refused. The mock says the same either way.
+Run it with `flutter run -d chrome`, or on any device. Send any message, and the app asks you to approve or deny `bookTable`. Approve it, and your function runs: the card shows "Booked for 2." The mock says the same either way.
 
-This needs Flutter 3.44 or later. Before Flutter 3.50, `flutter create` does not add [`material_ui`](https://pub.dev/packages/material_ui), so run `flutter pub add material_ui` too. Our widgets also work in an app that still uses `package:flutter/material.dart`: see [Moving to 4.0.0 and `material_ui`](https://github.com/codenameakshay/ai_sdk_dart/blob/main/docs/material-ui.md).
+- **Your own cards, saved chats, several chats:** see the [guide of `ai_sdk_flutter_ui`](https://github.com/codenameakshay/ai_sdk_dart/blob/main/packages/ai_sdk_flutter_ui/README.md).
+- **An app that still uses `package:flutter/material.dart`** can show these widgets too: see [Moving to 4.0.0 and `material_ui`](https://github.com/codenameakshay/ai_sdk_dart/blob/main/docs/material-ui.md).
 
 ## Ship it without a key in the app
 
 Anyone can read a key out of an app or a web page, so keep it on a server. [`ai_sdk_server`](https://pub.dev/packages/ai_sdk_server) turns a run into a chat backend, and [`ai_sdk_remote`](https://pub.dev/packages/ai_sdk_remote) connects the app to it.
 
-**The server**, in a new `dart create -t console chat_server` with `dart pub add ai_sdk_dart ai_sdk_anthropic ai_sdk_server`:
+**The server:** run `dart create -t console chat_server`, and in that folder `dart pub add ai_sdk_dart ai_sdk_anthropic ai_sdk_server`. Replace `bin/chat_server.dart` with this:
 
 ```dart
 import 'dart:io';
@@ -197,39 +205,67 @@ import 'package:ai_sdk_dart/ai_sdk_dart.dart';
 import 'package:ai_sdk_server/ai_sdk_server.dart';
 import 'package:ai_sdk_server/io.dart';
 
+final env = Platform.environment;
+final claude = AnthropicProvider(apiKey: env['ANTHROPIC_API_KEY']);
+final model = claude('claude-haiku-5-5');
+
 Future<void> main() async {
-  final env = Platform.environment;
-  final claude = AnthropicProvider(apiKey: env['ANTHROPIC_API_KEY']);
   final chat = ChatHandler(
-    secret: env['CHAT_SECRET']!, // from: openssl rand -base64 32
+    secret: env['CHAT_SECRET']!,
     // Check your own user session here, and return the user's id.
     authenticate: (request) =>
         request.headers['authorization'] == 'Bearer demo' ? 'user-1' : null,
+    tools: (userId) => {'bookTable': bookTable},
     run: (turn) => streamText(
-      model: claude('claude-haiku-5-5'),
+      model: model,
       messages: turn.messages,
       tools: turn.tools,
       maxSteps: 5,
       maxOutputTokens: 1000,
       abortSignal: turn.abortSignal,
     ),
+    onError: (error, stackTrace) => stderr.writeln(error),
   );
   final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 8080);
-  server.listen(chat.serve);
+  server.listen((request) async {
+    // Lets a web app from this computer in. Put the address of your site here.
+    final origin = request.headers['origin']?.first ?? '';
+    if (origin.startsWith('http://localhost:')) {
+      request.response.headers
+        ..set('access-control-allow-origin', origin)
+        ..set('access-control-allow-headers',
+            'authorization, content-type, x-vercel-ai-ui-message-stream')
+        ..set('access-control-expose-headers', 'x-vercel-ai-ui-message-stream');
+    }
+    if (request.method == 'OPTIONS') return request.response.close();
+    await chat.serve(request);
+  });
   print('Listening on http://127.0.0.1:8080/chat');
 }
+
+final bookTable = tool(
+  description: 'Book a table at the restaurant.',
+  inputSchema: jsonSchema({
+    'type': 'object',
+    'properties': {'guests': {'type': 'integer'}},
+    'required': ['guests'],
+  }),
+  approvalPolicy: ToolApprovalPolicy.always, // ask the user first
+  execute: (input, _) async => 'Booked for ${input['guests']}.',
+);
 ```
 
 ```sh
 export ANTHROPIC_API_KEY=your-key
-export CHAT_SECRET=$(openssl rand -base64 32)
+export CHAT_SECRET=write-32-or-more-random-characters-here
 dart run
 ```
 
-**The app:** in the [Flutter chat](#build-a-flutter-chat) above, run `flutter pub add ai_sdk_conversation ai_sdk_remote`. Then delete `agent`, `bookTable` and the two `ai_sdk_dart` imports, and replace `chat` and the `body:` of the `Scaffold`:
+In PowerShell, use `$env:` as above. Make up the secret once and keep it: with another one, the server refuses the chats that it signed before. **To try it without a key,** put the `model` of the app in place of `claude` and `model`, and import `package:ai_sdk_dart/test.dart`.
+
+**The app:** in the [Flutter chat](#build-a-flutter-chat) above, run `flutter pub add ai_sdk_remote`. In `lib/main.dart`, delete `agent`, `model`, `bookTable` and the two `ai_sdk_dart` imports. Then put this in place of `chat`. The rest stays as it is:
 
 ```dart
-import 'package:ai_sdk_conversation/ai_sdk_conversation.dart';
 import 'package:ai_sdk_remote/ai_sdk_remote.dart';
 
 final chat = ConversationController(
@@ -237,23 +273,23 @@ final chat = ConversationController(
     transport: RemoteConversationTransport(
       endpoint: Uri.parse('http://127.0.0.1:8080/chat'),
       authHeaders: () => {'Authorization': 'Bearer demo'}, // your user's token
+      body: (chat) => {'id': chat.id},
     ),
-    initial: Conversation(id: 'chat-1', messages: const []),
+    initial: Conversation(id: 'chat-1', messages: const []), // one id per chat
   ),
 );
-
-final body = AiChatScaffold.conversation(conversationController: chat);
 ```
 
-- **In a browser**, the server must also send CORS headers. **On macOS**, the app needs the `com.apple.security.network.client` entitlement. In the Android emulator, your computer is `10.0.2.2`.
-- **Before you deploy**, replace the `demo` token with your own sign-in. The [server guide](https://github.com/codenameakshay/ai_sdk_dart/blob/main/packages/ai_sdk_server/README.md) covers this, CORS, tools with approval, limits, and what the server does not protect.
-- The [example backend](https://github.com/codenameakshay/ai_sdk_dart/tree/main/examples/remote_backend) has all of it, and runs without a key.
+- **On macOS**, the app needs the `com.apple.security.network.client` entitlement. In the Android emulator, use `10.0.2.2`.
+- **Before you deploy**, replace the `demo` token with your own sign-in, and `http://localhost:` with your site. The [server guide](https://github.com/codenameakshay/ai_sdk_dart/blob/main/packages/ai_sdk_server/README.md) covers both, limits, restarts, and what the user sees when something fails.
+- The [example backend](https://github.com/codenameakshay/ai_sdk_dart/tree/main/examples/remote_backend) has more tools, and runs without a key.
 
 ## Tools, approval and agents
 
 A tool is a Dart function with a JSON schema. The SDK decodes the input, runs the function and gives the result to the model, for up to `maxSteps` model calls. The default is 1, so set it when you use tools.
 
-- **Approval:** `approvalPolicy: ToolApprovalPolicy.always` stops the run and asks. `conditional` asks the tool's `needsApproval` for each call.
+- **Approval:** with `approvalPolicy: ToolApprovalPolicy.always`, the run ends at the call. The chat widgets and `ai_sdk_server` then ask the user, and go on with the answer. `conditional` asks the tool's `needsApproval` for each call.
+- **Approval in a program without widgets:** nothing asks for you, so the run ends without a text. When the user sits at the program, ask inside `execute`: it can wait for the answer. When the answer comes later or from somewhere else, keep the policy and [answer it yourself](https://github.com/codenameakshay/ai_sdk_dart/blob/main/packages/ai_sdk_dart/example/approval_cli.dart).
 - **Your data:** `toolWithContext` gives a tool a value, such as the user's id, that the model never sees.
 - **More than one call in a step:** they run one after another. `maxToolConcurrency: 4` runs up to 4 at a time.
 - **Agents:** a `ToolLoopAgent` keeps a model, its `instructions` and its tools together. Call `generate` or `stream` on it, or give it to a `ChatController` as in the chat above.
@@ -281,26 +317,40 @@ print(result.object); // Tokyo
 
 ## Answers as widgets
 
-The model can answer in OpenUI Lang instead of prose. [`open_intelligent_ui`](https://pub.dev/packages/open_intelligent_ui) draws it as Flutter widgets while it arrives: cards, forms, charts, tables, maps. The picture at the top shows such a chat, with answers that we wrote by hand. For a local test in [Build a Flutter chat](#build-a-flutter-chat), run `flutter pub add open_intelligent_ui` and change three places (`model` is a real model):
+The model can answer in OpenUI Lang instead of prose. [`open_intelligent_ui`](https://pub.dev/packages/open_intelligent_ui) draws it as Flutter widgets while it arrives: cards, forms, charts, tables, maps. The picture at the top shows such a chat, with answers that we wrote by hand. To try it in [Build a Flutter chat](#build-a-flutter-chat), run `flutter pub add open_intelligent_ui`, and put this in place of `model` and `agent`. The mock now answers with a program:
 
 ```dart
 import 'package:open_intelligent_ui/chat.dart';
 import 'package:open_intelligent_ui/open_intelligent_ui.dart';
 
+final model = MockLanguageModelV4(
+  response: [
+    mockText(r'''
+root = Col([Title("Where to stay"), nights, chart, Button("Book the hotel")])
+$nights = 2
+nights = Slider($nights, 1, 7, 1, "Nights")
+chart = Chart("bar", rows, "place", ["cost"], "currency", "EUR")
+rows = [{place: "Hostel", cost: 30 * $nights}, {place: "Hotel", cost: 95 * $nights}]
+'''),
+  ],
+);
+
 final agent = ToolLoopAgent(
   model: model,
-  instructions: intelligentUi.systemPrompt(chatPrompt), // 1. teach the language
+  instructions: intelligentUi.systemPrompt(chatPrompt), // teaches the language
+  tools: {'bookTable': bookTable},
+  maxSteps: 5,
 );
-final answers = OpenUiChat(controller: chat, agent: agent); // 2. read it
 
-final body = AiChatScaffold(
-  controller: chat,
-  agent: agent,
-  chatMessageBuilder: answers.buildMessage, // 3. draw it
+final answers = OpenUiChat(
+  controller: ConversationChatController(chat),
+  send: chat.send,
 );
 ```
 
-In production, keep the model on your server and build the instructions with [`ai_sdk_openui`](https://pub.dev/packages/ai_sdk_openui). Images and map tiles load nothing from the network until you allow it. Models like to add photos: they show once you set a photo search and an image loader, and take no space until then. See the [guide](https://github.com/codenameakshay/ai_sdk_dart/blob/main/packages/open_intelligent_ui/README.md), including the web view you can leave out, and the [gallery app](https://github.com/codenameakshay/ai_sdk_dart/tree/main/packages/open_intelligent_ui/example).
+Then add `chatMessageBuilder: answers.buildMessage,` below `conversationController: chat,`. Everything else stays: tools run and ask as before. Drag the slider, and the bars follow without the model. Press the button, and its label goes to the model as the user's next message, together with the values of the page.
+
+In production, keep the model on your server and build the instructions with [`ai_sdk_openui`](https://pub.dev/packages/ai_sdk_openui). Images and map tiles load nothing until you allow it. See the [guide](https://github.com/codenameakshay/ai_sdk_dart/blob/main/packages/open_intelligent_ui/README.md) and the [gallery app](https://github.com/codenameakshay/ai_sdk_dart/tree/main/packages/open_intelligent_ui/example).
 
 ## MCP
 
@@ -329,10 +379,19 @@ For your own provider, start from [`ai_sdk_openai_compatible`](https://pub.dev/p
 
 ## Errors, deadlines and testing
 
-- **Errors:** a request that the provider refuses throws an `AiApiCallError` with its `message` and `statusCode`. A request that still fails after the retries throws an `AiRetryError`.
-- **Deadlines:** `timeout: const TimeoutConfiguration(total: Duration(seconds: 30))`. You can also limit a `step`, the wait for the `firstChunk`, the wait between two pieces (`chunk`), and each `tool`.
+| What happens | What it throws |
+|---|---|
+| The provider refuses the request, such as for a wrong key | `AiApiCallError`, with `message` and `statusCode` |
+| The provider is overloaded, or you reached its rate limit | `AiRetryError`, after two more tries (`maxRetries: 2`) |
+| An answer does not fit your schema | `AiNoObjectGeneratedError`, with the `text`. The SDK does not ask again |
+| A deadline passes | `TimeoutException`, from `dart:async` |
+| You cancel | `AiOperationCancelledError` |
+
+With `streamText`, they come out of `textStream` and of the futures, such as `text`.
+
+- **Deadlines:** `timeout: const TimeoutConfiguration(total: Duration(seconds: 30))` for `generateText`, `streamText` and agents. It can also limit a `step`, the wait for the `firstChunk`, the wait between two pieces (`chunk`), and each `tool`. All other calls, such as `generateObject`, take a plain `timeout: Duration(seconds: 30)`.
 - **Cancellation:** pass a `CancellationToken` as `abortSignal:` and call its `cancel()`. This stops the request too.
-- **Testing:** the mock from the starts above is in `package:ai_sdk_dart/test.dart`, so your tests need no key and no network. It records what it received in `generateCalls` and `streamCalls`. In a widget test of a `ChatController` chat, tap the send button and wait for the answer inside one `tester.runAsync`.
+- **Testing:** the mock from the starts above is in `package:ai_sdk_dart/test.dart`, so your tests need no key and no network. It records what it received in `generateCalls` and `streamCalls`. In a widget test of a chat, tap the send button and wait for the answer inside one `tester.runAsync`.
 
 ## Packages
 
@@ -344,7 +403,7 @@ Besides the providers above:
 | Chat widgets and controllers | [`ai_sdk_flutter_ui`](https://pub.dev/packages/ai_sdk_flutter_ui) |
 | A chat backend in Dart | [`ai_sdk_server`](https://pub.dev/packages/ai_sdk_server) |
 | An app that talks to that backend, or to one made with the JavaScript `ai` package | [`ai_sdk_remote`](https://pub.dev/packages/ai_sdk_remote) |
-| Saving and restoring chats | [`ai_sdk_conversation`](https://pub.dev/packages/ai_sdk_conversation) |
+| Chats as data: save one as JSON and show it again ([how](https://github.com/codenameakshay/ai_sdk_dart/blob/main/packages/ai_sdk_flutter_ui/README.md#save-and-restore-chats)) | [`ai_sdk_conversation`](https://pub.dev/packages/ai_sdk_conversation) |
 | Answers as widgets, everything included | [`open_intelligent_ui`](https://pub.dev/packages/open_intelligent_ui) |
 | The same in parts, for a smaller app | [`_core`](https://pub.dev/packages/open_intelligent_ui_core), [`_chat`](https://pub.dev/packages/open_intelligent_ui_chat), [`_maps`](https://pub.dev/packages/open_intelligent_ui_maps), [`_math`](https://pub.dev/packages/open_intelligent_ui_math), [`_web`](https://pub.dev/packages/open_intelligent_ui_web) |
 | OpenUI Lang without Flutter | [`ai_sdk_openui`](https://pub.dev/packages/ai_sdk_openui) |
@@ -360,11 +419,11 @@ All packages are released together. Keep the ones you use on the same version.
 ## More
 
 - **With a coding assistant:** run `dart run skills@ get --all --agent claude` in your project, or name another assistant, such as `cursor`, `codex` or `copilot`. It installs the rules that `ai_sdk_dart`, `ai_sdk_flutter_ui` and your other packages ship for it.
-- **Coming from another package?** [Moving from google_generative_ai](https://github.com/codenameakshay/ai_sdk_dart/blob/main/docs/guides/moving-from-google-generative-ai.md) shows each call before and after. [Choosing a package](https://github.com/codenameakshay/ai_sdk_dart/blob/main/docs/guides/choosing-a-package.md) compares eight Dart AI packages and says when another one fits better.
+- **Coming from another package?** [Moving from google_generative_ai](https://github.com/codenameakshay/ai_sdk_dart/blob/main/docs/guides/moving-from-google-generative-ai.md) shows each call before and after. [Choosing a package](https://github.com/codenameakshay/ai_sdk_dart/blob/main/docs/guides/choosing-a-package.md) compares eight packages.
 - **Upgrade:** [from 3.x to 4.0.0](https://github.com/codenameakshay/ai_sdk_dart/blob/main/docs/material-ui.md) (about the Flutter packages), [from 2.x to 3.x](https://github.com/codenameakshay/ai_sdk_dart/blob/main/docs/migration/v2-to-v3.md), [from 1.x to 2.0](https://github.com/codenameakshay/ai_sdk_dart/blob/main/docs/migration-2.0.md) (from 1.x, do this one first), and the [releases](https://github.com/codenameakshay/ai_sdk_dart/releases). Each package has its own changelog.
-- **If you know the Vercel AI SDK:** a [feature comparison with v6](https://github.com/codenameakshay/ai_sdk_dart/blob/main/docs/v6-parity-matrix.md) and a [contract comparison with v7](https://github.com/codenameakshay/ai_sdk_dart/blob/main/docs/v3-contract-matrix.md).
+- **If you know the Vercel AI SDK:** comparisons of the [features with v6](https://github.com/codenameakshay/ai_sdk_dart/blob/main/docs/v6-parity-matrix.md) and the [contract with v7](https://github.com/codenameakshay/ai_sdk_dart/blob/main/docs/v3-contract-matrix.md).
 - **Examples that need no key:** the [showcase](https://github.com/codenameakshay/ai_sdk_dart/tree/main/examples/showcase), a trip planner whose answers are maps, sliders and forms, with recorded answers from Claude and Gemini; the [chat backend](https://github.com/codenameakshay/ai_sdk_dart/tree/main/examples/remote_backend); and the [widget gallery](https://github.com/codenameakshay/ai_sdk_dart/tree/main/packages/open_intelligent_ui/example), which draws 45 sample answers as widgets.
-- **Examples that need an OpenAI key:** the [command line tour](https://github.com/codenameakshay/ai_sdk_dart/tree/main/examples/basic) with 15 short demos, a [Flutter chat](https://github.com/codenameakshay/ai_sdk_dart/tree/main/examples/flutter_chat), and an [advanced app](https://github.com/codenameakshay/ai_sdk_dart/tree/main/examples/advanced_app) with images, transcription and web search. Anyone who gets a build of the two Flutter apps can read your key out of it, so keep those builds to yourself.
+- **Examples that need an OpenAI key:** the [command line tour](https://github.com/codenameakshay/ai_sdk_dart/tree/main/examples/basic) with 15 short demos, a [Flutter chat](https://github.com/codenameakshay/ai_sdk_dart/tree/main/examples/flutter_chat), and an [advanced app](https://github.com/codenameakshay/ai_sdk_dart/tree/main/examples/advanced_app) with images, transcription and web search. Keep builds of the two Flutter apps to yourself: your key is in them.
 
 ## Contributing
 

@@ -178,6 +178,9 @@ class _ChatMessageListState extends State<ChatMessageList> {
       widget.controller.addListener(_onChange);
       _seen.clear();
       _messageCount = 0;
+      _sentCount = 0;
+      _pinnedToBottom = true;
+      _goesToEnd = false;
     }
     if (oldWidget.scrollController != widget.scrollController) {
       _replaceScrollController(widget.scrollController);
@@ -352,7 +355,7 @@ class _ChatMessageListState extends State<ChatMessageList> {
         .where((message) => message.role == ModelMessageRole.user)
         .length;
     if (_messageCount case final before?) {
-      if (before == 0 && messages.length > 1) {
+      if (before == 0 && messages.isNotEmpty) {
         _goToEnd(animated: false);
       } else if (sent > _sentCount && !_pinnedToBottom) {
         _goToEnd(animated: true);

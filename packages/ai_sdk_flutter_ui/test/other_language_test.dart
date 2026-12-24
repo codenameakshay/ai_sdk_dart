@@ -17,6 +17,7 @@ final app = MaterialApp(
       sendMessage: 'Nachricht senden',
       approve: 'Erlauben',
       deny: 'Ablehnen',
+      denied: 'Abgelehnt',
     ),
     child: child!,
   ),
@@ -56,6 +57,11 @@ void main() {
     });
     await tester.pumpAndSettle();
     expect(find.text('Erlauben'), findsOneWidget);
-    expect(find.text('Ablehnen'), findsOneWidget);
+    await tester.runAsync(() async {
+      await tester.tap(find.text('Ablehnen'));
+      await Future<void>.delayed(const Duration(milliseconds: 200));
+    });
+    await tester.pumpAndSettle();
+    expect(find.text('Abgelehnt'), findsOneWidget);
   });
 }

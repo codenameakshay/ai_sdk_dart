@@ -5,6 +5,12 @@
   the statuses that you expect, such as 401.
 - **Changed:** when the server did not sign a part of the history, such as after a new secret, the
   user reads "This chat cannot go on. Please start a new one." Which part it is, is only in the log.
+- **Changed: `errorText` is asked for every text that a user can read**, also for a refused request
+  and for an approval that cannot count, so an app can translate them all. What to do: if yours
+  returns a text for every error, it now replaces these too, also that of a `ChatException` which
+  you throw. Return null to keep them.
+- Added `ChatException.code`, such as `sign-in-required` or `unverified-chat`, to tell the cases
+  apart.
 - Added `ChatTurn.headers`, the headers of the request. Like `body`, they are untrusted input.
 - Fixed: an answer to a question from before a restart got "The approval came too late". It now
   reads "This question is no longer open. Ask again."

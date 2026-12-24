@@ -343,7 +343,8 @@ final screen = AiChatScaffold.conversation(
 );
 ```
 
-- **`toolCallBuilder`:** `result` is null while the tool runs, and when it was cut off. The types of
+- **`toolCallBuilder`:** `result` is null while the tool runs, and when it was cut off. A call that the
+  user denied has `isError` too, and a `ToolResultOutputExecutionDenied` as its `output`. The types of
   its `output` come from `package:ai_sdk_dart/ai_sdk_dart.dart`. A map that a tool returns is JSON when it
   comes from a server, and text that holds JSON in a local chat. The builder is not
   called when you draw the rows yourself with `messageBuilder` or `chatMessageBuilder`.
@@ -372,6 +373,7 @@ final app = MaterialApp(
       sendMessage: 'Nachricht senden',
       approve: 'Erlauben',
       deny: 'Ablehnen',
+      denied: 'Abgelehnt',
     ),
     child: child!,
   ),

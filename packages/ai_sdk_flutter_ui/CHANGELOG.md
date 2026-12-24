@@ -11,6 +11,11 @@
   from `material_ui`.
 - **Changed:** the user's message appears in a remote chat at once, and no longer only with the
   answer. What to do: if your app shows its own copy until then, remove it.
+- **Fixed: a question for an approval was lost when the conversation was interrupted.**
+  `interrupt()` of a `LocalConversationBackend` ended a turn that waited for the user, also in the
+  saved chat. Since 3.0.0. This affects you if your app calls `interrupt()`, for example before it
+  changes the chat. You only need to update. The question now stays open, also after `stop()` and
+  after you open the chat again. A new message still takes its place.
 - **Fixed: with a `ChatController`, a tool card stood below its answer and was gone after the next
   message.** It now stands above the answer and stays. `ChatMessage.toolCalls` and `toolResults`
   have the calls of each turn, in memory only.
@@ -23,6 +28,12 @@
   again, and Retry sends the same answer.
 - **Fixed: a conversation that was saved in the middle of an answer waited for ever after a
   restart.** A backend that starts with it, or restores it, has it as a stopped answer.
+- **Fixed: a long saved chat opened at its oldest message, and nothing followed the conversation
+  after that.** It opens at the newest one now, and a message that the user sends always comes into
+  view. A `scrollController` with an `initialScrollOffset` opens where that says.
+- **Changed: a tool call that the user denied no longer looks like an error.** The card has a
+  neutral color and `AiSdkUiStrings.denied`, and shows a reason only when somebody gave one. A
+  `toolCallBuilder` gets a `ToolResultOutputExecutionDenied`.
 - Fixed: a stop or an error no longer loses the finished tools of a step. The next request has every
   call with its result, or says that it is not known whether it ran.
 - Fixed: a new message instead of an answer to an approval no longer sends a call without a result.

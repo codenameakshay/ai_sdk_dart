@@ -281,10 +281,23 @@ The user sees as little as possible, and `onError` gets the full error:
 | The chat has parts that this server did not sign | "This chat cannot go on. Please start a new one." | What is wrong, and why it can be |
 | An approval comes after `approvalLifetime` | "The approval came too late. Ask for it again." in the card | Nothing |
 | An approval comes after a restart, without `claimApproval` | "This question is no longer open. Ask again." in the card | The reason |
+| An approval comes a second time | "This approval was already used. It is not known how the call ended." in the card | Nothing |
 | The server can't be reached | "No connection to the server. Check your internet connection and try again." | – |
 
-- Choose other words than "An error occurred." with `errorText`. The last text comes from the
-  app: `AiSdkUiStrings` changes it.
+**Other words, or another language:** `errorText` is asked for each of these texts except the last
+one, which `AiSdkUiStrings` changes in the app. Return null to keep ours. `ChatException.code` tells
+the cases apart:
+
+```dart
+String? errorText(Object error) => switch (error) {
+  ChatException(code: 'sign-in-required') => 'Bitte melde dich an.',
+  ChatException(code: 'unverified-chat') =>
+    'Dieser Chat kann nicht weitergehen. Bitte beginne einen neuen.',
+  ChatException(code: null, :final message) => message, // your own
+  _ => 'Da ist etwas schiefgegangen.',
+};
+```
+
 - **`onError` gets every refused request**, as a `ChatException` with a `statusCode`. If it
   raises an alarm, leave out what is normal, such as a 401.
 - **Give a `ChatException` for the user a 4xx status**, such as 429 for a full quota. The chat

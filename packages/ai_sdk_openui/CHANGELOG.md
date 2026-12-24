@@ -24,6 +24,8 @@
 - Added `Props.incompleteProps`, the names of the props in which a limit left out a value, and
   `canSet` for `OpenUiSession.field`: with false, the field stores nothing.
 - Fixed: when a program was over two limits, `errors` and `validate` could name only the first one.
+- The error for `ComponentAddition(slots: ...)` with a parent that takes any component, such as
+  `Col`, says that no slot is needed.
 - The description of `@Plural` says that the result contains the number.
 - An undefined `nil` counts as `null`, and no longer as an unknown name.
 - The major version is for the move of the Flutter packages to `material_ui`: there is no breaking

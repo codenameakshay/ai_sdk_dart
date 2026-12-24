@@ -1,8 +1,10 @@
 ## 4.0.0
 
-- No code changes. Released with the other AI SDK Dart packages at 4.0.0. The major version is for
-  the move of the Flutter packages to `material_ui`: there is no breaking API change here, and this
-  package still needs only Dart 3.11.1.
+- Changed: `toString()` of the errors names their cause, or the status of a refused request, on one
+  line for a log. `message` is unchanged. What to do: if you compare the text of an error, read its
+  fields instead.
+- The major version is for the move of the Flutter packages to `material_ui`: there is no breaking
+  API change here, and this package still needs only Dart 3.11.1.
 
 ---
 

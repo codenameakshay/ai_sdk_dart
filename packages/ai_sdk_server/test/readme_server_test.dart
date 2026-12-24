@@ -45,6 +45,7 @@ void main() {
     bool claims = false,
     bool allowsOneQuestion = false,
     bool answersWithPages = false,
+    bool speaksGerman = false,
     String? otherSecret,
   }) async {
     final file = File('${folder.path}/chat_server.dart');
@@ -58,6 +59,13 @@ void main() {
     if (claims) {
       code =
           '${code.replaceFirst('ChatHandler(', 'ChatHandler(claimApproval: claimApproval,')}\n$claimApproval';
+    }
+    if (speaksGerman) {
+      final errorText = samples(
+        'packages/ai_sdk_server/README.md',
+      ).singleWhere((code) => code.contains('String? errorText'));
+      code =
+          '${code.replaceFirst('ChatHandler(', 'ChatHandler(errorText: errorText,')}\n$errorText';
     }
     if (answersWithPages) {
       // As "Answers as widgets" in the README says.
@@ -212,6 +220,27 @@ void main() {
   test('a request without the token is refused', () async {
     await start();
     await expectLater(send(question, token: 'other'), throwsA(anything));
+  });
+
+  test('with errorText of the guide, a user reads German', () async {
+    await start(speaksGerman: true);
+    await expectLater(
+      send(question, token: 'other'),
+      throwsA(
+        isA<RemoteProtocolException>().having(
+          (error) => error.serverText,
+          'serverText',
+          'Bitte melde dich an.',
+        ),
+      ),
+    );
+    final asked = await send(question);
+    await stop();
+    await start(speaksGerman: true);
+    expect(
+      resultOf(await send(approve(asked))),
+      'Da ist etwas schiefgegangen.',
+    );
   });
 
   test('after a restart, a question that waited books nothing', () async {

@@ -11,6 +11,10 @@
   `OpenUiToolCallBuilder`.
 - **Fixed: the values of controls that are bound to state, such as `Input($city)`, did not show with
   the user's message.**
+- Debug builds print the mistakes in the page of a new answer once, such as an unknown component or
+  a name that is not defined. A production app reads `OpenUiChat.sessionOf(id)?.errors`, now as soon
+  as the controller has the answer. Names that are not defined are not in it: they are in
+  `library.parse(text).unresolved`.
 - New direct dependencies: `material_ui`, `ai_sdk_conversation` and `ai_sdk_provider`.
 
 ---

@@ -96,6 +96,9 @@ key.
 - **With a `ConversationController`**, such as for a server, give it
   `controller: ConversationChatController(conversation)` and `send: conversation.send` instead of the agent, and
   `buildMessage` to `AiChatScaffold.conversation`.
+- **A mistake in a page** leaves out the wrong part, and the rest draws. Debug builds print the mistakes of a new
+  answer once. A production app reads `chat.sessionOf(id)?.errors`, and the names that are not defined from
+  `chat.library.parse(text).unresolved`.
 - **What a page may do:** with `policy: ValidationPolicy(allowedActions: {'ToAssistant'})`, the app refuses every
   other action, also one that comes later from a Query or from saved state. It does not stop what is no action: the
   links of `Link` and `Markdown`, the copy button of `Code`, a Query, or a control that sets its `$variable`. The

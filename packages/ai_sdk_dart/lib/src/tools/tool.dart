@@ -239,29 +239,38 @@ class Schema<T> {
 /// A function that the model can call.
 ///
 /// Make one with [tool], [toolWithContext] or [dynamicTool]. The constructor of
-/// this class does not connect [execute] and [needsApproval] to the run, so a
-/// tool that is made with it needs [executeDynamic] and [needsApprovalDynamic].
+/// this class is for a constant tool, or for a tool that wraps another one.
 class Tool<INPUT, OUTPUT> {
-  /// Creates a tool from its parts. Use [tool] instead, unless you wrap another
-  /// tool.
+  /// Creates a tool from its parts.
   ///
-  /// A run calls only [executeDynamic] and [needsApprovalDynamic]. Without
-  /// [executeDynamic], a call gets the error "Tool has no executor.", also when
-  /// [execute] is set.
+  /// To wrap a tool, pass its [executeDynamic] and [needsApprovalDynamic], which
+  /// take any input. When you pass [execute] and [executeDynamic], a run calls
+  /// [executeDynamic]. When you pass [needsApproval] and [needsApprovalDynamic],
+  /// a call needs approval when one of them says so.
+  ///
+  /// Without an [approvalPolicy], it is [ToolApprovalPolicy.conditional] for a
+  /// tool with one of these approval functions, and [ToolApprovalPolicy.never]
+  /// for a tool with none.
   const Tool({
     required this.inputSchema,
     this.description,
     this.execute,
-    this.executeDynamic,
+    UntypedToolExecutor? executeDynamic,
     this.strict,
     this.inputExamples = const [],
     this.needsApproval,
-    this.needsApprovalDynamic,
-    this.approvalPolicy = ToolApprovalPolicy.never,
+    UntypedToolNeedsApproval? needsApprovalDynamic,
+    ToolApprovalPolicy? approvalPolicy,
     this.dynamic = false,
     this.toolContext,
     this.toolContextIsBound = false,
-  });
+  }) : _executeDynamic = executeDynamic,
+       _needsApprovalDynamic = needsApprovalDynamic,
+       approvalPolicy =
+           approvalPolicy ??
+           (needsApproval == null && needsApprovalDynamic == null
+               ? ToolApprovalPolicy.never
+               : ToolApprovalPolicy.conditional);
 
   /// Tells the model what the tool does and when to use it.
   final String? description;
@@ -270,12 +279,22 @@ class Tool<INPUT, OUTPUT> {
   /// and the model reads the error.
   final Schema<INPUT> inputSchema;
 
-  /// The function with its types. A run does not call it: see [executeDynamic].
+  /// The function with its types. A run calls it through [executeDynamic].
   final ToolExecutor<INPUT, OUTPUT>? execute;
 
-  /// The function that a run calls. Null when the tool has no code, for example
-  /// because the app runs it.
-  final UntypedToolExecutor? executeDynamic;
+  final UntypedToolExecutor? _executeDynamic;
+
+  /// The function that a run calls: the one that was given, or else [execute].
+  /// Null when the tool has no code, for example because the app runs it.
+  UntypedToolExecutor? get executeDynamic {
+    // Only here is INPUT known. Seen as a Tool<dynamic, dynamic>, a tool cannot
+    // give out its typed functions.
+    final execute = this.execute;
+    return _executeDynamic ??
+        (execute == null
+            ? null
+            : (input, options) => execute(input as INPUT, options));
+  }
 
   /// Asks the provider to follow [inputSchema] exactly. Null leaves it to the
   /// provider. Not every provider has this.
@@ -284,13 +303,26 @@ class Tool<INPUT, OUTPUT> {
   /// Example inputs for the model. See [ToolInputExample].
   final List<ToolInputExample> inputExamples;
 
-  /// The approval function with its types. A run does not call it: see
+  /// The approval function with its types. A run calls it through
   /// [needsApprovalDynamic].
   final ToolNeedsApproval<INPUT>? needsApproval;
 
+  final UntypedToolNeedsApproval? _needsApprovalDynamic;
+
   /// The approval function that a run calls, when the policy is
   /// [ToolApprovalPolicy.conditional].
-  final UntypedToolNeedsApproval? needsApprovalDynamic;
+  ///
+  /// For a tool that has two, it returns true when one of them does.
+  UntypedToolNeedsApproval? get needsApprovalDynamic {
+    final typed = needsApproval;
+    final untyped = _needsApprovalDynamic;
+    if (typed == null) return untyped;
+    if (untyped == null) {
+      return (input, options) => typed(input as INPUT, options);
+    }
+    return (input, options) async =>
+        await untyped(input, options) || await typed(input as INPUT, options);
+  }
 
   /// When to ask the user before this tool runs. An `approvalPolicy` or
   /// `approvalPolicyFor` of the run wins over it.
@@ -353,20 +385,10 @@ Tool<INPUT, OUTPUT> tool<INPUT, OUTPUT>({
     inputSchema: inputSchema,
     description: description,
     execute: execute,
-    executeDynamic: execute == null
-        ? null
-        : (input, options) => execute(input as INPUT, options),
     strict: strict,
     inputExamples: inputExamples,
     needsApproval: needsApproval,
-    needsApprovalDynamic: needsApproval == null
-        ? null
-        : (input, options) => needsApproval(input as INPUT, options),
-    approvalPolicy:
-        approvalPolicy ??
-        (needsApproval == null
-            ? ToolApprovalPolicy.never
-            : ToolApprovalPolicy.conditional),
+    approvalPolicy: approvalPolicy,
     toolContext: toolContext,
     toolContextIsBound: toolContextIsBound || toolContext != null,
   );
@@ -443,16 +465,10 @@ Tool<Object?, OUTPUT> dynamicTool<OUTPUT>({
     ),
     description: description,
     execute: execute,
-    executeDynamic: execute,
     strict: strict,
     inputExamples: inputExamples,
     needsApproval: needsApproval,
-    needsApprovalDynamic: needsApproval,
-    approvalPolicy:
-        approvalPolicy ??
-        (needsApproval == null
-            ? ToolApprovalPolicy.never
-            : ToolApprovalPolicy.conditional),
+    approvalPolicy: approvalPolicy,
     dynamic: true,
   );
 }

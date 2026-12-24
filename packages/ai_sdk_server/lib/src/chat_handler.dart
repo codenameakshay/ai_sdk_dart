@@ -116,6 +116,10 @@ class ChatHandler {
   final String? Function(Object error)? errorText;
 
   /// Receives every error in full, with whatever private data it holds.
+  ///
+  /// A refused request arrives here as a [ChatException], also one that only
+  /// lacked a sign-in. Its `toString` has the reason, which can say more than
+  /// the client reads. Without this callback, nothing is logged.
   final void Function(Object error, StackTrace stackTrace)? onError;
 
   /// Returns metadata to add to the answer, or null. It is called for each
@@ -214,7 +218,8 @@ class ChatHandler {
           ),
         ).stream,
       );
-    } on ChatException catch (error) {
+    } on ChatException catch (error, stackTrace) {
+      _report(error, stackTrace);
       return _refusal(error);
     } catch (error, stackTrace) {
       _report(error, stackTrace);

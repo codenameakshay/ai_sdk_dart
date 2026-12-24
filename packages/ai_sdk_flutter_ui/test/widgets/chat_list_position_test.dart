@@ -315,4 +315,47 @@ void main() {
     expect(find.byKey(const ValueKey('scroll-to-bottom')), findsNothing);
     await tester.pumpWidget(const SizedBox());
   });
+
+  testWidgets('opening the keyboard keeps the newest message visible when at '
+      'the end, and does not pull a reader down', (tester) async {
+    final controller = chatWith(_messages(40));
+    Widget withKeyboard(double inset) => MaterialApp(
+      home: MediaQuery(
+        data: MediaQueryData(
+          size: const Size(400, 600),
+          viewInsets: EdgeInsets.only(bottom: inset),
+        ),
+        child: Scaffold(
+          body: ChatMessageList(
+            controller: controller,
+            scrollController: scroll,
+            messageBuilder: (_, message, _) =>
+                SizedBox(height: 60, child: Text(message.text)),
+          ),
+        ),
+      ),
+    );
+
+    await tester.pumpWidget(withKeyboard(0));
+    await tester.pumpAndSettle();
+    expectAtEnd(tester, 'message 39');
+
+    // Keyboard opens while pinned to the bottom.
+    await tester.pumpWidget(withKeyboard(250));
+    await tester.pumpAndSettle();
+    expectAtEnd(tester, 'message 39');
+
+    // Keyboard closes, user scrolls up to read earlier messages.
+    await tester.pumpWidget(withKeyboard(0));
+    await tester.pumpAndSettle();
+    await tester.drag(find.byType(ChatMessageList), const Offset(0, 400));
+    await tester.pumpAndSettle();
+    final offset = scroll.offset;
+    expect(scroll.position.extentAfter, greaterThan(200));
+
+    // Keyboard opens while reading back: reader stays put.
+    await tester.pumpWidget(withKeyboard(250));
+    await tester.pumpAndSettle();
+    expect(scroll.offset, offset);
+  });
 }

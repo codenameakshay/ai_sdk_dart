@@ -138,6 +138,7 @@ class _ChatMessageListState extends State<ChatMessageList> {
   late bool _ownsScrollController;
   bool _pinnedToBottom = true;
   bool _scrollScheduled = false;
+  bool _hasSyncedInitialPosition = false;
 
   /// While the list is on its way to the end, where it does not count as
   /// scrolled up.
@@ -196,8 +197,10 @@ class _ChatMessageListState extends State<ChatMessageList> {
   }) {
     _ownsScrollController = externalController == null;
     _scrollController = externalController ?? ScrollController();
+    _hasSyncedInitialPosition = false;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
+      _hasSyncedInitialPosition = true;
       // Another offset is one that the app chose, or that a PageStorage kept.
       if (opens &&
           (_messageCount ?? 0) > 0 &&
@@ -255,6 +258,19 @@ class _ChatMessageListState extends State<ChatMessageList> {
       _pinnedToBottom |= ScrollBottomPolicy.isNearBottom(metrics);
     }
     if (notification is ScrollEndNotification) _resume();
+    return false;
+  }
+
+  bool _handleScrollMetricsNotification(
+    ScrollMetricsNotification notification,
+  ) {
+    if (notification.depth != 0 || !_hasSyncedInitialPosition || _goesToEnd) {
+      return false;
+    }
+    if (_pinnedToBottom &&
+        ScrollBottomPolicy.distanceFromBottom(notification.metrics) > 0.5) {
+      _scheduleScrollToBottom();
+    }
     return false;
   }
 
@@ -437,41 +453,44 @@ class _ChatMessageListState extends State<ChatMessageList> {
           onPointerDown: _pointerDown,
           onPointerUp: _pointerUp,
           onPointerCancel: _pointerUp,
-          child: NotificationListener<ScrollNotification>(
-            onNotification: _handleScrollNotification,
-            child: ListView.builder(
-              controller: _scrollController,
-              padding: widget.padding,
-              itemCount: itemCount,
-              itemBuilder: (context, index) {
-                if (pendingActive && index == messages.length) {
-                  return _buildPendingRow(context, streaming);
-                }
-                final message = messages[index];
-                final isNew = !_seen.contains(message);
-                final row = entries == null
-                    ? _buildRow(context, messages, index, shown)
-                    : widget.chatMessageBuilder!(
-                        context,
-                        entries[index],
-                        entries[index].status ==
-                            ConversationMessageStatus.streaming,
-                      );
-                if (entries != null) {
-                  return KeyedSubtree(
-                    key: ValueKey(entries[index].id),
-                    child: AiEntrance(
-                      duration: isNew ? AiMotion.entrance : Duration.zero,
-                      child: row,
-                    ),
+          child: NotificationListener<ScrollMetricsNotification>(
+            onNotification: _handleScrollMetricsNotification,
+            child: NotificationListener<ScrollNotification>(
+              onNotification: _handleScrollNotification,
+              child: ListView.builder(
+                controller: _scrollController,
+                padding: widget.padding,
+                itemCount: itemCount,
+                itemBuilder: (context, index) {
+                  if (pendingActive && index == messages.length) {
+                    return _buildPendingRow(context, streaming);
+                  }
+                  final message = messages[index];
+                  final isNew = !_seen.contains(message);
+                  final row = entries == null
+                      ? _buildRow(context, messages, index, shown)
+                      : widget.chatMessageBuilder!(
+                          context,
+                          entries[index],
+                          entries[index].status ==
+                              ConversationMessageStatus.streaming,
+                        );
+                  if (entries != null) {
+                    return KeyedSubtree(
+                      key: ValueKey(entries[index].id),
+                      child: AiEntrance(
+                        duration: isNew ? AiMotion.entrance : Duration.zero,
+                        child: row,
+                      ),
+                    );
+                  }
+                  // Always in the same widget, or a card would lose its state.
+                  return AiEntrance(
+                    duration: isNew ? AiMotion.entrance : Duration.zero,
+                    child: row,
                   );
-                }
-                // Always in the same widget, or a card would lose its state.
-                return AiEntrance(
-                  duration: isNew ? AiMotion.entrance : Duration.zero,
-                  child: row,
-                );
-              },
+                },
+              ),
             ),
           ),
         );

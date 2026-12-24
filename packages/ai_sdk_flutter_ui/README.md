@@ -197,11 +197,18 @@ final controller = ObjectStreamController<Map<String, dynamic>>(
   schema: schema,
 );
 
+controller.addListener(() => print(controller.value)); // grows as it streams
 await controller.submit('Give me a book title as JSON.');
-print(controller.value); // partial object, updated as it streams
 
+// When the screen goes away:
 controller.dispose();
 ```
+
+The future of `submit` completes when the answer starts, not when it is complete. Show `value` with a
+`ListenableBuilder` or an `ObjectStreamView`, or pass `onFinish` to get the last value.
+
+The type can also be a class of your own. Then `fromJson` of the schema makes it, and a part of the
+answer that it cannot convert yet is left out.
 
 `submit` throws a `StateError` if `model`/`schema` were not provided.
 

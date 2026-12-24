@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import 'material_host.dart';
 import 'message_media.dart';
 import 'reasoning_view.dart';
+import 'scaffold_transcript.dart';
 import 'source_citations.dart';
 import 'tool_approval_card.dart';
 import 'tool_call_card.dart';
@@ -102,7 +103,11 @@ class AssistantMessageView extends StatelessWidget {
           case LanguageModelV4ReasoningPart(:final text):
             children.add(ReasoningView(text: text));
           case LanguageModelV4ToolCallPart():
-            children.add(ToolCallCard(call: part, result: _resultFor(part)));
+            final result = _resultFor(part);
+            children.add(
+              ToolCallBuilderScope.of(context)?.call(context, part, result) ??
+                  ToolCallCard(call: part, result: result),
+            );
           case LanguageModelV4ToolApprovalRequestPart():
             children.add(_approval(part));
           case LanguageModelV4ImagePart():

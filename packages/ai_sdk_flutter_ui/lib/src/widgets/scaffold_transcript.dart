@@ -1,10 +1,13 @@
 import 'package:flutter/widgets.dart';
 
+import 'chat_message_list.dart' show ChatToolCallBuilder;
+
 /// Around the message list of an `AiChatScaffold`.
 ///
-/// The scaffold shows the open questions below its list, so the list leaves out
-/// the calls that wait for an answer. A list that an app uses by itself keeps
-/// them.
+/// The list then shows the tool calls that a `ChatController` knows, except for
+/// those that wait for an answer: the scaffold shows the open questions below
+/// it. A list that an app uses by itself stays as it is, because the app can
+/// show both on its own.
 class ScaffoldTranscript extends InheritedWidget {
   const ScaffoldTranscript({super.key, required super.child});
 
@@ -13,4 +16,23 @@ class ScaffoldTranscript extends InheritedWidget {
 
   @override
   bool updateShouldNotify(ScaffoldTranscript oldWidget) => false;
+}
+
+/// Gives [builder] to the tool cards of an `AssistantMessageView` below.
+class ToolCallBuilderScope extends InheritedWidget {
+  const ToolCallBuilderScope({
+    super.key,
+    required this.builder,
+    required super.child,
+  });
+
+  final ChatToolCallBuilder? builder;
+
+  static ChatToolCallBuilder? of(BuildContext context) => context
+      .dependOnInheritedWidgetOfExactType<ToolCallBuilderScope>()
+      ?.builder;
+
+  @override
+  bool updateShouldNotify(ToolCallBuilderScope oldWidget) =>
+      builder != oldWidget.builder;
 }

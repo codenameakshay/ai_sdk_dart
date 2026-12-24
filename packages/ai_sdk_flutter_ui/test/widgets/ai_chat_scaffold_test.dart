@@ -800,7 +800,7 @@ void main() {
     );
 
     testWidgets(
-      'renders trailing tool and source metadata without keeping stale prior-turn content',
+      'keeps the tool card of an earlier turn, and only the sources of the last one',
       (tester) async {
         final controller = ChatController();
         addTearDown(controller.dispose);
@@ -848,8 +848,8 @@ void main() {
         await pumpTesterUntil(tester, () => agent.invocations.length == 2);
         await tester.pump();
 
-        expect(find.text('lookupWeather'), findsNothing);
-        expect(find.text('sunny'), findsNothing);
+        expect(find.text('lookupWeather'), findsOneWidget);
+        expect(find.text('sunny'), findsOneWidget);
         expect(find.text('Weather source'), findsNothing);
 
         agent.invocations.last.emitText('Second answer');
@@ -860,8 +860,8 @@ void main() {
         );
         await tester.pump();
 
-        expect(find.text('lookupWeather'), findsNothing);
-        expect(find.text('sunny'), findsNothing);
+        expect(find.text('lookupWeather'), findsOneWidget);
+        expect(find.text('sunny'), findsOneWidget);
         expect(find.text('Weather source'), findsNothing);
       },
     );

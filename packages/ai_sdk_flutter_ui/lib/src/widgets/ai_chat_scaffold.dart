@@ -73,6 +73,7 @@ class AiChatScaffold extends StatefulWidget {
     required this.agent,
     this.messageBuilder,
     this.chatMessageBuilder,
+    this.toolCallBuilder,
     this.errorBuilder,
     this.approvalBuilder,
     this.statusBuilder,
@@ -92,6 +93,7 @@ class AiChatScaffold extends StatefulWidget {
     required this.conversationController,
     this.messageBuilder,
     this.chatMessageBuilder,
+    this.toolCallBuilder,
     this.errorBuilder,
     this.approvalBuilder,
     this.statusBuilder,
@@ -122,6 +124,14 @@ class AiChatScaffold extends StatefulWidget {
   /// Optional row builder that receives each row's [ChatMessage], forwarded
   /// to [ChatMessageList]. Takes precedence over [messageBuilder].
   final ChatMessageEntryBuilder? chatMessageBuilder;
+
+  /// Optional builder for the cards of tool calls, forwarded to
+  /// [ChatMessageList]. Return null for the default card.
+  ///
+  /// It is not called when [messageBuilder] or [chatMessageBuilder] is set,
+  /// because those draw whole rows. A question for an approval has its own
+  /// [approvalBuilder].
+  final ChatToolCallBuilder? toolCallBuilder;
 
   /// Optional override for the inline error state.
   final ChatScaffoldErrorBuilder? errorBuilder;
@@ -201,6 +211,7 @@ class _AiChatScaffoldState extends State<AiChatScaffold> {
                   controller: _controller,
                   messageBuilder: widget.messageBuilder,
                   chatMessageBuilder: widget.chatMessageBuilder,
+                  toolCallBuilder: widget.toolCallBuilder,
                   padding: widget.listPadding,
                   scrollController: _scrollController,
                   emptyState: widget.emptyState,
@@ -389,9 +400,10 @@ class _AiChatScaffoldState extends State<AiChatScaffold> {
     final hasInlineSources = parts.any(
       (part) => part is LanguageModelV4SourcePart,
     );
-    final hasInlineToolCalls = parts.any(
-      (part) => part is LanguageModelV4ToolCallPart,
-    );
+    // Only a controller of the app can have calls that are in no message.
+    final hasInlineToolCalls =
+        parts.any((part) => part is LanguageModelV4ToolCallPart) ||
+        _controller.chatMessages.any((entry) => entry.toolCalls.isNotEmpty);
 
     final metadataParts = <LanguageModelV4ContentPart>[
       if (!hasInlineToolCalls) ..._controller.lastToolCalls,
@@ -399,12 +411,15 @@ class _AiChatScaffoldState extends State<AiChatScaffold> {
     ];
     if (metadataParts.isEmpty) return null;
 
-    return AssistantMessageView(
-      message: ModelMessage.parts(
-        role: ModelMessageRole.assistant,
-        parts: metadataParts,
+    return ToolCallBuilderScope(
+      builder: widget.toolCallBuilder,
+      child: AssistantMessageView(
+        message: ModelMessage.parts(
+          role: ModelMessageRole.assistant,
+          parts: metadataParts,
+        ),
+        toolResults: _controller.lastToolResults,
       ),
-      toolResults: _controller.lastToolResults,
     );
   }
 

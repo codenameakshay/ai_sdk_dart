@@ -209,6 +209,12 @@ class ConversationController {
   bool _disposed = false;
   int _restoreGeneration = 0;
   int _restoreOperations = 0;
+  int _restoreCount = 0;
+
+  /// How often [restore] has replaced the [conversation]. A widget that keeps
+  /// something for a message id can forget it when this changes: a stored
+  /// conversation can have the same ids.
+  int get restoreCount => _restoreCount;
 
   /// The latest conversation. Store `ConversationCodec.encode` of it to
   /// [restore] it later.
@@ -267,6 +273,8 @@ class ConversationController {
     _restoreOperations++;
     try {
       await backend.restore(encoded);
+      _restoreCount++;
+      if (!_disposed) _listeners.add(null);
     } finally {
       _restoreOperations--;
     }

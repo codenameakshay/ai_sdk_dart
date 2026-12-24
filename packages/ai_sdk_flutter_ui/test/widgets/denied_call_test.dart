@@ -429,9 +429,20 @@ void main() {
       ],
     );
     addTearDown(chat.dispose);
-    await show(tester, ChatMessageList(controller: chat));
+    final outputs = <LanguageModelV4ToolResultOutput?>[];
+    await show(
+      tester,
+      ChatMessageList(
+        controller: chat,
+        toolCallBuilder: (_, _, result) {
+          outputs.add(result?.output);
+          return null;
+        },
+      ),
+    );
     expect(find.text('Abgelehnt'), findsOneWidget);
     expect(find.text('Error'), findsNothing);
+    expect(outputs, everyElement(isA<ToolResultOutputExecutionDenied>()));
   });
 }
 

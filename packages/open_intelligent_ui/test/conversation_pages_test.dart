@@ -52,10 +52,11 @@ Future<ConversationChatController> _pump(
   WidgetTester tester,
   Conversation initial, {
   List<LanguageModelV4ContentPart> response = const [],
+  bool savesFail = false,
 }) async {
   final controller = ConversationChatController(
     ConversationController(
-      LocalConversationBackend(
+      (savesFail ? _NoSaves.new : LocalConversationBackend.new)(
         agent: ToolLoopAgent(
           model: MockLanguageModelV4(response: response),
           tools: {
@@ -102,22 +103,33 @@ Future<void> _until(WidgetTester tester, bool Function() done) async {
   expect(done(), isTrue);
 }
 
+class _NoSaves extends LocalConversationBackend {
+  _NoSaves({required super.agent, required super.initial});
+
+  @override
+  Future<void> updateMessage(ConversationMessage message) async =>
+      throw StateError('The disk is full.');
+}
+
 void main() {
-  testWidgets('another chat with the same message ids starts from its own '
-      'state', (tester) async {
-    final controller = await _pump(
-      tester,
-      _chat('chat-1', _answer('message-2')),
-    );
-    await tester.runAsync(
-      () => controller.conversationController.restore(
-        ConversationCodec.encode(_chat('chat-2', _answer('message-2'))),
-      ),
-    );
-    await tester.pumpAndSettle();
-    expect(find.text('Hi Bob'), findsNothing);
-    expect(find.text('Hi Ana'), findsOneWidget);
-  });
+  for (final id in ['chat-2', 'chat-1']) {
+    testWidgets('a restored $id with the same message ids starts from its own '
+        'state', (tester) async {
+      final controller = await _pump(
+        tester,
+        _chat('chat-1', _answer('message-2')),
+      );
+      await tester.runAsync(
+        () => controller.conversationController.restore(
+          ConversationCodec.encode(_chat(id, _answer('message-2'))),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(controller.conversationController.restoreCount, 1);
+      expect(find.text('Hi Bob'), findsNothing);
+      expect(find.text('Hi Ana'), findsOneWidget);
+    });
+  }
 
   testWidgets('a retried answer does not start from the state of the failed '
       'one', (tester) async {
@@ -135,35 +147,48 @@ void main() {
     expect(find.text('Hi Ana'), findsOneWidget);
   });
 
-  testWidgets('a page keeps its state when the answer goes on after an '
-      'approval', (tester) async {
-    final controller = await _pump(
+  for (final savesFail in [false, true]) {
+    testWidgets('a page keeps its state when the answer goes on after an '
+        'approval${savesFail ? ', also when it was not saved' : ''}', (
       tester,
-      _chat(
-        'chat',
-        _answer(
-          'message-2',
-          status: ConversationMessageStatus.pendingApproval,
-          approval: ApprovalStatus.pending,
+    ) async {
+      final controller = await _pump(
+        tester,
+        _chat(
+          'chat',
+          _answer(
+            'message-2',
+            status: ConversationMessageStatus.pendingApproval,
+            approval: ApprovalStatus.pending,
+          ),
         ),
-      ),
-      response: [mockText('\nnote = Text("Done")')],
-    );
-    // The saved question has no fingerprint, so the chat asks once more.
-    for (var i = 0; i < 2; i++) {
-      await _until(tester, () => controller.pendingApprovalRequests.isNotEmpty);
-      await tester.runAsync(
-        () async => controller.addToolApprovalResponse(
-          approvalId: controller.pendingApprovalRequests.single.approvalId,
-          approved: true,
-        ),
+        response: [mockText('\nnote = Text("Done")')],
+        savesFail: savesFail,
       );
-    }
-    await _until(tester, () => controller.status == ChatStatus.ready);
-    await tester.pumpAndSettle();
-    expect(controller.chatMessages.last.message.text, contains('Done'));
-    expect(find.text('Hi Bob'), findsOneWidget);
-  });
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 20)),
+      );
+      await tester.pump();
+      expect(controller.error, savesFail ? isNotNull : isNull);
+      // The saved question has no fingerprint, so the chat asks once more.
+      for (var i = 0; i < 2; i++) {
+        await _until(
+          tester,
+          () => controller.pendingApprovalRequests.isNotEmpty,
+        );
+        await tester.runAsync(
+          () async => controller.addToolApprovalResponse(
+            approvalId: controller.pendingApprovalRequests.single.approvalId,
+            approved: true,
+          ),
+        );
+      }
+      await _until(tester, () => controller.status == ChatStatus.ready);
+      await tester.pumpAndSettle();
+      expect(controller.chatMessages.last.message.text, contains('Done'));
+      expect(find.text('Hi Bob'), findsOneWidget);
+    });
+  }
 
   test('the calls of a message that is not in the chat have no result', () {
     final controller = ChatController();
@@ -185,5 +210,51 @@ void main() {
       ),
     );
     expect(calls.single.result, isNull);
+  });
+
+  test('a call takes no result or approval from elsewhere', () {
+    const call = LanguageModelV4ToolCallPart(
+      toolCallId: 'c1-a',
+      toolName: 'book',
+      input: {},
+    );
+    final asked = ModelMessage.parts(
+      role: ModelMessageRole.assistant,
+      parts: const [call],
+    );
+    final plain = ChatController(
+      initialMessages: [
+        const ModelMessage(role: ModelMessageRole.user, content: 'One'),
+        asked,
+        const ModelMessage(role: ModelMessageRole.user, content: 'Two'),
+        ModelMessage.parts(
+          role: ModelMessageRole.tool,
+          parts: const [
+            LanguageModelV4ToolResultPart(
+              toolCallId: 'c1-a',
+              toolName: 'book',
+              output: ToolResultOutputText('of the second turn'),
+            ),
+          ],
+        ),
+      ],
+    );
+    addTearDown(plain.dispose);
+    expect(toolCallsOf(plain, plain.chatMessages[1]).single.result, isNull);
+
+    final conversation = ConversationChatController(
+      ConversationController(
+        LocalConversationBackend(
+          agent: ToolLoopAgent(model: MockLanguageModelV4()),
+          initial: _chat(
+            'chat',
+            _answer('a', approval: ApprovalStatus.rejected),
+          ),
+        ),
+      ),
+    );
+    addTearDown(conversation.dispose);
+    final other = ChatMessage(id: 'elsewhere', message: asked);
+    expect(toolCallsOf(conversation, other).single.approvalId, isNull);
   });
 }

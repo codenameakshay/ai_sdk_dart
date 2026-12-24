@@ -35,7 +35,7 @@
   pixels of the end it went on following, also during the user's own drag. Now any scroll up stops
   it, by finger, wheel, trackpad or keyboard, and nothing moves the list while a finger is on it. It
   follows again when the user is back at the end or sends a message.
-- **Fixed: a keyboard or a panel that opened covered the newest message** of a reader at the end.
+- **Fixed: a keyboard, a panel or a rotation hid the newest message** from a reader at the end.
 - **Fixed: a second tap on an approval could end the turn with an error**, while another question
   still waited. The first answer counts.
 - **Fixed: `AiChatScaffold` offered Retry although a tool may have run**, when a
@@ -82,6 +82,7 @@
 - Added: `RemoteConversationBackend` saves edits made with `updateMessage`.
 - A `LocalConversationBackend` publishes the result of a tool as soon as the tool ends, and no longer
   only after the whole step.
+- Added `ConversationController.restoreCount`, for a widget that keeps something for each message.
 - Added `ToolApprovalCard.inputBuilder`, which draws the input of the tool instead of its JSON.
 - Docs: every public member has an API comment. A `RemoteConversationBackend` disposes its
   transport, so make one for each backend.

@@ -91,6 +91,7 @@ List<OpenUiToolCall> toolCallsOf(
       ? [message.message]
       : controller.messages.skip(index);
   for (final (i, entry) in messages.indexed) {
+    if (i > 0 && entry.role == ModelMessageRole.user) break;
     final parts = entry.parts ?? const <LanguageModelV4ContentPart>[];
     if (i > 0) {
       for (final part in parts.whereType<LanguageModelV4ToolCallPart>()) {
@@ -104,7 +105,7 @@ List<OpenUiToolCall> toolCallsOf(
     );
   }
   return _answered(calls, results, {
-    if (controller is ConversationChatController)
+    if (controller is ConversationChatController && index >= 0)
       for (final entry
           in controller.conversationController.conversation.messages)
         for (final part in entry.parts)

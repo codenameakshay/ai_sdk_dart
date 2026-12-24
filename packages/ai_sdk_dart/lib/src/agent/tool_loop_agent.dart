@@ -54,7 +54,11 @@ class ToolApprovalReplay {
       final requests = message.content
           .whereType<LanguageModelV4ToolApprovalRequestPart>()
           .toList();
-      final later = responseMessages.skip(index + 1).expand((m) => m.content);
+      // Only the results of this step: a later one can have the same ids.
+      final later = responseMessages
+          .skip(index + 1)
+          .takeWhile((m) => m.role == LanguageModelV4Role.tool)
+          .expand((m) => m.content);
       // Some providers give several calls of one step the same id, so requests
       // and results are matched by their number.
       final seen = <(String, String), int>{};
@@ -65,7 +69,9 @@ class ToolApprovalReplay {
             .length;
         final calls = message.content
             .whereType<LanguageModelV4ToolCallPart>()
-            .where((c) => (c.toolCallId, c.toolName) == key)
+            .where(
+              (c) => !c.providerExecuted && (c.toolCallId, c.toolName) == key,
+            )
             .length;
         final results = later
             .whereType<LanguageModelV4ToolResultPart>()

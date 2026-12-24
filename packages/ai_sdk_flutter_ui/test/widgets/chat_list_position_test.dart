@@ -392,6 +392,39 @@ void main() {
     setOpen(() => open = true);
     await tester.pumpAndSettle();
     expect(scroll.offset, offset);
+    // Reading on in the card does not jump to its end.
+    await tester.drag(find.byType(ChatMessageList), const Offset(0, -100));
+    await tester.pumpAndSettle();
+    expect(scroll.position.extentAfter, greaterThan(1500));
+  });
+
+  testWidgets('a rotation keeps the newest message in view', (tester) async {
+    final controller = chatWith([
+      for (final message in _messages(40))
+        ModelMessage(
+          role: message.role,
+          content: '${message.content} ${'wrapping words ' * 18}',
+        ),
+    ]);
+    Widget page(Size size) => MaterialApp(
+      home: Scaffold(
+        body: SizedBox.fromSize(
+          size: size,
+          child: ChatMessageList(
+            controller: controller,
+            scrollController: scroll,
+          ),
+        ),
+      ),
+    );
+    tester.view.physicalSize = const Size(1000, 1000);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    for (final size in const [Size(800, 400), Size(400, 800), Size(800, 400)]) {
+      await tester.pumpWidget(page(size));
+      await tester.pumpAndSettle();
+      expect(scroll.position.extentAfter, lessThanOrEqualTo(1));
+    }
   });
 
   testWidgets('switching from a scrolled-up chat to a single-message chat '

@@ -264,15 +264,26 @@ class _ChatMessageListState extends State<ChatMessageList> {
     return false;
   }
 
-  /// Keeps the end in view when a keyboard or a panel takes room from the list.
-  /// Not when the content grows: a card that the user opens must stay in view.
+  /// Keeps the end in view when a keyboard, a panel or a rotation changes the
+  /// height of the list. Not when a card at the end grows: the user, who opened
+  /// it, reads on from there.
   bool _handleScrollMetricsNotification(
     ScrollMetricsNotification notification,
   ) {
     if (notification.depth != 0) return false;
     final before = _viewport;
     final now = _viewport = notification.metrics.viewportDimension;
-    if (before != null && now < before) _resume();
+    if (before == null) return false;
+    if (now != before) {
+      _resume();
+    } else if (_pinnedToBottom &&
+        !_goesToEnd &&
+        !_scrollScheduled &&
+        _animations == 0 &&
+        !widget.controller.isLoading &&
+        ScrollBottomPolicy.distanceFromBottom(_scrollController.position) > 1) {
+      _pinnedToBottom = false;
+    }
     return false;
   }
 

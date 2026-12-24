@@ -186,4 +186,61 @@ void main() {
       expect(combined.requests, isEmpty);
     },
   );
+
+  group('ToolApprovalReplay.fromResponse', () {
+    LanguageModelV4ToolCallPart call({bool hosted = false}) =>
+        LanguageModelV4ToolCallPart(
+          toolCallId: 'call_0',
+          toolName: 'pay',
+          input: const {'amount': 10},
+          providerExecuted: hosted,
+        );
+    const result = LanguageModelV4ToolResultPart(
+      toolCallId: 'call_0',
+      toolName: 'pay',
+      output: ToolResultOutputText('ok'),
+    );
+    final request = LanguageModelV4ToolApprovalRequestPart(
+      approvalId: 'ask',
+      toolCall: call(),
+    );
+    LanguageModelV4Message assistant(List<LanguageModelV4ContentPart> parts) =>
+        LanguageModelV4Message(
+          role: LanguageModelV4Role.assistant,
+          content: parts,
+        );
+    const tool = LanguageModelV4Message(
+      role: LanguageModelV4Role.tool,
+      content: [result],
+    );
+
+    test('does not ask again beside a call of the provider with that id', () {
+      final messages = [
+        assistant([call(hosted: true), result, call(), request]),
+      ];
+      expect(ToolApprovalReplay.fromResponse(messages).requests, [request]);
+      expect(
+        ToolApprovalReplay.fromResponse([...messages, tool]).requests,
+        isEmpty,
+      );
+    });
+
+    test('keeps a question when a later step has a result with that id', () {
+      for (final later in [
+        [
+          assistant([call(hosted: true), result]),
+        ],
+        [
+          assistant([call()]),
+          tool,
+        ],
+      ]) {
+        final replay = ToolApprovalReplay.fromResponse([
+          assistant([call(), request]),
+          ...later,
+        ]);
+        expect(replay.requests, [request]);
+      }
+    });
+  });
 }

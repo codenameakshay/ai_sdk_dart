@@ -9,13 +9,15 @@ void main() {
     middleware: extractReasoningMiddleware(),
   );
 
+  // A streamed text block without text gives an empty part, as it always did.
   List<String> shape(List<LanguageModelV4ContentPart> content) => [
     for (final part in content)
-      switch (part) {
-        LanguageModelV4TextPart(:final text) => 'text:$text',
-        LanguageModelV4ReasoningPart(:final text) => 'reasoning:$text',
-        _ => '$part',
-      },
+      if (part is! LanguageModelV4TextPart || part.text.isNotEmpty)
+        switch (part) {
+          LanguageModelV4TextPart(:final text) => 'text:$text',
+          LanguageModelV4ReasoningPart(:final text) => 'reasoning:$text',
+          _ => '$part',
+        },
   ];
 
   for (final (text, content) in [

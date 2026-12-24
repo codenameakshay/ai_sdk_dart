@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import '../runtime/builtins.dart' show builtinStepSpecs;
+import '../runtime/host_actions.dart' show actionStateKey;
 import '../runtime/response_bundle.dart' show parseResponseBundle;
 import 'ast.dart';
 import 'message.dart';
@@ -403,7 +404,7 @@ final class _Walk {
     }
   }
 
-  /// The `type` fields of saved state, which is JSON.
+  /// The `type` fields and cut-off saved actions of saved state, which is JSON.
   void saved(Object? v, String path) {
     switch (v) {
       case List():
@@ -412,9 +413,35 @@ final class _Walk {
         }
       case Map():
         if (v.containsKey('type')) _type(v['type'], 'context', path, null);
+        if (v[actionStateKey] case final Map actions) {
+          _savedActions(actions, '$path/$actionStateKey');
+        }
         for (final e in v.entries) {
           saved(e.value, '$path/${e.key}');
         }
+    }
+  }
+
+  void _savedActions(Map<Object?, Object?> actions, String path) {
+    final allowed = policy.allowedActions;
+    if (allowed == null) return;
+    for (final MapEntry(:key, :value) in actions.entries) {
+      if (value is! Map) continue;
+      final phase = value['phase'];
+      if (phase != 'pending' && phase != 'unknown') continue;
+      final attempt = value['attempt'];
+      if (attempt is! num || !attempt.isFinite || attempt < 0) continue;
+      final name = value['name'] is String ? value['name'] as String : '';
+      if (!allowed.contains(name)) {
+        issues.add(
+          ValidationIssue(
+            code: 'action-not-allowed',
+            message: 'Action @$name is not allowed',
+            statementId: 'context',
+            path: '$path/$key',
+          ),
+        );
+      }
     }
   }
 

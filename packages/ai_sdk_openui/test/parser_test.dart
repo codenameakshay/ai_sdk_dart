@@ -155,10 +155,13 @@ void main() {
       expect(named(copy), 'title="a"');
     });
 
-    test('walkAst visits args and mapped props', () {
+    test('walkAst visits each arg and each other mapped prop once', () {
       final seen = <String>[];
-      walkAst(original, (n) => seen.add(show(n)));
-      expect(seen, ['Card("a")', '"a"', '"a"']);
+      final call = original.copyWith(
+        mappedProps: {'title': original.args.single, 'size': const NumNode(1)},
+      );
+      walkAst(call, (n) => seen.add(show(n)));
+      expect(seen, ['Card("a")', '"a"', '1']);
     });
   });
 

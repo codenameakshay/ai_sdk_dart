@@ -8,6 +8,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:open_intelligent_ui/open_intelligent_ui.dart';
+import 'package:open_intelligent_ui_core/components.dart' show OutlineGlyph;
 import 'package:open_intelligent_ui_core/src/components/media.dart' show Photo;
 
 import '../support/pump.dart';
@@ -126,6 +127,64 @@ void main() {
           .toList();
       expect(sizes, [14, 18, 24, 32, 18]);
     });
+
+    for (final (place, top, program) in [
+      ('a Card', 0, 'Card([Icon("compass", "lg"), Title("Trip")])'),
+      ('a Box', 0, 'Box([Icon("compass", "lg"), Text("Trip")])'),
+      ('a Col', 0, 'Col([Icon("compass", "lg"), Text("Trip")])'),
+      ('a Col with a gap', 0, 'Col([Icon("compass", "lg"), Text("Trip")], 2)'),
+      ('a Grid', 0, 'Grid([Icon("compass", "lg"), Card([Title("Trip")])], 2)'),
+      ('a Pressable', 0, 'Pressable([Icon("compass", "lg"), Text("Trip")])'),
+      (
+        'a ListItem',
+        26,
+        'List([ListItem("Trip", null, null, [Icon("compass", "lg")])])',
+      ),
+      (
+        'a Table cell',
+        57,
+        'Table(["A", "B"], [[Icon("compass", "lg"), "Trip"]])',
+      ),
+      (
+        'a Row that stretches',
+        0,
+        'Row([Icon("compass", "lg"), Card([Title("Trip")])], 2, "stretch")',
+      ),
+    ]) {
+      for (final direction in TextDirection.values) {
+        testWidgets(
+          'keeps its size at the start of $place, ${direction.name}',
+          (tester) async {
+            await pumpProgram(
+              tester,
+              'root = $program',
+              textDirection: direction,
+            );
+            final icon = tester.getRect(find.byType(OutlineGlyph).first);
+            expect(icon.size, const Size(24, 24));
+            final view = tester.getRect(find.byType(OpenUiView));
+            final inset = direction == TextDirection.ltr
+                ? icon.left - view.left
+                : view.right - icon.right;
+            expect(inset, lessThan(30));
+            expect(icon.top - view.top, closeTo(top, 24));
+          },
+        );
+      }
+    }
+
+    for (final (align, x) in [('center', 0.5), ('end', 1.0)]) {
+      testWidgets('a column with align $align moves it', (tester) async {
+        await pumpProgram(
+          tester,
+          'root = Col([Icon("compass", "lg"), Divider()], null, "$align")',
+        );
+        final icon = tester.getRect(find.byType(OutlineGlyph));
+        final view = tester.getRect(find.byType(OpenUiView));
+        expect(icon.size, const Size(24, 24));
+        expect(icon.left, view.left + (view.width - 24) * x);
+      });
+    }
 
     testWidgets(
       'color takes a token or a CSS color, and an unknown icon draws nothing',

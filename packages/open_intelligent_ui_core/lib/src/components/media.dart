@@ -9,11 +9,17 @@ import 'glyph.dart';
 
 const _iconSizes = {'sm': 14.0, 'md': 18.0, 'lg': 24.0, 'xl': 32.0};
 
-/// `Icon(name, size?, color?)`.
-Widget buildIcon(BuildContext context, OpenUiNode node) => Glyph(
-  node.props.string('name'),
-  size: _iconSizes[node.props.string('size') ?? 'md'] ?? 18,
-  color: node.theme.fg(node.props['color']),
+/// `Icon(name, size?, color?)`. Like an svg with a width and a height, it keeps
+/// its size at the start of a column or a cell that stretches its children.
+Widget buildIcon(BuildContext context, OpenUiNode node) => Align(
+  alignment: AlignmentDirectional.topStart,
+  widthFactor: 1,
+  heightFactor: 1,
+  child: Glyph(
+    node.props.string('name'),
+    size: _iconSizes[node.props.string('size') ?? 'md'] ?? 18,
+    color: node.theme.fg(node.props['color']),
+  ),
 );
 
 /// Whether a `SearchImage` has a way to find a photo.

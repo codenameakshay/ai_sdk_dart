@@ -2,6 +2,9 @@ import 'package:material_ui/material_ui.dart';
 
 import 'package:open_intelligent_ui_core/open_intelligent_ui_core.dart';
 import 'package:open_intelligent_ui_core/components.dart';
+// ignore: implementation_imports
+import 'package:open_intelligent_ui_core/src/components/flex_row.dart'
+    show relayoutRowsAround;
 import 'html_document.dart';
 import 'html_host.dart' as host;
 
@@ -40,6 +43,12 @@ class HtmlPage extends StatefulWidget {
 
 class _HtmlPageState extends State<HtmlPage> {
   double? _measured;
+
+  @override
+  void setState(VoidCallback fn) {
+    super.setState(fn);
+    relayoutRowsAround(context);
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -146,7 +155,9 @@ class _Unsupported extends StatelessWidget {
 /// view runs, a thumbnail that opens the video.
 Widget buildYouTube(BuildContext context, OpenUiNode node) {
   final id = youTubeId(jsString(node.props['video'] ?? ''));
-  if (id == null) return const SizedBox.shrink();
+  if (id == null || node.props.incompleteProps.contains('video')) {
+    return const SizedBox.shrink();
+  }
   final title = node.props.string('title');
   final label = title == null || title.isEmpty
       ? OpenUiLocalizations.of(context).youTubeVideo

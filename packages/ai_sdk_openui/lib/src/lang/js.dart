@@ -1,5 +1,7 @@
 import 'dart:convert';
 
+import 'ast.dart';
+
 /// JavaScript value semantics for OpenUI Lang runtime values.
 ///
 /// Runtime values are `Object?`: `String`, `num`, `bool`, `null`,
@@ -148,13 +150,24 @@ abstract final class Js {
   /// them (`3`, `0` for -0, `1e+21`), non-finite numbers and values with no
   /// JSON form are null, and elements, plans and AST nodes are the plain
   /// objects lang-core makes.
-  static String stringify(Object? value) {
+  ///
+  /// In lang-core's form the args of a call are in its `mappedProps` again, so
+  /// the text doubles with each call inside a call. With [argsOnce] it has the
+  /// place of the arg there: for a text that only this package reads.
+  static String stringify(Object? value, {bool argsOnce = false}) {
     final out = StringBuffer();
-    _writeJson(value, out);
+    _writeJson(value, out, argsOnce);
     return out.toString();
   }
 
-  static void _writeJson(Object? value, StringBuffer out) {
+  /// Whether [stringify] writes more than a million characters of [value] only
+  /// because args of calls are there again as mapped props. A text that is
+  /// saved then needs `argsOnce`. The answer depends on nothing but [value],
+  /// and finding it does not take longer with calls inside calls.
+  static bool repeatsTooMuch(Object? value) =>
+      _lengths(value, Map.identity()).repeated > 1000000;
+
+  static void _writeJson(Object? value, StringBuffer out, bool argsOnce) {
     switch (value) {
       case String():
         out.write(jsonEncode(value));
@@ -162,13 +175,15 @@ abstract final class Js {
         out.write(numberToString(value));
       case bool():
         out.write(value);
+      case CompNode() when argsOnce:
+        _writeJson(value.fieldsOnce, out, argsOnce);
       case JsFields():
-        _writeJson(value.jsFields, out);
+        _writeJson(value.jsFields, out, argsOnce);
       case List():
         out.write('[');
         for (var i = 0; i < value.length; i++) {
           if (i > 0) out.write(',');
-          _writeJson(value[i], out);
+          _writeJson(value[i], out, argsOnce);
         }
         out.write(']');
       case Map():
@@ -186,7 +201,7 @@ abstract final class Js {
           out
             ..write(jsonEncode(key))
             ..write(':');
-          _writeJson(v, out);
+          _writeJson(v, out, argsOnce);
         }
         out.write('}');
       default:
@@ -270,6 +285,46 @@ abstract final class Js {
     }
     return null;
   }
+}
+
+/// About how long the JSON of [value] is, and how much of it are args of calls
+/// that stand there again as mapped props. [known] has each node once.
+({double all, double repeated}) _lengths(
+  Object? value,
+  Map<Object, ({double all, double repeated})> known,
+) {
+  if (known[value] case final lengths?) return lengths;
+  var all = 4.0, repeated = 0.0;
+  void add(Object? child, {bool again = false}) {
+    final lengths = _lengths(child, known);
+    all += lengths.all;
+    repeated += again ? lengths.all : lengths.repeated;
+  }
+
+  void addFields(Map<Object?, Object?> fields) => fields.forEach((key, child) {
+    all += '$key'.length + 4;
+    add(child);
+  });
+
+  switch (value) {
+    case String():
+      all += value.length;
+    case List():
+      value.forEach(add);
+    case Map():
+      addFields(value);
+    case CompNode(:final args, :final mappedProps):
+      all += 40;
+      args.forEach(add);
+      for (final prop in mappedProps?.values ?? const <Ast>[]) {
+        add(prop, again: args.any((arg) => identical(arg, prop)));
+      }
+    case JsFields():
+      addFields(value.jsFields);
+  }
+  final lengths = (all: all, repeated: repeated);
+  if (value is JsFields) known[value] = lengths;
+  return lengths;
 }
 
 /// A Dart object that is a plain object in lang-core: an element, an action

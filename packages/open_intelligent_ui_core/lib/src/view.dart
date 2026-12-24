@@ -413,6 +413,25 @@ class _RuntimeScope extends InheritedWidget {
       semanticsIdentifiers != old.semanticsIdentifiers;
 }
 
+/// Whether the element around a text has all its values. A link in a text with
+/// a missing one could go to a part of its address.
+class ElementScope extends InheritedWidget {
+  const ElementScope({
+    super.key,
+    required this.isComplete,
+    required super.child,
+  });
+  final bool isComplete;
+
+  /// True where no element is around [context], as in the prose of a chat.
+  static bool isCompleteOf(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<ElementScope>()?.isComplete ??
+      true;
+
+  @override
+  bool updateShouldNotify(ElementScope old) => isComplete != old.isComplete;
+}
+
 class _FormScope extends InheritedWidget {
   const _FormScope({
     required this.name,
@@ -502,7 +521,10 @@ class _OpenUiElementViewState extends State<OpenUiElementView> {
       id: id,
     );
     try {
-      final built = builder(context, node);
+      final built = ElementScope(
+        isComplete: node.props.isComplete,
+        child: builder(context, node),
+      );
       return _lastGood = runtime.semanticsIdentifiers
           ? Semantics(container: true, identifier: 'openui:$id', child: built)
           : built;
@@ -552,6 +574,14 @@ bool isMissingPhoto(OpenUiNode parent, OpenUiElement element) {
     _ => false,
   };
   return onlyPhotos(element);
+}
+
+/// Whether the control with [props] stores what the user gives for [prop]. See
+/// [OpenUiNode.field].
+bool canStore(Props props, String prop) {
+  final incomplete = props.incompleteProps;
+  if (props[prop] is OpenUiBinding) incomplete.remove(prop);
+  return incomplete.isEmpty;
 }
 
 /// What a component builder reads: its props, the theme, services, and the
@@ -605,6 +635,8 @@ final class OpenUiNode {
     Object? defaultValue, {
     String? componentType,
   }) {
+    // A form must not send a default that misses a part.
+    if (!props.isComplete) return;
     final session = _session;
     final formName = this.formName;
     WidgetsBinding.instance.addPostFrameCallback(
@@ -680,6 +712,10 @@ final class OpenUiNode {
   /// otherwise it is a form field named [name], else this element's
   /// statement id, else its [id]. When another element in the same form
   /// already uses [name], this one is named `<name>~<id>`.
+  ///
+  /// The setter does nothing while a limit left out a value of the props: a
+  /// choice or a name of the field could be a part of what it says. Only the
+  /// `$variable` itself may miss one, because the user gives it a new value.
   FieldState field(String prop, {String? name}) {
     final formName = this.formName;
     final value = props[prop];
@@ -694,7 +730,12 @@ final class OpenUiNode {
         key = '$key~$owner';
       }
     }
-    return _session.field(key, value, formName: formName);
+    return _session.field(
+      key,
+      value,
+      formName: formName,
+      canSet: canStore(props, prop),
+    );
   }
 
   /// Runs the action in [prop]. With no action and [sendLabel], the [label]

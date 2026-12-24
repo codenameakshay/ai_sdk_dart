@@ -17,8 +17,29 @@ import 'table.dart';
 // A fence's info string routes it to a MarkdownFenceBuilder by its first word.
 
 final _inline = RegExp(
-  r'(`[^`\n]+`)|(\*\*[^*\n]+?\*\*|__[^_\n]+?__)|(~~[^~\n]+?~~)|(\*[^*\s][^*\n]*?\*|_[^_\s][^_\n]*?_)|(\[[^\]\n]+\]\([^)\s]+\))',
+  r'(`[^`\n]+`)|'
+  '(${_bold(r'\*')}|${_bold('_')})|'
+  r'(~~[^~\n]+?~~)|'
+  '(${_italic(r'\*')}|${_italic('_')})|'
+  // A label stops at the next `[` and an address at the next `](`: without
+  // that, 100,000 of them freeze the page.
+  r'(\[[^\[\]\n]+\]\((?:[^)\s\]]|\](?!\())+\))',
 );
+
+String _bold(String c) => '${_nested(c, '$c$c', c)}|$c$c[^$c\\n]+?$c$c';
+
+String _italic(String c) =>
+    '${_nested(c, c, '$c$c')}(?!$c)|$c[^$c\\s][^$c\\n]*?$c';
+
+/// Text between two [outer] with text between two [inner] in it; both are made
+/// of [c]. No space is next to an [outer], or `5** and *one* and **two**` would
+/// be bold up to "two". At most 9 inner texts, so that `*a**a**a` without an
+/// end does not cost the square of its length.
+String _nested(String c, String outer, String inner) {
+  final text = '[^$c\\n]*';
+  final part = '$inner(?!\\s)[^$c\\n]+$inner';
+  return '$outer(?!\\s)$text(?:$part$text){0,8}$part(?:$text[^$c\\s])?$outer';
+}
 
 /// The link recognizers and the hovered link of one [InlineText].
 final class InlineLinks {
@@ -124,6 +145,7 @@ List<InlineSpan> inlineSpans(
 }) {
   final theme = OpenUiTheme.of(context);
   final services = OpenUiScope.servicesOf(context);
+  final opensLinks = ElementScope.isCompleteOf(context);
   final base = DefaultTextStyle.of(context).style.merge(style);
   var linkCount = 0;
 
@@ -181,7 +203,9 @@ List<InlineSpan> inlineSpans(
       } else {
         final close = token.indexOf('](');
         final label = token.substring(1, close);
-        final href = webUri(token.substring(close + 2, token.length - 1));
+        final href = opensLinks
+            ? webUri(token.substring(close + 2, token.length - 1))
+            : null;
         if (href == null) {
           out.addAll(walk(label, current, link));
         } else {

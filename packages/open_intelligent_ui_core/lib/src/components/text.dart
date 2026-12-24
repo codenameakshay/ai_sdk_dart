@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:ai_sdk_openui/ai_sdk_openui.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/semantics.dart' show SemanticsRole;
@@ -6,6 +8,7 @@ import '../theme.dart';
 import '../view.dart';
 import 'block_slot.dart';
 import 'controls.dart' show Press;
+import 'flex_row.dart';
 import 'glyph.dart';
 import 'markdown.dart';
 
@@ -364,7 +367,10 @@ Widget buildBadge(BuildContext context, OpenUiNode node) {
 
 Widget buildLink(BuildContext context, OpenUiNode node) {
   final text = node.props.string('text') ?? '';
-  final uri = webUri(node.props['url']);
+  // A part of an address opens another page.
+  final uri = node.props.incompleteProps.contains('url')
+      ? null
+      : webUri(node.props['url']);
   if (uri == null) return Text(text);
   final base = DefaultTextStyle.of(context).style;
   final resting = node.theme.borderStrong;
@@ -424,9 +430,9 @@ bool _isRich(OpenUiElement item) =>
     (item.props.string('description') ?? '').isNotEmpty ||
     item.props['children'] != null;
 
-Widget _numberCircle(OpenUiTheme theme, int number) => Container(
-  width: 24,
-  height: 24,
+Widget _numberCircle(OpenUiTheme theme, int number, double grow) => Container(
+  width: 24 * grow,
+  height: 24 * grow,
   alignment: Alignment.center,
   decoration: BoxDecoration(color: theme.ink, shape: BoxShape.circle),
   child: Text(
@@ -467,11 +473,11 @@ bool _isIconMarker(BuildContext context, String? marker) =>
     _iconName.hasMatch(marker) &&
     Glyph.has(context, marker);
 
-Widget _customMarker(OpenUiTheme theme, String marker) {
+Widget _customMarker(OpenUiTheme theme, String marker, double grow) {
   if (_stepMarker.hasMatch(marker)) {
     return Container(
-      height: 20,
-      constraints: const BoxConstraints(minWidth: 20),
+      height: 20 * grow,
+      constraints: BoxConstraints(minWidth: 20 * grow),
       padding: const EdgeInsets.symmetric(horizontal: 5),
       alignment: Alignment.center,
       decoration: BoxDecoration(
@@ -534,12 +540,34 @@ Widget buildList(BuildContext context, OpenUiNode node) {
       customs.any((m) => m != null) ||
       !none && (!dots || entries.any((e) => _hasBullet(e.$2)));
   final compact = MediaQuery.sizeOf(context).width <= 640;
-  final (columnWidth, gap) = wide
+  // Times and numbers grow with large text, and their column with them. Dots,
+  // rings and icons keep their size, in the middle of the first line.
+  final scaler = MediaQuery.textScalerOf(context);
+  final grow = math.max(1.0, scaler.scale(13) / 13);
+  final (baseWidth, gap) = wide
       ? (compact ? 64.0 : 76.0, compact ? 20.0 : (timeline ? 24.0 : 16.0))
       : bullet && !timeline && !chips
       ? (14.0, 8.0)
       : (24.0, 12.0);
-  final fontSize = DefaultTextStyle.of(context).style.fontSize ?? 14;
+  final hasText =
+      numbered || customs.indexed.any((m) => m.$2 != null && !icons[m.$1]);
+  final columnWidth = hasText ? baseWidth * grow : baseWidth;
+  // In a narrow place, the text beside a grown column keeps 40% of the row.
+  double column(double row) =>
+      math.max(baseWidth, math.min(columnWidth, (row - gap) * 0.6));
+  // [child] at a place that follows from the width of the column.
+  Widget beside(double Function(double column) start, Widget child) => FlexRow(
+    align: FlexAlign.stretch,
+    children: [
+      FlexRowItem(
+        fixed: (row) => start(column(row)),
+        child: const SizedBox.shrink(),
+      ),
+      FlexRowItem(child: child),
+    ],
+  );
+  final baseSize = DefaultTextStyle.of(context).style.fontSize ?? 14;
+  final fontSize = math.max(baseSize, scaler.scale(baseSize));
 
   final rows = <Widget>[];
   var lines = 0;
@@ -574,13 +602,14 @@ Widget buildList(BuildContext context, OpenUiNode node) {
     if (icon) {
       mark = Glyph(custom, size: 16, color: theme.muted, strokeWidth: 2);
     } else if (custom != null) {
-      mark = _customMarker(theme, custom);
+      mark = _customMarker(theme, custom, grow);
     } else if (!none && (!dots || _hasBullet(item))) {
       mark = ExcludeSemantics(
         child: numbered
             ? _numberCircle(
                 theme,
                 index + 1 - items.take(index).where(missing).length,
+                grow,
               )
             : timeline
             ? _ring(theme)
@@ -591,7 +620,7 @@ Widget buildList(BuildContext context, OpenUiNode node) {
         ? null
         : numbered && !textMarker && !icon
         ? SizedBox.square(
-            dimension: 24,
+            dimension: 24 * grow,
             child: custom == null
                 ? mark
                 : DecoratedBox(
@@ -617,14 +646,16 @@ Widget buildList(BuildContext context, OpenUiNode node) {
       padding: EdgeInsets.only(
         bottom: timeline ? (last ? 0.0 : 18.0) : (rich ? 4.0 : 0.0),
       ),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
+      child: FlexRow(
+        gap: gap,
+        align: FlexAlign.start,
         children: [
-          if (hasColumn) ...[
-            SizedBox(width: columnWidth, child: markerBox),
-            SizedBox(width: gap),
-          ],
-          Expanded(child: body),
+          if (hasColumn)
+            FlexRowItem(
+              fixed: column,
+              child: SizedBox(width: columnWidth, child: markerBox),
+            ),
+          FlexRowItem(grow: 1, zeroBasis: true, child: body),
         ],
       ),
     );
@@ -637,18 +668,30 @@ Widget buildList(BuildContext context, OpenUiNode node) {
           children: [
             if (connects)
               PositionedDirectional(
-                start: wide ? (compact ? 73 : 83) : 11.5,
+                start: 0,
+                end: 0,
                 top: 1.7 * fontSize,
                 bottom: 0.15 * fontSize,
-                width: 1,
-                child: ColoredBox(color: theme.borderStrong),
+                child: beside(
+                  (column) =>
+                      wide ? column + (compact ? 9 : 7) : column / 2 - 0.5,
+                  SizedBox(
+                    width: 1,
+                    child: ColoredBox(color: theme.borderStrong),
+                  ),
+                ),
               ),
             row,
             if (timeline && wide && textMarker)
               PositionedDirectional(
-                start: compact ? 70 : 80,
-                top: 0.55 * fontSize,
-                child: _ring(theme),
+                start: 0,
+                end: 0,
+                // In the middle of the first line, as a marker is.
+                top: 0.775 * fontSize - 0.225 * baseSize,
+                child: beside(
+                  (column) => column + (compact ? 6 : 4),
+                  _ring(theme),
+                ),
               ),
           ],
         ),

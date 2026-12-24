@@ -93,26 +93,49 @@ class FlexRow extends MultiChildRenderObjectWidget {
   /// Used by grids whose cells have a fixed column count.
   final int? childrenPerLine;
 
-  @override
-  RenderObject createRenderObject(BuildContext context) => RenderFlexRow(
-    gap: gap,
-    justify: justify,
-    align: align,
-    wrap: wrap,
-    childrenPerLine: childrenPerLine,
-    textDirection: Directionality.maybeOf(context) ?? TextDirection.ltr,
-  );
+  /// The size of the text in the children can change without a build of this
+  /// row, so the row listens to it too.
+  static void _followTextSize(BuildContext context) {
+    MediaQuery.maybeTextScalerOf(context);
+    MediaQuery.maybeBoldTextOf(context);
+  }
 
   @override
-  void updateRenderObject(BuildContext context, RenderFlexRow renderObject) =>
-      renderObject
-        ..gap = gap
-        ..justify = justify
-        ..align = align
-        ..wrap = wrap
-        ..childrenPerLine = childrenPerLine
-        ..textDirection = Directionality.maybeOf(context) ?? TextDirection.ltr;
+  RenderObject createRenderObject(BuildContext context) {
+    _followTextSize(context);
+    return RenderFlexRow(
+      gap: gap,
+      justify: justify,
+      align: align,
+      wrap: wrap,
+      childrenPerLine: childrenPerLine,
+      textDirection: Directionality.maybeOf(context) ?? TextDirection.ltr,
+    );
+  }
+
+  @override
+  void updateRenderObject(BuildContext context, RenderFlexRow renderObject) {
+    _followTextSize(context);
+    renderObject
+      ..gap = gap
+      ..justify = justify
+      ..align = align
+      ..wrap = wrap
+      ..childrenPerLine = childrenPerLine
+      ..textDirection = Directionality.maybeOf(context) ?? TextDirection.ltr
+      .._childrenRebuilt();
+  }
 }
+
+/// Lays out each [FlexRow] around [context] again. For a widget that changes its
+/// own height with `setState`: no row is built then, so none would make room.
+void relayoutRowsAround(BuildContext context) =>
+    context.visitAncestorElements((element) {
+      if (element.widget is FlexRow) {
+        (element.renderObject as RenderFlexRow?)?._childrenRebuilt();
+      }
+      return true;
+    });
 
 class _FlexRowData extends ContainerBoxParentData<RenderBox> {
   double grow = 0;
@@ -127,7 +150,8 @@ class _FlexRowData extends ContainerBoxParentData<RenderBox> {
 class RenderFlexRow extends RenderBox
     with
         ContainerRenderObjectMixin<RenderBox, _FlexRowData>,
-        RenderBoxContainerDefaultsMixin<RenderBox, _FlexRowData> {
+        RenderBoxContainerDefaultsMixin<RenderBox, _FlexRowData>,
+        RelayoutWhenSystemFontsChangeMixin {
   RenderFlexRow({
     required this._gap,
     required this._justify,
@@ -177,6 +201,14 @@ class RenderFlexRow extends RenderBox
     if (v == _childrenPerLine) return;
     _childrenPerLine = v;
     markNeedsLayout();
+  }
+
+  /// A stretched child has a fixed size, so Flutter does not tell this row when
+  /// the content of the child changes. It would overflow the old height.
+  void _childrenRebuilt() {
+    if (_children.any((c) => _alignOf(c) == FlexAlign.stretch)) {
+      markNeedsLayout();
+    }
   }
 
   @override

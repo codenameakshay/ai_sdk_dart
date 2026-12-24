@@ -2,7 +2,8 @@ import 'package:ai_sdk_openui/ai_sdk_openui.dart';
 
 /// The library behind `conformance/validator-spec.json`: a bound-only prop at
 /// the top level and nested, an action slot, a typed bound-only money prop,
-/// a bound-only action param, and a restricted action slot (Chip).
+/// a bound-only action param, a restricted action slot (Chip), a component
+/// with a `type` param (Field) and a function with a `setField` param (Put).
 final class _Out implements ComponentSpec {
   const _Out();
   @override
@@ -37,9 +38,39 @@ final class _Chip implements ComponentSpec {
   };
 }
 
+/// A component with a param named `type`.
+final class _Field implements ComponentSpec {
+  const _Field();
+  @override
+  String get typeName => 'Field';
+  @override
+  String get description => 'A field of one type.';
+  @override
+  Map<String, Schema> get props => {
+    'type': S.string(),
+    'label': S.string().optional(),
+  };
+}
+
 final validatorLibrary = OpenUiLibrary(
   root: const _Out(),
-  components: const [_Out(), _Chip()],
+  components: const [_Out(), _Chip(), _Field()],
+  functions: [
+    FunctionSpec(
+      'Put',
+      description: 'Copy of the rows with setField set to setValue.',
+      params: {
+        'rows': S.list(S.any()),
+        'setField': S.string(),
+        'setValue': S.any(),
+      },
+      returns: S.list(S.any()),
+      fn: (a) => [
+        for (final row in a['rows']! as List)
+          {...row as Map, a['setField']: a['setValue']},
+      ],
+    ),
+  ],
   actions: [
     ActionSpec(
       'Pay',

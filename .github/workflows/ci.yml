@@ -1,8 +1,8 @@
 name: CI
 
-# One job runs the whole suite, which takes about a minute. Two small jobs
-# check that a host can depend on the packages from git and that the engine
-# tests pass outside UTC. A newer push to a pull request cancels the older run.
+# One job runs the whole suite. Beside it, two jobs run the OpenUI engine's
+# tests as JavaScript and outside UTC, and one checks that a host can depend on
+# the packages from git. A newer push to a pull request cancels the older run.
 # A change that touches only docs does not start a run.
 
 on:
@@ -27,7 +27,7 @@ permissions:
 jobs:
   analyze-test-coverage:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 20
     env:
       AI_SDK_REMOTE_REFERENCE_URL: http://127.0.0.1:8081/chat
       AI_SDK_MCP_REFERENCE: '1'
@@ -85,9 +85,6 @@ jobs:
       - name: Test packages with coverage (gate)
         run: make coverage-check DART=dart FLUTTER=flutter
 
-      - name: Test the OpenUI engine on dart2js
-        run: make test-web DART=dart
-
       - name: Test tooling
         run: dart test tool/
 
@@ -126,11 +123,36 @@ jobs:
           "https://github.com/${{ github.repository }}.git"
           "${{ github.event.pull_request.head.sha || github.sha }}"
 
+  # Flutter web runs the engine as JavaScript, where numbers differ.
+  openui-dart2js:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Set up Flutter (includes Dart)
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version-file: .fvmrc
+          cache: true
+
+      - name: Install dependencies
+        run: flutter pub get
+
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Test the OpenUI engine on dart2js
+        run: make test-web DART=dart
+
   # The engine reads dates in the device zone by default; this catches tests
   # that only pass in UTC.
   openui-non-utc:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 15
     steps:
       - name: Checkout
         uses: actions/checkout@v7

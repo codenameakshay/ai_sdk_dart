@@ -4,7 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:open_intelligent_ui/open_intelligent_ui.dart';
 import 'package:open_intelligent_ui_core/src/components/markdown.dart'
-    show MarkdownBlocks;
+    show InlineLinks, InlineText, MarkdownBlocks, inlineSpans;
 import 'package:open_intelligent_ui_core/src/components/table.dart';
 
 import '../support/pump.dart';
@@ -463,6 +463,114 @@ void main() {
       expect(two.style!.fontStyle, FontStyle.italic);
       expect(spans.first.style!.fontWeight, OpenUiTheme.weightSemibold);
     });
+
+    for (final (source, bold, italic) in [
+      ('*The rain will **affect** it.*', 'affect', 'The rain will affect it.'),
+      ('_The rain will __affect__ it._', 'affect', 'The rain will affect it.'),
+      ('**The rain *will* fall**', 'The rain will fall', 'will'),
+      ('*It ends **here***', 'here', 'It ends here'),
+      ('**It ends *here***', 'It ends here', 'here'),
+      ('***Here** it starts*', 'Here', 'Here it starts'),
+      ('***Here* it starts**', 'Here it starts', 'Here'),
+      ('***both***', 'both', 'both'),
+      ('*one***two**', 'two', 'one'),
+      ('*one* and **two** and *three*', 'two', 'onethree'),
+    ]) {
+      testWidgets('$source shows its styles and no markers', (tester) async {
+        await pumpProgram(tester, _md(source));
+        final plain = source.replaceAll(RegExp('[*_]'), '');
+        final spans = _children(tester, plain).cast<TextSpan>();
+        String where(bool Function(TextStyle style) test) => [
+          for (final s in spans)
+            if (test(s.style!)) s.text,
+        ].join();
+        expect(where((s) => s.fontWeight == OpenUiTheme.weightSemibold), bold);
+        expect(where((s) => s.fontStyle == FontStyle.italic), italic);
+      });
+    }
+
+    for (final source in [
+      '***[the docs](https://example.com)***',
+      '**[*the docs*](https://example.com)**',
+      '*[**the docs**](https://example.com)*',
+      '*see **[the docs](https://example.com)** now*',
+    ]) {
+      testWidgets('$source is a bold and italic link', (tester) async {
+        final p = await pumpProgram(tester, _md(source));
+        final plain = source.contains('see') ? 'see the docs now' : 'the docs';
+        final link = _children(
+          tester,
+          plain,
+        ).cast<TextSpan>().singleWhere((s) => s.recognizer != null);
+        expect(link.text, 'the docs');
+        expect(link.style!.fontWeight, OpenUiTheme.weightSemibold);
+        expect(link.style!.fontStyle, FontStyle.italic);
+        await tester.tapOnText(find.textRange.ofSubstring('the docs'));
+        expect(p.opened.single.host, 'example.com');
+      });
+    }
+
+    testWidgets('a stray ** does not take the bold text after it', (
+      tester,
+    ) async {
+      await pumpProgram(tester, _md('Price** is *5* or **6**'));
+      final spans = _children(tester, 'Price** is 5 or 6').cast<TextSpan>();
+      expect(
+        [
+          for (final s in spans)
+            if (s.style!.fontWeight == OpenUiTheme.weightSemibold) s.text,
+        ],
+        ['6'],
+      );
+    });
+
+    testWidgets('a link after an open bracket is only its own label', (
+      tester,
+    ) async {
+      final p = await pumpProgram(
+        tester,
+        _md('[see [the docs](https://example.com/a[1])'),
+      );
+      final link = _children(
+        tester,
+        '[see the docs',
+      ).cast<TextSpan>().singleWhere((s) => s.recognizer != null);
+      expect(link.text, 'the docs');
+      await tester.tapOnText(find.textRange.ofSubstring('the docs'));
+      expect(p.opened.single.path, '/a%5B1%5D');
+    });
+
+    for (final unit in ['*a*', '_a_', '[', '[a](']) {
+      testWidgets('a long text of $unit does not freeze the page', (
+        tester,
+      ) async {
+        late BuildContext context;
+        late InlineLinks links;
+        await tester.pumpWidget(
+          MaterialApp(
+            home: InlineText((c, l) {
+              context = c;
+              links = l;
+              return const [];
+            }),
+          ),
+        );
+        final watch = Stopwatch()..start();
+        inlineSpans(
+          (unit * 100000).substring(0, 100000),
+          context,
+          links: links,
+        );
+        expect(watch.elapsed, lessThan(const Duration(seconds: 5)));
+      });
+    }
+
+    for (final source in ['2 ** 3 * 4 * 5 ** 2', '2 * 3 and 4 * 5']) {
+      testWidgets('$source stays as text', (tester) async {
+        await pumpProgram(tester, _md(source));
+        expect(_text(source), findsOneWidget);
+      });
+    }
 
     testWidgets('an http link opens through services.openUrl when tapped', (
       tester,

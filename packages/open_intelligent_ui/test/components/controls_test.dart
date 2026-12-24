@@ -741,6 +741,73 @@ void main() {
       expect(find.text('Blue'), findsOneWidget);
     });
 
+    testWidgets('a number is chosen and stored as a number', (tester) async {
+      final pumped = await pumpProgram(
+        tester,
+        'root = Col([Select(\$s, [{value: 3.5, label: "Slow"}, {value: 4.5, label: "Brisk"}], "Speed"), Text("next=" + (\$s + 1))])\n\$s = 4.5',
+      );
+      expect(find.text('Brisk'), findsOneWidget);
+      expect(find.text('Choose…'), findsNothing);
+      await tester.tap(find.byType(DropdownButton<int>));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Slow').last);
+      await tester.pumpAndSettle();
+      expect(pumped.session.state[r'$s'], 3.5);
+      expect(find.text('next=4.5'), findsOneWidget);
+    });
+
+    testWidgets('a start value over a limit is not sent, and a choice is', (
+      tester,
+    ) async {
+      final lines = [
+        for (var i = 0; i < 30; i++) 'b$i = b${i + 1} + b${i + 1}',
+        'b30 = 1',
+      ].join('\n');
+      final pumped = await pumpProgram(
+        tester,
+        'root = Col([Select(\$s, [{value: 3.5, label: "Slow"}, 5]), '
+        'Text("*so **very** nice*"), Icon("compass"), Button("Send"), '
+        'Button("Say", @ToAssistant("At " + \$s))])\n'
+        '\$s = b0\n$lines',
+      );
+      expect(
+        pumped.session.errors.map((error) => error.code),
+        contains(OpenUiErrorCode.tooManyNodes),
+      );
+      expect(find.text('Choose…'), findsOneWidget);
+      await tester.tap(find.text('Say'));
+      await tester.pump();
+      expect(pumped.events, isEmpty);
+      await tester.tap(find.text('Send'));
+      await tester.pump();
+      expect(pumped.events.single.formState, isNot(contains(r'$s')));
+
+      await tester.tap(find.byType(DropdownButton<int>));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Slow').last);
+      await tester.pumpAndSettle();
+      expect(pumped.session.state[r'$s'], 3.5);
+      await tester.tap(find.text('Say'));
+      await tester.pump();
+      expect(pumped.events.last.humanFriendlyMessage, 'At 3.5');
+      expect(pumped.events.last.formState, containsPair(r'$s', 3.5));
+    });
+
+    testWidgets('a plain number is a choice with its own label', (
+      tester,
+    ) async {
+      final pumped = await pumpProgram(
+        tester,
+        'root = Select(\$n, [1, 2, {value: 1000, label: 3}])\n\$n = 2',
+      );
+      expect(find.text('2'), findsOneWidget);
+      await tester.tap(find.byType(DropdownButton<int>));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('3').last);
+      await tester.pumpAndSettle();
+      expect(pumped.session.state[r'$n'], 1000);
+    });
+
     testWidgets('the select chevron is the reference grey at stroke 1.6px', (
       tester,
     ) async {
@@ -807,6 +874,62 @@ void main() {
           (selected.decoration! as BoxDecoration).color,
           OpenUiTheme.dark.surfaceStrong,
         );
+      },
+    );
+
+    testWidgets('a number is chosen and stored as a number', (tester) async {
+      final handle = tester.ensureSemantics();
+      final pumped = await pumpProgram(
+        tester,
+        'root = Col([SegmentedControl(\$m, [15, {value: 30, label: "Half an hour"}]), Text("next=" + (\$m + 1))])\n\$m = 15',
+      );
+      expect(
+        tester.getSemantics(find.text('15')),
+        isSemantics(isChecked: true),
+      );
+      await tester.tap(find.text('Half an hour'));
+      await tester.pump();
+      expect(pumped.session.state[r'$m'], 30);
+      expect(find.text('next=31'), findsOneWidget);
+      handle.dispose();
+    });
+
+    testWidgets('1 and "1" are two choices', (tester) async {
+      final handle = tester.ensureSemantics();
+      final pumped = await pumpProgram(
+        tester,
+        'root = SegmentedControl(\$m, [{value: "1", label: "Text"}, {value: 1, label: "Number"}])\n\$m = 1',
+      );
+      void isChosen(String label, bool chosen) => expect(
+        tester.getSemantics(find.text(label)),
+        isSemantics(isChecked: chosen),
+      );
+      isChosen('Text', false);
+      isChosen('Number', true);
+      await tester.tap(find.text('Text'));
+      await tester.pump();
+      expect(pumped.session.state[r'$m'], '1');
+      isChosen('Text', true);
+      isChosen('Number', false);
+      handle.dispose();
+    });
+
+    testWidgets(
+      'the text of a number chooses it, and NaN or infinity is no choice',
+      (tester) async {
+        final handle = tester.ensureSemantics();
+        await pumpProgram(
+          tester,
+          'root = SegmentedControl(\$m, [1.5, 1e, {value: 1e999, label: "Bad"}, {value: 2, label: 1e}])\n\$m = "1.5"',
+        );
+        expect(
+          tester.getSemantics(find.text('1.5')),
+          isSemantics(isChecked: true),
+        );
+        expect(find.text('NaN'), findsNothing);
+        expect(find.text('Bad'), findsNothing);
+        expect(find.text('2'), findsOneWidget);
+        handle.dispose();
       },
     );
 
@@ -1034,6 +1157,31 @@ void main() {
   });
 
   group('RadioGroup', () {
+    for (final variant in ['list', 'pills', 'cards']) {
+      testWidgets('a number is chosen and stored as a number in $variant', (
+        tester,
+      ) async {
+        final handle = tester.ensureSemantics();
+        final pumped = await pumpProgram(
+          tester,
+          'root = Col([RadioGroup(\$s, [{value: 0.5, label: "Half"}, {value: 1, label: "One"}, 2], "Dose", "$variant"), Text("next=" + (\$s + 1))])\n\$s = 0.5',
+        );
+        expect(
+          tester.getSemantics(find.text('Half')),
+          isSemantics(isChecked: true),
+        );
+        await tester.tap(find.text('One'));
+        await tester.pump();
+        expect(pumped.session.state[r'$s'], 1);
+        expect(find.text('next=2'), findsOneWidget);
+        await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+        await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+        await tester.pump();
+        expect(pumped.session.state[r'$s'], 2);
+        handle.dispose();
+      });
+    }
+
     testWidgets('list: picks one option and shows the legend', (tester) async {
       final pumped = await pumpProgram(
         tester,

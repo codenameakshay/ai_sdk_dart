@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:math' as math;
 
 import '../runtime/builtins.dart';
 import '../runtime/evaluator.dart' show actionSteps;
@@ -57,12 +58,19 @@ const reservedCalls = {'Query', 'Mutation'};
 /// The library schema compiled for parsing: component params by name, and
 /// the call registry (built-ins plus library functions and actions).
 final class CompiledSchema {
-  CompiledSchema(this.components, this.calls);
+  CompiledSchema(this.components, this.calls, {this.isReactive});
   final Map<String, List<ParamDef>> components;
   final Map<String, CallDef> calls;
 
+  /// Whether a component writes back into a prop, as an `Input` does. Null when
+  /// it is not known: a JSON Schema does not say it.
+  final bool Function(String component, String prop)? isReactive;
+
   /// lang-core `compileSchema`, from a library JSON Schema document.
-  factory CompiledSchema.fromJsonSchema(JsonSchema schema) {
+  factory CompiledSchema.fromJsonSchema(
+    JsonSchema schema, {
+    bool Function(String component, String prop)? isReactive,
+  }) {
     final defsJson = (schema[r'$defs'] as Map?)?.cast<String, Object?>() ?? {};
     final componentNames = (schema['properties'] as Map?)?.keys
         .cast<String>()
@@ -81,6 +89,14 @@ final class CompiledSchema {
       final body = defsJson[name];
       if (body != null && !(componentNames?.contains(name) ?? false)) {
         inline['#/\$defs/$name'] = body;
+      }
+    }
+    // A slot also lists the step of an action that the library does not have.
+    for (final MapEntry(:key, :value) in defsJson.entries) {
+      if (componentNames != null &&
+          !componentNames.contains(key) &&
+          slotSteps(value) != null) {
+        inline['#/\$defs/$key'] = value;
       }
     }
     final components = <String, List<ParamDef>>{};
@@ -105,7 +121,7 @@ final class CompiledSchema {
         _compileParams((value as Map)['params'] as Map, inline),
       );
     }
-    return CompiledSchema(components, calls);
+    return CompiledSchema(components, calls, isReactive: isReactive);
   }
 }
 
@@ -144,28 +160,31 @@ List<ParamDef> _compileParams(Map def, Map<String, Object?> defs) {
 }
 
 sealed class Statement {
-  const Statement(this.id);
+  const Statement(this.id, {this.hasPower = false});
   final String id;
+
+  /// Whether it has `**`, which is no operator: `2 ** 3` is `2 * null`.
+  final bool hasPower;
 }
 
 final class ValueStatement extends Statement {
-  const ValueStatement(super.id, this.expr);
+  const ValueStatement(super.id, this.expr, {super.hasPower});
   final Ast expr;
 }
 
 final class StateStatement extends Statement {
-  const StateStatement(super.id, this.init);
+  const StateStatement(super.id, this.init, {super.hasPower});
   final Ast init;
 }
 
 final class QueryStatement extends Statement {
-  const QueryStatement(super.id, this.expr, this.deps);
+  const QueryStatement(super.id, this.expr, this.deps, {super.hasPower});
   final CompNode expr;
   final List<String>? deps;
 }
 
 final class MutationStatement extends Statement {
-  const MutationStatement(super.id, this.expr);
+  const MutationStatement(super.id, this.expr, {super.hasPower});
   final CompNode expr;
 }
 
@@ -217,6 +236,10 @@ final class MutationStatementInfo implements JsFields {
   };
 }
 
+/// A problem that only this package reports, with the code it has in a
+/// `ValidationReport`.
+typedef ParseIssue = ({String code, String message, String statementId});
+
 final class ParseMeta {
   const ParseMeta({
     required this.incomplete,
@@ -224,12 +247,29 @@ final class ParseMeta {
     required this.orphaned,
     required this.statementCount,
     required this.errors,
+    this.leftOut = const [],
+    this.warnings = const [],
+    this.leftOutNames = const {},
   });
   final bool incomplete;
   final List<String> unresolved;
   final List<String> orphaned;
   final int statementCount;
   final List<ValidationError> errors;
+
+  /// The statements that the parser left out because the program gets too large
+  /// or too deep with them: at most one for each limit, and each one that is
+  /// too deep itself. They are errors, and [ParseResult.toJson] lists them with
+  /// [errors].
+  final List<ParseIssue> leftOut;
+
+  /// What lang-core does not report: mistakes that leave a value empty or 0.
+  /// Not in [ParseResult.toJson]. Empty until the program is complete.
+  final List<ParseIssue> warnings;
+
+  /// Every name that has no value because of [leftOut], with the reason: all
+  /// statements that are left out, and each `$variable` whose default uses one.
+  final Map<String, String> leftOutNames;
 }
 
 final class ParseResult {
@@ -249,6 +289,8 @@ final class ParseResult {
   final List<MutationStatementInfo> mutationStatements;
 
   /// lang-core's `ParseResult` as JSON, as `JSON.stringify` writes it.
+  /// Its size doubles with each call inside a call, also with a
+  /// `ValidationPolicy`: don't call it for a program that you don't trust.
   Map<String, Object?> toJson() =>
       jsonDecode(
             Js.stringify({
@@ -259,7 +301,17 @@ final class ParseResult {
                 'unresolved': meta.unresolved,
                 'orphaned': meta.orphaned,
                 'statementCount': meta.statementCount,
-                'errors': meta.errors,
+                'errors': [
+                  for (final issue in meta.leftOut)
+                    {
+                      'code': issue.code,
+                      'component': '',
+                      'path': '',
+                      'message': issue.message,
+                      'statementId': issue.statementId,
+                    },
+                  ...meta.errors,
+                ],
               },
               'stateDeclarations': stateDeclarations,
               'queryStatements': queryStatements,
@@ -290,16 +342,76 @@ List<String> _stateRefs(Ast? node) {
 }
 
 Statement classify(RawStatement raw, Ast expr) {
+  final tokens = raw.tokens;
+  final hasPower = tokens.indexed.any(
+    (t) =>
+        t.$2.t == T.star &&
+        t.$1 + 1 < tokens.length &&
+        tokens[t.$1 + 1].t == T.star,
+  );
   if (expr is CompNode && expr.name == 'Query') {
     final deps = _stateRefs(expr.args.length > 1 ? expr.args[1] : null);
-    return QueryStatement(raw.id, expr, deps.isEmpty ? null : deps);
+    return QueryStatement(
+      raw.id,
+      expr,
+      deps.isEmpty ? null : deps,
+      hasPower: hasPower,
+    );
   }
   if (expr is CompNode && expr.name == 'Mutation') {
-    return MutationStatement(raw.id, expr);
+    return MutationStatement(raw.id, expr, hasPower: hasPower);
   }
-  if (raw.idTokenType == T.stateVar) return StateStatement(raw.id, expr);
-  return ValueStatement(raw.id, expr);
+  if (raw.idTokenType == T.stateVar) {
+    return StateStatement(raw.id, expr, hasPower: hasPower);
+  }
+  return ValueStatement(raw.id, expr, hasPower: hasPower);
 }
+
+/// What one statement holds: its nodes, with one more for each
+/// [_textPerNode] characters of text, its components, how deep it nests, and
+/// every name it uses.
+typedef _Outline = ({int nodes, int components, int depth, List<String> refs});
+
+final _outlines = Expando<_Outline>();
+
+_Outline _outlineOf(Ast ast, CompiledSchema schema) => _outlines[ast] ??= () {
+  var nodes = 0, text = 0, components = 0, deepest = 0;
+  final refs = <String>[];
+  void visit(Ast node, int depth, Set<String> loopVars) {
+    nodes++;
+    if (depth > deepest) deepest = depth;
+    switch (node) {
+      case StrNode(:final value):
+        text += value.length;
+      case RefNode(:final name):
+        // A loop variable is no use of the statement with its name.
+        if (!loopVars.contains(name)) refs.add(name);
+      case CompNode(:final name, :final isAtCall):
+        if (!isAtCall && schema.components.containsKey(name)) components++;
+        final loopVar = _loopVarOf(node, schema);
+        if (loopVar != null) loopVars = {...loopVars, loopVar};
+      default:
+    }
+    for (final child in childAsts(node)) {
+      visit(child, depth + 1, loopVars);
+    }
+  }
+
+  visit(ast, 1, const {});
+  return (
+    nodes: nodes + text ~/ _textPerNode,
+    components: components,
+    depth: deepest,
+    refs: refs,
+  );
+}();
+
+/// The most nodes that the second and later uses of statements add to a
+/// program. 30 lines that each use the next one twice would add a billion. A
+/// stream that still runs pays for them again at each delta, so it gets less.
+const _maxRepeatedNodes = 100000;
+const _maxRepeatedNodesInStream = 25000;
+const _textPerNode = 16;
 
 final class _Ctx extends ValidationContext {
   _Ctx({
@@ -309,6 +421,8 @@ final class _Ctx extends ValidationContext {
     required this.unreached,
     required this.boundNames,
     required this.boundSchemas,
+    this.maxComponents,
+    this.maxRepeatedNodes = _maxRepeatedNodes,
   }) : super(componentNames: schema.components.keys.toSet());
   final Map<String, Ast> syms;
   final CompiledSchema schema;
@@ -324,7 +438,160 @@ final class _Ctx extends ValidationContext {
   /// The item schema of each bound loop variable, when its source has one.
   final Map<String, Object?> boundLoopSchemas = {};
   int syntheticValueDepth = 0;
+
+  /// The most components that repeated uses may add, for a policy that
+  /// allows fewer than fit into [maxRepeatedNodes].
+  final int? maxComponents;
+  final int maxRepeatedNodes;
+  final Map<String, ({int nodes, int components})> _weights = {};
+  final Set<String> _used = {};
+  final List<ParseIssue> leftOut = [];
+  final Set<String> _limitsReached = {};
+  int _repeatedNodes = 0;
+  int _repeatedComponents = 0;
+  bool _repeating = false;
+  int _depth = 0;
+
+  /// Every name that is left out, and how often one was used so far.
+  final Map<String, String> leftOutNames = {};
+  int leftOutUses = 0;
+  String lastLeftOut = '';
+
+  /// Leaves out [name]. It is an error of its own only with [report]: a model
+  /// needs to read each limit once.
+  void leaveOut(String name, String reason, {bool report = true}) {
+    if (leftOutNames.containsKey(name)) return;
+    final message = 'Statement "$name" is left out: $reason';
+    leftOutNames[name] = message;
+    if (!report) return;
+    leftOut.add((code: 'too-many-nodes', message: message, statementId: name));
+  }
+
+  /// Notes a use of [name], when it is left out.
+  void noteUse(String name) {
+    if (leftOutNames[name] case final message?) {
+      leftOutUses++;
+      lastLeftOut = message;
+    }
+  }
+
+  bool isLeftOut(String name) => leftOutNames.containsKey(name);
+
+  /// Starts at [ast], a statement that the parser builds without a use of its
+  /// name: the page, a `$variable`, a Query or a Mutation. What it uses nests
+  /// below it.
+  void startAt(Ast ast) => _depth = _outlineOf(ast, schema).depth;
+
+  /// What the program itself has, without any use of a name.
+  late final _own = syms.values.fold((nodes: 0, components: 0), (sum, ast) {
+    final outline = _outlineOf(ast, schema);
+    return (
+      nodes: sum.nodes + outline.nodes,
+      components: sum.components + outline.components,
+    );
+  });
+
+  /// What a use of [name] builds. A name that contains itself counts less than
+  /// that, so [use] counts too.
+  ({int nodes, int components}) _weightOf(String name) {
+    final known = _weights[name];
+    if (known != null) return known;
+    final open = <String>{};
+    final stack = [name];
+    while (stack.isNotEmpty) {
+      final at = stack.last;
+      if (_weights.containsKey(at)) {
+        stack.removeLast();
+        continue;
+      }
+      final target = syms[at];
+      if (target == null || _isRuntimeSource(target)) {
+        _weights[at] = (nodes: 0, components: 0);
+        continue;
+      }
+      final outline = _outlineOf(target, schema);
+      if (outline.refs.isNotEmpty && open.add(at)) {
+        stack.addAll(
+          outline.refs.where(
+            (ref) => !_weights.containsKey(ref) && !open.contains(ref),
+          ),
+        );
+        continue;
+      }
+      var (:nodes, :components, depth: _, :refs) = outline;
+      for (final ref in refs) {
+        final weight = _weights[ref];
+        if (weight == null) continue;
+        nodes += weight.nodes;
+        components += weight.components;
+      }
+      _weights[at] = (
+        nodes: math.min(nodes, 1 << 30),
+        components: math.min(components, 1 << 30),
+      );
+    }
+    return _weights[name]!;
+  }
+
+  /// Runs [build] for a use of the statement [name], or leaves the statement
+  /// out when the program gets too large or too deep with it. It decides that
+  /// before it builds anything, as a stream parses again for each delta. For
+  /// the same reason it does little for a statement that uses no other, and
+  /// reads [_own] only for a weight over the limit.
+  T? use<T>(String name, Ast target, T Function() build) {
+    final outline = _outlineOf(target, schema);
+    final again = !_used.add(name) || _repeating;
+    final (:nodes, :components) = outline.refs.isEmpty
+        ? (nodes: outline.nodes, components: outline.components)
+        : _weightOf(name);
+    final max = maxComponents;
+    final reason = _depth + outline.depth > maxNesting
+        ? 'the statements that use each other nest more than $maxNesting deep'
+        : max != null &&
+              (again
+                  ? _repeatedComponents + components > max
+                  : components > max && components - _own.components > max)
+        ? tooManyComponents(max)
+        : (again
+              ? _repeatedNodes + nodes > maxRepeatedNodes
+              : nodes > maxRepeatedNodes &&
+                    nodes - _own.nodes > maxRepeatedNodes)
+        ? 'statements that are used again add more than $maxRepeatedNodes nodes'
+        : null;
+    if (reason != null) {
+      // One that is left out already has its error, for another limit maybe:
+      // the next statement over this one still needs to say so.
+      leaveOut(
+        name,
+        reason,
+        report: !leftOutNames.containsKey(name) && _limitsReached.add(reason),
+      );
+      return null;
+    }
+    final wasRepeating = _repeating;
+    _repeating = again;
+    if (again) {
+      _repeatedNodes += outline.nodes;
+      _repeatedComponents += outline.components;
+    }
+    _depth += outline.depth;
+    try {
+      return build();
+    } finally {
+      _depth -= outline.depth;
+      _repeating = wasRepeating;
+    }
+  }
 }
+
+/// Why the parser leaves out a statement that goes over `maxNodes`.
+String tooManyComponents(int max) =>
+    'statements that are used again add more than $max components';
+
+/// Whether a statement with this value is a Query or a Mutation, which other
+/// statements read by name.
+bool _isRuntimeSource(Ast ast) =>
+    ast is CompNode && reservedCalls.contains(ast.name);
 
 /// Whether [schema] marks itself, or any field or item inside it, bound-only.
 bool hasBoundOnly(Object? schema) => switch (schema) {
@@ -562,14 +829,14 @@ final _stepNames = {
 /// restricted slot. A restricted slot is a step shape (an object whose `type`
 /// property is a const, as `Steps` and `S.actionRef` emit) or a union of them,
 /// optionally with null.
-Set<String>? _slotSteps(Object? schema) {
+Set<String>? slotSteps(Object? schema) {
   if (schema is! Map) return null;
   final options = schema['anyOf'] ?? schema['oneOf'];
   if (options is List) {
     final names = <String>{};
     for (final o in options) {
       if (o is Map && o['type'] == 'null') continue;
-      final steps = _slotSteps(o);
+      final steps = slotSteps(o);
       if (steps == null) return null;
       names.addAll(steps);
     }
@@ -581,11 +848,13 @@ Set<String>? _slotSteps(Object? schema) {
   return value is String ? {_stepNames[value] ?? value} : null;
 }
 
-/// The `@` steps [node] runs: itself, each step in `Action([...])`, and those
-/// of both branches of a ternary.
+/// The `@` steps written out in [node]: itself, each step in `Action([...])`,
+/// and those of both branches of a ternary. A session checks the steps of a
+/// value that is computed or data.
 List<String> _steps(Object? node, _Ctx ctx) => switch (node) {
-  CompNode(name: 'Action', :final args) when args.firstOrNull is ArrNode => [
-    for (final e in (args.first as ArrNode).elements) ..._steps(e, ctx),
+  CompNode(name: 'Action', :final args) => [
+    if (args.firstOrNull case ArrNode(:final elements))
+      for (final e in elements) ..._steps(e, ctx),
   ],
   CompNode(:final name) when ctx.schema.calls[name]?.kind == CallKind.action =>
     [name],
@@ -604,7 +873,7 @@ bool _violatesSlot(
   String path,
   _Ctx ctx,
 ) {
-  final allowed = _slotSteps(schema);
+  final allowed = slotSteps(schema);
   if (allowed == null) return false;
   final outside = {
     for (final step in _steps(arg, ctx))
@@ -675,10 +944,10 @@ Object? _resolveRef(String name, _Ctx ctx, {required bool asExpr}) {
   }
   final target = ctx.syms[name]!;
   ctx.unreached.remove(name);
-  if (target is CompNode && reservedCalls.contains(target.name)) {
+  if (_isRuntimeSource(target)) {
     return RuntimeRefNode(
       name,
-      target.name == 'Mutation'
+      (target as CompNode).name == 'Mutation'
           ? RuntimeRefType.mutation
           : RuntimeRefType.query,
     );
@@ -687,11 +956,21 @@ Object? _resolveRef(String name, _Ctx ctx, {required bool asExpr}) {
   final previous = ctx.currentStatementId;
   ctx.currentStatementId = name;
   try {
-    if (asExpr) return _materializeExpr(target, ctx, const {});
-    final result = _materializeValue(target, ctx);
+    if (asExpr) {
+      final result = ctx.use(
+        name,
+        target,
+        () => _materializeExpr(target, ctx, const {}),
+      );
+      return result == null || ctx.isLeftOut(name)
+          ? PlaceholderNode(name)
+          : result;
+    }
+    final result = ctx.use(name, target, () => _materializeValue(target, ctx));
     if (result is ElementNode) result.statementId = name;
     return result;
   } finally {
+    ctx.noteUse(name);
     ctx.currentStatementId = previous;
     ctx.visited.remove(name);
   }
@@ -715,13 +994,17 @@ Map<String, Ast>? _mapCallArgs(
   final mapped = _nameArgs(args, params);
   var isInvalid = false;
   final errorsBefore = ctx.errors.length;
+  var leftOut = 0;
   for (final p in params) {
     final arg = mapped[p.name];
     if (_violatesProp(p.schema, arg, name, '/${p.name}', ctx)) {
       isInvalid = true;
       continue;
     }
-    final lit = arg != null ? literalValue(arg) : (found: true, value: null);
+    final isLeftOut = arg is PlaceholderNode && ctx.isLeftOut(arg.name);
+    final lit = arg != null && !isLeftOut
+        ? literalValue(arg)
+        : (found: true, value: null);
     if (!lit.found) continue;
     if (lit.value == null) {
       if (!p.required || !identical(p.defaultValue, absent)) continue;
@@ -734,7 +1017,8 @@ Map<String, Ast>? _mapCallArgs(
           signature: buildParamsSignature(name, params),
         ),
       );
-      isInvalid = true;
+      // The call stays, for the session to say why it can't run.
+      isLeftOut ? leftOut++ : isInvalid = true;
       continue;
     }
     var next = validateSchemaValue(
@@ -755,7 +1039,8 @@ Map<String, Ast>? _mapCallArgs(
       mapped[p.name] = literalAst(next);
     }
   }
-  if (def.kind == CallKind.action && ctx.errors.length > errorsBefore) {
+  if (def.kind == CallKind.action &&
+      ctx.errors.length > errorsBefore + leftOut) {
     isInvalid = true;
   }
   return isInvalid ? null : mapped;
@@ -860,12 +1145,18 @@ String? loopVarName(Ast arg) => switch (arg) {
   _ => null,
 };
 
-Ast? _materializeLazyBuiltin(CompNode node, _Ctx ctx, Set<String> scoped) {
-  final def = ctx.schema.calls[node.name];
+/// The loop variable of [node], when it is a call such as `@Each` that has
+/// one.
+String? _loopVarOf(CompNode node, CompiledSchema schema) {
+  final def = schema.calls[node.name];
   if (def?.kind != CallKind.function || !def!.lazy || node.args.length < 3) {
     return null;
   }
-  final varName = loopVarName(node.args[1]);
+  return loopVarName(node.args[1]);
+}
+
+Ast? _materializeLazyBuiltin(CompNode node, _Ctx ctx, Set<String> scoped) {
+  final varName = _loopVarOf(node, ctx.schema);
   if (varName == null) return null;
   final nextScoped = {...scoped, varName};
   final list = _materializeExpr(node.args[0], ctx, nextScoped);
@@ -1017,10 +1308,15 @@ Object? _materializeValue(Ast node, _Ctx ctx) {
         return null;
       }
       final props = <String, Object?>{};
+      final incomplete = <String, String>{};
       var drop = false;
       for (var i = 0; i < params.length && i < args.length; i++) {
         final param = params[i];
+        final leftOutUses = ctx.leftOutUses;
         final value = _materializeValue(args[i], ctx);
+        if (ctx.leftOutUses != leftOutUses) {
+          incomplete[param.name] = ctx.lastLeftOut;
+        }
         props[param.name] = value;
         if (param.schema == null) continue;
         var next =
@@ -1075,12 +1371,14 @@ Object? _materializeValue(Ast node, _Ctx ctx) {
         return null;
       }
       if (drop) return null;
-      return ElementNode(
+      final element = ElementNode(
         typeName: name,
         props: props,
         partial: ctx.partial,
         hasDynamicProps: props.values.any(_containsDynamic),
       );
+      if (incomplete.isNotEmpty) missingOf[element] = incomplete;
+      return element;
     default:
       return isRuntimeExpr(node) ? _materializeExpr(node, ctx, const {}) : node;
   }
@@ -1123,6 +1421,90 @@ bool _containsComponent(Ast node) {
   return found;
 }
 
+/// Reports `**`, and each `$name` that has no value although `name` is a
+/// statement. A bound name has one, and so can one that a control or an action
+/// writes.
+List<ParseIssue> _warnings(Map<String, Statement> stmtMap, _Ctx ctx) {
+  final _Ctx(:schema, :syms, :boundNames) = ctx;
+  final warnings = <ParseIssue>[];
+  final reads = <String, String>{}; // The first statement that has the name.
+  final written = {...boundNames, r'$value'};
+  final bindings = <Ast>[]; // What a control or an action can write to.
+  for (final stmt in stmtMap.values) {
+    if (stmt.hasPower) {
+      warnings.add((
+        code: 'unknown-operator',
+        message:
+            '"**" is not an operator: '
+            '${schema.calls.containsKey('Pow') ? 'use @Pow(base, exponent)' : 'multiply instead'}',
+        statementId: stmt.id,
+      ));
+    }
+    walkAst(syms[stmt.id]!, (node) {
+      switch (node) {
+        case StateRefNode(:final name):
+          reads.putIfAbsent(name, () => stmt.id);
+        case AssignNode(:final target):
+          written.add(target);
+        case CompNode(:final args):
+          for (final (i, arg) in args.indexed) {
+            if (_canWrite(node, i, schema)) bindings.add(arg);
+          }
+        default:
+      }
+    });
+  }
+  // A limit left something out: that is the mistake to report, and the text of
+  // a statement that nests too deep is not known, so it can write any name.
+  if (ctx.leftOut.isNotEmpty) return warnings;
+  // It can be in a list or a record, or be named by a statement: `f = $name`.
+  final followed = <String>{};
+  for (var i = 0; i < bindings.length; i++) {
+    switch (bindings[i]) {
+      case StateRefNode(:final name):
+        written.add(name);
+      case ArrNode(:final elements):
+        bindings.addAll(elements);
+      case ObjNode(:final entries):
+        bindings.addAll([for (final (_, value) in entries) value]);
+      case RefNode(:final name) when followed.add(name):
+        if (syms[name] case final target?) bindings.add(target);
+      default:
+    }
+  }
+  for (final MapEntry(key: name, value: id) in reads.entries) {
+    final plain = name.substring(1);
+    if (written.contains(name) ||
+        stmtMap.containsKey(name) ||
+        !stmtMap.containsKey(plain)) {
+      continue;
+    }
+    warnings.add((
+      code: 'undeclared-state',
+      message:
+          '$name is never declared, so it is empty. '
+          'The statement "$plain" is read without the \$',
+      statementId: id,
+    ));
+  }
+  return warnings;
+}
+
+/// Whether [call] can write to a variable that is its argument [index].
+bool _canWrite(CompNode call, int index, CompiledSchema schema) {
+  final def = schema.calls[call.name];
+  if (def != null) {
+    return def.kind == CallKind.action &&
+        (!def.builtin ||
+            call.name == 'Reset' ||
+            call.name == 'Set' && index == 0);
+  }
+  final params = call.isAtCall ? null : schema.components[call.name];
+  return params != null &&
+      index < params.length &&
+      (schema.isReactive?.call(call.name, params[index].name) ?? true);
+}
+
 ParseResult _buildResult(
   Map<String, Statement> stmtMap,
   bool wasIncomplete,
@@ -1132,6 +1514,8 @@ ParseResult _buildResult(
   ({String name, Set<Statement> stmts})? partialRef,
   Set<String> boundNames = const {},
   Map<String, Object?> boundSchemas = const {},
+  int? maxNodes,
+  bool complete = true,
 }) {
   final entry = _pickEntry(stmtMap, rootName);
   final syms = <String, Ast>{
@@ -1154,10 +1538,18 @@ ParseResult _buildResult(
     unreached: unreached,
     boundNames: {...boundNames, ...boundSchemas.keys},
     boundSchemas: boundSchemas,
+    maxComponents: maxNodes,
+    maxRepeatedNodes: complete ? _maxRepeatedNodes : _maxRepeatedNodesInStream,
   )..currentStatementId = entry?.id;
+  for (final MapEntry(key: name, value: ast) in syms.entries) {
+    if (identical(ast, nestedTooDeep)) {
+      ctx.leaveOut(name, 'it nests more than $maxNesting deep');
+    }
+  }
   ElementNode? root;
   Ast? rootExpression;
   if (entry != null) {
+    ctx.startAt(syms[entry.id]!);
     final materialized = _materializeValue(syms[entry.id]!, ctx);
     if (materialized is ElementNode) {
       root = materialized..statementId = entry.id;
@@ -1171,12 +1563,17 @@ ParseResult _buildResult(
   final mutations = <MutationStatementInfo>[];
   Ast? arg(List<Ast> args, int i) => i < args.length ? args[i] : null;
   for (final stmt in stmtMap.values) {
+    if (stmt is! ValueStatement) ctx.startAt(syms[stmt.id]!);
     switch (stmt) {
       case StateStatement(:final id, :final init):
         final previous = ctx.currentStatementId;
         ctx.currentStatementId = id;
+        final leftOutUses = ctx.leftOutUses;
         try {
           stateDeclarations[id] = _materializeValue(init, ctx);
+          if (ctx.leftOutUses != leftOutUses) {
+            ctx.leftOutNames.putIfAbsent(id, () => ctx.lastLeftOut);
+          }
         } finally {
           ctx.currentStatementId = previous;
         }
@@ -1243,9 +1640,15 @@ ParseResult _buildResult(
     meta: ParseMeta(
       incomplete: wasIncomplete,
       unresolved: ctx.unresolved,
-      orphaned: entry != null ? unreached.toList() : const [],
+      // What is only used in a statement that is left out is no orphan.
+      orphaned: entry != null && ctx.leftOut.isEmpty
+          ? unreached.toList()
+          : const [],
       statementCount: stmtCount,
       errors: ctx.errors,
+      leftOut: ctx.leftOut,
+      warnings: complete && !wasIncomplete ? _warnings(stmtMap, ctx) : const [],
+      leftOutNames: ctx.leftOutNames,
     ),
     stateDeclarations: stateDeclarations,
     queryStatements: queries,
@@ -1261,13 +1664,16 @@ Map<String, Statement> _statements(String text) {
   return map;
 }
 
-/// Parses a complete (or partial) program in one pass.
+/// Parses a complete (or partial) program in one pass. It leaves out
+/// statements that would add more than [maxNodes] components because they are
+/// used again.
 ParseResult parseProgram(
   String input,
   CompiledSchema schema, {
   String? rootName,
   Set<String> boundNames = const {},
   Map<String, JsonSchema> boundSchemas = const {},
+  int? maxNodes,
 }) {
   final trimmed = preprocess(input);
   if (trimmed.isEmpty) return ParseResult.empty();
@@ -1282,6 +1688,7 @@ ParseResult parseProgram(
     rootName,
     boundNames: boundNames,
     boundSchemas: boundSchemas,
+    maxNodes: maxNodes,
   );
 }
 
@@ -1309,6 +1716,8 @@ final class StreamParser {
     _completedCount = 0;
   }
 
+  /// Adds [chunk]. Pass [complete] with the last one: a text that still
+  /// streams gets a quarter of the nodes that repeated statements may add.
   ParseResult push(String chunk, {bool complete = false}) {
     _buf += chunk;
     return getResult(complete: complete);
@@ -1405,6 +1814,7 @@ final class StreamParser {
         schema,
         rootName,
         boundNames: boundNames,
+        complete: complete,
       );
     }
     final all = {..._completed};
@@ -1438,6 +1848,7 @@ final class StreamParser {
       rootName,
       partialRef: tailName == null ? null : (name: tailName, stmts: pending),
       boundNames: boundNames,
+      complete: complete,
     );
   }
 }

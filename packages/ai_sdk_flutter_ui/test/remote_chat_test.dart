@@ -175,6 +175,46 @@ void main() {
       await until(ChatStatus.ready);
     });
 
+    for (final (name, end) in <(String, Future<void> Function(_Request)?)>[
+      ('while the new message waits for its answer', null),
+      ('after a stop before the answer', (_) => chat.stop()),
+    ]) {
+      test('of an earlier turn is not offered $name', () async {
+        open([_user('u', 'Delete it'), _waiting('a', 'c')]);
+        unawaited(chat.sendText('Never mind'));
+        final sent = await request(1);
+        await end?.call(sent);
+        expect(chat.pendingApprovalRequests, isEmpty);
+        expect(
+          chat.status,
+          end == null ? ChatStatus.submitted : ChatStatus.ready,
+        );
+        expect(chat.error, isNull);
+      });
+    }
+
+    test('of an earlier turn is gone when the listeners hear of the new '
+        'message', () async {
+      open([_user('u', 'Delete it'), _waiting('a', 'c')]);
+      final offered = <int>[];
+      chat.addListener(() => offered.add(chat.pendingApprovalRequests.length));
+      unawaited(chat.sendText('Never mind'));
+      await request(1);
+      expect(offered, isNotEmpty);
+      expect(offered, everyElement(0));
+    });
+
+    test('of a restored conversation is offered while the request of the '
+        'message before stays open', () async {
+      open([_user('u', 'Delete it'), _waiting('a', 'c')]);
+      final stored = ConversationCodec.encode(backend.conversation);
+      unawaited(chat.sendText('Never mind'));
+      (await request(1)).start(const []);
+      await chat.conversationController.restore(stored);
+      await until(ChatStatus.awaitingApproval);
+      expect(chat.pendingApprovalRequests, hasLength(1));
+    });
+
     test('of an earlier turn does not block a later one', () async {
       open([
         _user('u', 'Delete it'),

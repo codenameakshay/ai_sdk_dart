@@ -152,6 +152,17 @@ model text ──► OpenUiSession.update(text, streaming)
     | Solid button, chosen pill, picked day | 1.02:1, now 21:1 | 1.08:1, now 19.4:1 |
     | Outline button, field, date, card, calendar | 1.02:1, now 10.4:1 | 1.08:1, now 15.3:1 |
     | Dot of a chosen `Pressable` on its own color (a mark) | 1.99:1, now 10.4:1 | 1.22:1, now 15.3:1 |
+23. **`+` joins two lists.** lang-core 1.0.0 makes a number of each side, so `gear + clothes` is 0 there, and no error is
+    reported. Models write it for "all items": a real answer had an empty packing list with "0 items". Only list plus
+    list is different. A list plus a number, text, an object or null is as in lang-core.
+24. **A choice can be a number.** The schema of `Select`, `SegmentedControl` and `RadioGroup` names only strings, but
+    models give `{value: 4.5, label: "Brisk"}` to a variable that they calculate with. The choice was dropped, so a
+    `Select` showed "Choose…" and a `SegmentedControl` was empty. A number is shown, and a tap stores a number.
+25. **Bold and italic nest with the same marker.** The reference reads `*so **very** nice*` as the italic texts "so " and
+    "very", and shows the asterisks of the rest. Italic in bold, bold in italic and both around a link work here. The
+    outer text can then not start or end with a space, and it can have at most nine inner ones.
+26. **The label of a Markdown link has no `[`.** In `[see [the docs](https://example.com)` the link is "the docs", and in
+    the reference it is "see [the docs". A long text of `[` also froze the page with the reference's pattern.
 
 ## Chat integration
 

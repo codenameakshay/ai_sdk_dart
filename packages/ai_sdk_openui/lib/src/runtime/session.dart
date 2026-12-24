@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' show max, min;
 
 import '../iui/functions/shared.dart' show Impure, OpenUiTimeZone;
 import '../lang/ast.dart';
@@ -12,6 +13,7 @@ import 'errors.dart';
 import 'evaluator.dart';
 import 'host_actions.dart';
 import 'plan_retry.dart';
+import 'build_budget.dart';
 import 'locale.dart';
 import 'queries.dart';
 import 'response_bundle.dart';
@@ -55,13 +57,18 @@ final class ActionEvent {
 
 /// A prop's action: a step plan, or a legacy `{type, ...}` action object.
 final class OpenUiAction {
-  OpenUiAction._plan(ActionPlan this._plan) : _legacy = null;
-  OpenUiAction._legacy(Map<String, Object?> this._legacy) : _plan = null;
+  OpenUiAction._plan(ActionPlan this._plan, this._slot) : _legacy = null;
+  OpenUiAction._legacy(Map<String, Object?> this._legacy, this._slot)
+    : _plan = null;
   final ActionPlan? _plan;
   final Map<String, Object?>? _legacy;
 
+  /// The steps that the slot of this action takes; null when it takes any.
+  final Set<String>? _slot;
+
   /// A plan with no steps (an invalid step evaluates to one).
-  bool get isEmpty => _plan != null && _plan.steps.isEmpty;
+  bool get isEmpty =>
+      _plan != null && _plan.steps.isEmpty && _plan.problem == null;
 }
 
 /// A `$binding` prop: reading and writing it goes through [OpenUiSession.field].
@@ -76,7 +83,8 @@ final class OpenUiBinding {
 /// An evaluated component instance. Its props hold JSON values, nested
 /// [OpenUiElement]s, [OpenUiAction]s and [OpenUiBinding]s; never syntax.
 final class OpenUiElement {
-  OpenUiElement._(this._node) : props = Props._(_node.props);
+  OpenUiElement._(this._node, CompiledSchema schema)
+    : props = Props._(_node, schema);
   final ElementNode _node;
   String get typeName => _node.typeName;
   String? get statementId => _node.statementId;
@@ -86,25 +94,116 @@ final class OpenUiElement {
   final Props props;
 }
 
-Object? _public(Object? v) => switch (v) {
-  ElementNode() => OpenUiElement._(v),
-  ActionPlan() => OpenUiAction._plan(v),
+/// [v] as a host reads it. [shape] is its JSON Schema, where a param has one:
+/// it says which steps an action slot takes.
+///
+/// [problem] is why a value in [v] is missing, if one is: a slot for an action
+/// must not look as if it had none.
+Object? _public(
+  Object? v,
+  CompiledSchema schema, [
+  Object? shape,
+  String? problem,
+]) => switch (v) {
+  null when problem != null && _takesAction(shape, schema) =>
+    OpenUiAction._plan(ActionPlan.empty.stoppedBy(problem), slotSteps(shape)),
+  ElementNode() => OpenUiElement._(v, schema),
+  ActionPlan() => OpenUiAction._plan(v, slotSteps(shape)),
   ReactiveAssign() => OpenUiBinding._(v),
-  List() => [for (final x in v) _public(x)],
-  Map() => {for (final e in v.entries) '${e.key}': _public(e.value)},
+  List() => switch (_shape(shape, null)) {
+    // `@Each` in a list gives a list in it, which hosts flatten.
+    final item => [
+      for (final x in v)
+        _public(x, schema, item == false ? shape : item, problem),
+    ],
+  },
+  Map() => {
+    for (final MapEntry(:key, :value) in v.entries)
+      '$key': _public(value, schema, _shape(shape, '$key'), problem),
+  },
   _ => v,
 };
 
+/// Whether an action fits [shape]: one that has the `type` of a step or of a
+/// library action, and not of another record.
+bool _takesAction(Object? shape, CompiledSchema schema) =>
+    (slotSteps(
+          shape,
+        )?.every((step) => schema.calls[step]?.kind == CallKind.action) ??
+        false) ||
+    _options(shape).any((option) => _takesAction(option, schema));
+
+/// Whether a text fits [shape], or an item of it. Content of any kind, such as
+/// the children of a Pressable, can have the text that a control sends.
+bool _takesText(Object? shape) => switch (_options(shape)) {
+  [] =>
+    shape is! Map ||
+        !shape.containsKey(r'$ref') &&
+            switch (shape['type'] ?? 'string') {
+              final List<Object?> types => types.contains('string'),
+              'array' => _takesText(shape['items']),
+              final type => type == 'string',
+            },
+  final options => options.any(_takesText),
+};
+
+List<Object?> _options(Object? shape) => switch (shape) {
+  {'anyOf': final List<Object?> options} ||
+  {'oneOf': final List<Object?> options} => options,
+  _ => const [],
+};
+
+/// The JSON Schema that [shape] gives the field [key] of an object, or an
+/// item of a list for a null [key]. Null when it can be anything; false when
+/// [shape] takes no such object or list. A union gives a union of what its
+/// options give.
+Object? _shape(Object? shape, String? key) {
+  if (shape is! Map) return null;
+  final options = shape['anyOf'] ?? shape['oneOf'];
+  if (options is List) {
+    final shapes = [
+      for (final option in options)
+        if (_shape(option, key) case final found when found != false) found,
+    ];
+    if (shapes.isEmpty) return false;
+    if (shapes.any((found) => found is! Map)) return null;
+    return shapes.length == 1 ? shapes.single : {'anyOf': shapes};
+  }
+  // A `$ref` is a component here, which is no object or list.
+  if (shape.containsKey(r'$ref')) return false;
+  final type = shape['type'];
+  final kind = key == null ? 'array' : 'object';
+  if (type != null && type != kind && !(type is List && type.contains(kind))) {
+    return false;
+  }
+  if (key == null) return shape['items'];
+  final properties = shape['properties'];
+  return properties is Map && properties.containsKey(key)
+      ? properties[key]
+      : shape['additionalProperties'];
+}
+
 /// Lenient, typed reads of an element's props. A wrong type reads as null.
 final class Props {
-  Props._(this._raw);
-  final Map<String, Object?> _raw;
+  Props._(this._node, this._schema);
+  final ElementNode _node;
+  Map<String, Object?> get _raw => _node.props;
+  String get _typeName => _node.typeName;
+  final CompiledSchema _schema;
   final Map<String, Object?> _cache = {};
 
   bool has(String name) => _raw.containsKey(name) && _raw[name] != null;
 
-  Object? operator [](String name) =>
-      _cache.putIfAbsent(name, () => _public(_raw[name]));
+  Object? operator [](String name) => _cache.putIfAbsent(
+    name,
+    () =>
+        _public(_raw[name], _schema, _shapeOf(name), missingProps(_node)[name]),
+  );
+
+  Object? _shapeOf(String name) => _schema.components[_typeName]
+      ?.where((param) => param.name == name)
+      .firstOrNull
+      ?.schema;
 
   String? string(String name) =>
       this[name] is String ? this[name] as String : null;
@@ -123,14 +222,46 @@ final class Props {
   /// The elements in a slot, with nested lists (from `@Each`) flattened.
   List<OpenUiElement> elements(String name) => [..._flatElements(this[name])];
 
+  /// Whether no value in the props is missing because of a limit. A host must
+  /// not send or store a value of an element that is not complete.
+  bool get isComplete => missingProps(_node).isEmpty;
+
+  /// The props in which a value is missing because of a limit.
+  Set<String> get incompleteProps => {...missingProps(_node).keys};
+
+  /// Why a text of the element is missing, if one is. It can be the label, and
+  /// a control must not send a part of it.
+  String? get _missingText => missingProps(_node).entries
+      .where((entry) => _takesText(_shapeOf(entry.key)))
+      .firstOrNull
+      ?.value;
+
   OpenUiAction? action(String name) {
     final v = this[name];
+    final sendsLabel =
+        v == null ||
+        v is Map &&
+            (!Js.truthy(v['type']) ||
+                _actionOfType[v['type']] == 'ToAssistant');
+    if (missingProps(_node)[name] ?? (sendsLabel ? _missingText : null)
+        case final problem?) {
+      final plan = v is OpenUiAction ? v._plan : null;
+      return OpenUiAction._plan(
+        (plan ?? ActionPlan.empty).stoppedBy(problem),
+        slotSteps(_shapeOf(name)),
+      );
+    }
     if (v is OpenUiAction) return v;
     final raw = _raw[name];
     if (raw is Map && raw['steps'] is List) {
-      return OpenUiAction._plan(ActionPlan(dataSteps(raw)));
+      return OpenUiAction._plan(
+        ActionPlan(dataSteps(raw)),
+        slotSteps(_shapeOf(name)),
+      );
     }
-    if (v is Map) return OpenUiAction._legacy(v.cast());
+    if (v is Map) {
+      return OpenUiAction._legacy(v.cast(), slotSteps(_shapeOf(name)));
+    }
     return null;
   }
 
@@ -174,6 +305,28 @@ typedef _StoppedPlan = ({
   ActionPlan plan,
   bool corrected,
 });
+
+/// The action in `ValidationPolicy.allowedActions` that each `type` of an
+/// action object runs.
+const _actionOfType = {
+  ActionEvent.continueConversation: 'ToAssistant',
+  ActionEvent.openUrl: 'OpenUrl',
+};
+
+/// The step that a slot lists for each `type` of an action object.
+final _stepOfType = {
+  for (final MapEntry(:key, :value) in actionSteps.entries) value: key,
+};
+
+/// The name of [step] in `ValidationPolicy.allowedActions`.
+String _actionOf(ActionStep step) => switch (step) {
+  RunStep() => 'Run',
+  ToAssistantStep() => 'ToAssistant',
+  OpenUrlStep() => 'OpenUrl',
+  SetStep() => 'Set',
+  ResetStep() => 'Reset',
+  CustomStep(:final name) => name,
+};
 
 const _actionPlansStateKey = '__plans';
 
@@ -247,6 +400,7 @@ final class OpenUiSession {
           '$key': ((value as Map)['params'] as Map).cast(),
       },
       locale: this.locale,
+      problemOf: _problemOfName,
     );
     _restoreActions(initialState[actionStateKey]);
   }
@@ -283,7 +437,10 @@ final class OpenUiSession {
   final void Function(ParseResult? result)? onParseResult;
   Map<String, OpenUiTool> _tools;
   final Map<String, Object?> _initialState;
-  late final String _initialStateKey = Js.stringify(_initialState);
+  late final String _initialStateKey = Js.stringify(
+    _initialState,
+    argsOnce: true,
+  );
 
   /// Prefixed to every handled action's idempotency key: chat adapters pass the message id.
   final String actionScope;
@@ -299,7 +456,15 @@ final class OpenUiSession {
   /// [ValidationPolicy.unknownComponents] gives no [root] when the program
   /// names a component the library lacks; [ValidationPolicy.maxNodes] caps the
   /// evaluated tree, `@Each` expansions included, and past it gives no [root]
-  /// and a `too-many-nodes` error. Its other limits apply only to `validate`.
+  /// and a `too-many-nodes` error.
+  ///
+  /// [ValidationPolicy.allowedActions] is checked when a step runs, wherever it
+  /// comes from: the program, a Query, saved state, or a control without an
+  /// action, which is a `ToAssistant`. A refused step sends nothing, the steps
+  /// after it do not run, and [errors] has a `runtime-error` with the message
+  /// "Action @OpenUrl is not allowed".
+  ///
+  /// Its other limits apply only to `validate`.
   final ValidationPolicy policy;
 
   final Map<String, _Run> _actions = {};
@@ -352,6 +517,9 @@ final class OpenUiSession {
   OpenUiError? _parseException;
   List<OpenUiError> _runtimeErrors = const [];
   List<OpenUiError> _renderErrors = [];
+
+  /// Why steps were refused since the answer last settled.
+  final Set<String> _refused = {};
   bool _renderReportScheduled = false;
   (String, String?, bool)? _parseKey;
   String _lastErrorKey = '';
@@ -376,12 +544,27 @@ final class OpenUiSession {
     required bool streaming,
     Map<String, Object?>? restoredState,
   }) {
-    final restoredStateKey = Js.stringify(restoredState ?? const {});
+    final restoredStateKey = Js.stringify(
+      restoredState ?? const {},
+      argsOnce: true,
+    );
     if (_disposed ||
         (text == _text &&
             streaming == _streaming &&
             restoredStateKey == _restoredStateKey)) {
       return;
+    }
+    if (_streaming && !streaming) {
+      // A statement can be there now that was left out while it streamed.
+      _refused.removeAll(_stopped.values);
+      _stopped.clear();
+    }
+    // A refusal belongs to the answer that is shown. While that still streams,
+    // each chunk is the same answer.
+    if (text != _text && !_streaming) {
+      _refused.clear();
+      _stopped.clear();
+      _unsent = {};
     }
     _text = text;
     _streaming = streaming;
@@ -425,7 +608,7 @@ final class OpenUiSession {
     final declarations = {...?_result?.stateDeclarations}
       ..removeWhere((k, _) => _bound.containsKey(k));
     final key =
-        '${Js.stringify(declarations)}::$_initialStateKey::$restoredStateKey';
+        '${Js.stringify(declarations, argsOnce: true)}::$_initialStateKey::$restoredStateKey';
     if (key != _storeKey) {
       _initializing = true;
       try {
@@ -438,6 +621,7 @@ final class OpenUiSession {
         }
         _store.initialize(declarations, persisted);
         _store.restoreUntouched(_restorableState(restoredState));
+        _restoredSize = max(_restoredSize, sizeOf(restoredState));
         _followExpressions(declarations, restoredState);
         _restoreActions(restoredState?[actionStateKey]);
       } finally {
@@ -464,19 +648,23 @@ final class OpenUiSession {
     _store.followExpressions(
       {
         for (final MapEntry(:key, :value) in declarations.entries)
-          if (holdsSavedExpression(_store.get(key)) || !_isLeftOut(value))
+          if (holdsSavedExpression(_store.get(key)) ||
+              saved.containsKey(key) && !_isLeftOut(value))
             key: value,
       },
-      (expression, value) =>
-          Js.stringify(
-            _calculated.valueWith(
-              expression,
-              (name) => saved.containsKey(name)
-                  ? _unwrapField(saved[name])
-                  : _context.getState(name),
-            ),
-          ) ==
-          Js.stringify(value),
+      (expression, value) {
+        final calculated = _calculated.valueWith(
+          expression,
+          (name) => saved.containsKey(name)
+              ? _unwrapField(saved[name])
+              : _context.getState(name),
+          saved,
+        );
+        // Saved JSON has the full form, unless that is too large.
+        final argsOnce = Js.repeatsTooMuch([calculated, value]);
+        return Js.stringify(calculated, argsOnce: argsOnce) ==
+            Js.stringify(value, argsOnce: argsOnce);
+      },
     );
   }
 
@@ -512,12 +700,25 @@ final class OpenUiSession {
     return found;
   }
 
+  /// The state without the calculated defaults that read a node that is
+  /// [wanted], also through others.
   Map<String, Object?> _snapshotWithout(bool Function(Ast node) wanted) {
     final snapshot = _store.snapshot;
-    final names = {
-      for (final name in snapshot.keys)
-        if (_readsAny(_store.expressionOf(name), wanted)) name,
-    };
+    final readers = <String, List<String>>{};
+    final open = <String>[];
+    for (final name in snapshot.keys) {
+      for (final node in expressionsIn(_store.expressionOf(name))) {
+        walkAst(node, (n) {
+          if (wanted(n)) open.add(name);
+          if (n is StateRefNode) (readers[n.name] ??= []).add(name);
+        });
+      }
+    }
+    final names = <String>{};
+    while (open.isNotEmpty) {
+      final name = open.removeLast();
+      if (names.add(name)) open.addAll(readers[name] ?? const []);
+    }
     return names.isEmpty
         ? snapshot
         : Map.unmodifiable({
@@ -548,7 +749,7 @@ final class OpenUiSession {
     if (saved is! Map) return;
     // A new declaration applies the same saved state again. That must not
     // bring back what a user's edit has removed from a stopped plan since.
-    final savedKey = Js.stringify(saved);
+    final savedKey = Js.stringify(saved, argsOnce: true);
     if (savedKey == _restoredActions) return;
     _restoredActions = savedKey;
     for (final MapEntry(:key, :value) in saved.entries) {
@@ -561,7 +762,12 @@ final class OpenUiSession {
       final phase = ActionPhase.values.asNameMap()[value['phase']];
       if (phase == null || phase == ActionPhase.idle) continue;
       final cut = phase == ActionPhase.pending || phase == ActionPhase.unknown;
-      final unknown = cut && resolveAction != null;
+      // A model can write saved state: the host is not asked about an action
+      // that is not allowed.
+      final unknown =
+          cut &&
+          resolveAction != null &&
+          _isAllowed(value['name'] is String ? value['name'] as String : '');
       final resolving = _actions['$key']?.phase == ActionPhase.unknown;
       _actions['$key'] = (
         phase: unknown
@@ -709,12 +915,32 @@ final class OpenUiSession {
           hint:
               'The entire response must be valid openui-lang code starting with root = ${library.rootName}(...)',
         ),
+      for (final issue in result?.meta.leftOut ?? const <ParseIssue>[])
+        OpenUiError(
+          source: OpenUiErrorSource.parser,
+          code: OpenUiErrorCode.tooManyNodes,
+          message: issue.message,
+          statementId: issue.statementId,
+        ),
       ...enrichErrors(
         result?.meta.errors ?? const [],
         library.toJsonSchema(),
         library.components.keys.toList(),
       ),
       ..._runtimeErrors,
+      if (_calculated.tooLarge case (final name, final problem))
+        OpenUiError(
+          source: OpenUiErrorSource.runtime,
+          code: OpenUiErrorCode.runtimeError,
+          statementId: name,
+          message: problem,
+        ),
+      for (final message in [..._refused, ?_queryProblem])
+        OpenUiError(
+          source: OpenUiErrorSource.runtime,
+          code: OpenUiErrorCode.runtimeError,
+          message: message,
+        ),
       ..._renderErrors,
       ..._queries.getSnapshot().errors,
     ];
@@ -775,7 +1001,13 @@ final class OpenUiSession {
 
   void _onQueryChange() {
     _queryRevision++;
+    _sendReaders();
     _onChange();
+  }
+
+  /// Sends the Queries that waited for one whose defaults miss a value.
+  void _sendReaders() {
+    if (_waitedFor.any(_queries.hasData)) _syncQueries();
   }
 
   void _onChange() {
@@ -810,41 +1042,136 @@ final class OpenUiSession {
     onError(errors);
   }
 
+  /// Why the statement or `$variable` [name] has no value, when a limit is the
+  /// reason.
+  String? _problemOfName(String name) =>
+      _unsent[name] ??
+      (_queries.hasData(name) ? null : _incompleteDefaults[name]) ??
+      _leftOutReason(name) ??
+      _calculated.problemOf(name);
+
+  String? _leftOutReason(String name) {
+    final result = _result;
+    final reason = result?.meta.leftOutNames[name];
+    if (reason == null || !name.startsWith(r'$')) return reason;
+    // Something else can have set the variable since.
+    return _store.isAt(name, result!.stateDeclarations[name]) ? reason : null;
+  }
+
+  /// Whether [errors] has [problem], where it was found.
+  bool _isReported(String problem) =>
+      _queryProblem == problem ||
+      _calculated.tooLarge?.$2 == problem ||
+      (_result?.meta.leftOut.any((issue) => issue.message == problem) ?? false);
+
+  /// The Queries whose defaults miss a value, and why. What reads one is not
+  /// complete until it has data.
+  final Map<String, String> _incompleteDefaults = {};
+
+  /// Those of [_incompleteDefaults] that had no data after the last sync.
+  Set<String> _waitedFor = {};
+
+  /// The Queries that are not sent, and why. What reads one is not complete.
+  Map<String, String> _unsent = {};
+
+  /// What a Query of this answer could not build for its call.
+  String? _queryProblem;
+
   void _syncQueries() {
     if (_blocked || _disposed) return;
     final result = _result;
+    if (_unsent.isNotEmpty) {
+      _unsent = {};
+      _queryRevision++;
+    }
     final snapshot = _store.snapshot;
-    Object? eval(Ast? node) => node == null ? null : evaluate(node, _context);
+    final budget = BuildBudget();
+    String? problem;
+    _queryProblem = null;
     QueryNode queryNode(QueryStatementInfo q) {
+      String? missing;
+      Object? eval(Ast? node) {
+        if (node == null) return null;
+        final own = budget.isUsedUp ? budget.part() : budget;
+        final misses = own.misses;
+        final value = evaluate(node, _context.copyWith(budget: own));
+        if (own.misses != misses) {
+          missing ??= own.lastProblem;
+          if (!_isReported(missing!)) problem ??= missing;
+        }
+        return value;
+      }
+
       final toolName = Js.string(eval(q.toolAst) ?? '');
       final deps = <String, Object?>{
         for (final d in q.deps ?? const <String>[]) d: snapshot[d],
         if (_scriptNames.contains(toolName))
           '__openuiScriptRevision': _scriptRevision,
       };
+      final args = eval(q.argsAst), refreshInterval = eval(q.refreshAst);
+      final send = missing == null;
+      if (missing case final missing?) _unsent[q.statementId] = missing;
+      missing = null;
+      final defaults = eval(q.defaultsAst);
+      if (missing case final missing?) {
+        _incompleteDefaults[q.statementId] = missing;
+      }
       return QueryNode(
         statementId: q.statementId,
         toolName: toolName,
-        args: eval(q.argsAst),
-        defaults: eval(q.defaultsAst),
-        refreshInterval: eval(q.refreshAst),
+        args: args,
+        defaults: defaults,
+        refreshInterval: refreshInterval,
+        send: send,
         deps: deps.isEmpty ? null : deps,
         complete: q.complete,
       );
     }
 
+    final statements = result?.queryStatements ?? const <QueryStatementInfo>[];
+    final nodes = <String, QueryNode>{};
+    int unsent, incomplete;
+    _incompleteDefaults.clear();
+    _waitedFor = {};
+    do {
+      incomplete = _incompleteDefaults.length;
+      // One that reads a Query above or below that is not sent isn't either.
+      unsent = _unsent.length;
+      for (final q in statements) {
+        if (!_unsent.containsKey(q.statementId)) {
+          nodes[q.statementId] = queryNode(q);
+        }
+      }
+      // The defaults that read one are not complete either.
+      if (_unsent.length != unsent ||
+          _incompleteDefaults.length != incomplete) {
+        _queryRevision++;
+      }
+    } while (_unsent.length != unsent ||
+        _incompleteDefaults.length != incomplete);
     _queries.evaluateQueries([
-      for (final q in result?.queryStatements ?? const <QueryStatementInfo>[])
-        queryNode(q),
+      for (final q in statements) nodes[q.statementId]!,
     ]);
+    _waitedFor = {
+      for (final id in _incompleteDefaults.keys)
+        if (!_queries.hasData(id)) id,
+    };
+    String toolOf(Ast? node) {
+      if (node == null) return '';
+      final own = budget.part();
+      final name = evaluate(node, _context.copyWith(budget: own));
+      if (own.problem case final missing? when !_isReported(missing)) {
+        problem ??= missing;
+      }
+      return own.problem == null ? Js.string(name ?? '') : '';
+    }
+
     _queries.registerMutations([
       for (final m
           in result?.mutationStatements ?? const <MutationStatementInfo>[])
-        MutationNode(
-          statementId: m.statementId,
-          toolName: Js.string(eval(m.toolAst) ?? ''),
-        ),
+        MutationNode(statementId: m.statementId, toolName: toolOf(m.toolAst)),
     ]);
+    _queryProblem = problem;
     _queryRevision++;
   }
 
@@ -870,12 +1197,15 @@ final class OpenUiSession {
     try {
       final node = evaluateRoot(
         result,
-        max == null ? _context : _context.copyWith(nodes: NodeBudget(max)),
+        _context.copyWith(
+          nodes: max == null ? null : NodeBudget(max),
+          budget: BuildBudget(),
+        ),
         library.isReactive,
         errors,
       );
       if (max != null) NodeBudget(max).spendTree(node);
-      _root = node == null ? null : OpenUiElement._(node);
+      _root = node == null ? null : OpenUiElement._(node, library.compiled);
     } on NodeLimitExceeded {
       errors.add(
         OpenUiError(
@@ -904,23 +1234,46 @@ final class OpenUiSession {
   /// A field's value and setter: a `$binding` writes its `$variable`;
   /// anything else is a form field named [name] (inside [formName]), whose
   /// value starts as [bound]. Like react-lang's `useStateField`, the stored
-  /// wrapper is `{value}`.
-  FieldState field(String name, Object? bound, {String? formName}) {
+  /// wrapper is `{value}`. Without [canSet] the setter does nothing: for a
+  /// control that would store a value of props that are not complete.
+  FieldState field(
+    String name,
+    Object? bound, {
+    String? formName,
+    bool canSet = true,
+  }) {
+    final field = _field(name, bound, formName: formName);
+    return canSet ? field : FieldState._(field.value, (_) {});
+  }
+
+  FieldState _field(String name, Object? bound, {String? formName}) {
     final p = bound is OpenUiBinding ? bound._assign : null;
     if (p != null) {
       return FieldState._(
         _bound.containsKey(p.target) ? _bound[p.target] : _store.get(p.target),
         (value) {
           if (_bound.containsKey(p.target)) return;
+          final budget = BuildBudget();
           final next = evaluate(
             p.expr,
-            _context.copyWith(extraScope: {r'$value': value}),
+            _context.copyWith(extraScope: {r'$value': value}, budget: budget),
           );
+          // What the user gives can't double itself, however long it is.
+          final isPlain = switch (p.expr) {
+            StateRefNode(:final name) => name == r'$value',
+            _ => false,
+          };
+          if (budget.problem ?? (isPlain ? null : _tooLargeFor(p.target, next))
+              case final problem?) {
+            _refuseOnce('${p.target}: $problem');
+            return;
+          }
           _write(
             p.target,
             next,
             fromRecord: _fromRecord([p.expr, ...p.eachLists], null),
           );
+          _accept(p.target);
         },
       );
     }
@@ -992,7 +1345,17 @@ final class OpenUiSession {
       final raw = _store.get(formName);
       if (raw is Map) return {formName: Js.normalize(raw, json: true)};
     }
-    return _snapshotWithout(_isRecordRef);
+    final snapshot = _snapshotWithout(_isRecordRef);
+    final incomplete = {
+      for (final name in snapshot.keys)
+        if (_problemOfName(name) != null) name,
+    };
+    return incomplete.isEmpty
+        ? snapshot
+        : Map.unmodifiable({
+            for (final MapEntry(:key, :value) in snapshot.entries)
+              if (!incomplete.contains(key)) key: value,
+          });
   }
 
   String _planKey(ActionPlan plan) {
@@ -1171,6 +1534,85 @@ final class OpenUiSession {
     return read;
   }
 
+  /// Why [plan] of control [nodeId] can't run now. The plan that a retry goes
+  /// on with can have complete values, from before its own steps.
+  String? _problemOf(ActionPlan plan, String nodeId) => plan.problem == null
+      ? null
+      : (_stoppedPlan(plan, nodeId)?.plan ?? plan).problem;
+
+  /// The [_planId]s of the plans that a tap could not run, and the errors.
+  final Map<String, String> _stopped = {};
+
+  /// A tap on [plan] sends nothing: its values are not complete, because of
+  /// [problem]. That is in [errors], unless the page reported it already.
+  void _stop(ActionPlan plan, String problem) {
+    final id = _planId(plan), message = 'Action did not run: $problem';
+    final isNew = !_stopped.containsKey(id);
+    _stopped[id] = message;
+    if (!issues.any((message) => message.endsWith(problem))) {
+      _refuseOnce(message);
+    } else if (isNew) {
+      _onChange();
+    }
+  }
+
+  /// [plan] runs, so the error of an earlier tap on it is gone.
+  void _started(ActionPlan plan) {
+    final message = _stopped.remove(_planId(plan));
+    if (message == null || _stopped.containsValue(message)) return;
+    if (_refused.remove(message)) _onChange();
+  }
+
+  /// Puts [message] in [errors], once, and gives it back.
+  String _refuseOnce(String message) {
+    if (_refused.add(message)) _onChange();
+    return message;
+  }
+
+  /// The most that steps may add to the state that was saved: items, fields,
+  /// and text at four characters each.
+  static const _maxAdded = 500000;
+
+  /// Where a value stops that grows with each save and restore, or with a tool
+  /// that gives back what it got. 100,000 rows with 10 fields need two thirds.
+  static const _maxState = 6000000;
+
+  late final int _savedSize = sizeOf(_initialState);
+  int _restoredSize = 0;
+
+  /// Why `$variable` [name] can't get [value]: a step that repeats a variable
+  /// doubles it with each tap. Null when it can. A value that is no larger than
+  /// the one it replaces is always fine, and so is one up to four times as large
+  /// as the result of a Query or a Mutation, or a record of the host.
+  String? _tooLargeFor(String name, Object? value) {
+    final (:own, :others) = _store.sizes(name);
+    final saved = min(max(_savedSize, _restoredSize), _maxState);
+    var most = max(max(own, 1000), saved + _maxAdded - others);
+    if (sizeOf(value, most: most) <= most) return null;
+    for (final given in [
+      ..._bound.values,
+      for (final q in _result?.queryStatements ?? const <QueryStatementInfo>[])
+        _queries.getResult(q.statementId),
+      for (final m
+          in _result?.mutationStatements ?? const <MutationStatementInfo>[])
+        _queries.getMutationResult(m.statementId),
+    ]) {
+      final size = sizeOf(given);
+      most = max(most, max(size, min(4 * size, _maxState)));
+    }
+    return sizeOf(value, most: most) > most ? 'the value is too large' : null;
+  }
+
+  /// Takes the error of a value for `$variable` [name] out of [errors], which
+  /// now has one.
+  void _accept(String name) {
+    final before = _refused.length;
+    _refused.removeWhere(
+      (m) => m.startsWith('@Set($name): ') || m.startsWith('$name: '),
+    );
+    if (_refused.length != before) _onChange();
+  }
+
   /// Writes `$variable` [name] for someone other than [by]'s own plan: a
   /// stopped plan that set it before now sends this value.
   void _write(
@@ -1279,7 +1721,11 @@ final class OpenUiSession {
     _dirty = true;
     for (final plan in _shownPlans) {
       final key = _planKey(plan);
-      if (_retries.containsKey(key) || !plan.steps.any(_isHandled)) continue;
+      if (_retries.containsKey(key) ||
+          plan.problem != null ||
+          !plan.steps.any(_isHandled)) {
+        continue;
+      }
       _resume(plan, key, key, '');
       if (_retries.containsKey(key)) _unowned.add(key);
     }
@@ -1340,7 +1786,7 @@ final class OpenUiSession {
     if (retry.before.isNotEmpty && plan.source != null) {
       final again = evaluate(
         plan.source!,
-        _context.copyWith(getState: _readBefore(retry)),
+        _context.copyWith(getState: _readBefore(retry), budget: BuildBudget()),
       );
       if (again is ActionPlan) next = again;
     }
@@ -1376,6 +1822,7 @@ final class OpenUiSession {
           source: next.source,
           calls: next.calls,
           eachLists: next.eachLists,
+          problem: next.problem,
         );
       }
       final base = retry.bases[cursor];
@@ -1496,11 +1943,30 @@ final class OpenUiSession {
     _setRun(base, _settled(result, attempt));
   }
 
+  bool _isAllowed(String action) =>
+      policy.allowedActions?.contains(action) ?? true;
+
+  /// Why [action] does not run: [policy] does not allow it, or its control
+  /// takes only the steps of [slot], which lists it as [listed] when that is
+  /// another name. That is then in [errors]. Null when it runs.
+  String? _refuse(String action, Set<String>? slot, {String? listed}) {
+    final message = !_isAllowed(action)
+        ? 'Action @$action is not allowed'
+        : slot != null && !slot.contains(listed ?? action)
+        ? 'Action @$action is not allowed in this control, which takes '
+              '${slot.map((step) => '@$step').join(', ')}'
+        : null;
+    if (message != null) _refuseOnce(message);
+    return message;
+  }
+
   /// Runs a click. A plan runs its steps in order: `@Set` evaluates at click
   /// time, a failed Mutation stops the plan, host steps go to [emit]. With
   /// no action, the [label] goes to the assistant (a Button without an
   /// action). Plain text runs while it streams; an OpenUI Cloud bundle
-  /// does not run until it is complete and valid.
+  /// does not run until it is complete and valid. A step that [policy] does
+  /// not allow, or that is not one of those the control's slot takes
+  /// ([Steps], [S.actionRef]), stops the plan and is in [errors].
   Future<void> run(
     OpenUiAction? action, {
     required String label,
@@ -1529,6 +1995,14 @@ final class OpenUiSession {
           ? Js.string(legacy['type'])
           : ActionEvent.continueConversation;
       if (library.actions.any((a) => a.name == type)) return;
+      if (_refuse(
+            _actionOfType[type] ?? type,
+            action?._slot,
+            listed: _stepOfType[type],
+          ) !=
+          null) {
+        return;
+      }
       emit(
         event(type, {
           if (legacy['params'] is Map)
@@ -1541,8 +2015,12 @@ final class OpenUiSession {
     }
     final plan = action?._plan;
     if (plan == null) {
+      if (_refuse('ToAssistant', null) != null) return;
       emit(event(ActionEvent.continueConversation, const {}, label));
       return;
+    }
+    if (_problemOf(plan, nodeId) case final problem?) {
+      return _stop(plan, problem);
     }
     if (!confirmed &&
         plan.steps.any(
@@ -1554,6 +2032,8 @@ final class OpenUiSession {
     final stopped = guarded ? _stoppedPlan(plan, nodeId) : null;
     final resumes = stopped != null && stopped.run.phase != ActionPhase.done;
     final current = resumes ? stopped.plan : plan;
+    if (current.problem case final problem?) return _stop(plan, problem);
+    if (_stopped.isNotEmpty) _started(plan);
     final steps = current.steps;
     // A write the host is still checking never runs again meanwhile, and
     // blocks the rest of its plan.
@@ -1595,6 +2075,15 @@ final class OpenUiSession {
       _retries[planKey] = retry;
       _startStep(retry, current, start);
     }
+    void stop(int index, String message) {
+      if (!guarded || _disposed) return;
+      _writePlan(planKey!, (
+        phase: ActionPhase.failed,
+        cursor: index,
+        message: message,
+      ));
+    }
+
     try {
       if (guarded) {
         _activePlans[nodeId] = (cursor: start, plan: current);
@@ -1607,6 +2096,9 @@ final class OpenUiSession {
       for (var index = start; index < steps.length; index++) {
         if (_disposed) return;
         final step = steps[index];
+        final refusal = _refuse(_actionOf(step), action?._slot);
+        if (refusal != null) return stop(index, refusal);
+        final budget = BuildBudget();
         results = _resultsBefore(steps, index, retry);
         if (guarded) {
           _startStep(retry!, current, index);
@@ -1620,7 +2112,13 @@ final class OpenUiSession {
                   .firstOrNull;
               final args = m?.argsAst == null
                   ? null
-                  : evaluate(m!.argsAst!, _context);
+                  : evaluate(m!.argsAst!, _context.copyWith(budget: budget));
+              if (budget.problem case final problem?) {
+                return stop(
+                  index,
+                  _isReported(problem) ? problem : _refuseOnce(problem),
+                );
+              }
               if (!await _queries.fireMutation(
                 statementId,
                 args is Map ? args.cast() : const {},
@@ -1682,7 +2180,19 @@ final class OpenUiSession {
             }
           case SetStep(:final target, :final valueAst):
             if (!_bound.containsKey(target)) {
-              final value = evaluate(valueAst, _context);
+              final value = evaluate(
+                valueAst,
+                _context.copyWith(budget: budget),
+              );
+              if (budget.problem ?? _tooLargeFor(target, value)
+                  case final problem?) {
+                return stop(
+                  index,
+                  _isReported(problem)
+                      ? problem
+                      : _refuseOnce('@Set($target): $problem'),
+                );
+              }
               _keepBefore(retry, target);
               _write(
                 target,
@@ -1690,6 +2200,7 @@ final class OpenUiSession {
                 by: retry,
                 fromRecord: _readsRecord(current, valueAst, null),
               );
+              _accept(target);
             }
           case ResetStep(:final targets):
             final decls = _result?.stateDeclarations ?? const {};
@@ -1829,9 +2340,21 @@ final class OpenUiSession {
       for (final s in steps)
         if (s is CustomStep && _handled.containsKey(s.name)) s,
     ];
-    if (handled.isEmpty) return null;
+    if (plan == null || handled.isEmpty) return null;
     final activePlan = _activePlans[nodeId];
-    final stopped = activePlan == null ? _stoppedPlan(plan!, nodeId) : null;
+    final problem = activePlan == null ? _problemOf(plan, nodeId) : null;
+    if (problem != null) {
+      final tapped = _stopped.containsKey(_planId(plan));
+      // One that is part done has failed at its step already.
+      final run = _stoppedPlan(plan, nodeId)?.run;
+      final failed = tapped || run?.phase == ActionPhase.failed;
+      return ActionStatus(
+        phase: failed ? ActionPhase.failed : ActionPhase.idle,
+        idempotencyKey: '${_stepBase(handled.first)}-1',
+        message: tapped ? problem : run?.message,
+      );
+    }
+    final stopped = activePlan == null ? _stoppedPlan(plan, nodeId) : null;
     // A step the user has corrected is a new write, which has not failed.
     final corrected =
         (stopped?.corrected ?? false) &&
@@ -1860,7 +2383,7 @@ final class OpenUiSession {
     final r = _actions[base];
     final phase = planState?.phase ?? r?.phase ?? ActionPhase.idle;
     final disableAfterSuccess =
-        phase == ActionPhase.done && _completedPlanIsDisabled(plan!);
+        phase == ActionPhase.done && _completedPlanIsDisabled(plan);
     return ActionStatus(
       phase: phase,
       idempotencyKey: '$base-${_nextAttempt(r)}',

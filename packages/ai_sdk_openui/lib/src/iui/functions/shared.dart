@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:math' as math;
 
+import '../../lang/ast.dart';
 import '../../lang/js.dart';
 import '../../spec/schema.dart';
 
@@ -158,8 +159,9 @@ bool same(Object? a, Object? b) {
     }
     return true;
   }
-  final x = a is JsFields ? a.jsFields : a;
-  final y = b is JsFields ? b.jsFields : b;
+  final calls = a is CompNode && b is CompNode;
+  final x = calls ? a.fieldsOnce : (a is JsFields ? a.jsFields : a);
+  final y = calls ? b.fieldsOnce : (b is JsFields ? b.jsFields : b);
   if (x is Map && y is Map) {
     return x.length == y.length &&
         x.keys.every((k) => y.containsKey(k) && same(x[k], y[k]));

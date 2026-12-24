@@ -285,6 +285,25 @@ void main() {
       expect(p.session.state[r'$stop'], 'Golden Gate Bridge');
     });
 
+    testWidgets('a part of a name over a limit is not selected', (
+      tester,
+    ) async {
+      final many = [
+        for (var i = 0; i < 30; i++) 'b$i = b${i + 1} + b${i + 1}',
+        'b30 = 1',
+      ].join('\n');
+      final p = await _pump(
+        tester,
+        'root = Map([MapMarker("Oslo" + b0, 37.79, -122.39), '
+        'MapMarker("Rome", 37.80, -122.45)], false, \$stop)\n'
+        '\$stop = "Rome"\n$many',
+      );
+      await _settle(tester);
+      await tester.tap(find.text('Oslo'));
+      await tester.pump();
+      expect(p.session.state[r'$stop'], 'Rome');
+    });
+
     testWidgets('the selected emoji pin is 34 wide with a 3px ink ring', (
       tester,
     ) async {
@@ -316,7 +335,7 @@ void main() {
         isSemantics(isButton: true, isSelected: true),
       );
       expect(
-        tester.getSemantics(find.bySemanticsLabel('Coit Tower')),
+        tester.getSemantics(find.bySemanticsLabel('2, Coit Tower')),
         isSemantics(isButton: true, isSelected: false),
       );
       handle.dispose();
@@ -938,7 +957,7 @@ far = MapMarker("Boavista", 41.1580, -8.6290)''');
       expect(find.text('Boavista'), findsOneWidget);
       // Its pin, its name for screen readers and its hover title stay.
       expect(find.text('2'), findsOneWidget);
-      expect(find.semantics.byLabel('Ribeira Pier'), findsOne);
+      expect(find.semantics.byLabel('2, Ribeira Pier'), findsOne);
       expect(findTooltip('Ribeira Pier'), findsOneWidget);
 
       await tester.tap(find.text('2'));
@@ -1051,7 +1070,7 @@ root = Map([MapMarker("Ribeira Square", 41.1407, -8.6130), MapMarker("Boavista",
       await tester.tap(find.text('Expand'));
       await tester.pump();
       expect(find.semantics.byLabel('Collapse').evaluate(), hasLength(1));
-      expect(find.semantics.byLabel('Coit Tower').evaluate(), isNotEmpty);
+      expect(find.semantics.byLabel('2, Coit Tower').evaluate(), isNotEmpty);
       expect(find.semantics.byLabel('Zoom in').evaluate(), hasLength(1));
       handle.dispose();
     });
@@ -1150,7 +1169,7 @@ root = Map([MapMarker("Ribeira Square", 41.1407, -8.6130), MapMarker("Boavista",
         await tester.tap(find.text('Expand'));
         await tester.pump();
         expect(find.semantics.byLabel('Before the map').evaluate(), isEmpty);
-        expect(find.semantics.byLabel('Coit Tower').evaluate(), isNotEmpty);
+        expect(find.semantics.byLabel('2, Coit Tower').evaluate(), isNotEmpty);
         expect(find.semantics.byLabel('Collapse').evaluate(), hasLength(1));
         await tester.tap(find.text('Collapse'));
         await tester.pump();

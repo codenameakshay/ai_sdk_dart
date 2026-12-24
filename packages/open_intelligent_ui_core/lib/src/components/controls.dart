@@ -25,7 +25,9 @@ import 'block_slot.dart' show PressableScope;
 import 'flex_row.dart';
 import 'glyph.dart';
 
-typedef _Choice = ({String value, String label, String? description});
+/// [value] is a string or a number, and a control stores it as it is, so that
+/// a program can calculate with a number.
+typedef _Choice = ({Object value, String label, String? description});
 
 TextStyle _text(
   OpenUiTheme theme, {
@@ -76,13 +78,12 @@ Widget _labeled(OpenUiTheme theme, String? label, Widget child) {
 List<_Choice> _choices(List<Object?> raw) {
   final out = <_Choice>[];
   void add(Object? o) {
-    if (o is String) {
-      out.add((value: o, label: o, description: null));
-    } else if (o is Map && o['value'] is String) {
-      final value = o['value'] as String;
+    if (_isText(o)) {
+      out.add((value: o!, label: jsString(o), description: null));
+    } else if (o case {'value': final Object value} when _isText(value)) {
       out.add((
         value: value,
-        label: o['label'] is String ? o['label'] as String : value,
+        label: jsString(_isText(o['label']) ? o['label'] : value),
         description: o['description'] is String
             ? o['description'] as String
             : null,
@@ -94,6 +95,18 @@ List<_Choice> _choices(List<Object?> raw) {
 
   raw.forEach(add);
   return out;
+}
+
+bool _isText(Object? value) =>
+    value is String || value is num && value.isFinite;
+
+/// The index of the choice that has [value], or -1. A choice of the same type
+/// comes first: `1` and `"1"` can both be there.
+int _chosen(List<_Choice> choices, Object? value) {
+  final same = choices.indexWhere((o) => o.value == value);
+  if (same >= 0) return same;
+  final text = _plain(value);
+  return choices.indexWhere((o) => _plain(o.value) == text);
 }
 
 String _plain(Object? value) => value == null ? '' : jsString(value);
@@ -694,6 +707,7 @@ class _TextBox extends StatefulWidget {
   const _TextBox({
     required this.text,
     required this.onChanged,
+    required this.readOnly,
     this.numeric = false,
     this.hint,
     this.rows,
@@ -701,6 +715,9 @@ class _TextBox extends StatefulWidget {
 
   final String text;
   final ValueChanged<String> onChanged;
+
+  /// Takes no text while the field stores none: it would look like it is sent.
+  final bool readOnly;
   final bool numeric;
   final String? hint;
   final int? rows;
@@ -792,6 +809,7 @@ class _TextBoxState extends State<_TextBox> {
           contextMenuBuilder: hostedFieldMenu,
           controller: _controller,
           focusNode: _focus,
+          readOnly: widget.readOnly,
           style: style,
           cursorColor: theme.ink,
           minLines: rows,
@@ -824,6 +842,7 @@ Widget buildInput(BuildContext context, OpenUiNode node) {
     label,
     _TextBox(
       text: _plain(f.value),
+      readOnly: !canStore(node.props, 'value'),
       numeric: numeric,
       hint: node.props.string('placeholder'),
       onChanged: (text) {
@@ -845,6 +864,7 @@ Widget buildTextArea(BuildContext context, OpenUiNode node) {
     label,
     _TextBox(
       text: _plain(f.value),
+      readOnly: !canStore(node.props, 'value'),
       rows: rows,
       hint: node.props.string('placeholder'),
       onChanged: f.set,
@@ -857,8 +877,7 @@ Widget buildSelect(BuildContext context, OpenUiNode node) {
   final label = node.props.string('label');
   final f = _field(node, 'value', label);
   final choices = _choices(node.props.list('options'));
-  final value = _plain(f.value);
-  final selected = choices.indexWhere((o) => o.value == value);
+  final selected = _chosen(choices, f.value);
   final style = _text(theme, size: theme.fontSizeOf('Select', 16), height: 1.4);
   return _labeled(
     theme,
@@ -910,12 +929,13 @@ const _segmentFade = Duration(milliseconds: 200);
 Widget buildSegmentedControl(BuildContext context, OpenUiNode node) {
   final theme = node.theme;
   final f = _field(node, 'value', null);
-  final value = _plain(f.value);
+  final choices = _choices(node.props.list('options'));
+  final chosen = _chosen(choices, f.value);
   final block = node.props.boolean('block') == true;
   final dark = theme.brightness == Brightness.dark;
   final compact = MediaQuery.sizeOf(context).width <= 640;
-  Widget segment(_Choice o) {
-    final selected = o.value == value;
+  Widget segment(int index, _Choice o) {
+    final selected = index == chosen;
     return Semantics(
       container: true,
       inMutuallyExclusiveGroup: true,
@@ -960,7 +980,6 @@ Widget buildSegmentedControl(BuildContext context, OpenUiNode node) {
     );
   }
 
-  final choices = _choices(node.props.list('options'));
   final bar = Container(
     padding: const EdgeInsets.all(3),
     decoration: BoxDecoration(
@@ -973,13 +992,13 @@ Widget buildSegmentedControl(BuildContext context, OpenUiNode node) {
             children: [
               // A Stack measures its child at natural width, then centres it
               // in the share the row gives it.
-              for (final o in choices)
+              for (final (i, o) in choices.indexed)
                 FlexRowItem(
                   grow: 1,
                   shrink: false,
                   child: Stack(
                     alignment: Alignment.center,
-                    children: [segment(o)],
+                    children: [segment(i, o)],
                   ),
                 ),
             ],
@@ -988,7 +1007,7 @@ Widget buildSegmentedControl(BuildContext context, OpenUiNode node) {
             scrollDirection: Axis.horizontal,
             child: Row(
               spacing: 2,
-              children: [for (final o in choices) segment(o)],
+              children: [for (final (i, o) in choices.indexed) segment(i, o)],
             ),
           ),
   );
@@ -1235,9 +1254,9 @@ Widget buildCheckbox(BuildContext context, OpenUiNode node) {
     alignment: AlignmentDirectional.centerStart,
     widthFactor: 1,
     heightFactor: 1,
+    // The text beside the box is the label.
     child: Semantics(
       checked: checked,
-      label: label,
       child: Press(
         radius: boxRadius,
         onTap: (_) => f.set(!checked),
@@ -1371,16 +1390,17 @@ Widget buildRadioGroup(BuildContext context, OpenUiNode node) {
   final theme = node.theme;
   final label = node.props.string('label');
   final f = _field(node, 'value', label);
-  final value = _plain(f.value);
   final variant = switch (node.props.string('variant')) {
     'pills' => 'pills',
     'cards' => 'cards',
     _ => 'list',
   };
   final choices = _choices(node.props.list('options'));
+  final chosen = _chosen(choices, f.value);
 
-  Widget option(_Choice o, FocusNode focus) {
-    final selected = o.value == value;
+  Widget option(int index, FocusNode focus) {
+    final o = choices[index];
+    final selected = index == chosen;
     final text = Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       mainAxisSize: MainAxisSize.min,
@@ -1486,7 +1506,7 @@ Widget buildRadioGroup(BuildContext context, OpenUiNode node) {
     'pills' => Wrap(
       spacing: theme.spacing.controlGap,
       runSpacing: theme.spacing.controlGap,
-      children: [for (final (i, o) in choices.indexed) option(o, nodes[i])],
+      children: [for (final (i, node) in nodes.indexed) option(i, node)],
     ),
     'cards' => LayoutBuilder(
       builder: (context, box) {
@@ -1496,28 +1516,16 @@ Widget buildRadioGroup(BuildContext context, OpenUiNode node) {
           ((box.maxWidth + gap) / (200 + gap)).floor(),
         );
         final width = (box.maxWidth - gap * (columns - 1)) / columns;
-        return Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          mainAxisSize: MainAxisSize.min,
+        // One row for all: a card must not lose its state when the number of
+        // columns changes, as it does while an outer row measures its children.
+        return FlexRow(
+          gap: gap,
+          align: FlexAlign.stretch,
+          wrap: true,
+          childrenPerLine: columns,
           children: [
-            for (var start = 0; start < choices.length; start += columns) ...[
-              if (start > 0) SizedBox(height: gap),
-              FlexRow(
-                gap: gap,
-                align: FlexAlign.stretch,
-                children: [
-                  for (
-                    var i = start;
-                    i < math.min(start + columns, choices.length);
-                    i++
-                  )
-                    FlexRowItem(
-                      fixed: (_) => width,
-                      child: option(choices[i], nodes[i]),
-                    ),
-                ],
-              ),
-            ],
+            for (final (i, node) in nodes.indexed)
+              FlexRowItem(fixed: (_) => width, child: option(i, node)),
           ],
         );
       },
@@ -1526,9 +1534,9 @@ Widget buildRadioGroup(BuildContext context, OpenUiNode node) {
       crossAxisAlignment: CrossAxisAlignment.start,
       mainAxisSize: MainAxisSize.min,
       children: [
-        for (final (i, o) in choices.indexed) ...[
+        for (final (i, node) in nodes.indexed) ...[
           if (i > 0) const SizedBox(height: 2),
-          option(o, nodes[i]),
+          option(i, node),
         ],
       ],
     ),
@@ -1542,12 +1550,13 @@ Widget buildRadioGroup(BuildContext context, OpenUiNode node) {
       mainAxisSize: MainAxisSize.min,
       children: [
         if (_nonEmpty(label) != null) ...[
-          Text(label!, style: _labelStyle(theme)),
+          // The group has the label already.
+          ExcludeSemantics(child: Text(label!, style: _labelStyle(theme))),
           const SizedBox(height: 10),
         ],
         _RadioKeys(
           count: choices.length,
-          selected: choices.indexWhere((o) => o.value == value),
+          selected: chosen,
           onSelect: (i) => f.set(choices[i].value),
           builder: options,
         ),

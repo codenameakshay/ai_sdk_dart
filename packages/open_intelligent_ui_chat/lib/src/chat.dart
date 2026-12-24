@@ -33,6 +33,7 @@ base class OpenUiChat {
     this.fallbackServices = const OpenUiServices(),
     this.locale,
     this.records,
+    this.policy = const ValidationPolicy(),
     this.toolCallBuilder,
   }) : library = intelligentUiFor(
          builders ?? openUiCoreBuilders,
@@ -47,6 +48,7 @@ base class OpenUiChat {
       tools: tools,
       locale: locale,
       records: records,
+      policy: policy,
       onSave: _onSave,
     );
     controller.addListener(_prune);
@@ -77,6 +79,11 @@ base class OpenUiChat {
 
   /// The records each answer's session binds, by message id.
   final List<BoundRecord> Function(String id)? records;
+
+  /// The policy each answer's session runs under. Give it the one that the
+  /// server validates with: a session also refuses an action that is not in
+  /// `allowedActions` when it comes from a Query or saved state.
+  final ValidationPolicy policy;
 
   /// Draws the tool calls of an answer above its page, also for an answer that
   /// has no text yet, such as one that waits for approval. Without it, a page

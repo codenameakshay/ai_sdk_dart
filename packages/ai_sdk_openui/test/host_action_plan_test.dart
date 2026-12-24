@@ -1,7 +1,8 @@
 import 'dart:async';
 
 import 'package:ai_sdk_openui/ai_sdk_openui.dart';
-import 'package:ai_sdk_openui/src/runtime/host_actions.dart' show actionBaseKey;
+import 'package:ai_sdk_openui/src/runtime/host_actions.dart'
+    show actionBaseKey, actionStateKey;
 import 'package:test/test.dart';
 
 final class _Spec implements ComponentSpec {
@@ -65,6 +66,21 @@ void main() {
       for (final (scope, name, params) in vectors)
         actionBaseKey(scope, name, params),
     ], expected);
+  });
+
+  test('a plan keeps the key that earlier versions saved it with', () async {
+    final session = _session(
+      (_) async => const ActionFailure('Offline'),
+      (_) async => const ActionSuccess(),
+      program:
+          'root = Out(1, Action([@Set(\$b, '
+          '${'@Count([' * 5}\$b${'])' * 5}), @ChargeA()]))\n'
+          r'$b = 1',
+    );
+    await _click(session);
+    expect(session.actionStatus(_action(session))!.phase, ActionPhase.failed);
+    final saved = session.state[actionStateKey]! as Map;
+    expect((saved['__plans']! as Map).keys, ['509e3ca865e5a62e']);
   });
 
   test(

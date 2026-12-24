@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:ai_sdk_openui/ai_sdk_openui.dart';
+import 'package:ai_sdk_openui/intelligent_ui.dart';
 import 'package:ai_sdk_openui/src/iui/functions/text.dart';
 import 'package:test/test.dart';
 
@@ -381,5 +382,26 @@ void main() {
     );
     expect(messageState({'a': 1}), {'a': 1});
     expect(messageState('x'), const <String, Object?>{});
+  });
+
+  test('each answer runs under the policy', () async {
+    final answers = OpenUiAnswers(
+      library: intelligentUi,
+      policy: const ValidationPolicy(allowedActions: {}),
+    );
+    addTearDown(answers.dispose);
+    final session = answers.update(
+      'a',
+      'root = Col([Button("Go", @ToAssistant("Hi"))])',
+      streaming: false,
+    );
+    final events = <ActionEvent>[];
+    await session.run(
+      session.root!.props.elements('children').single.props.action('action'),
+      label: 'Go',
+      emit: events.add,
+    );
+    expect(events, isEmpty);
+    expect(session.errors.single.message, 'Action @ToAssistant is not allowed');
   });
 }

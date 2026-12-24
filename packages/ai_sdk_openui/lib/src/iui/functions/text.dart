@@ -1,4 +1,5 @@
 import '../../lang/js.dart';
+import '../../runtime/build_budget.dart';
 import '../../spec/library.dart';
 import '../../spec/schema.dart';
 import 'js_number.dart';
@@ -69,11 +70,19 @@ final List<FunctionSpec> textFunctions = [
     fn: (a) {
       final sep = (a['sep'] as String?) ?? ', ';
       final field = (a['field'] as String?) ?? '';
-      return (a['list'] as List)
-          .map((item) => read(item, field))
-          .where((v) => v != null)
-          .map((v) => Js.isObject(v) ? Js.stringify(v) : Js.string(v))
-          .join(sep);
+      final texts = <String>[];
+      var length = 0;
+      for (final item in a['list'] as List) {
+        final v = read(item, field);
+        if (v == null) continue;
+        if (isTooLong(v)) throw const TextTooLong();
+        texts.add(
+          Js.isObject(v) ? Js.stringify(v, argsOnce: true) : Js.string(v),
+        );
+        length += texts.last.length + (texts.length > 1 ? sep.length : 0);
+        if (length > maxTextLength) throw const TextTooLong();
+      }
+      return texts.join(sep);
     },
   ),
   FunctionSpec(
@@ -172,7 +181,13 @@ final List<FunctionSpec> textFunctions = [
       final text = a['text'] as String;
       final find = a['find'] as String;
       if (find.isEmpty) return text;
-      return text.replaceAll(find, a['replacement'] as String);
+      final replacement = a['replacement'] as String;
+      final longer = replacement.length - find.length;
+      if (longer > 0 &&
+          text.length + find.allMatches(text).length * longer > maxTextLength) {
+        throw const TextTooLong();
+      }
+      return text.replaceAll(find, replacement);
     },
   ),
   FunctionSpec(

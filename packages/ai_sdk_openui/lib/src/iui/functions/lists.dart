@@ -208,7 +208,7 @@ final List<FunctionSpec> listFunctions = [
       final seen = <String>{};
       return (a['list'] as List<Object?>).where((item) {
         final key = Js.isObject(item)
-            ? 'o:${Js.stringify(item)}'
+            ? 'o:${Js.stringify(item, argsOnce: true)}'
             : 'p:${Js.string(item)}';
         return seen.add(key);
       }).toList();

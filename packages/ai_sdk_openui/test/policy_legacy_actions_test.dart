@@ -80,7 +80,8 @@ void main() {
       });
     }
 
-    test('passive $action-shaped data is not treated as a call', () {
+    // A program can move it to a control, for example with `it.value`.
+    test('$action-shaped data is refused wherever it stands', () {
       final library = OpenUiLibrary(
         root: const _Data(),
         components: const [_Data()],
@@ -89,8 +90,7 @@ void main() {
         'root = Data($map)',
         policy: const ValidationPolicy(allowedActions: {}),
       );
-      expect(report.ok, isTrue);
-      expect(report.issues, isEmpty);
+      expect(report.issues.single.code, 'action-not-allowed');
     });
   }
 }

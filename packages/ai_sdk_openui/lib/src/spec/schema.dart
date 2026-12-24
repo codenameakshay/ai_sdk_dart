@@ -67,6 +67,10 @@ abstract final class S {
   static Schema ref(String component) => _Ref(component);
 
   /// A slot that takes only the library action [name].
+  ///
+  /// Do not name an action `set`, `reset`, `run`, `open_url` or
+  /// `continue_conversation`: its slot would take the built-in step of that
+  /// type instead.
   static Schema actionRef(String name, Map<String, Schema> params) =>
       _StepRef(name, {'type': S.literal(name), 'params': S.object(params)});
 }
@@ -76,6 +80,9 @@ abstract final class S {
 /// entry whose `type` const is the step's runtime type (`open_url`,
 /// `continue_conversation`, `set`, `reset`), so a validator reading the spec
 /// knows which `@` steps the slot takes.
+///
+/// Do not name a component `OpenUrl`, `ToAssistant`, `Set` or `Reset`: it takes
+/// the place of that entry, and a slot for the step then takes any step.
 abstract final class Steps {
   static final Schema openUrl = _StepRef('OpenUrl', {
     'type': S.literal('open_url'),

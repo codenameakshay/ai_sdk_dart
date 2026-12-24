@@ -4,6 +4,7 @@ import 'package:flutter/widgets.dart';
 import '../localizations.dart';
 import '../view.dart';
 import 'controls.dart';
+import 'flex_row.dart';
 
 typedef _ConfirmationIdentity = ({
   String nodeId,
@@ -57,6 +58,13 @@ class ActionGate extends StatefulWidget {
 
 class _ActionGateState extends State<ActionGate> {
   _ConfirmationIdentity? _askingFor;
+
+  @override
+  void setState(VoidCallback fn) {
+    super.setState(fn);
+    // The question needs room below the control.
+    relayoutRowsAround(context);
+  }
 
   _ConfirmationIdentity? _confirmationIdentity(ActionStatus? status) {
     if (status?.confirm == null) return null;

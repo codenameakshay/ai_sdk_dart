@@ -301,6 +301,31 @@ void main() {
     },
   );
 
+  test('JSON.stringify can write the args of calls in calls only once', () {
+    Ast nested(int levels) {
+      Ast node = const NumNode(1);
+      for (var i = 0; i < levels; i++) {
+        node = CompNode('Abs', [node], mappedProps: {'n': node});
+      }
+      return node;
+    }
+
+    expect(
+      Js.stringify(nested(2), argsOnce: true),
+      '{"k":"Comp","name":"Abs","args":[{"k":"Comp","name":"Abs",'
+      '"args":[{"k":"Num","v":1}],"mappedProps":{"n":0}}],"mappedProps":{"n":0}}',
+    );
+    expect(Js.stringify(nested(200), argsOnce: true).length, lessThan(20000));
+    const arg = NumNode(1);
+    expect(
+      Js.stringify(
+        CompNode('Out', const [arg], mappedProps: const {'a': NumNode(2)}),
+        argsOnce: true,
+      ),
+      contains('"mappedProps":{"a":{"k":"Num","v":2}}'),
+    );
+  });
+
   group('JavaScript key order', () {
     test('an object lists array-index keys first, ascending', () {
       expect(

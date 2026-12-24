@@ -1,4 +1,5 @@
 import '../lang/js.dart';
+import 'build_budget.dart';
 import 'calculated_defaults.dart';
 
 /// lang-core `createStore`: `$variables` and form fields. Keys still at
@@ -43,6 +44,18 @@ final class Store {
   }
 
   bool has(String name) => _state.containsKey(name);
+
+  /// Whether [name] still has [value], its declared default.
+  bool isAt(String name, Object? value) => _sameValue(_state[name], value);
+
+  /// How much [name] holds, and how much all the others do.
+  ({int own, int others}) sizes(String name) {
+    var others = 0;
+    for (final MapEntry(:key, :value) in _state.entries) {
+      if (key != name) others += sizeOf(value);
+    }
+    return (own: sizeOf(_state[name]), others: others);
+  }
 
   /// The state as JSON values (whole numbers as ints, see [Js.normalize]).
   Map<String, Object?> get snapshot => Map.unmodifiable(
@@ -136,6 +149,12 @@ final class Store {
       _track(key);
     }
 
+    void keep(String key, Object? saved) {
+      _state[key] = saved;
+      _pristine.remove(key);
+      _track(key);
+    }
+
     // Versions before 4.0.0 saved the expression. Those keys come first,
     // because the others may read them.
     final (old, values) = (
@@ -143,6 +162,7 @@ final class Store {
       restored.where((key) => !holdsSavedExpression(_state[key])).toList(),
     );
     old.forEach(follow);
+    final empty = <String>[];
     for (final key in values) {
       final saved = _state[key];
       final calculated = wasCalculated(defaults[key], saved);
@@ -153,9 +173,14 @@ final class Store {
           _sameValue(now, saved)) {
         continue;
       }
-      _state[key] = saved;
-      _pristine.remove(key);
-      _track(key);
+      keep(key, saved);
+      if (saved == null) empty.add(key);
+    }
+    // A default that was too large has no value. Whether it still is depends
+    // on the others, which all follow by now.
+    for (final key in empty) {
+      follow(key);
+      if (get(key) != null) keep(key, null);
     }
     _notify();
   }
@@ -164,7 +189,9 @@ final class Store {
   /// object default compares by value here; lang-core's identity check would
   /// see a change on every chunk.
   bool _sameValue(Object? a, Object? b) =>
-      Js.objectIs(a, b) || (a is! num && Js.stringify(a) == Js.stringify(b));
+      Js.objectIs(a, b) ||
+      (a is! num &&
+          Js.stringify(a, argsOnce: true) == Js.stringify(b, argsOnce: true));
 
   void Function() listen(void Function() listener) {
     _listeners.add(listener);

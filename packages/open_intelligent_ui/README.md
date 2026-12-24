@@ -86,6 +86,9 @@ AiChatScaffold(
 );
 ```
 
+The model does not know today's date, so an answer with dates can start in the wrong year: put the date into
+the instructions too, for example `'Today is ${DateTime.now().toIso8601String().substring(0, 10)}.'`
+
 Each answer keeps one session from its first token to the committed message. A `@ToAssistant`
 click sends the next user turn in the reference's `]]>openui:` format, with the form values,
 and the user row shows the message with the values folded under it. Edits are saved into the

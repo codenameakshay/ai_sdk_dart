@@ -140,9 +140,17 @@ final class _CarouselState extends State<_Carousel> {
                         builder: (context, slot) => Column(
                           crossAxisAlignment: CrossAxisAlignment.stretch,
                           children: [
-                            _fillsItem(item.element) && slot.hasBoundedHeight
-                                ? Expanded(child: item.widget)
-                                : item.widget,
+                            // Always a Flexible: another widget here would
+                            // drop the state of the item in each layout.
+                            Flexible(
+                              flex:
+                                  _fillsItem(item.element) &&
+                                      slot.hasBoundedHeight
+                                  ? 1
+                                  : 0,
+                              fit: FlexFit.tight,
+                              child: item.widget,
+                            ),
                           ],
                         ),
                       ),

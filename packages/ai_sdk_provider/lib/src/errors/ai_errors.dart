@@ -87,7 +87,7 @@ class AiApiCallError extends AiSdkError {
       this,
       maxLength: message == responseBody?.trim() ? 200 : 500,
     );
-    return RegExp('\\b$status\\b').hasMatch(message)
+    return RegExp('\\b$status\\b').hasMatch(own)
         ? own
         : '$own (status $status)';
   }
@@ -322,7 +322,7 @@ class AiRetryError extends AiSdkError {
 
 /// The type and the message of [error]. A long message is cut.
 String _ownText(AiSdkError error, {int maxLength = 500}) =>
-    '${error.runtimeType}: ${_cut(error.message, maxLength)}';
+    '${error.runtimeType}: ${_cut(_stripUrlSecrets(error.message), maxLength)}';
 
 String _withCause(AiSdkError error, Object? cause, {String modelText = ''}) {
   final own = _ownText(error);
@@ -360,17 +360,17 @@ String _causeText(Object cause, {String said = '', String modelText = ''}) {
           '^[^\\n]*${RegExp.escape(said)}[ \\t]*(?:\\n|\$)',
         ).matchAsPrefix(text);
   return _cut(
-    text
-        .substring(repeated?.end ?? 0)
-        .replaceAllMapped(
-          RegExp(r'(\b\w+://)(?:[^\s/?#@]*@)?([^\s?#]*)(?:[?#]\S*)?'),
-          (url) => '${url[1]}${url[2]}',
-        )
-        .replaceAll(RegExp(r'\s+'), ' ')
-        .trim(),
+    _stripUrlSecrets(
+      text.substring(repeated?.end ?? 0),
+    ).replaceAll(RegExp(r'\s+'), ' ').trim(),
     400,
   );
 }
+
+String _stripUrlSecrets(String text) => text.replaceAllMapped(
+  RegExp(r'(\b\w+://)(?:[^\s/?#@]*@)?([^\s?#]*)(?:[?#]\S*)?'),
+  (url) => '${url[1]}${url[2]}',
+);
 
 /// The fault without its source. In JavaScript, the message can quote the
 /// source, or be nothing else.
@@ -393,8 +393,11 @@ String _typeText(String text) {
 
 /// [text] as it is, or on one line and cut when it is longer than [maxLength].
 String _cut(String text, int maxLength) {
-  if (text.runes.length <= maxLength) return text;
-  final line = text.replaceAll(RegExp(r'\s+'), ' ').trim().runes;
+  final singleLine = text.contains('\n') || text.contains('\r')
+      ? text.replaceAll(RegExp(r'\s+'), ' ').trim()
+      : text;
+  if (singleLine.runes.length <= maxLength) return singleLine;
+  final line = singleLine.replaceAll(RegExp(r'\s+'), ' ').trim().runes;
   return line.length <= maxLength
       ? String.fromCharCodes(line)
       : '${String.fromCharCodes(line.take(maxLength))}…';

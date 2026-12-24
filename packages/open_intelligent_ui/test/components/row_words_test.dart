@@ -217,6 +217,46 @@ void main() {
     expect(tester.getSize(find.byType(TextField).last), before);
   });
 
+  for (final (textScale, direction) in [
+    (1.0, TextDirection.ltr),
+    (1.3, TextDirection.rtl),
+  ]) {
+    testWidgets(
+      'badges that leave a checkbox no room go to the next line, at a '
+      'text scale of $textScale',
+      (tester) async {
+        const label = 'Clean the old house';
+        await _pump(
+          tester,
+          'Card([Row([Checkbox(false, "$label"), Spacer(), Badge("Moving"), '
+          'Badge("4 weeks out")], 2)])',
+          width: 300,
+          textScale: textScale,
+          textDirection: direction,
+        );
+        final row = tester.renderObject<RenderFlexRow>(find.byType(FlexRow));
+        // No word breaks, and nothing stands out: _pump checks that.
+        expect(_lines(tester, label), lessThanOrEqualTo(4));
+        expect(
+          tester.getRect(find.text('4 weeks out')).top,
+          greaterThan(tester.getRect(find.text(label)).bottom),
+        );
+        // A row or a table around it asks before it lays it out.
+        expect(row.getDryLayout(row.constraints), row.size);
+        expect(row.getMaxIntrinsicHeight(row.size.width), row.size.height);
+      },
+    );
+  }
+
+  testWidgets('a small icon stays beside a word that is too long', (
+    tester,
+  ) async {
+    await _pump(tester, 'Row([Icon("home"), Text("${'a' * 60}")], 2)');
+    final icon = tester.getRect(find.byType(FlexRowItem).first);
+    final text = tester.getRect(find.byType(FlexRowItem).last);
+    expect(text.left, greaterThan(icon.right));
+  });
+
   testWidgets('a rounding error does not cut the longest word', (tester) async {
     await tester.pumpWidget(
       const Directionality(

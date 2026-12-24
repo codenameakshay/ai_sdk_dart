@@ -155,6 +155,9 @@ class _IuiTableState extends State<IuiTable> {
           radius: const Radius.circular(2),
           mainAxisMargin: 12,
           crossAxisMargin: 2,
+          // The default is the phone's safe area, which moves the bar into the
+          // text of the last row.
+          padding: EdgeInsets.zero,
           child: SingleChildScrollView(
             controller: _sideways,
             scrollDirection: Axis.horizontal,

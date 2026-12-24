@@ -155,6 +155,67 @@ void main() {
     },
   );
 
+  testWidgets('tools chat stays where the user drags it while an answer '
+      'arrives, and follows again from the end', (tester) async {
+    final scroll = ScrollController();
+    addTearDown(scroll.dispose);
+    final events = StreamController<StreamTextEvent>();
+    final result = _completedStreamResult(
+      events: const [],
+      finalText: 'done',
+      stream: events.stream,
+    );
+    await tester.pumpWidget(
+      MaterialApp(
+        home: ToolsChatPage(
+          scrollController: scroll,
+          streamRunner: (_, _) async => result,
+        ),
+      ),
+    );
+    await tester.enterText(
+      find.byKey(const ValueKey('chat-composer-field')),
+      'Stream a long answer',
+    );
+    await tester.tap(find.byKey(const ValueKey('chat-composer-send')));
+    await tester.pump();
+    Future<void> answer(int updates, {double drag = 0, TestGesture? by}) async {
+      for (var i = 0; i < updates; i++) {
+        events.add(
+          const StreamTextTextDeltaEvent(id: 'text-1', delta: 'A line.\n\n'),
+        );
+        await tester.pump(const Duration(milliseconds: 20));
+        await by?.moveBy(Offset(0, drag));
+        await tester.pump(const Duration(milliseconds: 20));
+      }
+    }
+
+    await answer(40);
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(scroll.position.extentAfter, 0);
+
+    final list = find.byType(ListView);
+    final up = await tester.startGesture(tester.getCenter(list));
+    await up.moveBy(const Offset(0, 20));
+    final start = scroll.offset;
+    await answer(10, drag: 8, by: up);
+    await up.up();
+    expect(scroll.offset, start - 80);
+    final offset = scroll.offset;
+    await answer(10);
+    expect(scroll.offset, offset);
+
+    final down = await tester.startGesture(tester.getCenter(list));
+    await down.moveBy(const Offset(0, -20));
+    await down.moveBy(Offset(0, -scroll.position.extentAfter - 20));
+    await down.up();
+    await answer(10);
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(scroll.position.extentAfter, 0);
+    await tester.pumpWidget(const SizedBox());
+    await events.close();
+  });
+
   testWidgets('app restores the selected example page after restart', (
     tester,
   ) async {

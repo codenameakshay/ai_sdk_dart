@@ -4,6 +4,8 @@ import 'package:ai_sdk_provider/ai_sdk_provider.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:open_intelligent_ui_chat/open_intelligent_ui_chat.dart';
 
+import 'announcement.dart';
+
 /// The `add_to_calendar` call of an answer: the question, then what came of it.
 ///
 /// The SDK's `ToolApprovalCard` names the tool and asks one question. This card
@@ -81,88 +83,94 @@ class CalendarCard extends StatelessWidget {
     final isQuestion = status == ApprovalStatus.pending;
     final answered = status != null && !isQuestion;
     final onAnswer = this.onAnswer;
-    return Semantics(
-      container: true,
-      explicitChildNodes: true,
-      liveRegion: true,
-      label: title,
-      child: Container(
-        margin: const EdgeInsets.symmetric(vertical: 6),
-        padding: const EdgeInsets.all(16),
-        decoration: BoxDecoration(
-          border: Border.all(
-            color: isQuestion ? scheme.primary : scheme.outlineVariant,
-          ),
-          borderRadius: BorderRadius.circular(12),
-        ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              spacing: 12,
-              children: [
-                Icon(icon, color: scheme.primary),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    spacing: 2,
-                    children: [
-                      ExcludeSemantics(
-                        child: Text(
-                          title,
-                          style: theme.textTheme.titleMedium?.copyWith(
-                            fontWeight: FontWeight.w600,
-                          ),
-                        ),
-                      ),
-                      if (note != null)
-                        Text(
-                          note,
-                          style: theme.textTheme.bodyMedium?.copyWith(
-                            color: scheme.onSurfaceVariant,
-                          ),
-                        ),
-                    ],
-                  ),
-                ),
-              ],
+    return Announcement(
+      about: title,
+      isNew: isRunning || isQuestion,
+      builder: (isNews) => Semantics(
+        container: true,
+        explicitChildNodes: true,
+        liveRegion: isNews,
+        label: title,
+        child: Container(
+          margin: const EdgeInsets.symmetric(vertical: 6),
+          padding: const EdgeInsets.all(16),
+          decoration: BoxDecoration(
+            border: Border.all(
+              color: isQuestion ? scheme.primary : scheme.outlineVariant,
             ),
-            if (events.isNotEmpty && !answered) ...[
-              const SizedBox(height: 12),
-              for (final (index, event) in events.indexed) ...[
-                if (index == 0 || events[index - 1].day != event.day)
-                  Padding(
-                    padding: const EdgeInsets.only(top: 8, bottom: 2),
-                    child: Text(
-                      event.day,
-                      style: theme.textTheme.labelLarge?.copyWith(
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                  ),
-                _EventRow(time: event.time, title: event.title),
-              ],
-            ],
-            if (isQuestion) ...[
-              const SizedBox(height: 16),
-              Wrap(
-                alignment: WrapAlignment.end,
-                spacing: 8,
-                runSpacing: 8,
+            borderRadius: BorderRadius.circular(12),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                spacing: 12,
                 children: [
-                  TextButton(
-                    onPressed: onAnswer == null ? null : () => onAnswer(false),
-                    child: const Text('Deny'),
-                  ),
-                  FilledButton(
-                    onPressed: onAnswer == null ? null : () => onAnswer(true),
-                    child: const Text('Approve'),
+                  Icon(icon, color: scheme.primary),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      spacing: 2,
+                      children: [
+                        ExcludeSemantics(
+                          child: Text(
+                            title,
+                            style: theme.textTheme.titleMedium?.copyWith(
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                        ),
+                        if (note != null)
+                          Text(
+                            note,
+                            style: theme.textTheme.bodyMedium?.copyWith(
+                              color: scheme.onSurfaceVariant,
+                            ),
+                          ),
+                      ],
+                    ),
                   ),
                 ],
               ),
+              if (events.isNotEmpty && !answered) ...[
+                const SizedBox(height: 12),
+                for (final (index, event) in events.indexed) ...[
+                  if (index == 0 || events[index - 1].day != event.day)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 8, bottom: 2),
+                      child: Text(
+                        event.day,
+                        style: theme.textTheme.labelLarge?.copyWith(
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ),
+                  _EventRow(time: event.time, title: event.title),
+                ],
+              ],
+              if (isQuestion) ...[
+                const SizedBox(height: 16),
+                Wrap(
+                  alignment: WrapAlignment.end,
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: [
+                    TextButton(
+                      onPressed: onAnswer == null
+                          ? null
+                          : () => onAnswer(false),
+                      child: const Text('Deny'),
+                    ),
+                    FilledButton(
+                      onPressed: onAnswer == null ? null : () => onAnswer(true),
+                      child: const Text('Approve'),
+                    ),
+                  ],
+                ),
+              ],
             ],
-          ],
+          ),
         ),
       ),
     );

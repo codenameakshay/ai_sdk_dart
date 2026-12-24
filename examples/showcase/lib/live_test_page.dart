@@ -5,11 +5,11 @@ import 'package:material_ui/material_ui.dart';
 import 'package:open_intelligent_ui_chat/open_intelligent_ui_chat.dart';
 import 'package:open_intelligent_ui_core/open_intelligent_ui_core.dart';
 
+import 'announcement.dart';
 import 'demo.dart';
 import 'home_page.dart' show answerWidth;
 import 'live_test.dart';
 import 'named_icon.dart';
-import 'page_complete.dart';
 import 'program_panel.dart';
 import 'trips.dart' show pageBuilders, pageServices;
 
@@ -260,49 +260,52 @@ class _TestAnswerPageState extends State<TestAnswerPage>
         const SizedBox(width: 4),
       ],
     ),
-    body: SafeArea(
-      child: SingleChildScrollView(
-        padding: const EdgeInsets.fromLTRB(16, 12, 16, 32),
-        child: Center(
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: answerWidth),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                OpenUiUserMessage(text: widget.question.text),
-                const SizedBox(height: 12),
-                if (_shown.value.isNotEmpty)
-                  OpenUiAnswerView(
-                    // A new run has new answers under the same id.
-                    key: ObjectKey(_answers),
-                    answers: _answers!,
-                    id: 'answer',
-                    builders: pageBuilders,
-                    fallbackServices: pageServices,
-                    onToAssistant: (_) => _say(
-                      'This test asked only first questions, so there is no '
-                      'answer to that.',
+    body: PageComplete(
+      page: _isDone ? _run : null,
+      child: SafeArea(
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.fromLTRB(16, 12, 16, 32),
+          child: Center(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: answerWidth),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  OpenUiUserMessage(text: widget.question.text),
+                  const SizedBox(height: 12),
+                  if (_shown.value.isNotEmpty)
+                    OpenUiAnswerView(
+                      // A new run has new answers under the same id.
+                      key: ObjectKey(_answers),
+                      answers: _answers!,
+                      id: 'answer',
+                      builders: pageBuilders,
+                      fallbackServices: pageServices,
+                      onToAssistant: (_) => _say(
+                        'This test asked only first questions, so there is no '
+                        'answer to that.',
+                      ),
+                    ),
+                  const SizedBox(height: 12),
+                  if (_error case final error?)
+                    _NotLoaded(error: error, onRetry: _play),
+                  if (_answer != null)
+                    _isDone
+                        ? _Facts(page: widget, model: _model, answer: _answer!)
+                        : _waiting(),
+                  const SizedBox(height: 20),
+                  Align(
+                    alignment: AlignmentDirectional.centerStart,
+                    child: _ModelSwitch(
+                      model: _model,
+                      onChanged: (model) => setState(() {
+                        _model = model;
+                        unawaited(_play());
+                      }),
                     ),
                   ),
-                const SizedBox(height: 12),
-                if (_error case final error?)
-                  _NotLoaded(error: error, onRetry: _play),
-                if (_answer != null)
-                  _isDone
-                      ? _Facts(page: widget, model: _model, answer: _answer!)
-                      : _waiting(),
-                const SizedBox(height: 20),
-                Align(
-                  alignment: AlignmentDirectional.centerStart,
-                  child: _ModelSwitch(
-                    model: _model,
-                    onChanged: (model) => setState(() {
-                      _model = model;
-                      unawaited(_play());
-                    }),
-                  ),
-                ),
-              ],
+                ],
+              ),
             ),
           ),
         ),
@@ -346,7 +349,8 @@ class _Facts extends StatelessWidget {
         (time.inMilliseconds / 1000).toStringAsFixed(1);
     final failed = page.test.failedChecks(page.question, model);
     final has = answer.text.contains;
-    return PageComplete(
+    return Semantics(
+      container: true,
       child: Text(
         [
           '${answer.modelId}, the only try in this run. First text after '

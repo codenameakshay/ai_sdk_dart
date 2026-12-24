@@ -640,7 +640,8 @@ void main() {
     final semantics = tester.ensureSemantics();
     final trips = recordedTrips();
     await tester.pumpShowcase(trips);
-    final heard = tester.countCompletePages();
+    final added = tester.countAnnouncements('9 events added');
+    final heard = tester.countAnnouncements('The page is complete.');
     await tester.tapText(planPrompt);
     expect(heard(), 1);
 
@@ -665,6 +666,18 @@ void main() {
     await tester.tapText(calendarPrompt);
     expect(heard(), 2);
     await tester.tapText('Approve');
+    expect(heard(), 3);
+    expect(added(), 1);
+
+    // The card of the calendar is silent too when the page comes back.
+    await tester.pump(const Duration(seconds: 2));
+    await tester.peekAtProgram();
+    trips.startNew();
+    await tester.settle();
+    trips.open(trip);
+    await tester.settle();
+    expect(find.text('9 events added'), findsOneWidget);
+    expect(added(), 1);
     expect(heard(), 3);
     await tester.closeShowcase(trips);
     semantics.dispose();

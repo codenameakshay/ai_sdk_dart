@@ -1,8 +1,11 @@
 import 'dart:io';
 
 import 'package:ai_sdk_dart/ai_sdk_dart.dart';
+import 'package:ai_sdk_dart/test.dart';
+import 'package:ai_sdk_flutter_ui/ai_sdk_flutter_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:open_intelligent_ui/chat.dart';
 
 import 'support/readme_answers.dart';
 
@@ -61,5 +64,77 @@ void main() {
     printOnFailure(sent);
     expect(sent, contains('Book the hotel'));
     expect(sent, contains(r'"$nights":4'));
+  });
+
+  testWidgets('plain ChatController keeps tool calls of earlier answers and '
+      'open_intelligent_ui_chat README matches', (tester) async {
+    var turn = 0;
+    final plainModel = MockLanguageModelV4(
+      respond: (options) {
+        if (options.prompt.messages.last.role == LanguageModelV4Role.tool) {
+          return [mockText('root = Text("Answer $turn")')];
+        }
+        turn++;
+        return [
+          mockToolCall(toolName: 'lookup', input: {'q': 'q$turn'}),
+        ];
+      },
+    );
+    final plainAgent = ToolLoopAgent(
+      model: plainModel,
+      maxSteps: 3,
+      tools: {
+        'lookup': tool(
+          inputSchema: jsonSchema(const {'type': 'object'}),
+          execute: (input, _) async => 'res-${input['q']}',
+        ),
+      },
+    );
+    final plainController = ChatController();
+    final plainChat = OpenUiChat(
+      controller: plainController,
+      agent: plainAgent,
+      toolCallBuilder: (context, message, call) => Text(
+        'card:${call.call.toolName}:'
+        '${switch (call.result?.output) {
+          ToolResultOutputText(:final text) => text,
+          _ => '',
+        }}',
+      ),
+    );
+    addTearDown(() {
+      plainChat.dispose();
+      plainController.dispose();
+    });
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: AiChatScaffold(
+            controller: plainController,
+            agent: plainAgent,
+            chatMessageBuilder: plainChat.buildMessage,
+          ),
+        ),
+      ),
+    );
+    for (final prompt in ['First', 'Second']) {
+      await tester.enterText(find.byType(EditableText), prompt);
+      await tester.pump();
+      await tester.runAsync(() async {
+        await tester.tap(find.byTooltip('Send message'));
+        await Future<void>.delayed(const Duration(milliseconds: 200));
+      });
+      await tester.pumpAndSettle();
+    }
+    expect(find.textContaining('res-q1'), findsOneWidget);
+    expect(find.textContaining('res-q2'), findsOneWidget);
+
+    final root = Directory('packages').existsSync() ? '' : '../../';
+    final chatReadme = File(
+      '${root}packages/open_intelligent_ui_chat/README.md',
+    ).readAsStringSync();
+    expect(chatReadme, isNot(contains('knows those of\nits last answer')));
+    expect(chatReadme, isNot(contains('knows those of its last answer')));
   });
 }

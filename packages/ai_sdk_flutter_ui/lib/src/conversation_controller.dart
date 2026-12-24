@@ -1947,21 +1947,20 @@ class LocalConversationBackend
     _liveParts = [
       for (final part in _liveParts)
         if (part case final ApprovalPart approval)
-          (() {
-            final request = byId[approval.approvalId];
-            return ApprovalPart(
+          switch (byId[approval.approvalId ?? approval.id]) {
+            final request? => ApprovalPart(
               id: approval.id,
-              callId: request?.toolCall.toolCallId ?? approval.callId,
+              callId: request.toolCall.toolCallId,
               status: ApprovalStatus.pending,
               approvalId: approval.approvalId,
-              toolName: request?.toolCall.toolName ?? approval.toolName,
-              argumentsFingerprint:
-                  request?.argumentsFingerprint ??
-                  approval.argumentsFingerprint,
-              policyVersion: request?.policyRevision ?? approval.policyVersion,
+              toolName: request.toolCall.toolName,
+              argumentsFingerprint: request.argumentsFingerprint,
+              policyVersion: request.policyRevision,
               metadata: approval.metadata,
-            );
-          })()
+              extra: {...approval.extra}..remove('reason'),
+            ),
+            null => approval,
+          }
         else
           part,
     ];

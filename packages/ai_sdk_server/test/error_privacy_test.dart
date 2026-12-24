@@ -113,6 +113,17 @@ void main() {
     _expectPrivate(body);
   });
 
+  test('an error hook that fails later does not stop the server', () async {
+    // Any client can cause a refusal, so it must not reach the zone.
+    final handler = handlerFor(
+      ScriptedModel([]),
+      onError: (_, _) async => throw StateError(_key),
+    );
+    final response = await handler.handle(jsonRequest({}, method: 'GET'));
+    expect(response.statusCode, 405);
+    await Future<void>.delayed(Duration.zero);
+  });
+
   test('a failure in the app gives a 500 without detail', () async {
     for (final handler in [
       handlerFor(ScriptedModel([]), user: (_) => throw StateError(_key)),

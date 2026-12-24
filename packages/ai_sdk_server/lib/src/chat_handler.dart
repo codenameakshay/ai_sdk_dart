@@ -497,7 +497,11 @@ class ChatHandler {
 
   void _report(Object error, StackTrace stackTrace) {
     try {
-      onError?.call(error, stackTrace);
+      // An `async` hook returns a future, whatever its type says. Its error
+      // would end a server that has no zone for it.
+      final Object? pending = (onError as Object? Function(Object, StackTrace)?)
+          ?.call(error, stackTrace);
+      if (pending is Future<Object?>) pending.ignore();
     } catch (_) {
       // A broken error hook must not break the answer.
     }

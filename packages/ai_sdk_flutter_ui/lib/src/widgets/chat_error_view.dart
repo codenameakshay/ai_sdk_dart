@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../error_text.dart';
 import '../theme/ai_motion.dart';
+import 'content_direction.dart';
 import 'material_host.dart';
 import 'ui_strings.dart';
 
@@ -85,10 +86,18 @@ class ChatErrorView extends StatelessWidget {
             Expanded(
               child: Padding(
                 padding: const EdgeInsets.only(top: 1),
-                child: Text(
-                  text,
-                  style: textTheme.bodyMedium?.copyWith(
-                    color: scheme.onErrorContainer,
+                // A long text scrolls, so that it leaves room for the composer.
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxHeight: 160),
+                  child: SingleChildScrollView(
+                    primary: false,
+                    child: Text(
+                      text,
+                      textDirection: contentDirection(text),
+                      style: textTheme.bodyMedium?.copyWith(
+                        color: scheme.onErrorContainer,
+                      ),
+                    ),
                   ),
                 ),
               ),

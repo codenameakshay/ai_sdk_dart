@@ -831,6 +831,19 @@ void main() {
     });
   }
 
+  test('a failed secure connection is a connection error', () async {
+    server.listen((request) => request.response.close());
+    final transport = RemoteConversationTransport(
+      endpoint: endpoint.replace(scheme: 'https'),
+    );
+    addTearDown(transport.dispose);
+    await expectLater(
+      transport.send(Conversation(id: 'c1', messages: const [])),
+      emitsError(predicate<Object>(isRemoteConnectionError)),
+    );
+    expect(isRemoteConnectionError(StateError('other')), isFalse);
+  });
+
   test('does not close a client injected and owned by the caller', () async {
     final client = MockClient((request) async => http.Response('ok', 200));
     final transport = RemoteConversationTransport(

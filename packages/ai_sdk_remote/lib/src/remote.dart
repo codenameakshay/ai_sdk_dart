@@ -5,6 +5,8 @@ import 'dart:typed_data';
 import 'package:ai_sdk_conversation/ai_sdk_conversation.dart';
 import 'package:http/http.dart' as http;
 
+import 'connection_error.dart' if (dart.library.io) 'connection_error_io.dart';
+
 /// The UI message stream version this package reads.
 ///
 /// The transport sends it in the `x-vercel-ai-ui-message-stream` header, and
@@ -48,8 +50,10 @@ class RemoteProtocolException implements Exception {
 /// is off, the device is offline, or the connection broke.
 ///
 /// Such an error comes from the HTTP client. On the web, a server without CORS
-/// headers looks the same.
-bool isRemoteConnectionError(Object error) => error is http.ClientException;
+/// headers looks the same. A certificate that the device does not trust counts
+/// too.
+bool isRemoteConnectionError(Object error) =>
+    error is http.ClientException || isIoConnectionError(error);
 
 /// A request was cancelled, or its transport disposed, before the response
 /// arrived.

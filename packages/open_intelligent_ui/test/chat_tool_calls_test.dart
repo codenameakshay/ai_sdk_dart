@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:ai_sdk_conversation/ai_sdk_conversation.dart';
 import 'package:ai_sdk_dart/ai_sdk_dart.dart';
 import 'package:ai_sdk_dart/test.dart';
@@ -378,5 +380,95 @@ void main() {
     await tester.pump(const Duration(seconds: 1));
     expect(find.text('Welcome'), findsOneWidget);
     expect(find.text('call weather'), findsOneWidget);
+  });
+
+  testWidgets('an answer that did not finish keeps its calls in the next '
+      'turn', (tester) async {
+    final slow = Completer<String>();
+    final agent = ToolLoopAgent(
+      model: MockLanguageModelV4(
+        responses: [
+          [
+            mockText('A moment.'),
+            mockToolCall(toolName: 'slow', toolCallId: 's', input: const {}),
+          ],
+          [
+            mockText('Your turn.'),
+            mockToolCall(toolName: 'open', toolCallId: 'o', input: const {}),
+          ],
+          [mockText('Welcome')],
+        ],
+      ),
+      tools: {
+        'slow': tool(
+          inputSchema: jsonSchema(const {'type': 'object'}),
+          execute: (_, _) => slow.future,
+        ),
+        'open': tool<Map<String, dynamic>, String>(
+          inputSchema: jsonSchema(const {'type': 'object'}),
+        ),
+      },
+      stopOnToolWithoutExecute: true,
+      maxSteps: 3,
+    );
+    final controller = ChatController();
+    final chat = OpenUiChat(
+      controller: controller,
+      agent: agent,
+      toolCallBuilder: (context, message, call) => Text(
+        '${call.call.toolName}: '
+        '${(call.result?.output as ToolResultOutputText?)?.text}',
+      ),
+    );
+    addTearDown(() {
+      chat.dispose();
+      controller.dispose();
+    });
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: ChatMessageList(
+            controller: controller,
+            chatMessageBuilder: chat.buildMessage,
+          ),
+        ),
+      ),
+    );
+    Future<void> settle() async {
+      for (var i = 0; i < 20; i++) {
+        await tester.runAsync(() => Future<void>.delayed(Duration.zero));
+        await tester.pump(const Duration(milliseconds: 50));
+      }
+    }
+
+    unawaited(controller.sendMessage(agent: agent, text: 'One'));
+    await settle();
+    unawaited(controller.stop());
+    await settle();
+    slow.complete('late');
+    expect(find.text('slow: null'), findsOneWidget);
+
+    unawaited(controller.sendMessage(agent: agent, text: 'Two'));
+    await settle();
+    expect(find.text('slow: null'), findsOneWidget);
+    expect(find.text('open: null'), findsOneWidget);
+
+    controller.append(
+      const ModelMessage.parts(
+        role: ModelMessageRole.tool,
+        parts: [
+          LanguageModelV4ToolResultPart(
+            toolCallId: 'o',
+            toolName: 'open',
+            output: ToolResultOutputText('from the app'),
+          ),
+        ],
+      ),
+    );
+    unawaited(controller.reload());
+    await settle();
+    expect(find.text('Welcome'), findsOneWidget);
+    expect(find.text('slow: null'), findsOneWidget);
+    expect(find.text('open: from the app'), findsOneWidget);
   });
 }

@@ -207,6 +207,7 @@ class _AiChatScaffoldState extends State<AiChatScaffold> {
           child: Stack(
             children: [
               ScaffoldTranscript(
+                controller: _controller,
                 child: ChatMessageList(
                   controller: _controller,
                   messageBuilder: widget.messageBuilder,
@@ -398,13 +399,16 @@ class _AiChatScaffoldState extends State<AiChatScaffold> {
     final hasInlineSources = parts.any(
       (part) => part is LanguageModelV4SourcePart,
     );
-    // Only a controller of the app can have calls that are in no message.
-    final hasInlineToolCalls =
-        parts.any((part) => part is LanguageModelV4ToolCallPart) ||
-        _controller.chatMessages.any((entry) => entry.toolCalls.isNotEmpty);
+    final hasInlineToolCalls = parts.any(
+      (part) => part is LanguageModelV4ToolCallPart,
+    );
+    // Only a controller of the app can have other calls than these.
+    final shownCalls = transcriptCallIds(_controller);
 
     final metadataParts = <LanguageModelV4ContentPart>[
-      if (!hasInlineToolCalls) ..._controller.lastToolCalls,
+      if (!hasInlineToolCalls)
+        for (final call in _controller.lastToolCalls)
+          if (!shownCalls.contains(call.toolCallId)) call,
       if (!hasInlineSources) ..._controller.lastSources,
     ];
     if (metadataParts.isEmpty) return null;

@@ -166,6 +166,51 @@ void main() {
     expect(tester.getSize(find.byType(OpenUiView)).height, 0);
   });
 
+  testWidgets('a photo with a part of its address or query does not fetch it', (
+    tester,
+  ) async {
+    final loaded = <Uri>[];
+    final searched = <String>[];
+    final services = OpenUiServices(
+      mapTiles: null,
+      imageLoader: (uri) {
+        loaded.add(uri);
+        return null;
+      },
+      searchImages: (query) async {
+        searched.add(query);
+        return const [];
+      },
+    );
+    await pumpProgram(
+      tester,
+      'root = Col([Image("https://photos.test/img" + b0, "Tower " + b0), '
+      'SearchImage("Belem " + b0)])\n$_overLimit',
+      services: services,
+    );
+    await tester.pump(const Duration(seconds: 1));
+    expect(loaded, isEmpty);
+    expect(searched, isEmpty);
+
+    await pumpProgram(
+      tester,
+      'root = Col([Image("https://photos.test/pic',
+      streaming: true,
+      services: services,
+    );
+    await tester.pump(const Duration(seconds: 1));
+    expect(loaded, isEmpty);
+
+    await pumpProgram(
+      tester,
+      'root = Col([SearchImage("Belem Tow',
+      streaming: true,
+      services: services,
+    );
+    await tester.pump(const Duration(seconds: 1));
+    expect(searched, isEmpty);
+  });
+
   testWidgets('a control with a variable over a limit takes a new value', (
     tester,
   ) async {

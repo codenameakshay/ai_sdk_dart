@@ -232,7 +232,7 @@ base class OpenUiChat {
             '${mistakes.length == 1 ? 'a mistake' : '${mistakes.length} mistakes'}:',
         for (final mistake in mistakes.take(shown)) '- $mistake',
         if (mistakes.length > shown) '- ${mistakes.length - shown} more',
-        'All of them are in sessionOf(id)?.errors.',
+        'sessionOf(id)?.errors has them, except names that are not defined.',
       ].join('\n'),
     );
   }

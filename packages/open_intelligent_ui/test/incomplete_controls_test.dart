@@ -211,6 +211,30 @@ void main() {
     expect(searched, isEmpty);
   });
 
+  testWidgets('a Map skips markers whose coordinates hit a limit', (
+    tester,
+  ) async {
+    final routed = <List<LatLng>>[];
+    await pumpProgram(
+      tester,
+      r'root = Col([Map([MapMarker("BadLat", b0 + 10, 20), '
+      r'MapMarker("BadLng", 10, b0 + 20), MapMarker("Safe", 11, 21)], '
+      'true)])\n$_overLimit',
+      services: OpenUiServices(
+        mapTiles: null,
+        streetRoute: (stops) async {
+          routed.add(stops);
+          return null;
+        },
+      ),
+    );
+    await tester.pump(const Duration(seconds: 2));
+    expect(find.textContaining('BadLat'), findsNothing);
+    expect(find.textContaining('BadLng'), findsNothing);
+    expect(find.text('Safe'), findsOneWidget);
+    expect(routed, isEmpty);
+  });
+
   testWidgets('a control with a variable over a limit takes a new value', (
     tester,
   ) async {

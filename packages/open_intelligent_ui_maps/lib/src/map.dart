@@ -61,6 +61,8 @@ List<Place> placesOf(List<OpenUiElement> markers, {required bool streaming}) {
   final out = <Place>[];
   for (final (order, el) in markers.indexed) {
     if (el.typeName != 'MapMarker' || (streaming && el.isPartial)) continue;
+    final incomplete = el.props.incompleteProps;
+    if (incomplete.contains('lat') || incomplete.contains('lng')) continue;
     final label = el.props.string('label');
     final lat = el.props.number('lat'), lng = el.props.number('lng');
     if (label == null ||

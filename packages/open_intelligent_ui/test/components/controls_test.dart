@@ -1088,6 +1088,39 @@ void main() {
       await pumpProgram(tester, 'root = Slider(50, 0, 100)');
       expect(find.text('50'), findsNothing);
     });
+
+    testWidgets('extreme bounds do not throw and keep large values intact', (
+      tester,
+    ) async {
+      for (final program in [
+        r'root = Slider($v, -1e308, 1e308, 1, "Wide", null, [{value: 0, label: "Mid"}])'
+            '\n'
+            r'$v = 0',
+        r'root = Slider($v, 0, 1e308, 1e-100, "Fine")'
+            '\n'
+            r'$v = 0',
+      ]) {
+        await pumpProgram(tester, program);
+        expect(tester.takeException(), isNull, reason: program);
+        await tester.drag(find.byType(Slider), const Offset(100, 0));
+        await tester.pump();
+        expect(tester.takeException(), isNull, reason: program);
+      }
+
+      final pumped = await pumpProgram(
+        tester,
+        r'root = Slider($v, 0, 1e25, 1e24, "Big")'
+        '\n'
+        r'$v = 0',
+      );
+      await tester.drag(find.byType(Slider), const Offset(400, 0));
+      await tester.pump();
+      expect(tester.takeException(), isNull);
+      expect(
+        (pumped.session.state[r'$v']! as num).toDouble(),
+        greaterThan(1e20),
+      );
+    });
   });
 
   group('Checkbox', () {

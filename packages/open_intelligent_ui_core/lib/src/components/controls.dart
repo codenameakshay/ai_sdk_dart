@@ -1037,12 +1037,16 @@ Widget buildSlider(BuildContext context, OpenUiNode node) {
   final f = _field(node, 'value', label);
   final min = node.props.number('min')?.toDouble() ?? 0;
   final maxProp = node.props.number('max')?.toDouble();
-  final max = maxProp != null && maxProp > min ? maxProp : min + 100;
+  final fallbackMax = (min + 100).isFinite ? min + 100 : double.maxFinite;
+  final max = maxProp != null && maxProp > min ? maxProp : fallbackMax;
   final stepProp = node.props.number('step')?.toDouble();
   final step = stepProp != null && stepProp > 0 ? stepProp : 1.0;
   // `Number(field.value)`; null is an unset (undefined) field, so NaN.
   final raw = f.value == null ? double.nan : jsNumber(f.value);
   final value = raw.isFinite ? raw.clamp(min, max).toDouble() : min;
+  final span = max - min;
+  final scale = span.isFinite ? 1.0 : 2.0;
+  final scaledSpan = span.isFinite ? span : max / 2 - min / 2;
   final unit = node.props.string('unit') ?? '';
   final prefix = RegExp(r'^[$€£¥₹]').hasMatch(unit);
   // "2 people", but "20%", "3/5", "2x" and "5k".
@@ -1051,16 +1055,42 @@ Widget buildSlider(BuildContext context, OpenUiNode node) {
       ? '$unit${_numberText(v)}'
       : '${_numberText(v)}${word ? ' ' : ''}$unit';
   double snap(double v) {
-    final snapped = min + ((v - min) / step).round() * step;
-    return double.parse(snapped.clamp(min, max).toStringAsFixed(10));
+    final offset = span.isFinite
+        ? (v - min) / step
+        : (v / 2 - min / 2) / (step / 2);
+    if (!offset.isFinite || offset.abs() > 1e15) {
+      return v.clamp(min, max).toDouble();
+    }
+    final snapped = span.isFinite
+        ? min + offset.roundToDouble() * step
+        : (min / 2 + offset.roundToDouble() * (step / 2)) * 2;
+    if (!snapped.isFinite) return v.clamp(min, max).toDouble();
+    final clamped = snapped.clamp(min, max).toDouble();
+    return clamped.abs() < 1e15
+        ? double.parse(clamped.toStringAsFixed(10))
+        : clamped;
   }
 
   final readout = readoutOf(value);
-  final count = (max - min) / step;
-  final steps = count.round();
-  final divisions = (count - steps).abs() < 1e-9 && steps >= 1 && steps <= 1000
+  final count = span.isFinite ? span / step : scaledSpan / (step / 2);
+  final steps = count.isFinite && count >= 0.5 && count <= 1001
+      ? count.round()
+      : null;
+  final divisions =
+      steps != null &&
+          (count - steps).abs() < 1e-9 &&
+          steps >= 1 &&
+          steps <= 1000
       ? steps
       : null;
+  double fractionOf(double v) {
+    if (scaledSpan <= 0) return 0;
+    final ratio = span.isFinite
+        ? (v - min) / span
+        : (v / 2 - min / 2) / scaledSpan;
+    return ratio.isFinite ? ratio.clamp(0.0, 1.0) : 0;
+  }
+
   final marks = [
     for (final m in node.props.list('marks'))
       if (m is Map &&
@@ -1069,7 +1099,7 @@ Widget buildSlider(BuildContext context, OpenUiNode node) {
           (m['value'] as num) >= min &&
           (m['value'] as num) <= max)
         (
-          at: ((m['value'] as num) - min) / (max - min),
+          at: fractionOf((m['value'] as num).toDouble()),
           label: _plain(m['label']),
         ),
   ];
@@ -1126,14 +1156,19 @@ Widget buildSlider(BuildContext context, OpenUiNode node) {
             child: Semantics(
               label: label ?? OpenUiLocalizations.of(context).sliderValue,
               child: Slider(
-                min: min,
-                max: max,
-                value: value,
+                min: min / scale,
+                max: max / scale,
+                value: value / scale,
                 divisions: divisions,
-                semanticFormatterCallback: (v) => readoutOf(snap(v)),
+                semanticFormatterCallback: (v) => readoutOf(snap(v * scale)),
                 onChanged: (v) {
-                  final next = snap(v);
-                  f.set(next == next.truncateToDouble() ? next.toInt() : next);
+                  final next = snap(v * scale);
+                  f.set(
+                    next == next.truncateToDouble() &&
+                            next.abs() <= 9007199254740991
+                        ? next.toInt()
+                        : next,
+                  );
                 },
               ),
             ),

@@ -240,4 +240,45 @@ void main() {
       ),
     );
   });
+
+  for (final textScale in [1.0, 2.0]) {
+    testWidgets(
+      'the bar of a wide table stays clear of the last row on a phone '
+      'with a home indicator, at a text scale of $textScale',
+      (tester) async {
+        tester.view
+          ..devicePixelRatio = 1
+          ..physicalSize = const Size(360, 800)
+          ..padding = const FakeViewPadding(left: 20, right: 20, bottom: 34);
+        tester.platformDispatcher.textScaleFactorTestValue = textScale;
+        addTearDown(tester.view.reset);
+        addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+        await pumpProgram(
+          tester,
+          'root = Table(["Part", "Amount", "Share of the whole trip"], '
+          '[["Transport", "€40", "9%"], ["Activities", "€36", "8%"]])',
+        );
+        await tester.pumpAndSettle();
+
+        final bar = find.byType(RawScrollbar);
+        final ink = OpenUiTheme.light.ink.withValues(alpha: 0.35);
+        Rect? thumb;
+        expect(
+          bar,
+          paints..everything((method, arguments) {
+            if (method == #drawRRect &&
+                (arguments[1] as Paint).color.toARGB32() == ink.toARGB32()) {
+              thumb = (arguments[0] as RRect).outerRect;
+            }
+            return true;
+          }),
+        );
+        final table = tester.getRect(bar);
+        expect(thumb!.bottom, table.height - 2);
+        expect(thumb!.left, 12);
+        final text = tester.getRect(find.text('Activities'));
+        expect(thumb!.top + table.top, greaterThan(text.bottom));
+      },
+    );
+  }
 }

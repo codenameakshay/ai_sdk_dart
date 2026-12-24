@@ -341,6 +341,8 @@ void main() {
       // The chat goes on after it.
       final next = await bench.send(done.ask('And now?'));
       expect(next.messages.last.status, ConversationMessageStatus.complete);
+      // The model must not read later that the call was denied: it ran.
+      expect(bench.lastResult['output'], ['text', contains('already used')]);
     });
 
     test('as the app records it', () async {

@@ -570,9 +570,10 @@ List<Map<String, dynamic>> _toUiMessages(Conversation conversation) {
           final approval = approvals[part.callId];
           final dynamicTool =
               part.extra['dynamic'] == true || result?.isDynamic == true;
-          final denied =
-              approval?.status == ApprovalStatus.rejected ||
-              result?.outputKind == 'execution_denied';
+          // A denied call can have another result: the server answers with an
+          // error when the same approval was used before, because the call may
+          // have run then. That result must stay what the server signed.
+          final denied = result?.outputKind == 'execution_denied';
           if (denied && approval?.status != ApprovalStatus.rejected) {
             throw UnsupportedError(
               'Denied tool output ${part.callId} requires a rejected approval.',

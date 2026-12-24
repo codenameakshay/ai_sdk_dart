@@ -68,9 +68,57 @@ List<String> pageProblems(String key, String text) {
       problems.add('no way to a map of the other day');
     }
   }
-  if (parts.first == 'cost') problems.addAll(costProblems(text));
+  if (parts.first == 'cost') {
+    if (_otherPace(page, plan) case final words?) {
+      problems.add('names the pace of another plan: "$words"');
+    }
+    problems.addAll(costProblems(text));
+  }
+  if (_missingPlan(page) case final words?) {
+    problems.add('points to a plan that is not on the page: "$words"');
+  }
   return problems;
 }
+
+/// The words of [page] that call [plan], such as `full-views`, by the other
+/// pace, or null.
+String? _otherPace(_Page page, String plan) {
+  // "The full plan" is also the whole plan, so that needs the capital letter.
+  final other = plan.startsWith('full') ? '[Rr]elaxed' : 'Full';
+  return _firstMatch(
+    page.texts,
+    RegExp(
+      '\\b$other\\b(?:\\W+[\\w-]+)?\\W+(?:plan|pace)\\b|'
+      '\\b$other\\W+(?:and\\W+)?(?:[Ff]ood|[Vv]iews)\\b|'
+      '\\b[Pp]ace\\W+$other\\b',
+    ),
+  );
+}
+
+/// The words of [page] that send a reader to a plan, when it shows no stops, or
+/// null. "Change the plan below" is about the form, which is there.
+String? _missingPlan(_Page page) {
+  for (final view in [page, ...page.views]) {
+    if (view.pins.isNotEmpty) return null;
+    final shown = view.texts.join('|');
+    if (_placeNames.where(shown.contains).length >= 3) return null;
+  }
+  const plan = r'(?:plan|itinerary|schedule|stops)\b';
+  return _firstMatch(
+    page.texts,
+    RegExp(
+      r'\b(?:review|see|view|check|browse|explore|read|find|look at)\b'
+      '[^.!?]*\\b$plan[^.!?]*\\bbelow\\b|'
+      '\\b$plan (?:is|are) (?:[a-z]+ )?below\\b|'
+      r'\bhere (?:is|are) (?:your|the)(?: (?!for\b|of\b|to\b)[\w-]+){0,4} '
+      '$plan',
+      caseSensitive: false,
+    ),
+  );
+}
+
+String? _firstMatch(List<String> texts, RegExp words) =>
+    texts.map((text) => words.firstMatch(text)?[0]).nonNulls.firstOrNull;
 
 /// What the button of the form sends. The app has no answer to other messages.
 const _updateMessage = 'Update my plan';
@@ -136,6 +184,15 @@ List<String> _elementProblems(_Page page) {
   }
   return problems;
 }
+
+/// The names in the list of places.
+final _placeNames = [
+  for (final match in RegExp(
+    r'^(.+), \d+\.\d{4}, -\d+\.\d{4},',
+    multiLine: true,
+  ).allMatches(tripInstructions))
+    match[1]!,
+];
 
 /// The positions in the list of places.
 final _places = {

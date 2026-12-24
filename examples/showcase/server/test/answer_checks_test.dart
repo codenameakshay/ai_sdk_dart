@@ -4,6 +4,14 @@ import 'package:test/test.dart';
 
 import 'good_pages.dart';
 
+/// The answer to a No, whose test adds a `note` and an `extra`.
+const _deniedPage = r'''
+root = Col([title, note, extra, form])
+title = Title("Calendar unchanged")
+$pace = "Relaxed"
+$focus = "Views"
+form = Form([SegmentedControl($pace, ["Relaxed", "Full"]), SegmentedControl($focus, ["Food", "Views"]), Button("Update my plan", @ToAssistant("Update my plan"))])''';
+
 void main() {
   test('a cost page and a plan without mistakes pass', () {
     expect(pageProblems('cost/first', costPage), isEmpty);
@@ -75,6 +83,28 @@ void main() {
       'plan',
       planPage.replaceFirst('41.1457, lng: -8.6146', '41.143, lng: -8.6147'),
     ),
+    'the pace of its own plan': (
+      'cost/relaxed-food',
+      costPage.replaceFirst(
+        'My estimate',
+        'My estimate for the full weekend, for the Relaxed food plan',
+      ),
+    ),
+    'a plan below that is there': (
+      'calendar/first/denied',
+      planPage.replaceFirst('"Porto"', '"You can review your plan below"'),
+    ),
+    'a plan below as a list without a map': (
+      'calendar/first/denied',
+      '$_deniedPage\nnote = Text("You can review your plan below")\n'
+          'extra = List([ListItem("Ribeira Square"), ListItem("Bolhão Market"), '
+          'ListItem("Dom Luís I Bridge")])',
+    ),
+    'a change of the plan with the form below': (
+      'calendar/first/denied',
+      '$_deniedPage\nnote = Text("You can change the plan below.")\n'
+          'extra = Text("Here is the form for your plan")',
+    ),
     'buttons in place of the choices': (
       'plan',
       planPage
@@ -101,6 +131,27 @@ void main() {
   }
 
   final broken = <String, (String, String, String)>{
+    'a cost page that calls a full plan relaxed': (
+      'cost/full-views',
+      costPage.replaceFirst('My estimate', 'My estimate for the Relaxed plan'),
+      'the pace of another plan: "Relaxed plan"',
+    ),
+    'a cost page that calls a relaxed plan full': (
+      'cost/first',
+      costPage.replaceFirst('My estimate', 'My estimate. Pace: Full'),
+      'the pace of another plan: "Pace: Full"',
+    ),
+    for (final (start, words) in [
+      ('You can still ', 'review your weekend plan below'),
+      ('', 'Here is your current food-focused itinerary'),
+      ('Your ', 'plan is shown below'),
+    ])
+      'a page without stops that says "$words"': (
+        'calendar/first/denied',
+        '$_deniedPage\nnote = Text("Nothing was added. $start$words.")\n'
+            'extra = Text("Porto")',
+        'a plan that is not on the page: "$words"',
+      ),
     'text before the program': (
       'cost/first',
       'Here is your estimate.\n\n$costPage',

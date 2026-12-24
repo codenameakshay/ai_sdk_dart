@@ -323,7 +323,7 @@ String describeInputIssues(SchemaValidationException error) {
     _shortText(error),
     for (final issue in issues.take(maxIssues))
       '- ${issue.path.isEmpty ? 'The input' : shortLine(issue.path, 100)}: '
-          '${shortLine(issue.message, 200)}',
+          '${shortLine(stripSchemaPathPrefix(issue.message), 200)}',
     if (issues.length > maxIssues) 'And ${issues.length - maxIssues} more.',
   ].join('\n');
 }

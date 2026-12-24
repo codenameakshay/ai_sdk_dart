@@ -194,6 +194,38 @@ void main() {
     expect(long, contains('; /4/4'));
     expect(long, isNot(contains('/5')));
     expect(long, endsWith('; and 25 more'));
+
+    expect(
+      text(const [
+        SchemaValidationIssue(
+          path: '/email',
+          message: '"email" format not accepted alice@secret.example',
+        ),
+        SchemaValidationIssue(
+          path: '',
+          message: 'file:///srv/app/schema.json#: allOf violated {secret: 1}',
+        ),
+      ]),
+      'Schema validation failed (2 issues): '
+      '/email: "email" format not accepted; '
+      '(root): allOf violated',
+    );
+  });
+
+  test('tool input issues strip schema file paths from messages', () async {
+    final text = await readIssues(const [
+      SchemaValidationIssue(
+        path: '',
+        message: 'file:///srv/app/schema.json#/oneOf: violated',
+      ),
+      SchemaValidationIssue(
+        path: '',
+        message: 'file:///srv/app/schema.json#: allOf violated',
+      ),
+    ]);
+    expect(text, isNot(contains('/srv')));
+    expect(text, contains('- The input: oneOf: violated'));
+    expect(text, contains('- The input: allOf violated'));
   });
 
   test('an object that does not fit the schema says why in a log', () async {

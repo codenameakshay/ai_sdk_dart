@@ -465,7 +465,8 @@ class _SimulateStreamingMiddleware extends LanguageModelMiddlewareBase {
                 ),
               );
             } else if (part is LanguageModelV4ToolCallPart) {
-              final argsJson = part.input.toString();
+              final input = part.input;
+              final argsJson = input is String ? input : jsonEncode(input);
               controller.add(
                 StreamPartToolInputStart(
                   id: part.toolCallId,

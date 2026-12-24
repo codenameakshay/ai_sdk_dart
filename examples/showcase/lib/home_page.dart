@@ -1,9 +1,12 @@
 import 'dart:math' as math;
 
+import 'package:ai_sdk_conversation/ai_sdk_conversation.dart'
+    show ConversationRole;
 import 'package:ai_sdk_flutter_ui/ai_sdk_flutter_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'announcement.dart';
 import 'demo.dart';
 import 'named_icon.dart';
 import 'program_panel.dart';
@@ -271,6 +274,18 @@ class _TripPage extends StatelessWidget {
 
   Widget _ask(ConversationChatController chat) {
     final asking = chat.status == ChatStatus.awaitingApproval;
+    final last = chat.conversationController.conversation.messages.lastOrNull;
+    final isPage =
+        chat.status == ChatStatus.ready &&
+        last?.role == ConversationRole.assistant &&
+        last?.status == ConversationMessageStatus.complete;
+    return PageComplete(
+      page: isPage ? last?.id : null,
+      child: _questions(chat, asking: asking),
+    );
+  }
+
+  Widget _questions(ConversationChatController chat, {required bool asking}) {
     return Center(
       heightFactor: 1,
       child: ConstrainedBox(

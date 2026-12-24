@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:ai_sdk_dart/ai_sdk_dart.dart';
 import 'package:ai_sdk_flutter_ui/ai_sdk_flutter_ui.dart';
 import 'package:ai_sdk_openai/ai_sdk_openai.dart';
+import 'package:flutter/rendering.dart' show ScrollDirection;
 import 'package:material_ui/material_ui.dart';
 
 import '../config.dart';
@@ -490,6 +491,9 @@ class _ToolsChatPageState extends State<ToolsChatPage> {
         return;
       }
       if (!_scrollController.position.hasContentDimensions) return;
+      // An animation would take the list out of the user's hand.
+      final direction = _scrollController.position.userScrollDirection;
+      if (direction != ScrollDirection.idle) return;
       final target = _scrollController.position.maxScrollExtent;
       if ((target - _scrollController.position.pixels).abs() <= 0.5) return;
       if (MediaQuery.maybeOf(context)?.disableAnimations ?? false) {
@@ -506,7 +510,14 @@ class _ToolsChatPageState extends State<ToolsChatPage> {
 
   bool _handleScrollNotification(ScrollNotification notification) {
     if (notification.depth != 0) return false;
-    _pinnedToBottom = ScrollBottomPolicy.isNearBottom(notification.metrics);
+    if (notification.metrics.extentAfter <= 1) {
+      _pinnedToBottom = true;
+    } else if (notification is ScrollUpdateNotification &&
+        (notification.scrollDelta ?? 0) < 0) {
+      // However little: the user wants to read what is above.
+      _pinnedToBottom = false;
+    }
+    if (notification is ScrollEndNotification) _scheduleScrollToBottom();
     return false;
   }
 

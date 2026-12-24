@@ -143,6 +143,35 @@ void main() {
     await tester.pumpWidget(const SizedBox());
   });
 
+  testWidgets('a screen reader hears that a page is complete while its end is '
+      'below the screen', (tester) async {
+    final semantics = tester.ensureSemantics();
+    tester.view
+      ..physicalSize = const Size(390, 300)
+      ..devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final question = liveTest.questions.first;
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: lightTheme,
+        home: TestAnswerPage(
+          test: liveTest,
+          question: question,
+          model: TripModel.claude,
+        ),
+      ),
+    );
+    await tester.settle();
+    final heard = tester.countAnnouncements('The page is complete.');
+    final answer = await liveTest.answer(question, TripModel.claude);
+    await tester.pump(answer.total);
+    await tester.settle();
+    expect(find.textContaining('the only try').hitTestable(), findsNothing);
+    expect(heard(), 1);
+    await tester.pumpWidget(const SizedBox());
+    semantics.dispose();
+  });
+
   testWidgets('files that do not load can be loaded again', (tester) async {
     final network = _Network()..isDown = true;
     final trips = recordedTrips();
@@ -241,7 +270,7 @@ void main() {
 
     await tester.tapText(question.text);
     expect(level('Gemini'), 1);
-    final heard = tester.countCompletePages();
+    final heard = tester.countAnnouncements('The page is complete.');
     await tester.tapText('Show it now');
     expect(
       find.textContaining(

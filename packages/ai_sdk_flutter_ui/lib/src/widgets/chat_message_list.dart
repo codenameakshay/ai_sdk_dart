@@ -202,7 +202,8 @@ class _ChatMessageListState extends State<ChatMessageList> {
             widget.messageBuilder != null || entries != null;
         final lastMessage = messages.isEmpty ? null : messages.last;
         final hasRenderedAssistant =
-            lastMessage?.role == ModelMessageRole.assistant;
+            lastMessage?.role == ModelMessageRole.assistant &&
+            _hasContent(lastMessage!);
 
         // A custom builder keeps the simple contract (a pending row only when
         // there is streaming text). The default composition also surfaces a
@@ -325,6 +326,8 @@ class _ChatMessageListState extends State<ChatMessageList> {
     if (message.role == ModelMessageRole.user) {
       return ChatMessageBubble(message: message);
     }
+    // Such as an answer that failed before its first word.
+    if (!_hasContent(message)) return const SizedBox.shrink();
     final plainText = message.parts == null ? message.content?.trim() : null;
     final assistantTurn = _assistantTurn(
       context,
@@ -345,6 +348,20 @@ class _ChatMessageListState extends State<ChatMessageList> {
     }
     return assistantTurn;
   }
+
+  /// Whether [AssistantMessageView] draws anything for [message].
+  static bool _hasContent(ModelMessage message) =>
+      message.parts?.any(
+        (part) => switch (part) {
+          LanguageModelV4TextPart(:final text) => text.isNotEmpty,
+          LanguageModelV4RedactedReasoningPart() ||
+          LanguageModelV4ToolResultPart() ||
+          LanguageModelV4ToolApprovalResponse() ||
+          LanguageModelV4OpaquePart() => false,
+          _ => true,
+        },
+      ) ??
+      (message.content ?? '').isNotEmpty;
 
   /// Tool results for `messages[index]`: inline results on the message itself
   /// plus immediately following [ModelMessageRole.tool] messages.

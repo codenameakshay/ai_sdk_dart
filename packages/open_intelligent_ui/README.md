@@ -103,7 +103,8 @@ the instructions too, for example `'Today is ${DateTime.now().toIso8601String().
 
 Each answer keeps one session from its first token to the committed message. A `@ToAssistant`
 click sends the next user turn in the reference's `]]>openui:` format, with the form values,
-and the user row shows the message with the values folded under it. Edits are saved into the
+and the user row shows the message with the values of a form folded under it. The model also gets
+the `$` variables of the page, but the row does not show them. Edits are saved into the
 answer's context, so the model sees them on the next turn and a restored transcript starts
 from them. An answer that is not a program shows as Markdown. Call `chat.dispose()` with the
 controller.

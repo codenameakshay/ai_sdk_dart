@@ -148,6 +148,9 @@ so make a tool that must not run twice check that itself. The controller keeps t
 memory. They are not in `messages`, so they are lost if you save and restore that list. Use a
 [conversation backend](#conversation-backends) to keep them.
 
+`AiChatScaffold` shows the tool cards of the latest turn only, below its answer. They are gone after the
+next message. A [conversation backend](#conversation-backends) keeps each card in its place in the chat.
+
 If a stream fails mid-answer, the text that came through moves to `errorPartialContent`. It is not
 added to `messages`, so `reload()` retries the same user turn. The next request, `clearError()`,
 `stop()`, and `clear()` discard it.
@@ -337,7 +340,7 @@ owns its stream subscription and can either dispose an injected backend or
 leave it to the caller. Both recipes support replacing a session by cancelling
 the old subscription before attaching the new backend.
 
-Persist `ConversationCodec.encode(controller.conversation)` and restore with
+Persist the conversation as in [Save and restore chats](#save-and-restore-chats) and restore with
 `backend.restore(encoded)` before attaching the screen. Restore only decodes
 the snapshot and never executes tools. Call `interrupt()` before replacing or
 disposing a backend.
@@ -345,7 +348,7 @@ disposing a backend.
 ## Save and restore chats
 
 A `ConversationController` holds a `Conversation`, which `ConversationCodec` turns into JSON and back.
-This app has several chats, saves each one after every change, and opens the last one again:
+This app has several chats, saves each one after every change, and opens the newest one first:
 
 ```dart
 import 'dart:convert';
@@ -377,7 +380,12 @@ ConversationController open(String id) {
     ),
   );
   chat.changes.listen((_) {
-    saved[id] = jsonEncode(ConversationCodec.encode(chat.conversation));
+    final json = ConversationCodec.encode(chat.conversation);
+    for (final message in json['messages'] as List) {
+      // The app can be closed before the rest arrives. So save it as stopped.
+      if (message['status'] == 'streaming') message['status'] = 'interrupted';
+    }
+    saved[id] = jsonEncode(json);
   });
   return chat;
 }
@@ -423,10 +431,12 @@ class _ChatsPageState extends State<ChatsPage> {
 
 - **Saved:** texts, reasoning, files, sources, tool calls with their results, and open questions. A
   question that waited when the app was closed can still be answered.
+- **An answer that still runs** is saved as stopped. A chat with the status `streaming` would wait for
+  the rest after a restart, and take no new message.
 - **Restoring runs nothing.** It calls no model and no tool.
 - **With a server**, use a `RemoteConversationBackend` with a transport of its own for each chat. Keep
   the id of a chat, and send it as the
-  [server guide](https://pub.dev/packages/ai_sdk_server#what-is-safe-and-what-is-not) says.
+  [server guide](https://pub.dev/packages/ai_sdk_server#the-flutter-client) says.
 - **A `ChatController` can't be saved this way.** Its messages are `ModelMessage`s, which have no JSON
   form. Start with a `ConversationController` if you want to keep chats.
 - **Files are part of the JSON**, so a chat with images can get large.

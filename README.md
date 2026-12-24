@@ -228,7 +228,7 @@ Future<void> main() async {
   );
   final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 8080);
   server.listen((request) async {
-    // Lets a web app from this computer in. Put the address of your site here.
+    // Lets in web apps from this computer. Before you deploy, see below.
     final origin = request.headers['origin']?.first ?? '';
     if (origin.startsWith('http://localhost:')) {
       request.response.headers
@@ -263,7 +263,7 @@ dart run
 
 In PowerShell, use `$env:` as above. Make up the secret once and keep it: with another one, the server refuses the chats that it signed before. **To try it without a key,** put the `model` of the app in place of `claude` and `model`, and import `package:ai_sdk_dart/test.dart`.
 
-**The app:** in the [Flutter chat](#build-a-flutter-chat) above, run `flutter pub add ai_sdk_remote`. In `lib/main.dart`, delete `agent`, `model`, `bookTable` and the two `ai_sdk_dart` imports. Then put this in place of `chat`. The rest stays as it is:
+**The app:** in the [Flutter chat](#build-a-flutter-chat) above, run `flutter pub add ai_sdk_remote`. In `lib/main.dart`, delete `agent`, `model`, `bookTable` and the two `ai_sdk_dart` imports. Then put this in place of `chat`, with the import at the top:
 
 ```dart
 import 'package:ai_sdk_remote/ai_sdk_remote.dart';
@@ -281,8 +281,7 @@ final chat = ConversationController(
 ```
 
 - **On macOS**, the app needs the `com.apple.security.network.client` entitlement. In the Android emulator, use `10.0.2.2`.
-- **Before you deploy**, replace the `demo` token with your own sign-in, and `http://localhost:` with your site. The [server guide](https://github.com/codenameakshay/ai_sdk_dart/blob/main/packages/ai_sdk_server/README.md) covers both, limits, restarts, and what the user sees when something fails.
-- The [example backend](https://github.com/codenameakshay/ai_sdk_dart/tree/main/examples/remote_backend) has more tools, and runs without a key.
+- **Before you deploy**, replace the `demo` token with your own sign-in and the secret with random characters. Let in your site only: `if (origin == 'https://app.example.com')`. The [server guide](https://github.com/codenameakshay/ai_sdk_dart/blob/main/packages/ai_sdk_server/README.md) covers this, limits, restarts and errors.
 
 ## Tools, approval and agents
 
@@ -292,7 +291,7 @@ A tool is a Dart function with a JSON schema. The SDK decodes the input, runs th
 - **Approval in a program without widgets:** nothing asks for you, so the run ends without a text. When the user sits at the program, ask inside `execute`: it can wait for the answer. When the answer comes later or from somewhere else, keep the policy and [answer it yourself](https://github.com/codenameakshay/ai_sdk_dart/blob/main/packages/ai_sdk_dart/example/approval_cli.dart).
 - **Your data:** `toolWithContext` gives a tool a value, such as the user's id, that the model never sees.
 - **More than one call in a step:** they run one after another. `maxToolConcurrency: 4` runs up to 4 at a time.
-- **Agents:** a `ToolLoopAgent` keeps a model, its `instructions` and its tools together. Call `generate` or `stream` on it, or give it to a `ChatController` as in the chat above.
+- **Agents:** a `ToolLoopAgent` keeps a model, its `instructions` and its tools together. Call `generate` or `stream` on it, or give it to a `LocalConversationBackend`, as in the chat above.
 
 ## Structured output
 
@@ -317,7 +316,7 @@ print(result.object); // Tokyo
 
 ## Answers as widgets
 
-The model can answer in OpenUI Lang instead of prose. [`open_intelligent_ui`](https://pub.dev/packages/open_intelligent_ui) draws it as Flutter widgets while it arrives: cards, forms, charts, tables, maps. The picture at the top shows such a chat, with answers that we wrote by hand. To try it in [Build a Flutter chat](#build-a-flutter-chat), run `flutter pub add open_intelligent_ui`, and put this in place of `model` and `agent`. The mock now answers with a program:
+The model can answer in OpenUI Lang instead of prose. [`open_intelligent_ui`](https://pub.dev/packages/open_intelligent_ui) draws it as Flutter widgets while it arrives: cards, forms, charts, tables, maps. The picture at the top shows such a chat, with answers that we wrote by hand. To try it in [Build a Flutter chat](#build-a-flutter-chat), run `flutter pub add open_intelligent_ui`, and put this in place of `model` and `agent`, with the imports at the top. The mock now answers with a program:
 
 ```dart
 import 'package:open_intelligent_ui/chat.dart';
@@ -348,7 +347,7 @@ final answers = OpenUiChat(
 );
 ```
 
-Then add `chatMessageBuilder: answers.buildMessage,` below `conversationController: chat,`. Everything else stays: tools run and ask as before. Drag the slider, and the bars follow without the model. Press the button, and its label goes to the model as the user's next message, together with the values of the page.
+Then add `chatMessageBuilder: answers.buildMessage,` below `conversationController: chat,`. Tools run and ask as before. Drag the slider, and the bars follow without the model. Press the button, and its label goes to the model as the user's next message, together with the values of the page.
 
 In production, keep the model on your server and build the instructions with [`ai_sdk_openui`](https://pub.dev/packages/ai_sdk_openui). Images and map tiles load nothing until you allow it. See the [guide](https://github.com/codenameakshay/ai_sdk_dart/blob/main/packages/open_intelligent_ui/README.md) and the [gallery app](https://github.com/codenameakshay/ai_sdk_dart/tree/main/packages/open_intelligent_ui/example).
 
@@ -373,7 +372,7 @@ All of them do text, streaming, tools and image input, as far as the model you p
 
 **What is tested:** Claude and Gemini are checked against the live APIs, last on 22 December 2026. The [results](https://github.com/codenameakshay/ai_sdk_dart/blob/main/docs/provider-canaries.md) name each model and each check, and what no check covers. **OpenAI, Azure, Mistral, Groq, Cohere and Ollama are not tested live.** Their tests use fakes and recorded wire formats.
 
-For your own provider, start from [`ai_sdk_openai_compatible`](https://pub.dev/packages/ai_sdk_openai_compatible) or [`ai_sdk_provider`](https://pub.dev/packages/ai_sdk_provider).
+For your own provider, start from [`ai_sdk_openai_compatible`](https://pub.dev/packages/ai_sdk_openai_compatible) or [`ai_sdk_provider`](https://pub.dev/packages/ai_sdk_provider), which has the type of all models, `LanguageModelV4`.
 
 **Two ways to pass a key:** create the provider yourself and pass `apiKey:`, as the starts above do. Or use the ready-made `anthropic(...)`, `google(...)` and so on. They do not read the environment. They need the key when the program is compiled: `dart run --define=ANTHROPIC_API_KEY=your-key bin/main.dart`. Name the file: without it, Dart ignores the key.
 

@@ -14,7 +14,7 @@ description: >-
 | The app is | The model, the key and the tools are | Use |
 |---|---|---|
 | For other people: a store, the web, a test group | on a server | `AiChatScaffold.conversation` with a `RemoteConversationBackend` |
-| Only for the developer's own machine, a local model or a mock | in the app | `AiChatScaffold` with a `ChatController` and a `ToolLoopAgent` |
+| Only for the developer's own machine, a local model or a mock | in the app | `AiChatScaffold.conversation` with a `LocalConversationBackend` and a `ToolLoopAgent` |
 
 For the first kind, the app contains no provider package and no key, also not
 through `--dart-define`. When a developer gives you a key for an app that they
@@ -67,8 +67,10 @@ class MyApp extends StatelessWidget {
   before a tool runs `approvalBuilder`. Do not use `chatMessageBuilder` for this:
   it replaces the whole row, with its text and its other cards.
 - To save a chat, listen to `chat.changes` and store
-  `ConversationCodec.encode(chat.conversation)`. "Save and restore chats" in the
-  package's `README.md` has a complete app with several chats.
+  `ConversationCodec.encode(chat.conversation)`, with the status `streaming` of a
+  message changed to `interrupted`. Otherwise a chat that was saved in the middle
+  of an answer takes no new message after a restart. "Save and restore chats" in
+  the package's `README.md` has a complete app with several chats.
 - `AiChatScaffold.conversation` disposes its controller when it leaves the
   tree. With tabs, keep it in an `IndexedStack`, or pass
   `disposeConversationController: false` and dispose it yourself.

@@ -60,4 +60,19 @@ void main() {
     expect(saved.keys, ['chat-1', 'chat-2']);
     expect(saved['chat-2'], contains('Third question'));
   });
+
+  test('saves an answer that still runs as stopped', () async {
+    final statuses = <String>[];
+    final chat = open('chat-1');
+    final done = chat.send('Question');
+    final sub = chat.changes.listen((_) {
+      statuses.add(chat.conversation.messages.last.status.name);
+      expect(saved['chat-1'], isNot(contains('"status":"streaming"')));
+    });
+    await done;
+    await sub.cancel();
+    await chat.dispose();
+    expect(statuses, contains('streaming'));
+    expect(saved['chat-1'], contains('Hello from a mock.'));
+  });
 }

@@ -46,7 +46,8 @@ screen, give the transport to a `RemoteConversationBackend` from
 - **One transport for each chat.** `dispose` ends its open requests, and a
   `RemoteConversationBackend` disposes the transport that you gave it.
 - **Errors** arrive on the stream: a `RemoteProtocolException` when the server refuses the request,
-  and the error of the HTTP client when it can't be reached.
+  and the error of the HTTP client when it can't be reached. When the run fails on the server, the
+  stream ends normally: the last message has the status `failed`, and the text in `metadata['error']`.
 
 ## How it works
 

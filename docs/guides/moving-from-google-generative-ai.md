@@ -42,7 +42,7 @@ Future<void> main() async {
   final env = Platform.environment;
   final gemini = GoogleGenerativeAIProvider(apiKey: env['GEMINI_API_KEY']);
   final chat = ChatHandler(
-    secret: env['CHAT_SECRET']!, // from: openssl rand -base64 32
+    secret: env['CHAT_SECRET']!, // 32 or more random characters, always the same
     // Check your own user session here, and return the user's id.
     authenticate: (request) =>
         request.headers['authorization'] == 'Bearer demo' ? 'user-1' : null,
@@ -52,6 +52,7 @@ Future<void> main() async {
       maxOutputTokens: 1000,
       abortSignal: turn.abortSignal,
     ),
+    onError: (error, stackTrace) => stderr.writeln(error),
   );
   final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 8080);
   server.listen(chat.serve);
@@ -74,6 +75,7 @@ final chat = ConversationController(
     transport: RemoteConversationTransport(
       endpoint: Uri.parse('http://127.0.0.1:8080/chat'),
       authHeaders: () => {'Authorization': 'Bearer demo'}, // your user's token
+      body: (chat) => {'id': chat.id}, // one id per chat, always the same
     ),
     initial: Conversation(id: 'chat-1', messages: const []),
   ),
@@ -467,7 +469,7 @@ final many = await embedMany(model: embedder, values: ['Hello', 'Goodbye']);
 | Before | After |
 |---|---|
 | `GenerativeAIException` and its kinds, such as `InvalidApiKey` and `ServerException` | `AiApiCallError`, with `message` and `statusCode` |
-| No retries | `generateText`, `streamText` and `generateObject` try again up to 2 times after an error that can pass, such as status 503, and then throw an `AiRetryError`. Set `maxRetries: 0` to turn this off. `generateObject`, `embed` and `embedMany` do not retry. |
+| No retries | `generateText`, `streamText` and `generateObject` try again up to 2 times after an error that can pass, such as status 503, and then throw an `AiRetryError`. Set `maxRetries: 0` to turn this off. `embed` and `embedMany` do not retry. |
 | No timeout | `timeout: const TimeoutConfiguration(total: Duration(seconds: 30))` for `generateText` and `streamText`, and a plain `Duration` for `generateObject` and `embed`. None is set by default. |
 
 ## What has no counterpart here

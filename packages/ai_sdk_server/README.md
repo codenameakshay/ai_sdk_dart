@@ -63,7 +63,8 @@ replace the demo token: anyone who knows it can spend your key.
   [After a restart](#after-a-restart).
 - **Without a key:** use a `MockLanguageModelV4` from `package:ai_sdk_dart/test.dart`
   as the model. The [start](https://github.com/codenameakshay/ai_sdk_dart/blob/main/README.md#ship-it-without-a-key-in-the-app)
-  does that, with a tool and an app. The
+  does that, with a tool and an app. Its mock plays its answers once, so restart the
+  server to see the question again. The
   [example backend](https://github.com/codenameakshay/ai_sdk_dart/tree/main/examples/remote_backend)
   has a model that reacts to words in the question.
 
@@ -204,7 +205,8 @@ one that its `body` callback returns.
   that the approval came too late. The same happens when another instance gets the answer.
 
 `claimApproval` marks an approval as used, in one step, and returns false when it already
-was. For one server, a file for each approval is enough:
+was. For one server, a file for each approval is enough, on a disk that keeps its files
+when you restart or deploy. If they are lost, an approval can be used twice:
 
 ```dart
 Future<bool> claimApproval(String id) async {
@@ -236,7 +238,8 @@ such as a database table with the id as its unique key. You can delete an entry 
   different port each time, so let in every origin that starts with
   `http://localhost:`, as the
   [start](https://github.com/codenameakshay/ai_sdk_dart/blob/main/README.md#ship-it-without-a-key-in-the-app)
-  does. For your site, with `dart:io`:
+  does. For your site, name the whole address. A check of only its start would also let in
+  `https://app.example.com.evil.example`. With `dart:io`:
 
   ```dart
   server.listen((request) async {
@@ -260,7 +263,7 @@ The user sees as little as possible, and `onError` gets the full error:
 
 | What happens | The user sees | `onError` |
 | --- | --- | --- |
-| The model fails, such as for a wrong key | "An error occurred.", with a Retry button | The error |
+| The model fails, such as for a wrong key | "An error occurred.", with a Retry button if the answer has no tool call | The error |
 | A tool throws | "An error occurred." in its card. The model reads the same | The error |
 | You throw a `ChatException`, in `authenticate`, `tools`, `run` or a tool | Its message | Nothing |
 | `authenticate` returns null | "Sign in first." | Nothing |

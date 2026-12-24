@@ -146,6 +146,9 @@ class _ChatMessageListState extends State<ChatMessageList> {
   /// scrolled up.
   bool _goesToEnd = false;
 
+  /// Whether the list had to stay where it is because a finger was on it.
+  bool _waits = false;
+
   /// The pointers that are down on the list.
   final Set<int> _pointers = {};
 
@@ -293,6 +296,9 @@ class _ChatMessageListState extends State<ChatMessageList> {
 
   void _pointerUp(PointerEvent event) {
     _pointers.remove(event.pointer);
+    // Not after each tap: one on a card can open it, and nothing has arrived.
+    if (!_waits || _pointers.isNotEmpty) return;
+    _waits = false;
     _resume();
   }
 
@@ -303,7 +309,11 @@ class _ChatMessageListState extends State<ChatMessageList> {
 
   /// Catches up with what arrived while the list was not free to move.
   void _resume() {
-    if (!_pinnedToBottom || _pointers.isNotEmpty) return;
+    if (!_pinnedToBottom) return;
+    if (_pointers.isNotEmpty) {
+      _waits = true;
+      return;
+    }
     _scheduleScrollToBottom();
     WidgetsBinding.instance.ensureVisualUpdate();
   }
@@ -334,6 +344,7 @@ class _ChatMessageListState extends State<ChatMessageList> {
       if (_pointers.isNotEmpty) {
         // Goes on when the finger leaves, if it has not moved the list.
         _goesToEnd = false;
+        _waits = true;
         return;
       }
       final position = _scrollController.position;
@@ -385,8 +396,11 @@ class _ChatMessageListState extends State<ChatMessageList> {
       if (!mounted ||
           !_pinnedToBottom ||
           _goesToEnd ||
-          !_scrollController.hasClients ||
-          _isTaken) {
+          !_scrollController.hasClients) {
+        return;
+      }
+      if (_isTaken) {
+        _waits = _pointers.isNotEmpty;
         return;
       }
       if (!_scrollController.position.hasContentDimensions) return;

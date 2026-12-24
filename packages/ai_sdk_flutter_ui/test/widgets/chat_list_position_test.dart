@@ -365,7 +365,6 @@ void main() {
   ) async {
     final controller = chatWith(_messages(40));
     var open = false;
-    late StateSetter setOpen;
     await tester.pumpWidget(
       MaterialApp(
         home: Scaffold(
@@ -375,13 +374,13 @@ void main() {
             messageBuilder: (_, message, _) => message.text != 'message 39'
                 ? SizedBox(height: 60, child: Text(message.text))
                 : StatefulBuilder(
-                    builder: (_, set) {
-                      setOpen = set;
-                      return SizedBox(
+                    builder: (_, set) => GestureDetector(
+                      onTap: () => set(() => open = true),
+                      child: SizedBox(
                         height: open ? 2000 : 60,
                         child: Text(message.text),
-                      );
-                    },
+                      ),
+                    ),
                   ),
           ),
         ),
@@ -390,7 +389,7 @@ void main() {
     await tester.pumpAndSettle();
     expectAtEnd(tester, 'message 39');
     final offset = scroll.offset;
-    setOpen(() => open = true);
+    await tester.tap(find.text('message 39'));
     await tester.pumpAndSettle();
     expect(scroll.offset, offset);
     // Reading on in the card does not jump to its end.

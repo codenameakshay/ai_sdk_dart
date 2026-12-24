@@ -87,25 +87,36 @@ List<OpenUiToolCall> toolCallsOf(
   // ids again, so a later call with the same id has the results after it.
   final open = {for (final call in calls) call.toolCallId};
   final results = <LanguageModelV4ToolResultPart>[];
-  for (final (i, entry) in controller.messages.skip(index).indexed) {
-    final parts = entry.parts ?? const <LanguageModelV4ContentPart>[];
-    if (i > 0) {
-      for (final part in parts.whereType<LanguageModelV4ToolCallPart>()) {
-        open.remove(part.toolCallId);
+  if (index >= 0) {
+    for (final (i, entry) in controller.messages.skip(index).indexed) {
+      if (i > 0 && entry.role == ModelMessageRole.user) break;
+      final parts = entry.parts ?? const <LanguageModelV4ContentPart>[];
+      if (i > 0) {
+        for (final part in parts.whereType<LanguageModelV4ToolCallPart>()) {
+          open.remove(part.toolCallId);
+        }
       }
+      results.addAll(
+        parts.whereType<LanguageModelV4ToolResultPart>().where(
+          (part) => open.contains(part.toolCallId),
+        ),
+      );
     }
+  } else {
     results.addAll(
-      parts.whereType<LanguageModelV4ToolResultPart>().where(
-        (part) => open.contains(part.toolCallId),
-      ),
+      (message.message.parts ?? const <LanguageModelV4ContentPart>[])
+          .whereType<LanguageModelV4ToolResultPart>()
+          .where((part) => open.contains(part.toolCallId)),
     );
   }
   return _answered(calls, results, {
-    if (controller is ConversationChatController)
-      for (final entry
-          in controller.conversationController.conversation.messages)
-        for (final part in entry.parts)
-          if (part is ApprovalPart) part.callId: part,
+    if (controller is ConversationChatController && index >= 0)
+      for (final part
+          in controller.conversationController.conversation.messages
+                  .elementAtOrNull(index)
+                  ?.parts ??
+              const [])
+        if (part is ApprovalPart) part.callId: part,
   });
 }
 

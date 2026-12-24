@@ -63,8 +63,7 @@ replace the demo token: anyone who knows it can spend your key.
   [After a restart](#after-a-restart).
 - **Without a key:** use a `MockLanguageModelV4` from `package:ai_sdk_dart/test.dart`
   as the model. The [start](https://github.com/codenameakshay/ai_sdk_dart/blob/main/README.md#ship-it-without-a-key-in-the-app)
-  does that, with a tool and an app. Its mock plays its answers once, so restart the
-  server to see the question again. The
+  does that, with a tool and an app. The
   [example backend](https://github.com/codenameakshay/ai_sdk_dart/tree/main/examples/remote_backend)
   has a model that reacts to words in the question.
 
@@ -90,6 +89,11 @@ send one, make it different for each chat, and keep it when you save the chat. A
 that comes back under another id, or that had none before, is refused once it has tool
 calls. Without an id, a user can move their own signed parts from one of their chats to
 another.
+
+**Chats from before the server.** A chat that a `LocalConversationBackend` saved has no
+signatures. The server takes its texts, but refuses the whole chat when an answer has a
+tool call, or a file that the model made. Start a new chat then, or take those parts out of
+the answers first.
 
 ## Choose a model for each request
 

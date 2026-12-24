@@ -1,5 +1,6 @@
 import 'dart:io';
 
+import 'package:ai_sdk_dart/ai_sdk_dart.dart';
 import 'package:ai_sdk_flutter_ui/ai_sdk_flutter_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -12,7 +13,12 @@ final screen = AiChatScaffold.conversation(
   toolCallBuilder: (context, call, result) {
     if (call.toolName != 'bookTable') return null; // the default card
     if (result == null) return const Text('Booking …');
-    return Text(result.isError ? 'Not booked' : 'Your table is booked');
+    if (result.isError) return const Text('Not booked');
+    return Text(switch (result.output) {
+      ToolResultOutputText(:final text) => text, // "Booked for 2."
+      ToolResultOutputJson(:final value) => '$value', // a map or a list
+      _ => 'Booked',
+    });
   },
   approvalBuilder: (context, controller, request) => ToolApprovalCard(
     request: request,
@@ -66,7 +72,7 @@ void main() {
     expect(find.text('Book this table?'), findsOneWidget);
     expect(find.text('For 2 guests'), findsOneWidget);
     await tapAndWait(find.text('Approve'));
-    expect(find.text('Your table is booked'), findsOneWidget);
+    expect(find.text('Booked for 2.'), findsOneWidget);
     expect(find.text('bookTable'), findsNothing);
   });
 }

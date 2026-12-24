@@ -153,10 +153,10 @@ final agent = ToolLoopAgent(
 );
 
 final model = MockLanguageModelV4(
-  responses: [
-    [mockToolCall(toolName: 'bookTable', input: {'guests': 2})],
-    [mockText('I am a mock, so I always say this. Connect a real model next.')],
-  ],
+  respond: (options) =>
+      options.prompt.messages.last.role == LanguageModelV4Role.tool
+      ? [mockText('I am a mock, so I always say this. Connect a real model next.')]
+      : [mockToolCall(toolName: 'bookTable', input: {'guests': 2})],
 );
 
 final bookTable = tool(
@@ -289,7 +289,7 @@ final chat = ConversationController(
 A tool is a Dart function with a JSON schema. The SDK decodes the input, runs the function and gives the result to the model, for up to `maxSteps` model calls. The default is 1, so set it when you use tools.
 
 - **Approval:** with `approvalPolicy: ToolApprovalPolicy.always`, the run ends at the call. The chat widgets and `ai_sdk_server` then ask the user, and go on with the answer. `conditional` asks the tool's `needsApproval` for each call.
-- **Approval in a program without widgets:** nothing asks for you, so the run ends without a text. When the user sits at the program, ask inside `execute`: it can wait for the answer. When the answer comes later or from somewhere else, keep the policy and [answer it yourself](https://github.com/codenameakshay/ai_sdk_dart/blob/main/packages/ai_sdk_dart/example/approval_cli.dart).
+- **Approval in a program without widgets:** nothing asks for you, so the run ends without a text. When the user sits at the program, ask inside `execute`, as in [`ask_in_tool.dart`](https://github.com/codenameakshay/ai_sdk_dart/blob/main/packages/ai_sdk_dart/example/ask_in_tool.dart). Wait with `await`: `stdin.readLineSync` holds up your time limits and your Ctrl-C handler. The limits `total` and `tool` go on while the user thinks. When the answer comes later or from somewhere else, keep the policy and [answer it yourself](https://github.com/codenameakshay/ai_sdk_dart/blob/main/packages/ai_sdk_dart/example/approval_cli.dart).
 - **Your data:** `toolWithContext` gives a tool a value, such as the user's id, that the model never sees.
 - **More than one call in a step:** they run one after another. `maxToolConcurrency: 4` runs up to 4 at a time.
 - **Agents:** a `ToolLoopAgent` keeps a model, its `instructions` and its tools together. Call `generate` or `stream` on it, or give it to a `LocalConversationBackend`, as in the chat above.

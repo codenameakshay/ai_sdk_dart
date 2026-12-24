@@ -33,8 +33,10 @@ signatures in the package source, not from memory.
     answer can come later, or from another device.
   - In a program where the user sits in front of it, such as a command line
     tool, omit `approvalPolicy` and ask inside `execute`, before changing
-    anything. It can wait for the answer. Return a refusal as the result. With
-    `approvalPolicy`, nothing would ask: the run ends without a text.
+    anything. Wait for the answer with `await`, never with
+    `stdin.readLineSync`: it holds up time limits and a Ctrl-C handler. Return a
+    refusal as the result. `example/ask_in_tool.dart` in the package does this.
+    With `approvalPolicy`, nothing would ask: the run ends without a text.
 - **Do not write a model id from memory.** Take it from the Providers table in
   `ai_sdk_dart`'s `README.md`, or from the provider's own list of models. If you
   can open neither, ask the developer.

@@ -317,7 +317,12 @@ final screen = AiChatScaffold.conversation(
   toolCallBuilder: (context, call, result) {
     if (call.toolName != 'bookTable') return null; // the default card
     if (result == null) return const Text('Booking …');
-    return Text(result.isError ? 'Not booked' : 'Your table is booked');
+    if (result.isError) return const Text('Not booked');
+    return Text(switch (result.output) {
+      ToolResultOutputText(:final text) => text, // "Booked for 2."
+      ToolResultOutputJson(:final value) => '$value', // a map or a list
+      _ => 'Booked',
+    });
   },
   approvalBuilder: (context, controller, request) => ToolApprovalCard(
     request: request,
@@ -338,7 +343,9 @@ final screen = AiChatScaffold.conversation(
 );
 ```
 
-- **`toolCallBuilder`:** `result` is null while the tool runs, and when it was cut off. It is not
+- **`toolCallBuilder`:** `result` is null while the tool runs, and when it was cut off. The types of
+  its `output` come from `package:ai_sdk_dart/ai_sdk_dart.dart`. A map that a tool returns is JSON when it
+  comes from a server, and text that holds JSON in a local chat. The builder is not
   called when you draw the rows yourself with `messageBuilder` or `chatMessageBuilder`.
 - **`approvalBuilder`:** the user decides by what the card shows, so show everything that matters.
   You can return any widget that calls `addToolApprovalResponse`.
@@ -445,7 +452,8 @@ class _ChatsPageState extends State<ChatsPage> {
 - **Restoring runs nothing.** It calls no model and no tool.
 - **With a server**, use a `RemoteConversationBackend` with a transport of its own for each chat. Keep
   the id of a chat, and send it as the
-  [server guide](https://pub.dev/packages/ai_sdk_server#the-flutter-client) says.
+  [server guide](https://pub.dev/packages/ai_sdk_server#the-flutter-client) says. The server refuses
+  a chat that you saved without it when an answer has a tool call: start a new one, or take the calls out.
 - **A `ChatController` can't be saved this way.** Its messages are `ModelMessage`s, which have no JSON
   form. Start with a `ConversationController` if you want to keep chats.
 - **Files are part of the JSON**, so a chat with images can get large.

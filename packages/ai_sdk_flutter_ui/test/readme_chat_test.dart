@@ -40,8 +40,10 @@ void main() {
     expect(find.text('Booked for 2.'), findsNothing);
     await tapAndWait(find.text('Approve'));
     expect(find.text('Booked for 2.'), findsOneWidget);
-    await send('Thank you');
+    await send('Another one');
     expect(find.text('Booked for 2.'), findsOneWidget);
+    await tapAndWait(find.text('Approve'));
+    expect(find.text('Booked for 2.'), findsNWidgets(2));
     expect(find.textContaining('I am a mock'), findsNWidgets(2));
   });
 }

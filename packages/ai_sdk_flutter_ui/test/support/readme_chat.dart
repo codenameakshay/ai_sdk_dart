@@ -20,12 +20,16 @@ final agent = ToolLoopAgent(
 );
 
 final model = MockLanguageModelV4(
-  responses: [
-    [
-      mockToolCall(toolName: 'bookTable', input: {'guests': 2}),
-    ],
-    [mockText('I am a mock, so I always say this. Connect a real model next.')],
-  ],
+  respond: (options) =>
+      options.prompt.messages.last.role == LanguageModelV4Role.tool
+      ? [
+          mockText(
+            'I am a mock, so I always say this. Connect a real model next.',
+          ),
+        ]
+      : [
+          mockToolCall(toolName: 'bookTable', input: {'guests': 2}),
+        ],
 );
 
 final bookTable = tool(

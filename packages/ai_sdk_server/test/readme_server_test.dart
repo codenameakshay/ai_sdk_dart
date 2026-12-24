@@ -186,6 +186,46 @@ void main() {
     expect(resultOf(await send(answered)), contains('already used'));
   });
 
+  test(
+    'a chat from before the server goes on without its tool calls',
+    () async {
+      await start();
+      Conversation local({required bool withCall}) => Conversation(
+        id: 'chat-1',
+        messages: [
+          ...question.messages,
+          ConversationMessage(
+            id: 'm2',
+            role: ConversationRole.assistant,
+            parts: [
+              if (withCall) ...[
+                ToolCallPart(
+                  id: 'c',
+                  callId: 'call-1',
+                  name: 'bookTable',
+                  arguments: const {'guests': 2},
+                ),
+                ToolResultPart(id: 'r', callId: 'call-1', output: 'Booked.'),
+              ],
+              TextPart(id: 'p2', text: 'Your table is booked.'),
+            ],
+          ),
+          ConversationMessage(
+            id: 'm3',
+            role: ConversationRole.user,
+            parts: [TextPart(id: 'p3', text: 'Another one')],
+          ),
+        ],
+      );
+      await expectLater(
+        send(local(withCall: true)),
+        throwsA(isA<RemoteProtocolException>()),
+      );
+      final answer = await send(local(withCall: false));
+      expect(answer.messages.last.parts.whereType<ApprovalPart>(), isNotEmpty);
+    },
+  );
+
   test('with another secret, a chat with tool calls is refused', () async {
     await start();
     final asked = await send(question);

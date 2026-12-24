@@ -28,7 +28,7 @@
   longer only after the whole step.
 - Added `ToolApprovalReplay.fromResponse` and `answer(approved: ...)` for a request, and
   [`example/approval_cli.dart`](https://github.com/codenameakshay/ai_sdk_dart/blob/main/packages/ai_sdk_dart/example/approval_cli.dart),
-  which asks on the terminal before a tool runs.
+  which asks on the terminal before a tool runs. `example/ask_in_tool.dart` asks inside a tool.
 - Added to `MockLanguageModelV4`: `delay`, to try a Stop button and time limits, and `respond`, to
   choose the answer from the prompt.
 - Fixed: `text` of `streamText` was empty when the provider left out the end of a text block.

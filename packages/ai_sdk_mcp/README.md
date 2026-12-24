@@ -63,6 +63,37 @@ print(result.text);
 await client.close();
 ```
 
+### Ask before a tool of the server runs
+
+**These tools run without a question**, and the server chooses their names and
+descriptions. For a server that you do not control, ask the user before each
+of its tools runs:
+
+```dart
+final serverTools = await client.tools();
+final ownTools = {'addNote': addNote};
+
+final result = await generateText(
+  model: openai.responses('gpt-6-luna'),
+  prompt: 'Tidy up my notes.',
+  // Your own tools go last, so that the server cannot replace one of them.
+  tools: {...serverTools, ...ownTools},
+  maxSteps: 5,
+  // Your own tools keep their policy. Everything else asks.
+  approvalPolicyFor: (name, input) =>
+      ownTools.containsKey(name) ? null : ToolApprovalPolicy.always,
+);
+for (final request in result.toolApprovalRequests) {
+  print('Wants to run ${request.toolCall.toolName}(${request.toolCall.input})');
+}
+```
+
+The run stops at a tool that asks. A Flutter chat shows an approval card for
+it. For a terminal program, see
+[`approval_cli.dart`](https://github.com/codenameakshay/ai_sdk_dart/blob/main/packages/ai_sdk_dart/example/approval_cli.dart).
+If you have no tools of your own, `approvalPolicy: ToolApprovalPolicy.always` is
+enough. A `ToolLoopAgent` takes the same two arguments.
+
 For a modern stateless server, select the modern strategy. It probes
 `server/discover`, adds per-request protocol metadata, sends the required
 Streamable HTTP routing headers, and does not use MCP sessions or GET/DELETE

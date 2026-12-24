@@ -10,7 +10,6 @@ import 'package:ai_sdk_openui/ai_sdk_openui.dart'
         OpenUiTextDelta,
         OpenUiMessageDone,
         buildActionUserMessage;
-import 'package:ai_sdk_provider/ai_sdk_provider.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:open_intelligent_ui_core/open_intelligent_ui_core.dart' as core;

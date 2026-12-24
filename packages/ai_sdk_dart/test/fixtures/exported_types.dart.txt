@@ -1,0 +1,143 @@
+// Run by exported_types_test.dart. It is not a .dart file, because the analyzer
+// of a workspace with Flutter does not know dart:mirrors.
+//
+// Prints which types of ai_sdk_provider the public API of ai_sdk_dart needs and
+// does not export, as JSON.
+import 'dart:convert';
+import 'dart:mirrors';
+
+import 'package:ai_sdk_dart/ai_sdk_dart.dart';
+
+void main() {
+  // Keeps the import: the mirrors see only libraries that are loaded.
+  generateText;
+  final exported = _exports(_library('package:ai_sdk_dart/ai_sdk_dart.dart'));
+  final ofProvider = _exports(
+    _library('package:ai_sdk_provider/ai_sdk_provider.dart'),
+  ).values.toSet();
+
+  bool isMissing(DeclarationMirror type) =>
+      ofProvider.contains(type) && !exported.containsValue(type);
+
+  final signatures = <String, Set<String>>{};
+  final seen = <String>{};
+  for (final MapEntry(key: name, value: declaration) in exported.entries) {
+    if (ofProvider.contains(declaration)) continue;
+    for (final type in _named(declaration)) {
+      seen.add(_name(type));
+      if (isMissing(type)) {
+        signatures.putIfAbsent(_name(type), () => {}).add(name);
+      }
+    }
+  }
+
+  // What a user has to pass to make a part of a message.
+  final parts = <String, Set<String>>{};
+  for (final part in exported.values.whereType<ClassMirror>()) {
+    final parent = part.superclass?.originalDeclaration;
+    if (parent == null || _name(parent) != 'LanguageModelV4ContentPart') {
+      continue;
+    }
+    for (final constructor
+        in part.declarations.values.whereType<MethodMirror>()) {
+      if (!constructor.isConstructor) continue;
+      for (final type in _named(constructor).where(isMissing)) {
+        parts.putIfAbsent(_name(type), () => {}).add(_name(part));
+      }
+    }
+  }
+
+  // The cases of sealed types, and the errors.
+  final cases = <String>{
+    for (final type in ofProvider.whereType<ClassMirror>())
+      if (type.superclass?.originalDeclaration case final ClassMirror parent
+          when parent.isAbstract &&
+              exported.containsValue(parent) &&
+              isMissing(type))
+        _name(type),
+  };
+
+  Map<String, List<String>> lists(Map<String, Set<String>> sets) =>
+      sets.map((name, by) => MapEntry(name, by.toList()));
+  print(
+    jsonEncode({
+      'signatures': lists(signatures),
+      'parts': lists(parts),
+      'cases': cases.toList(),
+      'seen': seen.toList(),
+    }),
+  );
+}
+
+LibraryMirror _library(String uri) =>
+    currentMirrorSystem().libraries[Uri.parse(uri)]!;
+
+String _name(DeclarationMirror declaration) =>
+    MirrorSystem.getName(declaration.simpleName);
+
+Map<String, DeclarationMirror> _exports(LibraryMirror library) {
+  final result = <String, DeclarationMirror>{
+    for (final declaration in library.declarations.values)
+      if (!declaration.isPrivate) _name(declaration): declaration,
+  };
+  for (final dependency in library.libraryDependencies) {
+    if (!dependency.isExport) continue;
+    final names = _exports(dependency.targetLibrary!);
+    // The VM gives each name of a list as a combinator of its own.
+    final shown = <String>{};
+    final hidden = <String>{};
+    for (final combinator in dependency.combinators) {
+      (combinator.isShow ? shown : hidden).addAll(
+        combinator.identifiers.map(MirrorSystem.getName),
+      );
+    }
+    names.removeWhere(
+      (name, _) =>
+          shown.isNotEmpty && !shown.contains(name) || hidden.contains(name),
+    );
+    result.addAll(names);
+  }
+  return result;
+}
+
+/// The declarations that the signatures of [declaration] name.
+Set<DeclarationMirror> _named(DeclarationMirror declaration) {
+  final result = <DeclarationMirror>{};
+  final open = <TypeMirror>{};
+
+  void add(TypeMirror type) {
+    if (!open.add(type)) return;
+    result.add(type.originalDeclaration);
+    type.typeArguments.forEach(add);
+    if (type is FunctionTypeMirror) {
+      add(type.returnType);
+      for (final parameter in type.parameters) {
+        add(parameter.type);
+      }
+    }
+  }
+
+  void visit(DeclarationMirror member) {
+    if (member.isPrivate) return;
+    if (member is MethodMirror) {
+      if (!member.isConstructor) add(member.returnType);
+      for (final parameter in member.parameters) {
+        add(parameter.type);
+      }
+    }
+    if (member is VariableMirror) add(member.type);
+  }
+
+  visit(declaration);
+  if (declaration is TypedefMirror) add(declaration.referent);
+  if (declaration is ClassMirror) {
+    declaration.declarations.values.forEach(visit);
+    for (final parent in [
+      ?declaration.superclass,
+      ...declaration.superinterfaces,
+    ]) {
+      add(parent);
+    }
+  }
+  return result;
+}

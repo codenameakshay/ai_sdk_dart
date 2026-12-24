@@ -9,6 +9,7 @@ export 'package:ai_sdk_provider/ai_sdk_provider.dart'
     show
         AiSdkError,
         AiApiCallError,
+        AiInvalidEmbeddingResponseError,
         AiNoSuchToolError,
         AiInvalidToolInputError,
         AiNoContentGeneratedError,

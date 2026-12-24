@@ -4,7 +4,6 @@ import 'dart:io';
 
 import 'package:ai_sdk_dart/ai_sdk_dart.dart';
 import 'package:ai_sdk_openai/ai_sdk_openai.dart';
-import 'package:ai_sdk_provider/ai_sdk_provider.dart';
 
 /// The v3 public-contract showcase for `ai_sdk_dart`.
 ///

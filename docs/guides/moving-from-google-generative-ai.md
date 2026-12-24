@@ -92,7 +92,7 @@ Change the packages:
 
 ```sh
 dart pub remove google_generative_ai
-dart pub add ai_sdk_dart ai_sdk_google ai_sdk_provider
+dart pub add ai_sdk_dart ai_sdk_google
 ```
 
 Before:
@@ -230,10 +230,10 @@ final response = await model.generateContent([
 ]);
 ```
 
-After, with the part classes from `ai_sdk_provider`:
+After, with a message made of parts:
 
 ```dart
-import 'package:ai_sdk_provider/ai_sdk_provider.dart';
+import 'package:ai_sdk_dart/ai_sdk_dart.dart';
 
 final result = await generateText(
   model: model,
@@ -321,7 +321,7 @@ print(result.text);
 
 - **To ask the user first**, add `approvalPolicy: ToolApprovalPolicy.always` to the tool. The run then stops, and `result.toolApprovalRequests` has the question.
 - **To run the function yourself**, as before, leave out both `execute` and `maxSteps`, and read `result.toolCalls`. To send your own result back, also pass `stopOnToolWithoutExecute: true`. Then the run stops at the call, and `result.responseMessages` has no result for it. Without it, the model gets the error "Tool has no executor." instead of your result.
-- **`FunctionCallingConfig`** is now `toolChoice:`, with `ToolChoiceAuto()`, `ToolChoiceRequired()`, `ToolChoiceNone()` or `ToolChoiceSpecific(toolName: 'getWeather')` from `ai_sdk_provider`. It can name one function, not a list.
+- **`FunctionCallingConfig`** is now `toolChoice:`, with `ToolChoiceAuto()`, `ToolChoiceRequired()`, `ToolChoiceNone()` or `ToolChoiceSpecific(toolName: 'getWeather')`. It can name one function, not a list.
 
 ## Safety settings
 
@@ -339,7 +339,7 @@ final response = await model.generateContent(
 After, there are no classes for this. Options under `google` go into the request as they are, so use the names from Google's [safety settings](https://ai.google.dev/gemini-api/docs/safety-settings):
 
 ```dart
-import 'package:ai_sdk_provider/ai_sdk_provider.dart';
+import 'package:ai_sdk_dart/ai_sdk_dart.dart';
 
 final result = await generateText(
   model: model,

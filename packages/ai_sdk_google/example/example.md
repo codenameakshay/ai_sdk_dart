@@ -75,11 +75,11 @@ print(result.text);
 ## Reasoning
 
 The core `reasoning:` parameter (`LanguageModelV4Reasoning`, from
-`package:ai_sdk_provider`) works with Google models — it's mapped internally
+`package:ai_sdk_dart`) works with Google models — it's mapped internally
 to Gemini's `thinkingConfig` (`thinkingLevel` on Gemini 3 and later):
 
 ```dart
-import 'package:ai_sdk_provider/ai_sdk_provider.dart';
+import 'package:ai_sdk_dart/ai_sdk_dart.dart';
 
 final result = await generateText(
   model: google('gemini-3.5-flash-lite'),
@@ -193,7 +193,7 @@ print('similarity: ${cosineSimilarity(a.embedding, b.embedding)}');
 
 ```dart
 import 'dart:io';
-import 'package:ai_sdk_provider/ai_sdk_provider.dart';
+import 'package:ai_sdk_dart/ai_sdk_dart.dart';
 
 final imageBytes = await File('photo.jpg').readAsBytes();
 

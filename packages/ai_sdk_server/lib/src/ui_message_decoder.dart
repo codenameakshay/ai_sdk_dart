@@ -1,7 +1,6 @@
 import 'dart:convert';
 
 import 'package:ai_sdk_dart/ai_sdk_dart.dart';
-import 'package:ai_sdk_provider/ai_sdk_provider.dart';
 
 import 'chat_types.dart';
 import 'part_signer.dart';

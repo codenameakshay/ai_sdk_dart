@@ -8,7 +8,6 @@ import 'dart:io';
 
 import 'package:ai_sdk_dart/ai_sdk_dart.dart';
 import 'package:ai_sdk_dart/test.dart';
-import 'package:ai_sdk_provider/ai_sdk_provider.dart';
 
 Future<void> main(List<String> args) => run(
   createAgent(),

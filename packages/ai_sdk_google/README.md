@@ -52,11 +52,11 @@ await for (final chunk in result.textStream) {
 ### Reasoning
 
 The core `reasoning:` parameter (`LanguageModelV4Reasoning`, from
-`package:ai_sdk_provider`) is mapped internally to Gemini's
+`package:ai_sdk_dart`) is mapped internally to Gemini's
 `thinkingConfig` (`thinkingLevel` on Gemini 3 and later):
 
 ```dart
-import 'package:ai_sdk_provider/ai_sdk_provider.dart';
+import 'package:ai_sdk_dart/ai_sdk_dart.dart';
 
 final result = await generateText(
   model: google('gemini-3.5-flash-lite'),

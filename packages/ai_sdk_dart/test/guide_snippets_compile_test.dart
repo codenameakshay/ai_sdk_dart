@@ -24,10 +24,10 @@ int wrongType = 'text';
 ```
 ```dart
 import 'package:ai_sdk_provider/ai_sdk_provider.dart';
-final imported = LanguageModelV4FinishReason.stop;
+final imported = ProviderCapabilityLifecycle.values;
 ```
 ```dart
-final notImported = LanguageModelV4FinishReason.stop;
+final notImported = ProviderCapabilityLifecycle.values;
 ```
 - In a list:
   ```dart

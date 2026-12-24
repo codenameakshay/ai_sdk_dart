@@ -9,8 +9,11 @@ String errorText(Object error, AiSdkUiStrings strings) => switch (error) {
   ConversationFailedError(:final serverText) => _short(
     serverText ?? strings.requestFailed,
   ),
-  RemoteProtocolException(:final serverText) =>
-    serverText ?? strings.requestFailed,
+  // Many servers put the text of an exception into a 5xx.
+  RemoteProtocolException(:final serverText?, :final statusCode?)
+      when statusCode < 500 =>
+    serverText,
+  RemoteProtocolException() => strings.requestFailed,
   _ when isRemoteConnectionError(error) => strings.connectionFailed,
   _ => error.toString(),
 };

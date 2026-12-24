@@ -721,6 +721,12 @@ void main() {
         false,
       ),
       (
+        'of a broken server does not show its text',
+        (_Request request) => request.refuse(500, error: 'at main.dart:1'),
+        'Something went wrong. Please try again.',
+        true,
+      ),
+      (
         'without a text of the server shows a sentence',
         (_Request request) => request.refuse(502),
         'Something went wrong. Please try again.',
@@ -752,6 +758,17 @@ void main() {
       );
       expect(find.text('Keine Verbindung.'), findsOneWidget);
       await tester.pumpWidget(const SizedBox());
+    });
+
+    test('of a broken server keeps its text for the app', () async {
+      open();
+      unawaited(chat.sendText('Hello'));
+      (await request(1)).refuse(500, error: 'at main.dart:1');
+      await until(ChatStatus.error);
+      expect(
+        (chat.error! as RemoteProtocolException).serverText,
+        'at main.dart:1',
+      );
     });
 
     test('of the connection stays available to the app', () async {

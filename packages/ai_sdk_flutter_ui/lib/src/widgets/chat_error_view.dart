@@ -38,7 +38,7 @@ class ChatErrorView extends StatelessWidget {
   /// The error to surface, unless [message] is given.
   ///
   /// For an error of a chat server, this shows the text that the server wrote
-  /// for the user, or [AiSdkUiStrings.connectionFailed] or
+  /// for the user, except with a 5xx status, or [AiSdkUiStrings.connectionFailed] or
   /// [AiSdkUiStrings.requestFailed]. Any other error shows its
   /// [Object.toString].
   final Object error;

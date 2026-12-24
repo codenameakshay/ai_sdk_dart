@@ -81,13 +81,21 @@ abstract interface class ConversationMessageEditBackend {
 /// It is the [ChatController.error] when the server ended the answer with an
 /// error, or when a restored conversation ends with a failed answer.
 class ConversationFailedError extends StateError {
-  /// Creates an error with the text that the server sent, if any.
-  ConversationFailedError({this.serverText})
+  /// Creates an error with the text that the server sent, if any, or with the
+  /// error that ended a local run.
+  ConversationFailedError({this.serverText, this.cause})
     : super('Conversation request failed.');
 
   /// What the server wrote for the user, such as the message of a
   /// `ChatException`. Null when it wrote nothing.
   final String? serverText;
+
+  /// The error that ended the run of a [LocalConversationBackend], such as the
+  /// provider's refusal of a wrong key. Null for a remote or a restored answer.
+  ///
+  /// It is for the app and its log. It can hold private data, so it is not in
+  /// [toString], and the conversation does not store it.
+  final Object? cause;
 
   @override
   String toString() => serverText ?? super.toString();
@@ -633,6 +641,12 @@ class ConversationChatController extends ChatController {
                 final String text when text.isNotEmpty => text,
                 _ => null,
               },
+              cause: switch (conversationController.backend) {
+                LocalConversationBackend(:final _failure?)
+                    when _failure.messageId == assistant.id =>
+                  _failure.error,
+                _ => null,
+              },
             );
           }
           return ChatStatus.error;
@@ -790,6 +804,9 @@ class LocalConversationBackend
   int _epoch = 0;
   List<ConversationPart> _liveParts = [];
   String? _liveMessageId;
+
+  /// Why the last run failed, and the answer that it wrote. In memory only.
+  ({String messageId, Object error})? _failure;
   final _streamPartIds = <String, String>{};
   ToolApprovalReplay? _pendingReplay;
   bool _restoredBindingInvalid = false;
@@ -890,6 +907,7 @@ class LocalConversationBackend
   }
 
   Future<void> _runTurn(int epoch, CancellationToken cancellation) async {
+    _failure = null;
     try {
       final result = await _agent.stream(
         messages: _toModelMessages(_conversation),
@@ -932,8 +950,8 @@ class LocalConversationBackend
       }
       _publishLive(ConversationMessageStatus.complete);
       _liveMessageId = null;
-    } catch (_) {
-      if (!_disposed && epoch == _epoch) _failLive(cancellation);
+    } catch (error) {
+      if (!_disposed && epoch == _epoch) _failLive(cancellation, error);
     } finally {
       if (identical(_cancellation, cancellation)) _cancellation = null;
     }
@@ -1124,8 +1142,14 @@ class LocalConversationBackend
   /// Ends the live turn as failed and stops its run. When an event cannot be
   /// stored, such as a call with an id that an earlier turn has, the run would
   /// go on to its tools and nothing would show that they ran.
-  void _failLive(CancellationToken cancellation) {
+  void _failLive(CancellationToken cancellation, Object error) {
     cancellation.cancel();
+    if (_liveMessageId case final id?) _failure = (messageId: id, error: error);
+    assert(() {
+      // The screen has a sentence for users. A developer needs the error.
+      debugPrint('ai_sdk_flutter_ui: the chat run failed: $error');
+      return true;
+    }());
     try {
       _publishLive(ConversationMessageStatus.failed);
     } on ConversationValidationException {
@@ -1477,6 +1501,7 @@ class LocalConversationBackend
   }
 
   void _restorePendingApproval(Conversation restored) {
+    _failure = null;
     _liveMessageId = null;
     _liveParts = [];
     _pendingReplay = null;
@@ -1585,6 +1610,7 @@ class LocalConversationBackend
     final responseHistoryInsertionIndex = _liveParts.length;
     final cancellation = CancellationToken();
     _resumeCancellation = cancellation;
+    _failure = null;
     try {
       if (_restoredBindingInvalid) {
         throw ToolApprovalRenewalRequiredError(requests: replay.requests);
@@ -1727,8 +1753,8 @@ class LocalConversationBackend
       _pendingApprovalResponses.clear();
       _resetApprovalPartsToPending(renewedRequests);
       _publishLive(ConversationMessageStatus.pendingApproval);
-    } catch (_) {
-      if (!_disposed && epoch == _epoch) _failLive(cancellation);
+    } catch (error) {
+      if (!_disposed && epoch == _epoch) _failLive(cancellation, error);
     } finally {
       if (identical(_resumeCancellation, cancellation)) {
         _resumeCancellation = null;

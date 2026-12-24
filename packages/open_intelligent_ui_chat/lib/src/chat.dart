@@ -240,8 +240,13 @@ base class OpenUiChat {
   /// [error] in one line, without a value of the page or an answer of a tool.
   static String _describe(OpenUiError error) {
     final place = [?error.statementId, ?error.component].join(', ');
-    final text = error.source == OpenUiErrorSource.parser
-        ? error.message.replaceFirst(RegExp(r' but got ".*', dotAll: true), '')
+    final text =
+        error.source == OpenUiErrorSource.parser &&
+            error.code != OpenUiErrorCode.parseException
+        ? error.message.replaceFirst(
+            RegExp(r' but got (?:"|-?\d|true\b|false\b).*', dotAll: true),
+            '',
+          )
         : [error.code.wire, ?error.toolName].join(' ');
     final line = place.isEmpty ? text : '$text ($place)';
     return line.length <= 160 ? line : '${line.substring(0, 159)}…';

@@ -145,6 +145,10 @@ Future<ToolExecutionResult> executeToolCall({
       policyRevision: policyRevision,
       requireExactBinding: requireExactApprovalBinding,
     );
+    // One answer is for one call. When the model repeats the call with the
+    // same id, the user is asked again. Taken out before the first await, so
+    // that two calls of one step cannot both read it.
+    if (approvalResponse != null) approvalById.remove(effectiveApprovalId);
     throwIfCancelled(abortSignal);
     final needsApproval = switch (approvalPolicy ?? tool.approvalPolicy) {
       ToolApprovalPolicy.never => false,

@@ -671,8 +671,9 @@ class GenerateTextResult<TOutput> {
 /// - [approvalPolicyFor], then [approvalPolicy], win over the policy of the
 ///   tool itself. [toolApprovalResponses] are the user's answers. An answer
 ///   counts only when the model makes the same call again, with the same id,
-///   arguments and [approvalPolicyRevision]. To run a waiting call without
-///   asking the model again, use [ToolLoopAgent.resume].
+///   arguments and [approvalPolicyRevision]. It counts for one call: when the
+///   model repeats the call later in the run, the run asks again. To run a
+///   waiting call without asking the model again, use [ToolLoopAgent.resume].
 /// - [generationContext] and [runtimeContext] reach your tools in
 ///   [ToolExecutionOptions], and never the model.
 /// - [stopOnToolWithoutExecute] says what happens when the model calls a tool

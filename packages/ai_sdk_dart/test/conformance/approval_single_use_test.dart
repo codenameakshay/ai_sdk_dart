@@ -1,0 +1,142 @@
+import 'package:ai_sdk_dart/ai_sdk_dart.dart';
+import 'package:ai_sdk_dart/test.dart';
+import 'package:ai_sdk_provider/ai_sdk_provider.dart';
+import 'package:test/test.dart';
+
+LanguageModelV4ToolCallPart _pay() =>
+    mockToolCall(toolName: 'pay', input: {'amount': 10}, toolCallId: 'call_0');
+
+const _answer = LanguageModelV4ToolApprovalResponse(
+  approvalId: 'approval_call_0',
+  approved: true,
+  toolCallId: 'call_0',
+  toolName: 'pay',
+  argumentsFingerprint: '{"amount":10}',
+  policyRevision: 'default',
+);
+
+void main() {
+  var paid = 0;
+  late ToolSet tools;
+
+  setUp(() {
+    paid = 0;
+    tools = {
+      'pay': tool<Map<String, dynamic>, String>(
+        inputSchema: jsonSchema(const {'type': 'object'}),
+        approvalPolicy: ToolApprovalPolicy.always,
+        execute: (input, options) async => 'paid ${++paid}',
+      ),
+    };
+  });
+
+  // Some servers give every call the same id, so a later call can look like
+  // the one that the user approved.
+  group('one approval runs one call', () {
+    test('when generateText gets the same call in a later step', () async {
+      final result = await generateText(
+        model: MockLanguageModelV4(
+          responses: [
+            [_pay()],
+            [_pay()],
+            [mockText('Done.')],
+          ],
+        ),
+        prompt: 'p',
+        tools: tools,
+        maxSteps: 5,
+        toolApprovalResponses: const [_answer],
+      );
+      expect(paid, 1);
+      expect(result.toolApprovalRequests.single.toolCall.toolCallId, 'call_0');
+      expect(result.steps, hasLength(2));
+    });
+
+    test('when streamText gets the same call in a later step', () async {
+      final result = await streamText(
+        model: MockLanguageModelV4(
+          responses: [
+            [_pay()],
+            [_pay()],
+            [mockText('Done.')],
+          ],
+        ),
+        prompt: 'p',
+        tools: tools,
+        maxSteps: 5,
+        toolApprovalResponses: const [_answer],
+      );
+      final steps = await result.steps;
+      expect(paid, 1);
+      expect(steps, hasLength(2));
+      expect(steps.last.toolApprovalRequests, hasLength(1));
+    });
+
+    for (final concurrency in [1, 4]) {
+      test('when one step has the call twice ($concurrency)', () async {
+        final result = await generateText(
+          model: MockLanguageModelV4(
+            responses: [
+              [_pay(), _pay()],
+              [mockText('Done.')],
+            ],
+          ),
+          prompt: 'p',
+          tools: tools,
+          maxSteps: 5,
+          maxToolConcurrency: concurrency,
+          toolApprovalResponses: const [_answer],
+        );
+        expect(paid, 1);
+        expect(result.toolApprovalRequests, hasLength(1));
+      });
+    }
+
+    test('when the agent gets the same call in a later step', () async {
+      final agent = ToolLoopAgent(
+        model: MockLanguageModelV4(
+          responses: [
+            [_pay()],
+            [_pay()],
+            [mockText('Done.')],
+          ],
+        ),
+        tools: tools,
+        maxSteps: 5,
+      );
+      final result = await agent.generate(
+        prompt: 'p',
+        toolApprovalResponses: const [_answer],
+      );
+      expect(paid, 1);
+      expect(result.toolApprovalRequests, hasLength(1));
+    });
+  });
+
+  test('a denial is also for one call', () async {
+    final result = await generateText(
+      model: MockLanguageModelV4(
+        responses: [
+          [_pay()],
+          [_pay()],
+        ],
+      ),
+      prompt: 'p',
+      tools: tools,
+      maxSteps: 5,
+      toolApprovalResponses: const [
+        LanguageModelV4ToolApprovalResponse(
+          approvalId: 'approval_call_0',
+          approved: false,
+          toolCallId: 'call_0',
+          toolName: 'pay',
+          argumentsFingerprint: '{"amount":10}',
+          policyRevision: 'default',
+        ),
+      ],
+    );
+    expect(paid, 0);
+    expect(result.toolResults.single.isError, isTrue);
+    expect(result.toolApprovalRequests, hasLength(1));
+  });
+}

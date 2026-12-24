@@ -148,8 +148,8 @@ so make a tool that must not run twice check that itself. The controller keeps t
 memory. They are not in `messages`, so they are lost if you save and restore that list. Use a
 [conversation backend](#conversation-backends) to keep them.
 
-`AiChatScaffold` shows the tool cards of the latest turn only, below its answer. They are gone after the
-next message. A [conversation backend](#conversation-backends) keeps each card in its place in the chat.
+Each `ChatMessage` in `chatMessages` has the `toolCalls` and `toolResults` of its turn, and
+`AiChatScaffold` shows their cards above the answer. These live in memory too.
 
 If a stream fails mid-answer, the text that came through moves to `errorPartialContent`. It is not
 added to `messages`, so `reload()` retries the same user turn. The next request, `clearError()`,

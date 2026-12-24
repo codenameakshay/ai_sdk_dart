@@ -161,8 +161,8 @@ model that the user said no, and starts `run` again.
 - Before the call runs, `tools(userId)` must still have the tool, and the input
   must fit its schema.
 - Without `claimApproval`, the handler remembers used approvals in memory. It
-  then accepts only approvals that it asked for itself since it started. Any
-  other one counts as expired, and the handler tells `onError` why.
+  then accepts only approvals that it asked for itself since it started. See
+  [After a restart](#after-a-restart).
 - An approved call runs before `run`. It does not see the `runtimeContext` or the
   tool timeouts that you give `streamText`. Bind what a tool needs in `tools`.
 
@@ -197,12 +197,14 @@ one that its `body` callback returns.
 ## After a restart
 
 - **The same secret:** every chat goes on.
-- **Another secret:** the server refuses each chat that has tool calls, for good. To change
+- **Another secret:** the server refuses each chat that has tool calls, for good, and the
+  user reads that they have to start a new one. To change
   the secret, move the old one to `previousSecrets`, and keep it there while old chats
   matter.
 - **A question that still waits for the user:** without `claimApproval`, the server can't
   know whether that approval was used before. It does not run the tool, and the card says
-  that the approval came too late. The same happens when another instance gets the answer.
+  that the question is no longer open. The same happens when another instance gets the
+  answer.
 
 `claimApproval` marks an approval as used, in one step, and returns false when it already
 was. For one server, a file for each approval is enough, on a disk that keeps its files
@@ -265,12 +267,16 @@ The user sees as little as possible, and `onError` gets the full error:
 | --- | --- | --- |
 | The model fails, such as for a wrong key | "An error occurred.", with a Retry button if the answer has no tool call | The error |
 | A tool throws | "An error occurred." in its card. The model reads the same | The error |
-| You throw a `ChatException`, in `authenticate`, `tools`, `run` or a tool | Its message | Nothing |
-| `authenticate` returns null | "Sign in first." | Nothing |
-| The chat has parts that this server did not sign | That the request is invalid | Nothing |
-| An approval comes too late, or after a restart | "The approval came too late. Ask for it again." in the card | The reason, after a restart |
+| You throw a `ChatException` in `authenticate` or `tools` | Its message | The exception |
+| You throw a `ChatException` in `run` or in a tool | Its message | Nothing |
+| `authenticate` returns null | "Sign in first." | The refusal |
+| The chat has parts that this server did not sign | "This chat cannot go on. Please start a new one." | What is wrong, and why it can be |
+| An approval comes after `approvalLifetime` | "The approval came too late. Ask for it again." in the card | Nothing |
+| An approval comes after a restart, without `claimApproval` | "This question is no longer open. Ask again." in the card | The reason |
+| The server can't be reached | "No connection to the server. Check your internet connection and try again." | – |
 
-Choose other words than "An error occurred." with `errorText`.
+Choose other words than "An error occurred." with `errorText`. The last text comes from the
+app: `AiSdkUiStrings` changes it.
 
 A tool error is replaced **before the model reads it**, so the model cannot repeat
 it either. This is also why you should pass `turn.tools` to the run and not your

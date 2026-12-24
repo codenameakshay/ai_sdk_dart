@@ -20,6 +20,7 @@ import 'material_host.dart';
 /// )
 /// ```
 class PromptSuggestions extends StatefulWidget {
+  /// Creates the chips.
   const PromptSuggestions({
     super.key,
     required this.suggestions,

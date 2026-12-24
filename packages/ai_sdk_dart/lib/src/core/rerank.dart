@@ -3,53 +3,51 @@ import 'package:ai_sdk_provider/ai_sdk_provider.dart';
 import '../tools/tool.dart';
 import 'shared/operation_scope.dart';
 
-/// Result returned by [rerank].
-///
-/// [documents] are in ranked order (highest relevance first).
-/// Use [document] for the top result.
+/// What [rerank] returns.
 class RerankResult {
+  /// Creates a result. The SDK makes these; create one yourself only in a test.
   const RerankResult({required this.documents});
 
-  /// Documents in ranked order (highest relevance first).
+  /// The documents in the provider's order, which has the best match first.
+  /// With `topN`, only that many.
   final List<RankedDocument> documents;
 
-  /// The most relevant document.
+  /// The best match. Throws a [StateError] when [documents] is empty.
   RankedDocument get document => documents.first;
 }
 
-/// A document with its relevance score from [rerank].
-///
-/// [index] is the original position in the input list.
-/// [relevanceScore] is in the range [0, 1].
+/// One document of a [RerankResult].
 class RankedDocument {
+  /// Creates an entry. The SDK makes these; create one yourself only in a test.
   const RankedDocument({
     required this.index,
     required this.document,
     required this.relevanceScore,
   });
 
-  /// Original index in the input list.
+  /// The place of the document in the list that you gave to [rerank].
   final int index;
 
   /// The document text.
   final String document;
 
-  /// Relevance score in [0, 1].
+  /// How well the document fits the query. Higher is better. The scale is the
+  /// provider's own, so do not compare scores of two models.
   final double relevanceScore;
 }
 
-/// Reranks [documents] by relevance to [query] using the provided [model].
-///
-/// Mirrors `rerank()` from the JS AI SDK v6.
+/// Sorts [documents] by how well they answer [query].
 ///
 /// ```dart
 /// final result = await rerank(
 ///   model: cohere.rerank('rerank-v5.0-fast'),
 ///   query: 'What is the capital of France?',
-///   documents: ['Paris is the capital of France.', 'Berlin is in Germany.'],
+///   documents: ['Berlin is in Germany.', 'Paris is the capital of France.'],
 /// );
 /// print(result.document.document); // Paris is the capital of France.
 /// ```
+///
+/// [topN] returns only the best ones. A failed request is not tried again.
 Future<RerankResult> rerank({
   required RerankModelV1 model,
   required String query,

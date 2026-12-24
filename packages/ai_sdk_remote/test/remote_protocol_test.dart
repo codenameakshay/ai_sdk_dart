@@ -288,6 +288,51 @@ void main() {
     expect(part.containsKey('outputKind'), isFalse);
   });
 
+  test('keeps the error that a server gave to a denied call', () async {
+    Map<String, dynamic>? body;
+    final client = MockClient((request) async {
+      body = jsonDecode(request.body) as Map<String, dynamic>;
+      return _response(
+        'data: {"type":"start"}\n\n'
+        'data: {"type":"finish"}\n\n'
+        'data: [DONE]\n\n',
+      );
+    });
+    final transport = RemoteConversationTransport(
+      endpoint: Uri.parse('https://backend.test/chat'),
+      client: client,
+    );
+    addTearDown(transport.dispose);
+    addTearDown(client.close);
+
+    // The approval was used before, so the call may have run.
+    await transport
+        .send(
+          _deniedToolHistory(
+            result: ToolResultPart(
+              id: 'result-part',
+              callId: 'call-1',
+              output: 'This approval was already used.',
+              isError: true,
+              outputKind: 'error_text',
+              providerOptions: const {
+                'server': {'signature': 'abc'},
+              },
+            ),
+          ),
+        )
+        .toList();
+
+    final message = (body!['messages'] as List).single as Map;
+    final part = (message['parts'] as List).single as Map;
+    expect(part['state'], 'output-error');
+    expect(part['errorText'], 'This approval was already used.');
+    expect(part['resultProviderMetadata'], {
+      'server': {'signature': 'abc'},
+    });
+    expect((part['approval'] as Map)['approved'], isFalse);
+  });
+
   test('rejects non-text tool errors before dispatch', () async {
     var requests = 0;
     final client = MockClient((request) async {
@@ -1828,7 +1873,7 @@ Conversation _approvedToolHistory() => Conversation(
   ],
 );
 
-Conversation _deniedToolHistory() => Conversation(
+Conversation _deniedToolHistory({ToolResultPart? result}) => Conversation(
   id: 'denied',
   messages: [
     ConversationMessage(
@@ -1848,13 +1893,14 @@ Conversation _deniedToolHistory() => Conversation(
           status: ApprovalStatus.rejected,
           extra: {'reason': 'user denied'},
         ),
-        ToolResultPart(
-          id: 'result-part',
-          callId: 'call-1',
-          output: null,
-          isError: true,
-          outputKind: 'execution_denied',
-        ),
+        result ??
+            ToolResultPart(
+              id: 'result-part',
+              callId: 'call-1',
+              output: null,
+              isError: true,
+              outputKind: 'execution_denied',
+            ),
       ],
     ),
   ],

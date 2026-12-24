@@ -7,48 +7,50 @@ import '../tools/tool.dart';
 import 'cancellation.dart';
 import 'shared/operation_scope.dart';
 
-/// Result returned by [embedMany].
-///
-/// Contains the [embeddings] list — one entry per input value — plus aggregate
-/// [usage] across the whole batch.
+/// What [embedMany] returns.
 class EmbedManyResult<VALUE> {
+  /// Creates a result. The SDK makes these; create one yourself only in a test.
   const EmbedManyResult({required this.embeddings, this.usage});
 
-  /// One [EmbedResult] per input value, in the same order as the input.
+  /// One entry for each input value, in the order of the input.
   final List<EmbedManyEntry<VALUE>> embeddings;
 
-  /// Aggregate token usage across all provider calls in the batch.
+  /// The tokens of all requests together, or null when the provider did not
+  /// report them.
   final EmbeddingModelV2Usage? usage;
 }
 
-/// A single entry in an [EmbedManyResult].
+/// One value of an [EmbedManyResult] and its vector.
 class EmbedManyEntry<VALUE> {
+  /// Creates an entry. The SDK makes these; create one yourself only in a test.
   const EmbedManyEntry({required this.value, required this.embedding});
 
+  /// The value that was embedded.
   final VALUE value;
+
+  /// The vector. All entries of a result have the same length.
   final List<double> embedding;
 }
 
-/// Embeds multiple values in a batch, with optional parallelism control.
+/// Turns many values into vectors, with as few requests as the provider allows.
 ///
-/// Mirrors `embedMany` from the JS AI SDK v6. Use for semantic search,
-/// similarity, or retrieval-augmented generation over a list of values.
-///
-/// [maxParallelCalls] limits how many provider calls are in-flight at once.
-/// The default concurrency is one. [maxEmbeddingsPerCall] limits values per
-/// request independently; a smaller provider limit always takes precedence.
-///
-/// Example:
 /// ```dart
 /// final result = await embedMany(
 ///   model: embeddingModel,
 ///   values: ['Hello', 'World', 'Dart'],
-///   maxParallelCalls: 2,
 /// );
 /// for (final entry in result.embeddings) {
 ///   print('${entry.value}: ${entry.embedding.length} dimensions');
 /// }
 /// ```
+///
+/// [maxEmbeddingsPerCall] makes the requests smaller. The provider's own limit
+/// counts when it is lower. [maxParallelCalls] is how many requests run at the
+/// same time. It is 1 by default, and stays 1 for a model that does not support
+/// more.
+///
+/// An empty list of [values] sends nothing. When one request fails, the whole
+/// call fails, and no request is tried again.
 Future<EmbedManyResult<VALUE>> embedMany<VALUE>({
   required EmbeddingModelV2<VALUE> model,
   required List<VALUE> values,

@@ -118,7 +118,7 @@ class CustomProvider {
   }
 }
 
-/// Creates a [CustomProvider] from explicit model maps and an optional fallback.
+/// Creates a [CustomProvider] from explicit model maps and optional fallbacks.
 ///
 /// Mirrors `customProvider()` from the JS AI SDK v6.
 ///

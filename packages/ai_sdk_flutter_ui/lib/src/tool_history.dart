@@ -1,5 +1,4 @@
 import 'package:ai_sdk_dart/ai_sdk_dart.dart';
-import 'package:ai_sdk_provider/ai_sdk_provider.dart';
 
 // `ai_sdk_server` tells the model the same.
 
@@ -14,6 +13,14 @@ const unansweredCallText = 'The user did not answer the approval request.';
 String deniedCallText(String? reason) => reason == null || reason.isEmpty
     ? 'The user denied this tool call.'
     : 'The user denied this tool call. Reason: $reason';
+
+/// Whether [result] only fills in for one that never came.
+bool isCutOff(LanguageModelV4ToolResultPart result) => switch (result.output) {
+  ToolResultOutputText(:final text) =>
+    result.isError &&
+        (text == interruptedCallText || text == unansweredCallText),
+  _ => false,
+};
 
 /// The result that says [text] about a [call] that has no result of its own.
 LanguageModelV4ToolResultPart failedCallResult(
@@ -33,6 +40,27 @@ Iterable<LanguageModelV4ToolCallPart> localCalls(ModelMessage message) =>
           .whereType<LanguageModelV4ToolCallPart>()
           .where((call) => !call.providerExecuted)
     : const [];
+
+/// Sorts [results] like [calls]. An approved call runs after the other calls of
+/// its step, so its result arrives late. Some providers use a call's id again,
+/// and then the second call has the second result. Two calls of one step can
+/// share an id too, so a result with the name of the call comes first.
+List<LanguageModelV4ToolResultPart> resultsInCallOrder(
+  List<LanguageModelV4ToolCallPart> calls,
+  List<LanguageModelV4ToolResultPart> results,
+) {
+  final left = [...results];
+  LanguageModelV4ToolResultPart? take(LanguageModelV4ToolCallPart call) {
+    final own = left.where((r) => r.toolCallId == call.toolCallId);
+    final result =
+        own.where((r) => r.toolName == call.toolName).firstOrNull ??
+        own.firstOrNull;
+    left.remove(result);
+    return result;
+  }
+
+  return [for (final call in calls) ?take(call), ...left];
+}
 
 /// Gives each call in [messages] exactly one result, because providers refuse a
 /// history with an open call or with two results for one call.

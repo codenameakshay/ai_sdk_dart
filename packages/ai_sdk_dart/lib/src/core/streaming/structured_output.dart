@@ -63,15 +63,13 @@ TOutput parseOutput<TOutput>(
           : extractJsonValue(text);
       return arrayOutput.parseElements(jsonValue) as TOutput;
     case ChoiceOutput(:final options):
-      final parsed = tryParsePartialJsonValue(
-        text,
-        phase: PartialJsonParsePhase.streamTextPartial,
-        trigger: PartialJsonParseTrigger.candidateClosed,
-      );
-      final value = switch (parsed) {
-        String s => s,
-        _ => text.trim(),
-      };
+      var value = _readChoice(text);
+      if (!options.contains(value)) {
+        final fenced = RegExp(
+          r'^```(?:[\w-]*[ \t]*\n)?([\s\S]*?)\s*```$',
+        ).firstMatch(text.trim());
+        if (fenced != null) value = _readChoice(fenced.group(1)!);
+      }
       if (!options.contains(value)) {
         throw AiInvalidToolInputError(
           'Model did not return a valid choice: $value',
@@ -83,6 +81,15 @@ TOutput parseOutput<TOutput>(
           as TOutput;
   }
 }
+
+String _readChoice(String text) => switch (tryParsePartialJsonValue(
+  text,
+  phase: PartialJsonParsePhase.streamTextPartial,
+  trigger: PartialJsonParseTrigger.candidateClosed,
+)) {
+  final String value => value,
+  _ => text.trim(),
+};
 
 TOutput parseOutputWithNoObjectError<TOutput>({
   required Output<TOutput> output,

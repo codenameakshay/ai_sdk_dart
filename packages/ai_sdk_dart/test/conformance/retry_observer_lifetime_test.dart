@@ -124,7 +124,7 @@ void main() {
             throw const AiApiCallError('retry', isRetryable: true);
           },
         ),
-        throwsA(isA<AiApiCallError>()),
+        throwsA(isA<AiOperationCancelledError>()),
       );
     },
   );
@@ -184,6 +184,46 @@ void main() {
     expect(token.detaches, token.attaches);
   });
 
+  test('a cancel during the wait leaves no timer behind', () async {
+    final timers = <Timer>[];
+    await runZoned(
+      () async {
+        final stop = CancellationToken();
+        final retry = withRetry<void>(
+          maxRetries: 1,
+          totalTimeout: null,
+          stepTimeout: null,
+          abortSignal: stop,
+          fn: (_) async => throw const AiApiCallError(
+            'retry',
+            isRetryable: true,
+            responseHeaders: {'Retry-After': '60'},
+          ),
+        );
+        final ended = expectLater(
+          retry,
+          throwsA(isA<AiOperationCancelledError>()),
+        );
+        await Future<void>.delayed(Duration.zero);
+        stop.cancel();
+        await ended;
+      },
+      zoneSpecification: ZoneSpecification(
+        createTimer: (self, parent, zone, duration, callback) {
+          final timer = parent.createTimer(zone, duration, callback);
+          timers.add(timer);
+          return timer;
+        },
+      ),
+    );
+    expect(
+      timers,
+      hasLength(2),
+      reason: 'The wait of this test, and the retry.',
+    );
+    expect(timers.where((timer) => timer.isActive), isEmpty);
+  });
+
   test('retry backoff detaches observer when cancellation wins', () async {
     final token = _ObservedToken();
     addTearDown(token._events.close);
@@ -206,7 +246,7 @@ void main() {
     expect(token._events.hasListener, isTrue);
     token.cancel();
 
-    await expectLater(retry, throwsA(isA<AiApiCallError>()));
+    await expectLater(retry, throwsA(isA<AiOperationCancelledError>()));
     await Future<void>.delayed(Duration.zero);
     expect(token._events.hasListener, isFalse);
     sleeping.complete();

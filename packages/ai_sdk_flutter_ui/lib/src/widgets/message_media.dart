@@ -23,6 +23,8 @@ typedef RemoteImageProviderBuilder = ImageProvider Function(Uri url);
 /// MessageImage(image: imagePart, width: 220)
 /// ```
 class MessageImage extends StatelessWidget {
+  /// Creates a view of an [image]. An image from the web shows a placeholder
+  /// unless [remoteImageProviderBuilder] is set.
   const MessageImage({
     super.key,
     required this.image,
@@ -190,6 +192,7 @@ class _ImageError extends StatelessWidget {
 /// MessageAttachment(file: filePart, onTap: () => openFile(filePart))
 /// ```
 class MessageAttachment extends StatelessWidget {
+  /// Creates a tile for a [file]. Without [onTap], it cannot be tapped.
   const MessageAttachment({super.key, required this.file, this.onTap});
 
   /// The file part to render.
@@ -288,8 +291,10 @@ class MessageAttachment extends StatelessWidget {
 /// Reasoning files intentionally have their own widget because they are a
 /// separate provider content part from user-visible file attachments.
 class MessageReasoningFileAttachment extends StatelessWidget {
+  /// Creates a tile for a [file]. It cannot be tapped.
   const MessageReasoningFileAttachment({super.key, required this.file});
 
+  /// The file. The tile shows its media type.
   final LanguageModelV4ReasoningFilePart file;
 
   @override

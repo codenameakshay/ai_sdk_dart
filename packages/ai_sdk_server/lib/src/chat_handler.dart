@@ -5,7 +5,6 @@ import 'dart:math';
 import 'dart:typed_data';
 
 import 'package:ai_sdk_dart/ai_sdk_dart.dart';
-import 'package:ai_sdk_provider/ai_sdk_provider.dart';
 
 import 'chat_types.dart';
 import 'guarded_tools.dart';
@@ -101,7 +100,8 @@ class ChatHandler {
   ///
   /// Without this callback the handler remembers ids in memory and accepts only
   /// approvals that it asked for itself. An approval that reaches another
-  /// instance, or this one after a restart, then counts as expired.
+  /// instance, or this one after a restart, then does not run the call: the
+  /// user reads that the question is no longer open.
   final FutureOr<bool> Function(String approvalId)? claimApproval;
 
   /// How long after the question an approval is accepted. 24 hours by default.
@@ -115,6 +115,10 @@ class ChatHandler {
   final String? Function(Object error)? errorText;
 
   /// Receives every error in full, with whatever private data it holds.
+  ///
+  /// A refused request arrives here as a [ChatException], also one that only
+  /// lacked a sign-in. Its `toString` has the reason, which can say more than
+  /// the client reads. Without this callback, nothing is logged.
   final void Function(Object error, StackTrace stackTrace)? onError;
 
   /// Returns metadata to add to the answer, or null. It is called for each
@@ -149,7 +153,9 @@ class ChatHandler {
   final Duration keepAlive;
 
   final _instance = _randomId();
-  final _claimed = <String, DateTime>{};
+
+  /// The used approval ids, with the user's answer, until they expire.
+  final _claimed = <String, ({DateTime until, bool approved})>{};
 
   /// Answers one request.
   ///
@@ -213,7 +219,8 @@ class ChatHandler {
           ),
         ).stream,
       );
-    } on ChatException catch (error) {
+    } on ChatException catch (error, stackTrace) {
+      _report(error, stackTrace);
       return _refusal(error);
     } catch (error, stackTrace) {
       _report(error, stackTrace);
@@ -310,26 +317,25 @@ class ChatHandler {
       );
     }
 
-    final expired = _isExpired(answered);
+    final closed = _whyClosed(answered);
     // A denial uses the id up too. Otherwise it could be approved later.
-    final isFirst = !expired && await _claim(answered);
-    if (!answered.approved) {
-      answered.resolve(deniedText(answered.reason), isError: true);
-      encoder.sendDenied(call.toolCallId);
-      return;
-    }
-    if (expired) {
-      return finish(
-        'The approval came too late. Ask for it again.',
-        isError: true,
-      );
-    }
-    if (!isFirst) {
+    final isFirst = closed == null && await _claim(answered);
+    // A client that got no response sends its answer again, or lets the user
+    // answer anew. A denial must not hide that the call may have run by then.
+    if (closed == null &&
+        !isFirst &&
+        (answered.approved || !_wasDenied(answered))) {
       return finish(
         'This approval was already used. It is not known how the call ended.',
         isError: true,
       );
     }
+    if (!answered.approved) {
+      answered.resolve(deniedText(answered.reason), isError: true);
+      encoder.sendDenied(call.toolCallId);
+      return;
+    }
+    if (closed != null) return finish(closed, isError: true);
     final tool = guarded[call.toolName];
     final execute = tool?.executeDynamic;
     if (tool == null || execute == null) {
@@ -383,12 +389,16 @@ class ChatHandler {
     }
   }
 
-  bool _isExpired(AnsweredCall answered) {
+  /// Why the question can no longer be answered, in words for the user, or null
+  /// while it can.
+  String? _whyClosed(AnsweredCall answered) {
     final age = DateTime.now().difference(answered.issuedAt);
-    if (age >= approvalLifetime) return true;
+    if (age >= approvalLifetime) {
+      return 'The approval came too late. Ask for it again.';
+    }
     // Without shared storage, only the instance that asked knows whether the
     // answer was used.
-    if (claimApproval != null || answered.instance == _instance) return false;
+    if (claimApproval != null || answered.instance == _instance) return null;
     _report(
       StateError(
         'An approval came from another instance, or from before a restart. Set '
@@ -396,19 +406,27 @@ class ChatHandler {
       ),
       StackTrace.current,
     );
-    return true;
+    return 'This question is no longer open. Ask again.';
   }
 
   Future<bool> _claim(AnsweredCall answered) async {
     if (claimApproval case final claim?) return claim(answered.approvalId);
     // Looked up before old ids are dropped: an id that expires between the
-    // check in [_isExpired] and this one must still count as used.
+    // check in [_whyClosed] and this one must still count as used.
     if (_claimed.containsKey(answered.approvalId)) return false;
     final now = DateTime.now();
-    _claimed.removeWhere((_, expiry) => !expiry.isAfter(now));
-    _claimed[answered.approvalId] = answered.issuedAt.add(approvalLifetime);
+    _claimed.removeWhere((_, used) => !used.until.isAfter(now));
+    _claimed[answered.approvalId] = (
+      until: answered.issuedAt.add(approvalLifetime),
+      approved: answered.approved,
+    );
     return true;
   }
+
+  /// Whether the user has denied this call before, so that it never ran. With
+  /// [claimApproval], only the app could know that.
+  bool _wasDenied(AnsweredCall answered) =>
+      _claimed[answered.approvalId]?.approved == false;
 
   Future<Uint8List> _read(ChatRequest request) async {
     final tooLarge = ChatException(
@@ -478,7 +496,11 @@ class ChatHandler {
 
   void _report(Object error, StackTrace stackTrace) {
     try {
-      onError?.call(error, stackTrace);
+      // An `async` hook returns a future, whatever its type says. Its error
+      // would end a server that has no zone for it.
+      final Object? pending = (onError as Object? Function(Object, StackTrace)?)
+          ?.call(error, stackTrace);
+      if (pending is Future<Object?>) pending.ignore();
     } catch (_) {
       // A broken error hook must not break the answer.
     }
@@ -559,9 +581,10 @@ class _Output {
       onResume: () => scheduleMicrotask(_drain),
       onCancel: () {
         timer?.cancel();
+        // This also runs after a normal end, when nothing is left to stop.
+        if (!_finished) _signal.cancel();
         _finished = true;
         _queue.clear();
-        _signal.cancel();
       },
     );
   }

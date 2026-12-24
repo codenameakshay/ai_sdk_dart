@@ -25,13 +25,15 @@ class RetryAttemptObservation {
 
 class _RetryHooks {
   Duration Function()? elapsed;
-  Future<void> Function(Duration) sleep = Future.delayed;
+
+  /// Replaces the timer of the wait between two tries.
+  Future<void> Function(Duration)? sleep;
   double Function() randomDouble = _retryRandom.nextDouble;
   void Function(RetryAttemptObservation)? onAttempt;
 
   void reset() {
     elapsed = null;
-    sleep = Future.delayed;
+    sleep = null;
     randomDouble = _retryRandom.nextDouble;
     onAttempt = null;
   }
@@ -134,9 +136,16 @@ Future<T> withRetry<T>({
           duration: delay,
           abortSignal: abortSignal,
         );
-        if (cancelled) rethrow;
-      } else if (abortSignal?.isCancelled ?? false) {
-        rethrow;
+        if (cancelled) throw const AiOperationCancelledError();
+      }
+      throwIfCancelled(abortSignal);
+      // A timer can end a little early. The provider asked for a longer wait,
+      // so send nothing in the time that is left.
+      if (remaining != null && requestedDelay >= remaining) {
+        throw TimeoutException(
+          'Retry budget exhausted.',
+          minTimeout(totalTimeout, stepTimeout),
+        );
       }
       onRetry?.call();
       retryCount++;
@@ -153,7 +162,7 @@ Future<bool> _sleepWithCancellation({
   required CancellationToken? abortSignal,
 }) async {
   if (abortSignal == null) {
-    await _retryHooks.sleep(duration);
+    await (_retryHooks.sleep?.call(duration) ?? Future<void>.delayed(duration));
     return false;
   }
   if (abortSignal.isCancelled) return true;
@@ -161,10 +170,12 @@ Future<bool> _sleepWithCancellation({
   final completer = Completer<bool>();
   var settled = false;
   AbortSignalObservation? observation;
+  Timer? timer;
 
   Future<void> complete(bool cancelled) async {
     if (settled) return;
     settled = true;
+    timer?.cancel();
     await observation?.dispose();
     completer.complete(cancelled);
   }
@@ -177,7 +188,12 @@ Future<bool> _sleepWithCancellation({
     return completer.future;
   }
 
-  Future.sync(() => _retryHooks.sleep(duration)).then(
+  final sleep = _retryHooks.sleep;
+  if (sleep == null) {
+    timer = Timer(duration, () => complete(false));
+    return completer.future;
+  }
+  Future.sync(() => sleep(duration)).then(
     (_) => complete(false),
     onError: (Object error, StackTrace stackTrace) async {
       if (settled) return;

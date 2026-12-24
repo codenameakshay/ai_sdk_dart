@@ -1,0 +1,171 @@
+// Run by exported_types_test.dart. It is not a .dart file, because the analyzer
+// of a workspace with Flutter does not know dart:mirrors.
+//
+// Prints which types of ai_sdk_provider the public API of ai_sdk_dart needs and
+// does not export, as JSON.
+//
+// The mirrors leave out typedefs and records. The test reads the typedefs from
+// the source.
+import 'dart:convert';
+import 'dart:mirrors';
+
+import 'package:ai_sdk_dart/ai_sdk_dart.dart';
+import 'package:ai_sdk_dart/test.dart';
+
+void main() {
+  // Keeps the imports: the mirrors see only libraries that are loaded.
+  generateText;
+  mockText;
+  final exported = _exports(_library('package:ai_sdk_dart/ai_sdk_dart.dart'));
+  final ofProvider = _exports(
+    _library('package:ai_sdk_provider/ai_sdk_provider.dart'),
+  ).values.toSet();
+
+  bool isMissing(DeclarationMirror type) =>
+      ofProvider.contains(type) && !exported.containsValue(type);
+
+  final signatures = <String, Set<String>>{};
+  final seen = <String>{};
+  // An app imports `test.dart` next to the main library.
+  final api = {
+    ...exported,
+    ..._exports(_library('package:ai_sdk_dart/test.dart')),
+  };
+  for (final MapEntry(key: name, value: declaration) in api.entries) {
+    if (ofProvider.contains(declaration)) continue;
+    for (final type in _named(declaration)) {
+      seen.add(_name(type));
+      if (isMissing(type)) {
+        signatures.putIfAbsent(_name(type), () => {}).add(name);
+      }
+    }
+  }
+
+  // What a user has to pass to make a part of a message.
+  final parts = <String, Set<String>>{};
+  for (final part in exported.values.whereType<ClassMirror>()) {
+    final parent = part.superclass?.originalDeclaration;
+    if (parent == null || _name(parent) != 'LanguageModelV4ContentPart') {
+      continue;
+    }
+    for (final constructor
+        in part.declarations.values.whereType<MethodMirror>()) {
+      if (!constructor.isConstructor) continue;
+      for (final type in _named(constructor).where(isMissing)) {
+        parts.putIfAbsent(_name(type), () => {}).add(_name(part));
+      }
+    }
+  }
+
+  // The cases of sealed types, and the errors.
+  final cases = <String>{
+    for (final type in ofProvider.whereType<ClassMirror>().where(isMissing))
+      for (final parent in [?type.superclass, ...type.superinterfaces])
+        if (parent.originalDeclaration case final ClassMirror sealed
+            when sealed.isAbstract && exported.containsValue(sealed))
+          _name(type),
+  };
+
+  // An app compares a value of an enum with its names, such as the role of a
+  // message. It can use a value of a class without the name of the class.
+  final enums = <String, Set<String>>{};
+  for (final type in exported.values.whereType<ClassMirror>()) {
+    if (!ofProvider.contains(type)) continue;
+    for (final member in type.declarations.values) {
+      if (member is! VariableMirror) continue;
+      for (final named in _named(member).where(isMissing)) {
+        if (named is ClassMirror && named.isEnum) {
+          enums.putIfAbsent(_name(named), () => {}).add(_name(type));
+        }
+      }
+    }
+  }
+
+  Map<String, List<String>> lists(Map<String, Set<String>> sets) =>
+      sets.map((name, by) => MapEntry(name, by.toList()));
+  print(
+    jsonEncode({
+      'signatures': lists(signatures),
+      'parts': lists(parts),
+      'cases': cases.toList(),
+      'enums': lists(enums),
+      'seen': seen.toList(),
+      'missing': [for (final type in ofProvider.where(isMissing)) _name(type)],
+    }),
+  );
+}
+
+LibraryMirror _library(String uri) =>
+    currentMirrorSystem().libraries[Uri.parse(uri)]!;
+
+String _name(DeclarationMirror declaration) =>
+    MirrorSystem.getName(declaration.simpleName);
+
+Map<String, DeclarationMirror> _exports(LibraryMirror library) {
+  final result = <String, DeclarationMirror>{
+    for (final declaration in library.declarations.values)
+      if (!declaration.isPrivate) _name(declaration): declaration,
+  };
+  for (final dependency in library.libraryDependencies) {
+    if (!dependency.isExport) continue;
+    final names = _exports(dependency.targetLibrary!);
+    // The VM gives each name of a list as a combinator of its own.
+    final shown = <String>{};
+    final hidden = <String>{};
+    for (final combinator in dependency.combinators) {
+      (combinator.isShow ? shown : hidden).addAll(
+        combinator.identifiers.map(MirrorSystem.getName),
+      );
+    }
+    names.removeWhere(
+      (name, _) =>
+          shown.isNotEmpty && !shown.contains(name) || hidden.contains(name),
+    );
+    result.addAll(names);
+  }
+  return result;
+}
+
+/// The declarations that the signatures of [declaration] name.
+Set<DeclarationMirror> _named(DeclarationMirror declaration) {
+  final result = <DeclarationMirror>{};
+  final open = <TypeMirror>{};
+
+  void add(TypeMirror type) {
+    if (!open.add(type)) return;
+    result.add(type.originalDeclaration);
+    type.typeArguments.forEach(add);
+    if (type is FunctionTypeMirror) {
+      add(type.returnType);
+      for (final parameter in type.parameters) {
+        add(parameter.type);
+      }
+    }
+  }
+
+  void visit(DeclarationMirror member) {
+    if (member.isPrivate) return;
+    if (member is MethodMirror) {
+      if (!member.isConstructor) add(member.returnType);
+      for (final parameter in member.parameters) {
+        add(parameter.type);
+      }
+    }
+    if (member is VariableMirror) add(member.type);
+  }
+
+  visit(declaration);
+  if (declaration is ClassMirror) {
+    for (final variable in declaration.typeVariables) {
+      add(variable.upperBound);
+    }
+    declaration.declarations.values.forEach(visit);
+    for (final parent in [
+      ?declaration.superclass,
+      ...declaration.superinterfaces,
+    ]) {
+      add(parent);
+    }
+  }
+  return result;
+}

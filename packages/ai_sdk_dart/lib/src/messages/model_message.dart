@@ -1,21 +1,48 @@
 import 'package:ai_sdk_provider/ai_sdk_provider.dart';
 
-/// Message role for [ModelMessage].
-enum ModelMessageRole { system, user, assistant, tool }
+/// Who a [ModelMessage] is from.
+enum ModelMessageRole {
+  /// Rules for the model. A run refuses it unless `allowSystemInMessages` is
+  /// true: use `instructions` instead.
+  system,
 
-/// User-facing message for [generateText] and [streamText].
+  /// The person who asks.
+  user,
+
+  /// The model. It also holds the model's tool calls.
+  assistant,
+
+  /// The results of tool calls. They follow the assistant message that made the
+  /// calls.
+  tool,
+}
+
+/// One message of a conversation, for the `messages` of [generateText] and
+/// [streamText].
 ///
-/// Use [content] for simple text or [parts] for multimodal content
-/// (images, tool calls, etc.).
+/// ```dart
+/// final history = [
+///   const ModelMessage(role: ModelMessageRole.user, content: 'Hello!'),
+/// ];
+/// final result = await generateText(model: model, messages: history);
+/// history.addAll(convertToModelMessages(result.responseMessages));
+/// ```
+///
+/// A message has either [content] or [parts].
 class ModelMessage {
+  /// Creates a message with only text.
   const ModelMessage({required this.role, required String this.content})
     : parts = null;
 
+  /// Creates a message from parts, such as text with an image, or a tool
+  /// result.
   const ModelMessage.parts({
     required this.role,
     required List<LanguageModelV4ContentPart> this.parts,
   }) : content = null;
 
+  /// Converts a message of a result, such as one of `responseMessages`. The new
+  /// message always has [parts].
   factory ModelMessage.fromProvider(LanguageModelV4Message message) =>
       ModelMessage.parts(
         role: switch (message.role) {
@@ -27,8 +54,14 @@ class ModelMessage {
         parts: List.unmodifiable(message.content),
       );
 
+  /// Who the message is from.
   final ModelMessageRole role;
+
+  /// The text of a message that was made with only text, or null. [text] works
+  /// for both kinds.
   final String? content;
+
+  /// The parts of a message that was made from parts, or null.
   final List<LanguageModelV4ContentPart>? parts;
 
   /// The plain text of this message.

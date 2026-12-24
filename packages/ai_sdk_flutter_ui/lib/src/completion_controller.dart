@@ -3,18 +3,24 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 
 import 'package:ai_sdk_dart/ai_sdk_dart.dart';
-import 'package:ai_sdk_provider/ai_sdk_provider.dart';
 
 import 'streaming_controller_base.dart';
 
-/// Flutter controller for single-turn completion — mirrors the JS `useCompletion` hook.
+/// Holds one answer for the UI, without a conversation.
 ///
-/// Provides:
-/// - [complete] — submit a prompt and stream the response
-/// - [stop] — cancel the active stream
-/// - [clear] — reset completion state
-/// - [isStreaming] — true while actively streaming
+/// ```dart
+/// final completion = CompletionController(agent: agent);
+/// await completion.complete('Write a haiku about rain.');
+/// // Show completion.completion with a ListenableBuilder.
+/// // In State.dispose:
+/// completion.dispose();
+/// ```
+///
+/// For a chat, use `ChatController`. This class is what `useCompletion` is in
+/// the JavaScript AI SDK.
 class CompletionController extends StreamingControllerBase {
+  /// Creates a controller for [agent]. The `notificationScheduler` is for
+  /// tests: it decides when listeners hear about new text.
   CompletionController({
     required this.agent,
     this.onFinish,
@@ -22,6 +28,7 @@ class CompletionController extends StreamingControllerBase {
     super.notificationScheduler,
   });
 
+  /// The agent that answers. The controller does not dispose anything of it.
   final ToolLoopAgent agent;
 
   /// Called when completion finishes with the full text.
@@ -41,15 +48,24 @@ class CompletionController extends StreamingControllerBase {
   Listenable get contentListenable => super.contentListenable;
 
   String _completion = '';
+
+  /// The text so far. It stays after [stop] and after an error, until the next
+  /// [complete] or [clear].
   String get completion => _completion;
 
   Object? _error;
+
+  /// What made the last run fail, or null.
   Object? get error => _error;
 
   bool _isLoading = false;
+
+  /// True from [complete] until the answer is complete, is stopped or fails.
   bool get isLoading => _isLoading;
 
   bool _isStreaming = false;
+
+  /// True while the run is under way. The first text can still be missing.
   bool get isStreaming => _isStreaming;
 
   /// Token usage reported by the most recent completion, if any.
@@ -82,7 +98,11 @@ class CompletionController extends StreamingControllerBase {
     await errorSubscription?.cancel();
   }
 
-  /// Submit [prompt] and stream the completion.
+  /// Asks for an answer to [prompt], and drops the one before it.
+  ///
+  /// The future completes when the answer has started, not when it is complete.
+  /// Listen to the controller, or use [onFinish]. It never throws: a failure
+  /// shows in [error].
   Future<void> complete(String prompt) async {
     if (isDisposed) return;
     _cancelActiveRequestSync();
@@ -174,6 +194,7 @@ class CompletionController extends StreamingControllerBase {
     } catch (_) {}
   }
 
+  /// Ends the running answer and keeps its text. [onFinish] is not called.
   Future<void> stop() async {
     if (isDisposed) return;
     final generation = nextRequestId;
@@ -184,6 +205,7 @@ class CompletionController extends StreamingControllerBase {
     notifyTerminalListeners(statusChanged: true);
   }
 
+  /// Ends the running answer, and removes the text, the usage and the error.
   void clear() {
     if (isDisposed) return;
     _cancelActiveRequestSync();

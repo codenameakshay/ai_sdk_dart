@@ -75,10 +75,10 @@ print(result.text);
 ## Reasoning controls
 
 The core `reasoning:` parameter (`LanguageModelV4Reasoning`, from
-`package:ai_sdk_provider`) works across providers:
+`package:ai_sdk_dart`) works across providers:
 
 ```dart
-import 'package:ai_sdk_provider/ai_sdk_provider.dart';
+import 'package:ai_sdk_dart/ai_sdk_dart.dart';
 
 final result = await generateText(
   model: anthropic('claude-haiku-5-5'),

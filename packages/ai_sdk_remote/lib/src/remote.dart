@@ -5,6 +5,8 @@ import 'dart:typed_data';
 import 'package:ai_sdk_conversation/ai_sdk_conversation.dart';
 import 'package:http/http.dart' as http;
 
+import 'connection_error.dart' if (dart.library.io) 'connection_error_io.dart';
+
 /// The UI message stream version this package reads.
 ///
 /// The transport sends it in the `x-vercel-ai-ui-message-stream` header, and
@@ -18,11 +20,44 @@ const remoteUiMessageStreamVersion = 'v1';
 /// be read, or the stream ends without a `finish` or `abort` frame and
 /// `[DONE]`.
 class RemoteProtocolException implements Exception {
-  const RemoteProtocolException(this.message);
+  /// Creates an exception. The transport throws these; create one yourself only
+  /// in a test. [statusCode] and [serverText] are for a refused request.
+  const RemoteProtocolException(
+    this.message, {
+    this.statusCode,
+    this.serverText,
+  });
+
+  /// What was wrong, in English, for a log. For the user, see [serverText].
   final String message;
+
+  /// The HTTP status of a refused request, such as 401 or 429. Null when the
+  /// server accepted the request and the stream broke the protocol.
+  final int? statusCode;
+
+  /// What the server wrote for the user when it refused the request, as plain
+  /// text of at most 500 characters.
+  ///
+  /// It is the `error` of a JSON body, which `ai_sdk_server` sends, or with a
+  /// 4xx status a `text/plain` body. Null for any other body, such as the HTML
+  /// page of a proxy.
+  ///
+  /// With a 5xx status, it can be the text of an exception, so the chat widgets
+  /// do not show it.
+  final String? serverText;
+
   @override
   String toString() => 'RemoteProtocolException: $message';
 }
+
+/// Whether [error] says that the connection to the server failed: the server
+/// is off, the device is offline, or the connection broke.
+///
+/// Such an error comes from the HTTP client. On the web, a server without CORS
+/// headers looks the same. A certificate that the device does not trust counts
+/// too.
+bool isRemoteConnectionError(Object error) =>
+    error is http.ClientException || isIoConnectionError(error);
 
 /// A request was cancelled, or its transport disposed, before the response
 /// arrived.
@@ -30,6 +65,8 @@ class RemoteProtocolException implements Exception {
 /// It arrives as an error on the stream from
 /// [RemoteConversationTransport.send].
 class RemoteCancelledException implements Exception {
+  /// Creates an exception. The transport throws these; create one yourself only
+  /// in a test.
   const RemoteCancelledException();
   @override
   String toString() => 'RemoteCancelledException';
@@ -138,6 +175,10 @@ class RemoteConversationTransport {
   final _activeAborters = <Completer<void>>{};
   bool _closed = false;
 
+  static const _disposedText =
+      'Remote transport is disposed. A chat backend disposes its transport, so '
+      'make a new transport for each backend.';
+
   /// Posts [conversation] and streams it back with the answer added.
   ///
   /// Each event is the whole conversation so far, so show the latest one. The
@@ -165,7 +206,7 @@ class RemoteConversationTransport {
     Conversation conversation, {
     RemoteCancellationToken? cancellation,
   }) {
-    if (_closed) throw StateError('Remote transport is disposed');
+    if (_closed) throw StateError(_disposedText);
     if (cancellation?.isCancelled ?? false) return const Stream.empty();
     Completer<void>? aborter;
     var paused = false;
@@ -179,7 +220,7 @@ class RemoteConversationTransport {
           return;
         }
         if (_closed) {
-          controller.addError(StateError('Remote transport is disposed'));
+          controller.addError(StateError(_disposedText));
           unawaited(controller.close());
           return;
         }
@@ -284,16 +325,20 @@ class RemoteConversationTransport {
             ..body = jsonEncode({...fields, 'messages': uiMessages});
       final response = await _client.send(request);
       final streamVersion = response.headers['x-vercel-ai-ui-message-stream'];
-      if (response.statusCode < 200 || response.statusCode >= 300) {
-        throw RemoteProtocolException(
-          'Remote request failed (${response.statusCode})',
-        );
-      }
       final mediaType = (response.headers['content-type'] ?? '')
           .split(';')
           .first
           .trim()
           .toLowerCase();
+      if (response.statusCode < 200 || response.statusCode >= 300) {
+        final text = await _refusalText(response, mediaType);
+        if (stopped()) throw const RemoteCancelledException();
+        throw RemoteProtocolException(
+          'Remote request failed (${response.statusCode})',
+          statusCode: response.statusCode,
+          serverText: text,
+        );
+      }
       if (streamVersion != remoteUiMessageStreamVersion ||
           mediaType != 'text/event-stream') {
         throw const RemoteProtocolException(
@@ -362,6 +407,41 @@ class RemoteConversationTransport {
     if (_ownsClient) _client.close();
   }
 }
+
+/// The text for the user in a refusal, see [RemoteProtocolException.serverText].
+Future<String?> _refusalText(
+  http.StreamedResponse response,
+  String mediaType,
+) async {
+  final isJson = mediaType == 'application/json';
+  // The text of a 5xx can be a stack trace.
+  if (!isJson && (mediaType != 'text/plain' || response.statusCode >= 500)) {
+    return null;
+  }
+  Future<String?> read() async {
+    final bytes = BytesBuilder(copy: false);
+    await for (final chunk in response.stream) {
+      bytes.add(chunk);
+      if (bytes.length > 64 * 1024) return null;
+    }
+    final body = utf8.decode(bytes.takeBytes());
+    if (!isJson) return body;
+    final json = jsonDecode(body);
+    final error = json is Map ? json['error'] : null;
+    return error is String ? error : null;
+  }
+
+  try {
+    // The status is what counts. A slow body must not hold it back for long.
+    final text = await read().timeout(const Duration(seconds: 5));
+    final plain = text?.replaceAll(_blankOrControl, ' ').trim() ?? '';
+    return plain.isEmpty ? null : String.fromCharCodes(plain.runes.take(500));
+  } catch (_) {
+    return null;
+  }
+}
+
+final _blankOrControl = RegExp(r'[\s\x00-\x1f\x7f-\x9f]+');
 
 Future<T> _beforeAbort<T>(FutureOr<T> operation, Future<void> abortTrigger) {
   return Future.any<T>([
@@ -500,9 +580,10 @@ List<Map<String, dynamic>> _toUiMessages(Conversation conversation) {
           final approval = approvals[part.callId];
           final dynamicTool =
               part.extra['dynamic'] == true || result?.isDynamic == true;
-          final denied =
-              approval?.status == ApprovalStatus.rejected ||
-              result?.outputKind == 'execution_denied';
+          // A denied call can have another result: the server answers with an
+          // error when the same approval was used before, because the call may
+          // have run then. That result must stay what the server signed.
+          final denied = result?.outputKind == 'execution_denied';
           if (denied && approval?.status != ApprovalStatus.rejected) {
             throw UnsupportedError(
               'Denied tool output ${part.callId} requires a rejected approval.',
@@ -1063,7 +1144,13 @@ class _ConversationReducer {
         isError: error,
         toolName: _optionalString(e, 'toolName') ?? previousResult?.toolName,
         outputKind:
-            _optionalString(e, 'outputKind') ?? (error ? 'error_text' : 'json'),
+            _optionalString(e, 'outputKind') ??
+            // A tool that returns a string has text, as in a local chat.
+            (error
+                ? 'error_text'
+                : e['output'] is String
+                ? 'text'
+                : 'json'),
         preliminary: e['preliminary'] == true,
         isDynamic: e['dynamic'] == true,
         providerOptions: _mergeProviderMetadata(

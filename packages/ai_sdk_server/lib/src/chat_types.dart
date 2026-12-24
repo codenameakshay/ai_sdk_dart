@@ -72,7 +72,8 @@ class ChatTurn {
   /// client. Pass these to the run, not the originals.
   final ToolSet tools;
 
-  /// Cancelled when the client disconnects. Pass it to the run.
+  /// Cancelled when the client disconnects before the answer is complete, and
+  /// when the run fails. Pass it to the run.
   ///
   /// You can cancel it yourself too. The client then sees an aborted answer.
   final CancellationToken abortSignal;
@@ -95,6 +96,10 @@ class ChatTurn {
 /// Throw it from `authenticate` or `tools` to answer with [statusCode]. Thrown
 /// from `run` or from a tool, only [message] reaches the client, because the
 /// response has already started.
+///
+/// Use a 4xx status for a text that the user should read, such as 429 for a full
+/// quota. The chat widgets of `ai_sdk_flutter_ui` show no text of a 5xx refusal,
+/// because other servers put exceptions there.
 class ChatException implements Exception {
   /// Creates a refusal. [statusCode] is a 4xx or 5xx status.
   const ChatException(this.message, {this.statusCode = 400});

@@ -5,6 +5,8 @@ import 'package:ai_sdk_conversation/ai_sdk_conversation.dart';
 import 'package:ai_sdk_dart/ai_sdk_dart.dart';
 import 'package:ai_sdk_remote/ai_sdk_remote.dart';
 import 'package:ai_sdk_server/ai_sdk_server.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
 import 'package:test/test.dart';
 
 import 'support.dart';
@@ -296,6 +298,50 @@ void main() {
       expect(again.messages.last.status, ConversationMessageStatus.complete);
     });
 
+    for (final (name, reads) in [
+      ('after the tool ran', true),
+      ('before the server began to answer', false),
+    ]) {
+      test('when the response got lost $name', () async {
+        final bench = _Bench();
+        final asked = await bench.ask();
+        final answered = asked.answer(approved: true);
+        var requests = 0;
+        final client = RemoteConversationTransport(
+          endpoint: Uri.parse('https://chat.test'),
+          client: MockClient.streaming((request, body) async {
+            final response = await bench.handler.handle(
+              ChatRequest(
+                method: request.method,
+                headers: request.headers,
+                body: body,
+              ),
+            );
+            if (requests++ == 0) {
+              if (reads) await response.body.drain<void>();
+              throw http.ClientException('The connection broke');
+            }
+            return http.StreamedResponse(
+              response.body,
+              response.statusCode,
+              headers: response.headers,
+            );
+          }),
+        );
+        addTearDown(client.dispose);
+        await expectLater(
+          client.send(answered).last,
+          throwsA(isA<http.ClientException>()),
+        );
+        expect(bench.deleted, hasLength(reads ? 1 : 0));
+
+        // The app sends the same answer again.
+        final done = await client.send(answered).last;
+        expect(bench.deleted, hasLength(1));
+        expect(done.messages.last.status, ConversationMessageStatus.complete);
+      });
+    }
+
     test('when two requests arrive together', () async {
       final bench = _Bench();
       final approved = (await bench.ask()).answer(approved: true);
@@ -320,6 +366,31 @@ void main() {
       expect(bench.lastResult['output'], ['text', contains('already used')]);
     });
 
+    test('and a denial that is sent again stays one', () async {
+      final bench = _Bench();
+      final denied = (await bench.ask()).answer(approved: false);
+      await bench.send(denied);
+      final again = await bench.send(denied);
+      expect(_result(again).outputKind, 'execution_denied');
+      expect(bench.deleted, isEmpty);
+    });
+
+    test('and a denial after an approval says that the call may have '
+        'run', () async {
+      final bench = _Bench();
+      final asked = await bench.ask();
+      await bench.send(asked.answer(approved: true));
+      final done = await bench.send(asked.answer(approved: false));
+      expect(bench.deleted, hasLength(1));
+      expect(_result(done).output, contains('It is not known how'));
+      expect(bench.lastResult['output'], ['text', contains('already used')]);
+      // The chat goes on after it.
+      final next = await bench.send(done.ask('And now?'));
+      expect(next.messages.last.status, ConversationMessageStatus.complete);
+      // The model must not read later that the call was denied: it ran.
+      expect(bench.lastResult['output'], ['text', contains('already used')]);
+    });
+
     test('as the app records it', () async {
       final claimed = <String>{};
       final bench = _Bench(claimApproval: (id) async => claimed.add(id));
@@ -339,7 +410,7 @@ void main() {
     final approved = (await bench.ask()).answer(approved: true);
     final done = await bench.send(approved, to: bench.handlerWith());
     expect(bench.deleted, isEmpty);
-    expect(_result(done).output, contains('too late'));
+    expect(_result(done).output, 'This question is no longer open. Ask again.');
     expect('${bench.errors.single}', contains('claimApproval'));
   });
 

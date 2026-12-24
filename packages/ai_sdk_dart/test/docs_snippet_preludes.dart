@@ -23,7 +23,12 @@ late ConversationController chat;
 late Schema<Map<String, dynamic>> schema;
 late ObjectStreamController<Map<String, dynamic>> controller;
 ''',
-  'packages/ai_sdk_mcp/README.md': _mcp,
+  'packages/ai_sdk_mcp/README.md':
+      '''
+$_mcp
+$_core
+late Tool<dynamic, dynamic> addNote;
+''',
   'packages/ai_sdk_mcp/example/example.md':
       '''
 $_mcp

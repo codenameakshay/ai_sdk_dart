@@ -9,14 +9,14 @@ import 'content_direction.dart';
 /// A single chat message rendered as a bubble, styled by its [role].
 ///
 /// In the default transcript ([ChatMessageList]) this renders the **user**
-/// turn — a soft, right-aligned bubble in the host `primary` color. Assistant
+/// turn, as a soft, end-aligned bubble in the host `primary` color. Assistant
 /// turns render flush (bubbleless) for readability. Used standalone, it still
 /// styles every role:
 ///
-/// - [ModelMessageRole.user] → right-aligned, `primary` / `onPrimary`.
-/// - [ModelMessageRole.assistant] / [ModelMessageRole.system] → left-aligned,
+/// - [ModelMessageRole.user] → end-aligned, `primary` / `onPrimary`.
+/// - [ModelMessageRole.assistant] / [ModelMessageRole.system] → start-aligned,
 ///   `surfaceContainerHigh` / `onSurface`.
-/// - [ModelMessageRole.tool] → left-aligned, `surfaceContainerHighest` /
+/// - [ModelMessageRole.tool] → start-aligned, `surfaceContainerHighest` /
 ///   `onSurfaceVariant`.
 ///
 /// The text is selectable. Themed entirely via `Theme.of(context)`, so it picks

@@ -5,19 +5,24 @@ import 'package:ai_sdk_provider/ai_sdk_provider.dart';
 import '../tools/tool.dart';
 import 'shared/operation_scope.dart';
 
-/// Result returned by [transcribe].
-///
-/// Contains the transcribed [text].
+/// What [transcribe] returns.
 class TranscribeResult {
+  /// Creates a result. The SDK makes these; create one yourself only in a test.
   const TranscribeResult({required this.text});
 
-  /// The transcribed text.
+  /// The words that were heard. Never empty in a result of [transcribe].
   final String text;
 }
 
-/// Transcribes [audio] bytes using the provided [model].
+/// Writes down what is said in [audio], the bytes of an audio file.
 ///
-/// Mirrors `experimental_transcribe` from the JS AI SDK v6.
+/// [audioMediaType] is the type of the file, such as `audio/mpeg`. [language]
+/// and [prompt] are hints for the model.
+///
+/// A failed request is not tried again. Throws an
+/// [AiNoTranscriptGeneratedError] when there is no text, also when nobody
+/// speaks. [timeout] ends the call with a `TimeoutException`, and [abortSignal]
+/// with an [AiOperationCancelledError].
 Future<TranscribeResult> transcribe({
   required TranscriptionModelV1 model,
   required Uint8List audio,

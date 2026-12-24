@@ -23,6 +23,8 @@ import 'material_host.dart';
 ///
 /// The cursor honors reduced-motion (it holds steady instead of pulsing).
 class StreamingTextView extends StatelessWidget {
+  /// Creates a view of a [text]. Build it again with the longer text while the
+  /// answer streams.
   const StreamingTextView({
     super.key,
     required this.text,
@@ -38,7 +40,7 @@ class StreamingTextView extends StatelessWidget {
   /// Whether to show the breathing typing cursor.
   final bool isStreaming;
 
-  /// Text style; falls back to the ambient `DefaultTextStyle`/`bodyMedium`.
+  /// The style of the text. By default, `bodyMedium` of the theme.
   final TextStyle? style;
 
   /// Horizontal alignment of the text.

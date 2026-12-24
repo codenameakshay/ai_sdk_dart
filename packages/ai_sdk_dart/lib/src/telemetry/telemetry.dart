@@ -22,65 +22,136 @@ library;
 /// Mirrors the OpenTelemetry `AttributeValue` type.
 typedef TelemetryAttributeValue = Object?; // String | num | bool | List
 
-/// Stable, content-free attribute names emitted by core generation spans.
+/// Attribute names for spans and metrics. None of them holds a prompt or an
+/// answer.
 ///
-/// Integrations should use these keys instead of matching recorder-specific
-/// strings. Values describe execution and accounting only; prompts, outputs,
-/// tool arguments, and response bodies remain opt-in through
-/// [TelemetrySettings].
+/// [generateText], [streamText] and [streamObject] set only some of them. The
+/// others are names for your own spans, so that all tools read the same ones.
 abstract final class AiTelemetryKeys {
+  /// The provider, such as `anthropic`. On each span and metric.
   static const modelProvider = 'ai.model.provider';
+
+  /// The model. On each span and metric. A metric has the model of the latest
+  /// step.
   static const modelId = 'ai.model.id';
+
+  /// For your own spans. The SDK does not set it.
   static const stepIndex = 'ai.step.index';
+
+  /// How many steps the run had. On the span of a text run that succeeded.
   static const stepCount = 'ai.step.count';
+
+  /// For your own spans. The SDK does not set it.
   static const toolName = 'ai.tool.name';
+
+  /// For your own spans. The SDK does not set it: see
+  /// [AiTelemetryMetrics.firstMeaningfulMs].
   static const firstTokenMs = 'ai.latency.firstTokenMs';
+
+  /// For your own spans. The SDK does not set it: see
+  /// [AiTelemetryMetrics.retryCount].
   static const retryCount = 'ai.retry.count';
+
+  /// For your own spans. The SDK does not set it.
   static const queueWaitMs = 'ai.queue.waitMs';
+
+  /// For your own spans. The SDK does not set it: see
+  /// [AiTelemetryMetrics.cancelled].
   static const cancelled = 'ai.cancelled';
+
+  /// The input tokens of all steps. On the span of a text run that succeeded,
+  /// and null when the provider did not report them.
   static const promptTokens = 'ai.usage.promptTokens';
+
+  /// The output tokens of all steps. On the span of a text run that succeeded,
+  /// and null when the provider did not report them.
   static const completionTokens = 'ai.usage.completionTokens';
+
+  /// For your own spans. The SDK does not set it.
   static const cacheReadTokens = 'ai.cache.readTokens';
+
+  /// For your own spans. The SDK does not set it.
   static const cacheWriteTokens = 'ai.cache.writeTokens';
+
+  /// The function that ran, such as `generateText`. On each metric.
   static const operation = 'ai.operation';
+
+  /// `success`, `failure` or `cancelled`. On [AiTelemetryMetrics.totalMs].
   static const operationStatus = 'ai.operation.status';
 }
 
-/// Content-free metric names emitted by core operations.
+/// Names of the metrics that a [TelemetryMetricSink] gets. None of them holds a
+/// prompt or an answer.
 abstract final class AiTelemetryMetrics {
+  /// Milliseconds until the first part with content, such as text, reasoning or
+  /// a tool call. For [streamObject], until the first text. Not for
+  /// [generateText].
   static const firstMeaningfulMs = 'ai.latency.firstMeaningfulMs';
+
+  /// Milliseconds of the whole run, also when it failed.
   static const totalMs = 'ai.latency.totalMs';
+
+  /// How many requests were tried again, in all steps. Only for a text run that
+  /// succeeded.
   static const retryCount = 'ai.retry.count';
+
+  /// How many tool calls the model made, in all steps. Only for a
+  /// [generateText] run that succeeded.
   static const toolCount = 'ai.tool.count';
+
+  /// How many steps the run had. Only for a text run that succeeded.
   static const stepCount = 'ai.step.count';
+
+  /// 1 when the caller's `abortSignal` ended the run.
   static const cancelled = 'ai.cancelled';
+
+  /// 1 when the run succeeded.
   static const success = 'ai.operation.success';
+
+  /// 1 when the run failed or timed out.
   static const failure = 'ai.operation.failure';
+
+  /// 1 when the provider reported tokens, or else 0. Only for a run that
+  /// succeeded.
   static const usageKnown = 'ai.usage.known';
 }
 
-/// A single content-free operation measurement.
+/// One measurement of a run.
 class TelemetryMetric {
+  /// Creates a metric.
   const TelemetryMetric({
     required this.name,
     required this.value,
     this.attributes = const {},
   });
 
+  /// One of [AiTelemetryMetrics].
   final String name;
+
+  /// The number. Its unit is part of the name.
   final num value;
+
+  /// The settings' `metadata`, names of [AiTelemetryKeys], and [name] as
+  /// `ai.metric.name`, after [TelemetrySettings.redactAttribute].
   final Map<String, TelemetryAttributeValue> attributes;
 }
 
-/// Optional metrics exporter seam. Implementations may bridge OpenTelemetry
-/// or another backend without adding a dependency to the core package.
+/// Receives the metrics of your runs. Implement it to send them to your
+/// monitoring service.
 abstract interface class TelemetryMetricSink {
+  /// Takes one metric. It runs inside the run, so return fast.
+  ///
+  /// An error that it throws goes to [TelemetrySettings.onDiagnostic] and does
+  /// not disturb the run.
   void record(TelemetryMetric metric);
 }
 
-/// Adapts metric events to an optional application exporter.
+/// A [TelemetryMetricSink] that calls a function.
 class CallbackTelemetryMetricSink implements TelemetryMetricSink {
+  /// Creates a sink that calls [callback] for each metric.
   const CallbackTelemetryMetricSink(this.callback);
+
+  /// Gets each metric.
   final void Function(TelemetryMetric metric) callback;
 
   @override
@@ -91,7 +162,8 @@ class CallbackTelemetryMetricSink implements TelemetryMetricSink {
 ///
 /// Implement this interface to integrate with any tracing backend.
 abstract interface class TelemetrySpan {
-  /// Set a string attribute on the span.
+  /// Sets one attribute. The value can be a string, a number, a boolean, a list
+  /// or null.
   void setAttribute(String key, TelemetryAttributeValue value);
 
   /// Record an exception or error event.
@@ -132,6 +204,7 @@ abstract interface class TelemetryRecorder {
 /// )
 /// ```
 class TelemetrySettings {
+  /// Creates settings. Telemetry is off unless [isEnabled] is true.
   const TelemetrySettings({
     this.isEnabled = false,
     this.functionId,
@@ -153,31 +226,35 @@ class TelemetrySettings {
   /// Appears as the `ai.telemetry.functionId` attribute.
   final String? functionId;
 
-  /// Arbitrary key/value pairs added to every span for this call.
-  ///
-  /// Values must be JSON-compatible scalars or lists.
+  /// Your own attributes, for each span and each metric of the call. The values
+  /// have to be strings, numbers, booleans or lists of them.
   final Map<String, TelemetryAttributeValue> metadata;
 
-  /// Pluggable recorder that receives tracing lifecycle events.
-  ///
-  /// If `null` and [isEnabled] is `true`, a no-op recorder is used so that
-  /// integrating a real backend is opt-in.
+  /// Gets one span for each call. Null records no spans. Metrics still go to
+  /// [metricSink].
   final TelemetryRecorder? recorder;
 
-  /// Optional content-free metrics exporter.
+  /// Gets the metrics of the call. Null records none.
   final TelemetryMetricSink? metricSink;
 
-  /// Opts in to prompt, request body, and tool input attributes.
+  /// Lets attributes with private input through. False by default.
+  ///
+  /// These are `ai.prompt`, `ai.request.body` and `ai.tool.input`. The SDK
+  /// itself sets only `ai.prompt`, and only when you pass a `prompt`.
   final bool captureInputs;
 
-  /// Opts in to generated text, response body, and tool output attributes.
+  /// Lets attributes with private output through. False by default.
+  ///
+  /// These are `ai.output`, `ai.response.body` and `ai.tool.output`. The SDK
+  /// itself sets none of them.
   final bool captureOutputs;
 
-  /// Opts in to exception messages and details. Type and code are retained by
-  /// default while secret-bearing messages remain excluded.
+  /// Gives the recorder the error itself, with its message and stack trace.
+  /// False by default: it then gets only the name of the error's type.
   final bool captureExceptionDetails;
 
-  /// Redacts or transforms an attribute before it reaches the recorder.
+  /// Changes an attribute before it leaves the app. Return null to drop it. One
+  /// for which it throws is dropped too.
   final TelemetryAttributeValue? Function(
     String key,
     TelemetryAttributeValue value,
@@ -188,6 +265,10 @@ class TelemetrySettings {
   final void Function(Object error)? onDiagnostic;
 }
 
+/// Sends [metric] to the sink of [settings], with their metadata. The SDK calls
+/// it for each run.
+///
+/// Does nothing when telemetry is off, and never throws.
 void recordTelemetryMetric(
   TelemetrySettings? settings,
   TelemetryMetric metric,

@@ -25,6 +25,15 @@ Demonstrates:
 | Cancellation & deadlines | `CancellationToken` + `TimeoutConfiguration` |
 | Payload retention | `BodyInclusionPolicy` |
 
+### `approval_cli.dart`
+
+A command line program that asks before a tool runs, and goes on after the
+answer. It needs no key:
+
+```sh
+dart run example/approval_cli.dart
+```
+
 For a keyless, offline walk-through of the same contracts — useful when you
 just want to read compiling code without a provider key — see
 [`example/migration/v3_contracts.dart`](https://github.com/codenameakshay/ai_sdk_dart/blob/main/packages/ai_sdk_dart/example/migration/v3_contracts.dart) and

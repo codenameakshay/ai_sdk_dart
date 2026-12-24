@@ -3,18 +3,17 @@ import 'dart:convert';
 
 import 'package:ai_sdk_provider/ai_sdk_provider.dart';
 
+import '../core/shared/common_helpers.dart' show stringifyToolOutput;
 import '../utils/utils.dart';
 
-/// A middleware function that can intercept and transform language model calls.
+/// Changes the calls to a language model. Use it with [wrapLanguageModel].
 ///
-/// Three hook points (all optional via [LanguageModelMiddlewareBase]):
+/// - [transformParams] changes the options, before either kind of call.
+/// - [wrapGenerate] can replace the call of [generateText] or
+///   [generateObject].
+/// - [wrapStream] can replace the call of [streamText] or [streamObject].
 ///
-/// - [transformParams] — modify call options **before** any generate/stream
-///   call.  Runs first; result is forwarded to the inner model.
-/// - [wrapGenerate] — intercept the synchronous doGenerate call.
-/// - [wrapStream]   — intercept the streaming doStream call.
-///
-/// Mirrors the JS AI SDK v6 middleware interface.
+/// Extend [LanguageModelMiddlewareBase] to write only the ones that you need.
 abstract interface class LanguageModelMiddleware {
   /// Transform [LanguageModelV4CallOptions] before the call reaches the model.
   ///
@@ -139,6 +138,7 @@ class _WrappedLanguageModel extends LanguageModelV4 {
 ///
 /// Extend this and override only the methods you need.
 abstract class LanguageModelMiddlewareBase implements LanguageModelMiddleware {
+  /// For the subclasses.
   const LanguageModelMiddlewareBase();
 
   /// Default implementation: returns [options] unchanged.
@@ -169,15 +169,22 @@ abstract class LanguageModelMiddlewareBase implements LanguageModelMiddleware {
   }) => doStream(options);
 }
 
-/// Extracts reasoning enclosed in XML-style tags from text deltas.
+/// Moves the reasoning that a model writes between tags out of its text. With
+/// the default [tagName], the tags are `<think>` and `</think>`.
 ///
-/// Routes extracted content to [StreamPartReasoningDelta] parts.
-/// Each text ID has its own parser and reasoning lifecycle. Unrelated parts
-/// (including raw chunks) pass through without resolving a partial tag. Pending
-/// text is resolved only at that ID's text-end, stream finish/error, or EOF.
-/// Mirrors `extractReasoningMiddleware` from the JS AI SDK v6.
+/// ```dart
+/// final model = wrapLanguageModel(
+///   model: thinkingModel,
+///   middleware: extractReasoningMiddleware(),
+/// );
+/// ```
 ///
-/// Usage: `extractReasoningMiddleware(tagName: 'think')`
+/// It moves every block, and keeps the order of text and reasoning. When you
+/// stream, a tag can be split over two deltas.
+///
+/// Two things are different without streaming. When a text has a complete block,
+/// the white space around the whole text goes away. A block that never ends
+/// stays in the text. When you stream, that block is reasoning.
 LanguageModelMiddleware extractReasoningMiddleware({String tagName = 'think'}) {
   return _ExtractReasoningMiddleware(tagName: tagName);
 }
@@ -200,15 +207,7 @@ class _ExtractReasoningMiddleware extends LanguageModelMiddlewareBase {
     final newContent = <LanguageModelV4ContentPart>[];
     for (final part in result.content) {
       if (part is LanguageModelV4TextPart) {
-        final extracted = _extractReasoning(part.text, tagName);
-        if (extracted.reasoning != null) {
-          newContent.add(
-            LanguageModelV4ReasoningPart(text: extracted.reasoning!),
-          );
-        }
-        if (extracted.text.isNotEmpty) {
-          newContent.add(LanguageModelV4TextPart(text: extracted.text));
-        }
+        newContent.addAll(_splitReasoning(part.text, tagName));
       } else {
         newContent.add(part);
       }
@@ -345,28 +344,50 @@ class _ReasoningTextState {
   }
 }
 
-({String? reasoning, String text}) _extractReasoning(
-  String text,
-  String tagName,
-) {
+/// Splits [text] at its complete reasoning blocks and keeps the order.
+///
+/// With a block, the white space around the whole remaining text goes away. A
+/// block that never ends stays in the text.
+List<LanguageModelV4ContentPart> _splitReasoning(String text, String tagName) {
   final openTag = '<$tagName>';
   final closeTag = '</$tagName>';
-  final start = text.indexOf(openTag);
-  final end = text.indexOf(closeTag);
-  if (start >= 0 && end > start) {
-    final reasoning = text.substring(start + openTag.length, end);
-    final remaining =
-        (text.substring(0, start) + text.substring(end + closeTag.length))
-            .trim();
-    return (reasoning: reasoning, text: remaining);
+  final texts = <String>[];
+  final blocks = <String>[];
+  var position = 0;
+  while (true) {
+    final open = text.indexOf(openTag, position);
+    final close = open < 0 ? -1 : text.indexOf(closeTag, open + openTag.length);
+    if (close < 0) break;
+    texts.add(text.substring(position, open));
+    blocks.add(text.substring(open + openTag.length, close));
+    position = close + closeTag.length;
   }
-  return (reasoning: null, text: text);
+  texts.add(text.substring(position));
+  if (blocks.isNotEmpty) {
+    for (var i = 0; i < texts.length; i++) {
+      texts[i] = texts[i].trimLeft();
+      if (texts[i].isNotEmpty) break;
+    }
+    for (var i = texts.length - 1; i >= 0; i--) {
+      texts[i] = texts[i].trimRight();
+      if (texts[i].isNotEmpty) break;
+    }
+  }
+  return [
+    for (var i = 0; i < texts.length; i++) ...[
+      if (texts[i].isNotEmpty) LanguageModelV4TextPart(text: texts[i]),
+      if (i < blocks.length) LanguageModelV4ReasoningPart(text: blocks[i]),
+    ],
+  ];
 }
 
-/// Strips markdown code fences (``` blocks) from text output.
+/// Removes the Markdown fence when a whole answer is one fenced block, such as
+/// JSON between three backticks.
 ///
-/// Useful when a model wraps JSON in ```json ... ``` blocks.
-/// Mirrors `extractJsonMiddleware` from the JS AI SDK v6.
+/// It works for [generateText] and [generateObject]. A streamed answer does not
+/// change.
+/// [Output.object], [Output.array] and [Output.json] read a fenced answer
+/// without it.
 LanguageModelMiddleware extractJsonMiddleware() => _ExtractJsonMiddleware();
 
 class _ExtractJsonMiddleware extends LanguageModelMiddlewareBase {
@@ -407,11 +428,10 @@ class _ExtractJsonMiddleware extends LanguageModelMiddlewareBase {
   }
 }
 
-/// Wraps a non-streaming model to simulate streaming.
+/// Lets [streamText] use a model that can only answer in one piece.
 ///
-/// Useful for models that only support `doGenerate` — fans out the
-/// result as a sequence of stream parts.
-/// Mirrors `simulateStreamingMiddleware` from the JS AI SDK v6.
+/// It waits for the whole answer and then gives it as one stream, so nothing
+/// appears earlier.
 LanguageModelMiddleware simulateStreamingMiddleware() =>
     _SimulateStreamingMiddleware();
 
@@ -460,7 +480,7 @@ class _SimulateStreamingMiddleware extends LanguageModelMiddlewareBase {
                 ),
               );
             } else if (part is LanguageModelV4ToolCallPart) {
-              final argsJson = part.input.toString();
+              final argsJson = stringifyToolOutput(part.input);
               controller.add(
                 StreamPartToolInputStart(
                   id: part.toolCallId,
@@ -526,10 +546,10 @@ ProviderMetadata? _providerMetadataFromOptions(
   return metadata.isEmpty ? null : metadata;
 }
 
-/// Applies default call option overrides to every call.
+/// Sets options for each call that does not set them itself.
 ///
-/// Settings provided at call time take precedence over these defaults.
-/// Mirrors `defaultSettingsMiddleware` from the JS AI SDK v6.
+/// [providerOptions] are not merged: a call that has its own gets none of
+/// these.
 LanguageModelMiddleware defaultSettingsMiddleware({
   int? maxOutputTokens,
   double? temperature,
@@ -604,10 +624,8 @@ class _DefaultSettingsMiddleware extends LanguageModelMiddlewareBase {
   }) => doStream(_applyDefaults(options));
 }
 
-/// Enriches tool descriptions with [inputExamples] as JSON snippets.
-///
-/// Helps models that don't natively support input examples.
-/// Mirrors `addToolInputExamplesMiddleware` from the JS AI SDK v6.
+/// Writes the input examples of each tool into its description, for a model
+/// that does not read [ToolInputExample] itself.
 LanguageModelMiddleware addToolInputExamplesMiddleware() =>
     _AddToolInputExamplesMiddleware();
 

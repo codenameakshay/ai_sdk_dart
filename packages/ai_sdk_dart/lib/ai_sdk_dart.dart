@@ -66,6 +66,7 @@ export 'package:ai_sdk_provider/ai_sdk_provider.dart'
         LanguageModelV4ReasoningFilePart,
         LanguageModelV4ReasoningPart,
         LanguageModelV4RedactedReasoningPart,
+        LanguageModelV4Role,
         LanguageModelV4SourcePart,
         LanguageModelV4TextPart,
         LanguageModelV4ToolCallPart,

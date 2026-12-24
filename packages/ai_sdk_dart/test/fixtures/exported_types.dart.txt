@@ -66,6 +66,21 @@ void main() {
           _name(type),
   };
 
+  // An app compares a value of an enum with its names, such as the role of a
+  // message. It can use a value of a class without the name of the class.
+  final enums = <String, Set<String>>{};
+  for (final type in exported.values.whereType<ClassMirror>()) {
+    if (!ofProvider.contains(type)) continue;
+    for (final member in type.declarations.values) {
+      if (member is! VariableMirror) continue;
+      for (final named in _named(member).where(isMissing)) {
+        if (named is ClassMirror && named.isEnum) {
+          enums.putIfAbsent(_name(named), () => {}).add(_name(type));
+        }
+      }
+    }
+  }
+
   Map<String, List<String>> lists(Map<String, Set<String>> sets) =>
       sets.map((name, by) => MapEntry(name, by.toList()));
   print(
@@ -73,6 +88,7 @@ void main() {
       'signatures': lists(signatures),
       'parts': lists(parts),
       'cases': cases.toList(),
+      'enums': lists(enums),
       'seen': seen.toList(),
       'missing': [for (final type in ofProvider.where(isMissing)) _name(type)],
     }),

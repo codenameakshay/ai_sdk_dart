@@ -5,7 +5,6 @@ import 'dart:math';
 import 'dart:typed_data';
 
 import 'package:ai_sdk_dart/ai_sdk_dart.dart';
-import 'package:ai_sdk_provider/ai_sdk_provider.dart';
 
 import 'chat_types.dart';
 import 'guarded_tools.dart';

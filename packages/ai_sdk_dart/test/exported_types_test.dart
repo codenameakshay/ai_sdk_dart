@@ -46,6 +46,10 @@ void main() {
     expect(report['cases'], isEmpty, reason: add);
   });
 
+  test('every enum of an exported type is exported', () {
+    expect(report['enums'], isEmpty, reason: add);
+  });
+
   test('every provider type in a typedef is exported', () {
     final missing = RegExp('\\b(${(report['missing'] as List).join('|')})\\b');
     final typedefs = RegExp(r'^typedef [^;]*;', multiLine: true);
@@ -84,6 +88,14 @@ void main() {
       ],
     );
     expect(message.text, 'What is this?');
+  });
+
+  test('the role of a message can be read with one import', () {
+    const message = LanguageModelV4Message(
+      role: LanguageModelV4Role.tool,
+      content: [],
+    );
+    expect(message.role == LanguageModelV4Role.tool, isTrue);
   });
 
   test('tool results and approvals can be read with one import', () {

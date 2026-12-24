@@ -166,7 +166,7 @@ class ChatController extends StreamingControllerBase {
   ///
   /// An answer is one message with its text. Its tool calls are in
   /// [lastToolCalls]. Text that the model wrote before it asked for an approval
-  /// is not in the message.
+  /// is part of the message, which comes when the turn ends.
   List<ModelMessage> get messages =>
       List.unmodifiable(_entries.map((entry) => entry.message));
 
@@ -293,9 +293,11 @@ class ChatController extends StreamingControllerBase {
   // The text that an interrupted entry adds to the text in [_unfinishedTurns].
   final _newText = Map<ChatMessage, String>.identity();
 
-  // How many assistant messages of [_turnMessages] came before the text in
-  // [_streamBuffer], and the text of the later ones that were kept.
-  var _stepsBeforeText = 0;
+  // The text of the running turn from before its last approval. It is part of
+  // the message of the turn, but not of [streamingContent].
+  var _textBeforeApproval = '';
+
+  // The text of the steps of the running turn that were kept.
   var _keptText = '';
 
   /// The messages of the running turn, with a result for each call. Leaves out
@@ -339,7 +341,6 @@ class ChatController extends StreamingControllerBase {
       _unfinishedTurns[entry] = [...?_unfinishedTurns[entry], ...turn];
       _keptText = turn
           .where((m) => m.role == ModelMessageRole.assistant)
-          .skip(_stepsBeforeText)
           .map((m) => m.text)
           .join();
     }
@@ -377,27 +378,32 @@ class ChatController extends StreamingControllerBase {
     final errorSubscription = _errorSubscription;
     _activeSubscription = null;
     _errorSubscription = null;
-    final model = _activeModel;
+    final model = _activeModel ?? _approvalAgent?.model;
     _activeModel = null;
     final streamingId = _streamingMessageId;
     _streamingMessageId = null;
-    if (commitPartial && _streamBuffer.isNotEmpty) {
-      final text = _streamBuffer.toString();
-      final partial = ChatMessage(
-        id: streamingId ?? _generateId(),
-        message: ModelMessage(role: ModelMessageRole.assistant, content: text),
-        status: ConversationMessageStatus.interrupted,
-        provider: model?.provider,
-        modelId: model?.modelId,
-      );
-      _entries.add(partial);
-      if (_keptText.isNotEmpty) _newText[partial] = _rest(text, _keptText);
-    }
+    if (commitPartial) _commitInterrupted(model, streamingId);
     _streamBuffer.clear();
     _streamingReasoning = '';
     abortSignal?.cancel();
     await subscription?.cancel();
     await errorSubscription?.cancel();
+  }
+
+  /// Adds the text of a turn that ends early to the messages.
+  void _commitInterrupted(LanguageModelV4? model, String? id) {
+    final text = '$_textBeforeApproval$_streamBuffer';
+    _textBeforeApproval = '';
+    if (text.isEmpty) return;
+    final partial = ChatMessage(
+      id: id ?? _generateId(),
+      message: ModelMessage(role: ModelMessageRole.assistant, content: text),
+      status: ConversationMessageStatus.interrupted,
+      provider: model?.provider,
+      modelId: model?.modelId,
+    );
+    _entries.add(partial);
+    if (_keptText.isNotEmpty) _newText[partial] = _rest(text, _keptText);
   }
 
   /// The part of [text] after [said], the text of the kept steps that [text]
@@ -428,6 +434,10 @@ class ChatController extends StreamingControllerBase {
     final requestId = ++nextRequestId;
     _lastAgent = agent;
     _keepToolMessages();
+    // The model had finished this text. Only its question goes away.
+    if (_status == ChatStatus.awaitingApproval) {
+      _commitInterrupted(_approvalAgent?.model, null);
+    }
     _discardApprovalState();
     append(ModelMessage(role: ModelMessageRole.user, content: text));
     await _runGeneration(agent, reservedRequestId: requestId);
@@ -600,11 +610,6 @@ class ChatController extends StreamingControllerBase {
     _streamingReasoning = '';
     _errorPartialContent = '';
     _pendingApprovalRequests = const [];
-    _stepsBeforeText = consumeApprovals
-        ? _turnMessages
-              .where((m) => m.role == ModelMessageRole.assistant)
-              .length
-        : 0;
     if (consumeApprovals) {
       _pendingApprovalReplay = null;
       _approvalAgent = null;
@@ -616,6 +621,7 @@ class ChatController extends StreamingControllerBase {
       _lastToolCalls = const [];
       _lastToolResults = const [];
       _turnMessages = const [];
+      _textBeforeApproval = '';
       _callOutcomes.clear();
       _turnEntry = _entries.lastOrNull;
     }
@@ -884,6 +890,7 @@ class ChatController extends StreamingControllerBase {
         requests: approvals,
       );
       _pendingApprovalRequests = approvals;
+      _textBeforeApproval += _streamBuffer.toString();
       _streamBuffer.clear();
       _streamingReasoning = '';
       _status = ChatStatus.awaitingApproval;
@@ -891,9 +898,11 @@ class ChatController extends StreamingControllerBase {
       return;
     }
 
+    final before = _textBeforeApproval;
+    _textBeforeApproval = '';
     final assistantMessage = ModelMessage(
       role: ModelMessageRole.assistant,
-      content: _streamBuffer.toString(),
+      content: '$before$_streamBuffer',
     );
     final committed = ChatMessage(
       id: streamingId ?? _generateId(),
@@ -912,7 +921,7 @@ class ChatController extends StreamingControllerBase {
       ];
       _newText[committed] = _rest(
         assistantMessage.text,
-        steps.map((step) => step.text).join(),
+        [before, for (final step in steps) step.text].join(),
       );
     }
     _turnMessages = const [];
@@ -1035,6 +1044,7 @@ class ChatController extends StreamingControllerBase {
       used.add(entry);
       restored.add(ChatMessage(id: entry.id, message: message));
     }
+    _textBeforeApproval = '';
     _entries
       ..clear()
       ..addAll(restored);

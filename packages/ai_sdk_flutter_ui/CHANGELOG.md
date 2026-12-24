@@ -31,6 +31,10 @@
 - **Fixed: a long saved chat opened at its oldest message, and nothing followed the conversation
   after that.** It opens at the newest one now, and a message that the user sends always comes into
   view. A `scrollController` with an `initialScrollOffset` opens where that says.
+- **Fixed: `ChatMessageList` pulled a reader back to the end while an answer arrived.** Within 120
+  pixels of the end it went on following, also during the user's own drag. Now any scroll up stops
+  it, by finger, wheel, trackpad or keyboard, and nothing moves the list while a finger is on it. It
+  follows again when the user is back at the end or sends a message.
 - **Changed: a tool call that the user denied no longer looks like an error.** The card has a
   neutral color and `AiSdkUiStrings.denied`, and shows a reason only when somebody gave one. A
   `toolCallBuilder` gets a `ToolResultOutputExecutionDenied`.

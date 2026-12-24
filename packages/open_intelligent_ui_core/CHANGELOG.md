@@ -25,6 +25,9 @@
 - **Fixed: a short amount beside a long text broke inside the number.** On a phone, "€640" in a
   `Row` stood as "€6" over "40". A row now gives no child less room than its longest word. Only when
   the words themselves don't fit do the longest ones break.
+- Fixed: badges and buttons in a narrow `Row` could take the whole width, and the text beside them
+  got a few pixels or none, mostly on a phone with large text. When they fill more than half of the
+  row and the text has no room for its longest word, what does not fit now starts a new line.
 - **Fixed: `Select`, `SegmentedControl` and `RadioGroup` dropped choices with a number as their
   value.** A tap stores a number, so a program can calculate with it.
 - **Fixed: a `List` dropped every component but text and `ListItem`**, such as a `Checkbox`.
@@ -56,7 +59,7 @@
 - A `ListItem` marker that is exactly the name of an icon draws the icon.
 - A word as the unit of a `Slider` gets a space: "2 people". The value moves below the label when
   large text needs the room.
-- A table with columns out of sight shows a thin bar.
+- A table with columns out of sight shows a thin bar at its lower edge.
 - The shade behind an open date picker is lighter with `material_ui` 1.12.0 or later.
 - New dependencies: `material_ui` and `cupertino_ui`.
 

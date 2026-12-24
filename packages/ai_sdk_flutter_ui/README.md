@@ -252,7 +252,7 @@ public state. Use them piecemeal, or drop in `AiChatScaffold` for a full chat sc
 | Widget | Purpose |
 | --- | --- |
 | `AiChatScaffold` | Drop-in chat body: `ChatMessageList` + `ChatComposer` wired to a `ChatController` + `ToolLoopAgent`. |
-| `ChatMessageList` | Renders a controller's history + an optimistic streaming bubble; auto-scrolls; optional `messageBuilder`. |
+| `ChatMessageList` | Renders a controller's history + an optimistic streaming bubble; follows the answer until the user scrolls up; optional `messageBuilder`. |
 | `ChatMessageBubble` | A single message styled by role (user/assistant/tool), with selectable text. |
 | `ChatComposer` | Text field + send button; disabled while loading; optional `onStop` and `onAttach` callbacks. |
 | `StreamingTextView` | Text that grows as it streams, with a subtle blinking cursor. |

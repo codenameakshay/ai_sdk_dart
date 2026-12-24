@@ -133,6 +133,23 @@ void main() {
       expect(parts.whereType<StreamPartTextDelta>().single.delta, '3');
     });
 
+    test('does not start for a run that is cancelled already', () async {
+      final watch = Stopwatch()..start();
+      await expectLater(
+        MockLanguageModelV4(
+          response: [mockText('a')],
+          delay: const Duration(minutes: 1),
+        ).doGenerate(
+          LanguageModelV4CallOptions(
+            prompt: const LanguageModelV4Prompt(messages: []),
+            abortSignal: CancellationToken()..cancel(),
+          ),
+        ),
+        throwsA(isA<AiOperationCancelledError>()),
+      );
+      expect(watch.elapsed, lessThan(const Duration(seconds: 10)));
+    });
+
     test('leaves no timer when nobody listens any more', () async {
       final timers = <Timer>[];
       await runZoned(

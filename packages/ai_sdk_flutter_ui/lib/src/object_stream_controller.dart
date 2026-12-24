@@ -236,15 +236,13 @@ class ObjectStreamController<T> extends StreamingControllerBase {
             isConverted = false;
           }
         },
-        handleDone: (sink) async {
+        handleDone: (sink) {
+          if (isConverted) return sink.close();
           // A part cannot be changed, so a conversion that sorts a list in
           // place fails for each one. It works for the output of the run.
-          try {
-            if (!isConverted) sink.add(await result.output);
-          } catch (error, stackTrace) {
-            sink.addError(error, stackTrace);
-          }
-          sink.close();
+          result.output
+              .then(sink.add, onError: sink.addError)
+              .whenComplete(sink.close);
         },
       ),
     );

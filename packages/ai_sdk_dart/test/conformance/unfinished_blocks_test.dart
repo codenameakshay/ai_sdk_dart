@@ -173,6 +173,30 @@ void main() {
     ]);
   });
 
+  test('a call without a start still gives its input', () async {
+    final result = await run(
+      const [
+        StreamPartToolInputDelta(id: 'c', delta: '{"a":1}'),
+        StreamPartToolCall(
+          toolCall: LanguageModelV4ToolCallPart(
+            toolCallId: 'c',
+            toolName: 'echo',
+            input: {'a': 1},
+          ),
+        ),
+      ],
+      tools: {'echo': dynamicTool(execute: (input, options) async => input)},
+    );
+    final events = await result.stream.toList();
+    expect(
+      events.whereType<StreamTextToolInputDeltaEvent>().single.toolName,
+      '',
+    );
+    final end = events.whereType<StreamTextToolInputEndEvent>().single;
+    expect(end.toolName, 'echo');
+    expect(end.input, {'a': 1});
+  });
+
   test('an input that was cut off has no end', () async {
     final result = await run(const [
       StreamPartToolInputStart(id: 'c', toolName: 'echo'),

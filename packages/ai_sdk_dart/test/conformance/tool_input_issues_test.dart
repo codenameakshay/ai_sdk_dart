@@ -119,4 +119,71 @@ void main() {
     );
     expect(text, 'Schema validation failed (1 issues).');
   });
+
+  test('the model does not read the cause of a failed tool', () async {
+    for (final cause in <Object>[
+      const AiRetryError(
+        message: 'Retry attempts exhausted.',
+        attempts: 3,
+        lastError: AiApiCallError('private', statusCode: 503),
+      ),
+      const AiApiCallError('Retry attempts exhausted.', statusCode: 503),
+      const AiNoObjectGeneratedError(
+        message: 'Retry attempts exhausted.',
+        text: 'private',
+        response: null,
+        usage: null,
+        cause: FormatException('private'),
+      ),
+    ]) {
+      final (text, error) = await read(
+        tool(
+          inputSchema: jsonSchema(const {'type': 'object'}),
+          execute: (input, options) async => throw cause,
+        ),
+      );
+      expect(text, '${cause.runtimeType}: Retry attempts exhausted.');
+      expect(error, same(cause));
+    }
+  });
+
+  test('the text of the exception names the first issues for a log', () {
+    String text(List<SchemaValidationIssue> issues) =>
+        SchemaValidationException(issues).toString();
+
+    expect(text(const []), 'Schema validation failed (0 issues).');
+    expect(
+      text(const [
+        SchemaValidationIssue(path: '/city', message: 'Expected a string.'),
+        SchemaValidationIssue(path: '', message: 'Missing\n"days".'),
+      ]),
+      'Schema validation failed (2 issues): /city: Expected a string.; '
+      '(root): Missing "days".',
+    );
+    final long = text([
+      for (var i = 0; i < 30; i++)
+        SchemaValidationIssue(path: '/$i' * 400, message: 'x' * 5000),
+    ]);
+    expect(long.length, lessThan(800));
+    expect(long, contains('; /4/4'));
+    expect(long, isNot(contains('/5')));
+    expect(long, endsWith('; and 25 more'));
+  });
+
+  test('an object that does not fit the schema says why in a log', () async {
+    final object = await generateText<Map<String, dynamic>>(
+      model: MockLanguageModelV4(response: [mockText('{"city": "Rome"}')]),
+      prompt: 'p',
+      output: Output.object(
+        schema: schema(const [
+          SchemaValidationIssue(path: '/days', message: 'Missing.'),
+        ]),
+      ),
+    ).then<Object>((result) => result.output, onError: (Object e) => e);
+    expect(
+      '$object',
+      'AiNoObjectGeneratedError: Failed to generate a valid structured '
+          'output. (cause: Schema validation failed (1 issues): /days: Missing.)',
+    );
+  });
 }

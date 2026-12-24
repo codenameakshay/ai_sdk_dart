@@ -8,6 +8,7 @@ import 'package:ai_sdk_remote/ai_sdk_remote.dart';
 import 'package:flutter/foundation.dart' show debugPrint;
 
 import 'chat_controller.dart';
+import 'error_text.dart' show shortErrorText;
 import 'tool_history.dart';
 
 /// Where a chat that you can store gets its answers.
@@ -1507,7 +1508,7 @@ class LocalConversationBackend
       try {
         output = _freezeJsonValue(error);
       } on UnsupportedError {
-        output = error.toString();
+        output = shortErrorText(error);
       }
       _addToolResult(
         ToolResultPart(

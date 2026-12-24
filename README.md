@@ -264,7 +264,7 @@ dart run
 
 In PowerShell, use `$env:` as above. Make up the secret once and keep it: with another one, the server refuses the chats that it signed before. **To try it without a key,** delete the lines `final claude = …` and `final model = …`, paste the whole `final model = MockLanguageModelV4(…);` of the Flutter chat above there, and import `package:ai_sdk_dart/test.dart`.
 
-**The app:** in the [Flutter chat](#build-a-flutter-chat) above, run `flutter pub add ai_sdk_remote`. In `lib/main.dart`, delete `agent`, `model`, `bookTable` and the two `ai_sdk_dart` imports. Then put this in place of `chat`, with the import at the top. If the app shows [answers as widgets](#answers-as-widgets), their `instructions` go to the server:
+**The app:** in the [Flutter chat](#build-a-flutter-chat) above, run `flutter pub add ai_sdk_remote`. In `lib/main.dart`, delete `agent`, `model`, `bookTable` and the two `ai_sdk_dart` imports. Then put this in place of `chat`, with the import at the top:
 
 ```dart
 import 'package:ai_sdk_remote/ai_sdk_remote.dart';
@@ -281,6 +281,7 @@ final chat = ConversationController(
 );
 ```
 
+- **If the app shows [answers as widgets](#answers-as-widgets)**, their `instructions` go to the server.
 - **On macOS**, the app needs the `com.apple.security.network.client` entitlement. In the Android emulator, use `10.0.2.2`.
 - **Before you deploy**, replace the `demo` token with your own sign-in and the secret with random characters. Let in your site only: `if (origin == 'https://app.example.com')`. Pass `claimApproval`, or a question that waits while the server restarts can't be answered any more. The [server guide](https://github.com/codenameakshay/ai_sdk_dart/blob/main/packages/ai_sdk_server/README.md) covers this, limits, restarts and errors.
 

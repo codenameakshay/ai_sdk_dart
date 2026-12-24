@@ -95,12 +95,20 @@ class ChatMessage {
   final List<LanguageModelV4ToolCallPart> toolCalls;
 
   /// The results of [toolCalls], also in memory only. A call that was cut off
-  /// has none.
+  /// has none, or an error when a later call with the same id has a result.
   final List<LanguageModelV4ToolResultPart> toolResults;
 
   /// This message with the calls in [turn], which got no answer.
   ChatMessage _withUnfinished(List<ModelMessage> turn) {
     final parts = [for (final message in turn) ...?message.parts];
+    final calls = [...parts.whereType<LanguageModelV4ToolCallPart>()];
+    final results = resultsInCallOrder(calls, [
+      ...parts.whereType<LanguageModelV4ToolResultPart>(),
+    ]);
+    // Then the result of the later call would look like the one of this call.
+    bool isUsedAgain(LanguageModelV4ToolResultPart result, int index) => results
+        .skip(index + 1)
+        .any((r) => r.toolCallId == result.toolCallId && !isCutOff(r));
     return ChatMessage(
       id: id,
       message: message,
@@ -108,14 +116,11 @@ class ChatMessage {
       provider: provider,
       modelId: modelId,
       finishReason: finishReason,
-      toolCalls: [
-        ...toolCalls,
-        ...parts.whereType<LanguageModelV4ToolCallPart>(),
-      ],
+      toolCalls: [...toolCalls, ...calls],
       toolResults: [
         ...toolResults,
-        for (final result in parts.whereType<LanguageModelV4ToolResultPart>())
-          if (!isCutOff(result)) result,
+        for (final (i, result) in results.indexed)
+          if (!isCutOff(result) || isUsedAgain(result, i)) result,
       ],
     );
   }
@@ -397,7 +402,7 @@ class ChatController extends StreamingControllerBase {
     if (kept == null) return;
     final parts = kept.expand((m) => m.parts!);
     _lastToolCalls = [...parts.whereType<LanguageModelV4ToolCallPart>()];
-    _lastToolResults = _inCallOrder([
+    _lastToolResults = resultsInCallOrder(_lastToolCalls, [
       ...parts.whereType<LanguageModelV4ToolResultPart>(),
     ]);
   }
@@ -918,7 +923,10 @@ class ChatController extends StreamingControllerBase {
         ? [..._lastToolCalls, ...toolCalls]
         : toolCalls;
     _lastToolResults = mergeMetadata
-        ? _inCallOrder([..._lastToolResults, ...toolResults])
+        ? resultsInCallOrder(_lastToolCalls, [
+            ..._lastToolResults,
+            ...toolResults,
+          ])
         : toolResults;
     if (reasoningText.isNotEmpty || !mergeMetadata) {
       _reasoningText = reasoningText;
@@ -1024,22 +1032,6 @@ class ChatController extends StreamingControllerBase {
       merged[keyOf(item)] = item;
     }
     return merged.values.toList(growable: false);
-  }
-
-  /// Sorts [results] like [_lastToolCalls]. An approved call runs after the
-  /// other calls of its step, so its result arrives late. Some providers use a
-  /// call's id again, and then the second call has the second result.
-  List<LanguageModelV4ToolResultPart> _inCallOrder(
-    List<LanguageModelV4ToolResultPart> results,
-  ) {
-    final left = [...results];
-    return [
-      for (final call in _lastToolCalls)
-        if (left.indexWhere((r) => r.toolCallId == call.toolCallId) case final i
-            when i >= 0)
-          left.removeAt(i),
-      ...left,
-    ];
   }
 
   void _handleError(Object err, int requestId) {

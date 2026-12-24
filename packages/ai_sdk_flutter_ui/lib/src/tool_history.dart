@@ -41,6 +41,27 @@ Iterable<LanguageModelV4ToolCallPart> localCalls(ModelMessage message) =>
           .where((call) => !call.providerExecuted)
     : const [];
 
+/// Sorts [results] like [calls]. An approved call runs after the other calls of
+/// its step, so its result arrives late. Some providers use a call's id again,
+/// and then the second call has the second result. Two calls of one step can
+/// share an id too, so a result with the name of the call comes first.
+List<LanguageModelV4ToolResultPart> resultsInCallOrder(
+  List<LanguageModelV4ToolCallPart> calls,
+  List<LanguageModelV4ToolResultPart> results,
+) {
+  final left = [...results];
+  LanguageModelV4ToolResultPart? take(LanguageModelV4ToolCallPart call) {
+    final own = left.where((r) => r.toolCallId == call.toolCallId);
+    final result =
+        own.where((r) => r.toolName == call.toolName).firstOrNull ??
+        own.firstOrNull;
+    left.remove(result);
+    return result;
+  }
+
+  return [for (final call in calls) ?take(call), ...left];
+}
+
 /// Gives each call in [messages] exactly one result, because providers refuse a
 /// history with an open call or with two results for one call.
 ///

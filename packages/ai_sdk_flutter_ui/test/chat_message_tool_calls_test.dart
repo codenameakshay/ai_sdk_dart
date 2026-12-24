@@ -175,6 +175,55 @@ void main() {
     );
   });
 
+  test('calls of one step with the same id keep their own results after an '
+      'approval', () async {
+    await send(
+      agentWith([
+        [call('book', 'a'), call('weather', 'a')],
+        [mockText('Done.')],
+      ]),
+      'Book',
+    );
+    await until(ChatStatus.awaitingApproval);
+    chat.addToolApprovalResponse(
+      approvalId: chat.pendingApprovalRequests.single.approvalId,
+      approved: true,
+    );
+    await until(ChatStatus.ready);
+    final answer = chat.chatMessages.last;
+    expect([for (final c in answer.toolCalls) c.toolName], ['book', 'weather']);
+    expect(
+      [for (final result in answer.toolResults) result.toolName],
+      ['book', 'weather'],
+    );
+  });
+
+  test('a call that was cut off does not get the result of a later call with '
+      'the same id', () async {
+    final agent = agentWith([
+      [call('slow', 'a')],
+      [call('weather', 'a')],
+      [call('unknown', 'b')],
+    ]);
+    unawaited(chat.sendMessage(agent: agent, text: 'Go'));
+    await pumpUntil(() => chat.status == ChatStatus.streaming);
+    await pumpUntil(() => false, tries: 5);
+    await chat.stop();
+    slow.complete('late');
+    await chat.reload();
+    await until(ChatStatus.error);
+    final entry = chat.chatMessages.single;
+    expect(
+      [for (final call in entry.toolCalls) call.toolName],
+      ['slow', 'weather'],
+    );
+    expect(
+      [for (final result in entry.toolResults) result.toolName],
+      ['slow', 'weather'],
+    );
+    expect(entry.toolResults.first.isError, isTrue);
+  });
+
   test('an answer keeps its calls when the turn after it gets no '
       'answer', () async {
     final agent = agentWith([

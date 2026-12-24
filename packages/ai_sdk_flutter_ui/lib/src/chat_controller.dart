@@ -184,7 +184,7 @@ class ChatController extends StreamingControllerBase {
   List<ChatMessage> get chatMessages => List.unmodifiable([
     for (final entry in _entries)
       switch (_unfinishedTurns[entry]) {
-        final turn? => entry._withUnfinished(turn),
+        final turn? => _shownEntries[turn] ??= entry._withUnfinished(turn),
         null => entry,
       },
   ]);
@@ -292,6 +292,10 @@ class ChatController extends StreamingControllerBase {
   // to the model but not into [messages]. Without them, the model would not
   // know that a tool has run, and could ask for it again.
   final _unfinishedTurns = Map<ChatMessage, List<ModelMessage>>.identity();
+
+  // The entries in [chatMessages] with such a turn, so that an entry stays the
+  // same object until it changes.
+  final _shownEntries = Expando<ChatMessage>();
 
   // The text that an interrupted entry adds to the text in [_unfinishedTurns].
   final _newText = Map<ChatMessage, String>.identity();
@@ -457,7 +461,7 @@ class ChatController extends StreamingControllerBase {
     );
     _entries[index] = updated;
     if (_unfinishedTurns.remove(entry) case final kept?) {
-      _unfinishedTurns[updated] = kept;
+      _unfinishedTurns[updated] = [...kept];
     }
     if (identical(_turnEntry, entry)) _turnEntry = updated;
     // The kept steps still say the start of the old text. Leave it out of the
@@ -818,14 +822,13 @@ class ChatController extends StreamingControllerBase {
         // that the user approved or denied are only in the messages, which
         // hold what this run added and never the history.
         responseMessages = (await streamResult.response).messages;
-        toolResults = _mergeById(
-          [
-            for (final message in responseMessages)
-              ...message.content.whereType<LanguageModelV4ToolResultPart>(),
-          ],
-          toolResults,
-          (r) => r.toolCallId,
-        );
+        toolResults = [
+          for (final message in responseMessages.takeWhile(
+            (message) => message.role == LanguageModelV4Role.tool,
+          ))
+            ...message.content.whereType<LanguageModelV4ToolResultPart>(),
+          ...toolResults,
+        ];
       }
       reasoningText = await streamResult.reasoningText;
     } catch (_) {
@@ -851,12 +854,10 @@ class ChatController extends StreamingControllerBase {
         ? _mergeById(_lastSources, sources, (s) => '${s.id}|${s.url}')
         : sources;
     _lastToolCalls = mergeMetadata
-        ? _mergeById(_lastToolCalls, toolCalls, (c) => c.toolCallId)
+        ? [..._lastToolCalls, ...toolCalls]
         : toolCalls;
     _lastToolResults = mergeMetadata
-        ? _inCallOrder(
-            _mergeById(_lastToolResults, toolResults, (r) => r.toolCallId),
-          )
+        ? _inCallOrder([..._lastToolResults, ...toolResults])
         : toolResults;
     if (reasoningText.isNotEmpty || !mergeMetadata) {
       _reasoningText = reasoningText;
@@ -963,14 +964,18 @@ class ChatController extends StreamingControllerBase {
   }
 
   /// Sorts [results] like [_lastToolCalls]. An approved call runs after the
-  /// other calls of its step, so its result arrives late.
+  /// other calls of its step, so its result arrives late. Some providers use a
+  /// call's id again, and then the second call has the second result.
   List<LanguageModelV4ToolResultPart> _inCallOrder(
     List<LanguageModelV4ToolResultPart> results,
   ) {
-    final byId = {for (final result in results) result.toolCallId: result};
+    final left = [...results];
     return [
-      for (final call in _lastToolCalls) ?byId.remove(call.toolCallId),
-      ...byId.values,
+      for (final call in _lastToolCalls)
+        if (left.indexWhere((r) => r.toolCallId == call.toolCallId) case final i
+            when i >= 0)
+          left.removeAt(i),
+      ...left,
     ];
   }
 

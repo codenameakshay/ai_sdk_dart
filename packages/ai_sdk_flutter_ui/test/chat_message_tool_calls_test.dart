@@ -148,6 +148,34 @@ void main() {
     expect(_shown(chat), ['Book', 'Never mind', 'Fine.']);
   });
 
+  test('calls with the same id keep their own results after an '
+      'approval', () async {
+    await send(
+      agentWith([
+        [call('weather', 'a')],
+        [call('book', 'a')],
+        [call('fail', 'a')],
+        [mockText('Done.')],
+      ]),
+      'Book if sunny',
+    );
+    await until(ChatStatus.awaitingApproval);
+    chat.addToolApprovalResponse(
+      approvalId: chat.pendingApprovalRequests.single.approvalId,
+      approved: true,
+    );
+    await until(ChatStatus.ready);
+    final answer = chat.chatMessages.last;
+    expect(
+      [for (final call in answer.toolCalls) call.toolName],
+      ['weather', 'book', 'fail'],
+    );
+    expect(
+      [for (final result in answer.toolResults) result.toolName],
+      ['weather', 'book', 'fail'],
+    );
+  });
+
   test('a new answer replaces the calls of the old one', () async {
     final agent = agentWith([
       [call('weather', 'a')],
@@ -172,6 +200,14 @@ void main() {
     await chat.stop();
     slow.complete('late');
     expect(_shown(chat), ['Take your time [a=]']);
+    final entry = chat.chatMessages.single;
+    expect(chat.chatMessages.single, same(entry));
+    chat.updateMessage(
+      entry.id,
+      const ModelMessage(role: ModelMessageRole.user, content: 'Edited'),
+    );
+    expect(_shown(chat), ['Edited [a=]']);
+    chat.updateMessage(entry.id, entry.message);
     await send(agent, 'Thanks');
     expect(_shown(chat), ['Take your time [a=]', 'Thanks', 'Welcome.']);
     chat.clear();

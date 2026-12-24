@@ -68,7 +68,8 @@ class ChatMessage {
   final ModelMessage message;
 
   /// [ConversationMessageStatus.interrupted] when [ChatController.stop] cut
-  /// the turn short and kept its partial text. Otherwise
+  /// the turn short and kept its partial text, or when a new message came while
+  /// the turn waited for an approval. Otherwise
   /// [ConversationMessageStatus.complete] for a [ChatController] transcript.
   final ConversationMessageStatus status;
 
@@ -198,8 +199,9 @@ class ChatController extends StreamingControllerBase {
   /// not in it: see [streamingContent].
   ///
   /// An answer is one message with its text. Its tool calls are in
-  /// [lastToolCalls]. Text that the model wrote before it asked for an approval
-  /// is part of the message, which comes when the turn ends.
+  /// [ChatMessage.toolCalls] of [chatMessages]. Text that the model wrote before
+  /// it asked for an approval is part of the message, which comes when the turn
+  /// ends.
   List<ModelMessage> get messages =>
       List.unmodifiable(_entries.map((entry) => entry.message));
 

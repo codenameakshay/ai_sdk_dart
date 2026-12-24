@@ -5,6 +5,8 @@ import 'package:ai_sdk_conversation/ai_sdk_conversation.dart';
 import 'package:ai_sdk_dart/ai_sdk_dart.dart';
 import 'package:ai_sdk_remote/ai_sdk_remote.dart';
 import 'package:ai_sdk_server/ai_sdk_server.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
 import 'package:test/test.dart';
 
 import 'support.dart';
@@ -295,6 +297,50 @@ void main() {
       expect(_result(again).output, contains('already used'));
       expect(again.messages.last.status, ConversationMessageStatus.complete);
     });
+
+    for (final (name, reads) in [
+      ('after the tool ran', true),
+      ('before the server began to answer', false),
+    ]) {
+      test('when the response got lost $name', () async {
+        final bench = _Bench();
+        final asked = await bench.ask();
+        final answered = asked.answer(approved: true);
+        var requests = 0;
+        final client = RemoteConversationTransport(
+          endpoint: Uri.parse('https://chat.test'),
+          client: MockClient.streaming((request, body) async {
+            final response = await bench.handler.handle(
+              ChatRequest(
+                method: request.method,
+                headers: request.headers,
+                body: body,
+              ),
+            );
+            if (requests++ == 0) {
+              if (reads) await response.body.drain<void>();
+              throw http.ClientException('The connection broke');
+            }
+            return http.StreamedResponse(
+              response.body,
+              response.statusCode,
+              headers: response.headers,
+            );
+          }),
+        );
+        addTearDown(client.dispose);
+        await expectLater(
+          client.send(answered).last,
+          throwsA(isA<http.ClientException>()),
+        );
+        expect(bench.deleted, hasLength(reads ? 1 : 0));
+
+        // The app sends the same answer again.
+        final done = await client.send(answered).last;
+        expect(bench.deleted, hasLength(1));
+        expect(done.messages.last.status, ConversationMessageStatus.complete);
+      });
+    }
 
     test('when two requests arrive together', () async {
       final bench = _Bench();

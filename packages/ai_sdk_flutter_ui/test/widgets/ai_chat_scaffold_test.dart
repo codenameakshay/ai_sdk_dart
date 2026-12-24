@@ -257,6 +257,9 @@ void main() {
         find.byKey(const ValueKey('tool-approval-approve')),
         findsOneWidget,
       );
+      // The question shows the call, so the transcript does not.
+      expect(find.byType(ToolCallCard), findsNothing);
+      expect(find.byType(AssistantMessageView), findsNothing);
 
       await tester.tap(find.byKey(const ValueKey('tool-approval-approve')));
       await pumpTesterUntil(
@@ -264,6 +267,28 @@ void main() {
         () => find.text('final answer').evaluate().isNotEmpty,
       );
       expect(find.text('final answer'), findsOneWidget);
+      expect(find.byType(ToolCallCard), findsOneWidget);
+    });
+
+    testWidgets('a message list without the scaffold keeps a waiting call', (
+      tester,
+    ) async {
+      final conversation = ConversationController(
+        LocalConversationBackend(
+          agent: approvalAgent(repeatCallAfterApproval: false),
+          initial: Conversation(id: 'approval', messages: const []),
+        ),
+      );
+      final controller = ConversationChatController(conversation);
+      addTearDown(controller.dispose);
+      await tester.pumpWidget(_wrap(ChatMessageList(controller: controller)));
+      await tester.runAsync(() => conversation.send('approve local'));
+      await pumpTesterUntil(
+        tester,
+        () => controller.status == ChatStatus.awaitingApproval,
+      );
+      await tester.pump();
+      expect(find.byType(ToolCallCard), findsOneWidget);
     });
 
     testWidgets('conversation constructor streams a remote backend', (

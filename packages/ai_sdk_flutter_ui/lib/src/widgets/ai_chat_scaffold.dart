@@ -12,6 +12,7 @@ import 'chat_composer.dart';
 import 'chat_error_view.dart';
 import 'chat_message_list.dart';
 import 'material_host.dart';
+import 'scaffold_transcript.dart';
 import 'scroll_to_bottom_button.dart';
 import 'tool_approval_card.dart';
 import 'ui_strings.dart';
@@ -195,13 +196,15 @@ class _AiChatScaffoldState extends State<AiChatScaffold> {
         Expanded(
           child: Stack(
             children: [
-              ChatMessageList(
-                controller: _controller,
-                messageBuilder: widget.messageBuilder,
-                chatMessageBuilder: widget.chatMessageBuilder,
-                padding: widget.listPadding,
-                scrollController: _scrollController,
-                emptyState: widget.emptyState,
+              ScaffoldTranscript(
+                child: ChatMessageList(
+                  controller: _controller,
+                  messageBuilder: widget.messageBuilder,
+                  chatMessageBuilder: widget.chatMessageBuilder,
+                  padding: widget.listPadding,
+                  scrollController: _scrollController,
+                  emptyState: widget.emptyState,
+                ),
               ),
               PositionedDirectional(
                 end: 12,

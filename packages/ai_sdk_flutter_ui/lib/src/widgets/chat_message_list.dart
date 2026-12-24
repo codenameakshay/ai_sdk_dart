@@ -7,6 +7,7 @@ import '../theme/ai_motion.dart';
 import 'assistant_message_view.dart';
 import 'chat_message_bubble.dart';
 import 'material_host.dart';
+import 'scaffold_transcript.dart';
 import 'scroll_bottom_policy.dart';
 import 'streaming_text_view.dart';
 import 'typing_indicator.dart';
@@ -203,7 +204,7 @@ class _ChatMessageListState extends State<ChatMessageList> {
         final lastMessage = messages.isEmpty ? null : messages.last;
         final hasRenderedAssistant =
             lastMessage?.role == ModelMessageRole.assistant &&
-            _hasContent(lastMessage!);
+            _hasContent(_shown(context, messages, messages.length - 1));
 
         // A custom builder keeps the simple contract (a pending row only when
         // there is streaming text). The default composition also surfaces a
@@ -318,10 +319,10 @@ class _ChatMessageListState extends State<ChatMessageList> {
     List<ModelMessage> messages,
     int index,
   ) {
-    final message = messages[index];
     final builder = widget.messageBuilder;
     final strings = AiSdkUiStringsScope.of(context);
-    if (builder != null) return builder(context, message, false);
+    if (builder != null) return builder(context, messages[index], false);
+    final message = _shown(context, messages, index);
 
     if (message.role == ModelMessageRole.user) {
       return ChatMessageBubble(message: message);
@@ -347,6 +348,35 @@ class _ChatMessageListState extends State<ChatMessageList> {
       );
     }
     return assistantTurn;
+  }
+
+  /// `messages[index]` without what another part of the screen shows.
+  ModelMessage _shown(
+    BuildContext context,
+    List<ModelMessage> messages,
+    int index,
+  ) {
+    final message = messages[index];
+    // A provider can use a call's id again, so only the last message is meant.
+    if (index != messages.length - 1 || !ScaffoldTranscript.isAround(context)) {
+      return message;
+    }
+    final waiting = {
+      for (final request in widget.controller.pendingApprovalRequests)
+        request.toolCall.toolCallId,
+    };
+    bool waits(LanguageModelV4ContentPart part) =>
+        part is LanguageModelV4ToolCallPart &&
+        waiting.contains(part.toolCallId);
+    final parts = message.parts;
+    if (parts == null || !parts.any(waits)) return message;
+    return ModelMessage.parts(
+      role: message.role,
+      parts: [
+        for (final part in parts)
+          if (!waits(part)) part,
+      ],
+    );
   }
 
   /// Whether [AssistantMessageView] draws anything for [message].

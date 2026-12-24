@@ -468,6 +468,7 @@ class ToolLoopAgent {
         timeout: timeout?.total,
         elapsed: scope.elapsed,
       );
+      scope.handOverDeadline();
       final responseMessagesPrefix = results.isEmpty
           ? const <LanguageModelV4Message>[]
           : [

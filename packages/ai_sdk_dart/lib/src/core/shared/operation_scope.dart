@@ -133,6 +133,9 @@ class OperationScope {
     signal.cancel();
   }
 
+  /// Leaves the deadline to another scope. The caller can still cancel.
+  void handOverDeadline() => _timer?.cancel();
+
   void close() {
     if (_closed) return;
     _closed = true;

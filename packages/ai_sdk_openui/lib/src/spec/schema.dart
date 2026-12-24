@@ -553,6 +553,15 @@ Schema? slotUnion(Schema schema, Set<String> known) => switch (schema) {
   _ => null,
 };
 
+/// For `extend`: whether [schema] is, or holds, a value of any kind, so that
+/// every component fits already.
+bool takesAnyComponent(Schema schema) => switch (schema) {
+  _Any() => true,
+  _List(:final item) || _Default(inner: final item) => takesAnyComponent(item),
+  _Union(:final options) => options.any(takesAnyComponent),
+  _ => false,
+};
+
 /// For `extend`: [schema] with [removed] refs dropped and [added] refs appended to the union [slot].
 Schema rebindComponents(
   Schema schema, {

@@ -7,6 +7,7 @@ import 'package:ai_sdk_conversation/ai_sdk_conversation.dart'
 import 'package:ai_sdk_dart/ai_sdk_dart.dart';
 
 import 'streaming_controller_base.dart';
+import 'tool_denial.dart';
 import 'tool_history.dart';
 
 export 'package:ai_sdk_conversation/ai_sdk_conversation.dart'
@@ -94,11 +95,17 @@ class ChatMessage {
   final List<LanguageModelV4ToolCallPart> toolCalls;
 
   /// The results of [toolCalls], also in memory only. A call that was cut off
-  /// has none, or an error when a later call with the same id has a result.
+  /// has none, or an error when a later call with the same id has a result. One
+  /// that the user denied has a [ToolResultOutputExecutionDenied], whose reason
+  /// is empty when nobody gave one.
   final List<LanguageModelV4ToolResultPart> toolResults;
 
-  /// This message with the calls in [turn], which got no answer.
-  ChatMessage _withUnfinished(List<ModelMessage> turn) {
+  /// This message with the calls in [turn], which got no answer, and with their
+  /// results as [shown] gives them.
+  ChatMessage _withUnfinished(
+    List<ModelMessage> turn,
+    LanguageModelV4ToolResultPart Function(LanguageModelV4ToolResultPart) shown,
+  ) {
     final parts = [for (final message in turn) ...?message.parts];
     final calls = [...parts.whereType<LanguageModelV4ToolCallPart>()];
     final results = resultsInCallOrder(calls, [
@@ -119,7 +126,7 @@ class ChatMessage {
       toolResults: [
         ...toolResults,
         for (final (i, result) in results.indexed)
-          if (!isCutOff(result) || isUsedAgain(result, i)) result,
+          if (!isCutOff(result) || isUsedAgain(result, i)) shown(result),
       ],
     );
   }
@@ -225,7 +232,10 @@ class ChatController extends StreamingControllerBase {
   List<ChatMessage> get chatMessages => List.unmodifiable([
     for (final entry in _entries)
       switch (_unfinishedTurns[entry]) {
-        final turn? => _shownEntries[turn] ??= entry._withUnfinished(turn),
+        final turn? => _shownEntries[turn] ??= entry._withUnfinished(
+          turn,
+          _shownResult,
+        ),
         null => entry,
       },
   ]);
@@ -342,6 +352,26 @@ class ChatController extends StreamingControllerBase {
   // The entries in [chatMessages] with such a turn, so that an entry stays the
   // same object until it changes.
   final _shownEntries = Expando<ChatMessage>();
+
+  // The reasons of the calls that the user denied, by call id and the text that
+  // the model reads as the result: the core's own, or [deniedCallText].
+  final _denials = <(String, String), String?>{};
+
+  /// [result] for [ChatMessage.toolResults], where a denial is no error text.
+  LanguageModelV4ToolResultPart _shownResult(
+    LanguageModelV4ToolResultPart result,
+  ) {
+    final key = switch (result.output) {
+      ToolResultOutputText(:final text) when result.isError => (
+        result.toolCallId,
+        text,
+      ),
+      _ => null,
+    };
+    return _denials.containsKey(key)
+        ? asDenied(result, reason: _denials[key])
+        : result;
+  }
 
   // The text that an interrupted entry adds to the text in [_unfinishedTurns].
   final _newText = Map<ChatMessage, String>.identity();
@@ -624,6 +654,9 @@ class ChatController extends StreamingControllerBase {
       policyRevision: request?.policyRevision,
     );
     if (request != null && !approved) {
+      final callId = request.toolCall.toolCallId;
+      _denials[(callId, reason ?? 'Tool execution denied.')] = reason;
+      _denials[(callId, deniedCallText(reason))] = reason;
       _callOutcomes[request.toolCall.toolCallId] = failedCallResult(
         request.toolCall,
         deniedCallText(reason),
@@ -975,7 +1008,9 @@ class ChatController extends StreamingControllerBase {
       finishReason: finishReason,
       // [openEntry] has them already. These getters return copies.
       toolCalls: openEntry == null ? lastToolCalls : const [],
-      toolResults: openEntry == null ? lastToolResults : const [],
+      toolResults: openEntry == null
+          ? List.unmodifiable(_lastToolResults.map(_shownResult))
+          : const [],
     );
     _entries.add(committed);
     // The run stopped at a tool without `execute`. The next request needs the
@@ -1108,6 +1143,7 @@ class ChatController extends StreamingControllerBase {
     _turnEntry = null;
     _unfinishedTurns.clear();
     _newText.clear();
+    _denials.clear();
     _reasoningText = '';
     _lastUsage = null;
     _lastSources = const [];

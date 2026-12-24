@@ -34,6 +34,12 @@ class HoldingTextModel extends LanguageModelV4 {
   final String text;
   final _controller = StreamController<LanguageModelV4StreamPart>();
 
+  /// Streams [more] after [text].
+  void add(String more) => _controller
+    ..add(const StreamPartTextStart(id: 'text-2'))
+    ..add(StreamPartTextDelta(id: 'text-2', delta: more))
+    ..add(const StreamPartTextEnd(id: 'text-2'));
+
   /// Emits the finish part and closes the stream.
   void finish() {
     if (_controller.isClosed) return;

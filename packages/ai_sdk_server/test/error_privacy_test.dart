@@ -86,6 +86,36 @@ void main() {
     expect(answer.last.metadata['error'], 'An error occurred.');
   });
 
+  test('the cause of a failed tool is for the log only', () async {
+    final errors = <Object>[];
+    final model = ScriptedModel([
+      [...callParts('c1', 'book', {}), finishTools],
+      [...textParts('Done.'), finishStop],
+    ]);
+    final body = await _answer(
+      handlerFor(
+        model,
+        tools: {
+          'book': simpleTool(
+            (_) => throw const AiRetryError(
+              message: 'Retry attempts exhausted.',
+              attempts: 3,
+              lastError: AiApiCallError('no room in private-host'),
+            ),
+          ),
+        },
+        onError: (error, _) => errors.add(error),
+      ),
+    );
+    expect(body, isNot(contains('private-host')));
+    expect(
+      '${model.calls.last.prompt.messages.last.content.single}',
+      isNot(contains('private-host')),
+    );
+    expect(errors.join(), contains('3 attempts, last error: AiApiCallError'));
+    expect(errors.join(), contains('private-host'));
+  });
+
   test('errorText chooses what the client sees', () async {
     final body = await _answer(
       handlerFor(

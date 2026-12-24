@@ -12,7 +12,10 @@ import 'part_signer.dart';
 /// what the causes can be.
 class UnverifiedChatException extends ChatException {
   const UnverifiedChatException(this.problem)
-    : super('This chat cannot go on. Please start a new one.');
+    : super(
+        'This chat cannot go on. Please start a new one.',
+        code: 'unverified-chat',
+      );
 
   final String problem;
 
@@ -194,6 +197,7 @@ class UiMessageDecoder {
       throw ChatException(
         'The conversation has more than $maxMessages messages.',
         statusCode: 413,
+        code: 'too-many-messages',
       );
     }
     final decoded = <Object>[];
@@ -625,8 +629,10 @@ class UiMessageDecoder {
   Never _unsigned() =>
       throw UnverifiedChatException('$_where did not come from this server');
 
-  Never _fail(String problem) =>
-      throw ChatException('Invalid request: $_where $problem.');
+  Never _fail(String problem) => throw ChatException(
+    'Invalid request: $_where $problem.',
+    code: 'invalid-request',
+  );
 }
 
 String? _reasoningSignature(Map<String, dynamic>? metadata) {

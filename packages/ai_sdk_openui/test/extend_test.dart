@@ -1,4 +1,5 @@
 import 'package:ai_sdk_openui/ai_sdk_openui.dart';
+import 'package:ai_sdk_openui/intelligent_ui.dart';
 import 'package:test/test.dart';
 
 final class _C implements ComponentSpec {
@@ -222,6 +223,35 @@ void main() {
         ),
       ),
     );
+  });
+
+  test('a slot in a parent that takes any component says that it needs '
+      'none', () {
+    for (final slot in ['Col', 'Col.children', 'Popover']) {
+      expect(
+        () => intelligentUi.extend(
+          LibraryExtension(
+            addComponents: [
+              ComponentAddition(video, slots: [slot]),
+            ],
+          ),
+        ),
+        throwsA(
+          isA<ArgumentError>().having(
+            (error) => error.message,
+            'message',
+            '[extend] Slot "$slot" for "Video": "${slot.split('.').first}" '
+                'takes any component, so "Video" needs no slot in it. Leave '
+                '"slots" out, or name only parents that need one.',
+          ),
+        ),
+      );
+    }
+    // Without a slot, the component works there.
+    final library = intelligentUi.extend(
+      LibraryExtension(addComponents: [ComponentAddition(video)]),
+    );
+    expect(library.parse('root = Col([Video("a")])').errors, isEmpty);
   });
 
   test('a bad slot for an added component throws with the candidates', () {

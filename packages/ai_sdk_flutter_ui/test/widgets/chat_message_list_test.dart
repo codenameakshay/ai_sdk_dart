@@ -581,23 +581,25 @@ void main() {
         ),
       );
 
+      controller.sendMessage(
+        agent: ToolLoopAgent(model: model),
+        text: 'ask',
+      );
+      await tester.pumpAndSettle();
       final maxExtent = scrollController.position.maxScrollExtent;
       final initialOffset = (maxExtent - 220).clamp(0.0, maxExtent);
       scrollController.jumpTo(initialOffset);
       await tester.pump();
       scrollController.resetCounts();
 
-      controller.sendMessage(
-        agent: ToolLoopAgent(model: model),
-        text: 'ask',
-      );
-      await pumpTesterUntil(
-        tester,
-        () => controller.streamingContent.isNotEmpty,
-        maxPumps: 30,
-        step: const Duration(milliseconds: 10),
-      );
-      await tester.pump();
+      model.add(' goes on');
+      // Part of the stream runs on the real event loop.
+      for (var i = 0; !controller.streamingContent.endsWith('goes on'); i++) {
+        expect(i, lessThan(50));
+        await tester.runAsync(() => Future<void>.delayed(Duration.zero));
+        await tester.pump(const Duration(milliseconds: 10));
+      }
+      await tester.pumpAndSettle();
 
       expect(scrollController.position.pixels, initialOffset);
       expect(scrollController.animateCallCount, 0);
@@ -630,21 +632,22 @@ void main() {
         ),
       );
 
-      final maxExtent = scrollController.position.maxScrollExtent;
-      scrollController.jumpTo((maxExtent - 220).clamp(0.0, maxExtent));
-      await tester.pump();
-
       controller.sendMessage(
         agent: ToolLoopAgent(model: firstModel),
         text: 'first ask',
       );
-      await pumpTesterUntil(
-        tester,
-        () => controller.streamingContent.isNotEmpty,
-        maxPumps: 30,
-        step: const Duration(milliseconds: 10),
-      );
+      await tester.pumpAndSettle();
+      final maxExtent = scrollController.position.maxScrollExtent;
+      scrollController.jumpTo((maxExtent - 220).clamp(0.0, maxExtent));
       await tester.pump();
+      firstModel.add(' goes on');
+      // Part of the stream runs on the real event loop.
+      for (var i = 0; !controller.streamingContent.endsWith('goes on'); i++) {
+        expect(i, lessThan(50));
+        await tester.runAsync(() => Future<void>.delayed(Duration.zero));
+        await tester.pump(const Duration(milliseconds: 10));
+      }
+      await tester.pumpAndSettle();
 
       expect(
         scrollController.position.pixels,

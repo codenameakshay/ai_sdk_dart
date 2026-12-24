@@ -200,7 +200,7 @@ void main() {
   ]) {
     for (final (button, icon, output) in [
       ('approve', Icons.check_circle_outline_rounded, 'ran a'),
-      ('deny', Icons.error_outline_rounded, 'Tool execution denied.'),
+      ('deny', Icons.do_not_disturb_on_outlined, 'Denied'),
     ]) {
       testWidgets('the card of $name shows what "$button" did', (tester) async {
         final agent = _agent([

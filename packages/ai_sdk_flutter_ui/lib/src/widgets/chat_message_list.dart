@@ -1,8 +1,16 @@
+import 'dart:async';
+import 'dart:math' as math;
+
+import 'package:ai_sdk_conversation/ai_sdk_conversation.dart'
+    show ApprovalPart, ConversationPart;
 import 'package:ai_sdk_dart/ai_sdk_dart.dart';
+import 'package:flutter/rendering.dart' show ScrollDirection;
 import 'package:material_ui/material_ui.dart';
 
 import '../chat_controller.dart';
+import '../conversation_controller.dart' show ConversationChatController;
 import '../theme/ai_motion.dart';
+import '../tool_denial.dart';
 import 'assistant_message_view.dart';
 import 'chat_message_bubble.dart';
 import 'material_host.dart';
@@ -41,8 +49,9 @@ typedef ChatMessageEntryBuilder =
 ///
 /// [result] is null while the tool runs, and when a stop or an error cut it
 /// off. One with [LanguageModelV4ToolResultPart.preliminary] can still change,
-/// and one with [LanguageModelV4ToolResultPart.isError] is an error. Return null
-/// for the default [ToolCallCard].
+/// and one with [LanguageModelV4ToolResultPart.isError] is an error, or a denial
+/// when its output is a [ToolResultOutputExecutionDenied]. The reason of a denial
+/// is empty when nobody gave one. Return null for the default [ToolCallCard].
 typedef ChatToolCallBuilder =
     Widget? Function(
       BuildContext context,
@@ -60,8 +69,10 @@ typedef ChatToolCallBuilder =
 /// streaming text.
 ///
 /// - Listens to the controller and rebuilds as tokens arrive.
+/// - Opens at the newest message.
 /// - Follows new content while the view is near the end (see
-///   [ScrollBottomPolicy]), and stays where it is when the user reads back.
+///   [ScrollBottomPolicy]), and stays where it is when the user reads back. A
+///   message that the user sends always comes into view.
 /// - Newly-arrived messages ease in once; scrolling never replays the entrance.
 /// - Accepts an optional [messageBuilder] to fully customize each row, which
 ///   restores the simpler "one row per message" behavior.
@@ -108,6 +119,10 @@ class ChatMessageList extends StatefulWidget {
 
   /// Optional external scroll controller. When null, an internal one is created
   /// and used for auto-scrolling.
+  ///
+  /// A list that starts with messages opens at the newest one. A controller with
+  /// an `initialScrollOffset`, or an offset that a [PageStorage] kept, opens
+  /// where that says.
   final ScrollController? scrollController;
 
   /// Widget shown when there are no messages and nothing is pending.
@@ -123,6 +138,15 @@ class _ChatMessageListState extends State<ChatMessageList> {
   bool _pinnedToBottom = true;
   bool _scrollScheduled = false;
 
+  /// While the list is on its way to the end, where it does not count as
+  /// scrolled up.
+  bool _goesToEnd = false;
+
+  /// How many messages, and how many of the user, the last build had. No
+  /// messages for another controller, whose chat then arrives in the next build.
+  int? _messageCount;
+  int _sentCount = 0;
+
   /// Message instances already shown, tracked by identity so a row eases in
   /// exactly once (on arrival) and never again when scrolled back into view.
   final Set<ModelMessage> _seen = Set<ModelMessage>.identity();
@@ -130,7 +154,7 @@ class _ChatMessageListState extends State<ChatMessageList> {
   @override
   void initState() {
     super.initState();
-    _attachScrollController(widget.scrollController);
+    _attachScrollController(widget.scrollController, opens: true);
     widget.controller.addListener(_onChange);
   }
 
@@ -141,6 +165,7 @@ class _ChatMessageListState extends State<ChatMessageList> {
       oldWidget.controller.removeListener(_onChange);
       widget.controller.addListener(_onChange);
       _seen.clear();
+      _messageCount = 0;
     }
     if (oldWidget.scrollController != widget.scrollController) {
       _replaceScrollController(widget.scrollController);
@@ -154,11 +179,25 @@ class _ChatMessageListState extends State<ChatMessageList> {
     super.dispose();
   }
 
-  void _attachScrollController(ScrollController? externalController) {
+  void _attachScrollController(
+    ScrollController? externalController, {
+    bool opens = false,
+  }) {
     _ownsScrollController = externalController == null;
     _scrollController = externalController ?? ScrollController();
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
+      // Another offset is one that the app chose, or that a PageStorage kept.
+      if (opens &&
+          (_messageCount ?? 0) > 0 &&
+          _scrollController.initialScrollOffset == 0 &&
+          _scrollController.hasClients &&
+          _scrollController.position.pixels == 0) {
+        _pinnedToBottom = true;
+        _goesToEnd = true;
+        unawaited(_approachEnd(animated: false));
+        return;
+      }
       _syncPinnedToBottomFromController();
     });
   }
@@ -182,16 +221,87 @@ class _ChatMessageListState extends State<ChatMessageList> {
 
   bool _handleScrollNotification(ScrollNotification notification) {
     if (notification.depth != 0) return false;
+    if (_goesToEnd) {
+      final byUser =
+          notification is UserScrollNotification &&
+          notification.direction != ScrollDirection.idle;
+      if (!byUser) return false;
+      _goesToEnd = false;
+    }
     _pinnedToBottom = ScrollBottomPolicy.isNearBottom(notification.metrics);
     return false;
   }
 
+  /// Goes to the end after this frame, from wherever the reader is.
+  void _goToEnd({required bool animated}) {
+    _pinnedToBottom = true;
+    if (_goesToEnd) return;
+    _goesToEnd = true;
+    WidgetsBinding.instance.addPostFrameCallback(
+      (_) => unawaited(_approachEnd(animated: animated)),
+    );
+  }
+
+  /// The list estimates its length until it has built its last rows, so one step
+  /// can end too early or too late.
+  Future<void> _approachEnd({required bool animated}) async {
+    double? reached;
+    for (var step = 0; step < 10; step++) {
+      if (!mounted || !_goesToEnd || !_scrollController.hasClients) break;
+      final position = _scrollController.position;
+      if (!position.hasContentDimensions) break;
+      final target = position.maxScrollExtent;
+      if ((target - position.pixels).abs() <= 0.5) break;
+      // The app has gone somewhere else with its own controller.
+      if (reached != null && position.pixels < math.min(reached, target) - 1) {
+        break;
+      }
+      reached = target;
+      if (step == 0 && animated && !AiMotion.reduced(context)) {
+        await _scrollController.animateTo(
+          target,
+          duration: AiMotion.scroll,
+          curve: AiMotion.standard,
+        );
+      } else {
+        _scrollController.jumpTo(target);
+        await WidgetsBinding.instance.endOfFrame;
+      }
+    }
+    if (!_goesToEnd) return;
+    _goesToEnd = false;
+    if (!mounted) return;
+    _syncPinnedToBottomFromController();
+    // What has arrived on the way.
+    _onChange();
+  }
+
+  /// Follows the user to a message that they have just sent, and opens a chat
+  /// that arrives in an empty list at its end.
+  void _followNewMessages(List<ModelMessage> messages) {
+    final sent = messages
+        .where((message) => message.role == ModelMessageRole.user)
+        .length;
+    if (_messageCount case final before?) {
+      if (before == 0 && messages.length > 1) {
+        _goToEnd(animated: false);
+      } else if (sent > _sentCount && !_pinnedToBottom) {
+        _goToEnd(animated: true);
+      }
+    }
+    _messageCount = messages.length;
+    _sentCount = sent;
+  }
+
   void _scheduleScrollToBottom() {
-    if (_scrollScheduled) return;
+    if (_scrollScheduled || _goesToEnd) return;
     _scrollScheduled = true;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _scrollScheduled = false;
-      if (!mounted || !_pinnedToBottom || !_scrollController.hasClients) {
+      if (!mounted ||
+          !_pinnedToBottom ||
+          _goesToEnd ||
+          !_scrollController.hasClients) {
         return;
       }
       if (!_scrollController.position.hasContentDimensions) return;
@@ -222,6 +332,7 @@ class _ChatMessageListState extends State<ChatMessageList> {
         final messages = entries == null
             ? widget.controller.messages
             : [for (final entry in entries) entry.message];
+        _followNewMessages(messages);
         final streaming = widget.controller.streamingContent;
         final status = widget.controller.status;
         final hasCustomBuilder =
@@ -242,6 +353,7 @@ class _ChatMessageListState extends State<ChatMessageList> {
                     for (final request in openQuestions(widget.controller))
                       request.toolCall.toolCallId,
                 },
+                approvals: _approvalsAt,
               );
         final hasRenderedAssistant =
             messages.lastOrNull?.role == ModelMessageRole.assistant &&
@@ -310,6 +422,18 @@ class _ChatMessageListState extends State<ChatMessageList> {
         );
       },
     );
+  }
+
+  Map<String, ApprovalPart> _approvalsAt(int index) {
+    final controller = widget.controller;
+    if (controller is! ConversationChatController) return const {};
+    final messages = controller.conversationController.conversation.messages;
+    return {
+      for (final part
+          in messages.elementAtOrNull(index)?.parts ??
+              const <ConversationPart>[])
+        if (part is ApprovalPart) part.callId: part,
+    };
   }
 
   Widget _buildPendingRow(BuildContext context, String streaming) {
@@ -450,6 +574,7 @@ class _Transcript {
     this.messages, {
     required this.entries,
     required this.waitingCalls,
+    required this.approvals,
   });
 
   final List<ModelMessage> messages;
@@ -460,6 +585,9 @@ class _Transcript {
 
   /// The ids of the calls that a question below the list shows.
   final Set<String> waitingCalls;
+
+  /// The approvals in the message at an index, by call id.
+  final Map<String, ApprovalPart> Function(int index) approvals;
 
   ChatMessage? _entry(int index) =>
       index < entries.length &&
@@ -568,7 +696,12 @@ class _Transcript {
         open.remove(call.toolCallId);
       }
     }
-    return [for (final results in byId.values) ...results];
+    final approvals = this.approvals(index);
+    return [
+      for (final results in byId.values)
+        for (final result in results)
+          withDenial(result, approvals[result.toolCallId]),
+    ];
   }
 }
 

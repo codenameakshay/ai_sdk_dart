@@ -147,6 +147,32 @@ void main() {
     }
   });
 
+  test('a long API error body from a tool is cut for the model', () async {
+    final html = AiApiCallError.fromResponse(
+      statusCode: 502,
+      body: '<html>\n${'<p>x</p>\n' * 5000}</html>',
+    );
+    final (htmlText, _) = await read(
+      tool(
+        inputSchema: jsonSchema(const {'type': 'object'}),
+        execute: (input, options) async => throw html,
+      ),
+    );
+    expect(htmlText.length, lessThan(300));
+    expect(htmlText, isNot(contains('\n')));
+    expect(htmlText, endsWith('…'));
+
+    final longMessage = AiApiCallError('x' * 5000, statusCode: 500);
+    final (longText, _) = await read(
+      tool(
+        inputSchema: jsonSchema(const {'type': 'object'}),
+        execute: (input, options) async => throw longMessage,
+      ),
+    );
+    expect(longText.length, lessThan(600));
+    expect(longText, endsWith('…'));
+  });
+
   test('the text of the exception names the first issues for a log', () {
     String text(List<SchemaValidationIssue> issues) =>
         SchemaValidationException(issues).toString();

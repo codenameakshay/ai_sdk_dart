@@ -1121,8 +1121,9 @@ class MCPClient {
 
   /// Read the current content of a resource at [uri].
   ///
-  /// The legacy singular fields expose the first item. Use [allContents] or
-  /// [readResourceContents] when the server returns multiple items.
+  /// The legacy singular fields expose the first item. Use
+  /// [MCPResourceContent.allContents] or [readResourceContents] when the server
+  /// returns multiple items.
   Future<MCPResourceContent> readResource(String uri) async {
     final contents = await readResourceContents(uri);
     if (contents.isEmpty) {

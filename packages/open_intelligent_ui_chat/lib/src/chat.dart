@@ -161,7 +161,13 @@ base class OpenUiChat {
     ),
   );
 
-  /// The session for the answer with [id], if it has been built.
+  /// The session for the answer with [id]: its state, and its mistakes in
+  /// [OpenUiSession.errors].
+  ///
+  /// The last answer has one as soon as the controller has it. An older answer
+  /// of a saved chat gets one when its row shows, and until then this is null.
+  ///
+  /// Debug builds print the mistakes of a new answer once.
   OpenUiSession? sessionOf(String id) => _answers.sessionOf(id);
 
   void dispose() {
@@ -177,7 +183,68 @@ base class OpenUiChat {
   OpenUiSession _update(String id, String raw, {required bool streaming}) {
     final entry = controller.chatMessages.where((m) => m.id == id).firstOrNull;
     if (entry != null) _committedEntries.putIfAbsent(id, () => entry);
-    return _answers.update(id, raw, streaming: streaming);
+    return _feed(id, raw, streaming: streaming);
+  }
+
+  OpenUiSession _feed(String id, String raw, {required bool streaming}) {
+    final before = _answers.textOf(id);
+    final wasStreaming = _answers.isStreaming(id);
+    final session = _answers.update(id, raw, streaming: streaming);
+    assert(() {
+      // Once for an answer that has just arrived. Of a saved chat, only the last
+      // answer counts: nobody waits for a report on the others.
+      final isNew = before == null
+          ? controller.chatMessages.lastOrNull?.id == id
+          : wasStreaming ||
+                parseMessage(before).content != parseMessage(raw).content;
+      if (!streaming && isNew) _printMistakes(id, raw, session);
+      return true;
+    }());
+    return session;
+  }
+
+  /// Tells a developer what is wrong with the page of the answer [id], which only
+  /// lacks the parts that do not work.
+  void _printMistakes(String id, String raw, OpenUiSession session) {
+    final mistakes = [
+      for (final error in session.errors)
+        // An answer in prose is no page.
+        if (error.code != OpenUiErrorCode.parseFailed) _describe(error),
+      for (final name
+          in library
+              .parse(
+                parseMessage(raw).content,
+                bound: {
+                  for (final record
+                      in records?.call(id) ?? const <BoundRecord>[])
+                    record.variable,
+                },
+              )
+              .unresolved
+              .toSet())
+        '"$name" is not defined',
+    ];
+    if (mistakes.isEmpty) return;
+    const shown = 5;
+    debugPrint(
+      [
+        'open_intelligent_ui: the page of the answer "$id" has '
+            '${mistakes.length == 1 ? 'a mistake' : '${mistakes.length} mistakes'}:',
+        for (final mistake in mistakes.take(shown)) '- $mistake',
+        if (mistakes.length > shown) '- ${mistakes.length - shown} more',
+        'All of them are in sessionOf(id)?.errors.',
+      ].join('\n'),
+    );
+  }
+
+  /// [error] in one line, without a value of the page or an answer of a tool.
+  static String _describe(OpenUiError error) {
+    final place = [?error.statementId, ?error.component].join(', ');
+    final text = error.source == OpenUiErrorSource.parser
+        ? error.message.replaceFirst(RegExp(r' but got ".*', dotAll: true), '')
+        : [error.code.wire, ?error.toolName].join(' ');
+    final line = place.isEmpty ? text : '$text ($place)';
+    return line.length <= 160 ? line : '${line.substring(0, 159)}…';
   }
 
   /// Writes an edited answer's text, with its state, into the committed
@@ -238,7 +305,18 @@ base class OpenUiChat {
       if (_answers.isStreaming(id) &&
           entry.status != ConversationMessageStatus.streaming) {
         final raw = _answerText(entry.message);
-        if (raw != null) _answers.update(id, raw, streaming: false);
+        if (raw != null) _feed(id, raw, streaming: false);
+      }
+    }
+    // An answer that came in one piece has no row yet, but an app that hears of
+    // it can ask for its session.
+    final last = entries.values.lastOrNull;
+    if (last != null &&
+        last.message.role == ModelMessageRole.assistant &&
+        last.status != ConversationMessageStatus.streaming &&
+        _answers.sessionOf(last.id) == null) {
+      if (_answerText(last.message) case final raw? when raw.isNotEmpty) {
+        _feed(last.id, raw, streaming: false);
       }
     }
     final streamingId = controller.isLoading

@@ -343,13 +343,12 @@ class ChatHandler {
     }
 
     final closed = _whyClosed(answered);
+    if (closed != null) return finish(_textFor(closed), isError: true);
     // A denial uses the id up too. Otherwise it could be approved later.
-    final isFirst = closed == null && await _claim(answered);
+    final isFirst = await _claim(answered);
     // A client that got no response sends its answer again, or lets the user
     // answer anew. A denial must not hide that the call may have run by then.
-    if (closed == null &&
-        !isFirst &&
-        (answered.approved || !_wasDenied(answered))) {
+    if (!isFirst && (answered.approved || !_wasDenied(answered))) {
       return finish(
         _textFor(
           const ChatException(
@@ -366,7 +365,6 @@ class ChatHandler {
       encoder.sendDenied(call.toolCallId);
       return;
     }
-    if (closed != null) return finish(_textFor(closed), isError: true);
     final tool = guarded[call.toolName];
     final execute = tool?.executeDynamic;
     if (tool == null || execute == null) {

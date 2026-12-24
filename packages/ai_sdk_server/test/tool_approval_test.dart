@@ -259,6 +259,28 @@ void main() {
       );
       await expectLater(bench.send(approved, to: other), _refusedRequest);
     });
+
+    test(
+      'skip an open approval by appending an input-streaming tool part',
+      () async {
+        await expectLater(
+          bench.send(
+            approved,
+            tamper: (body) {
+              _toolPart(body)['state'] = 'approval-requested';
+              final parts =
+                  ((body['messages'] as List).last as Map)['parts'] as List;
+              parts.add({
+                'type': 'tool-fake',
+                'toolCallId': 'fake',
+                'state': 'input-streaming',
+              });
+            },
+          ),
+          _refusedRequest,
+        );
+      },
+    );
   });
 
   test('a call that needs no approval cannot be approved again', () async {

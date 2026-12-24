@@ -26,10 +26,7 @@ class Stars implements ComponentSpec {
   String get description => 'A rating of 0 to 5 stars, for a hotel or a place';
 
   @override
-  get props => {
-    'count': S.number(),
-    'label': S.string().optional(),
-  };
+  get props => {'count': S.number(), 'label': S.string().optional()};
 }
 
 final library = intelligentUi.extend(

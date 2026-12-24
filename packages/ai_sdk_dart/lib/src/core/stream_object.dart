@@ -99,8 +99,10 @@ class StreamObjectResult<T> {
 /// This call waits until the provider accepts the request. Until then, a
 /// retryable [AiApiCallError], such as a 529, is tried again up to [maxRetries]
 /// times. Then this call throws an [AiRetryError], whose `lastError` is the
-/// original. [timeout] covers all tries. A stream that breaks later is not
-/// started again: its error comes from the [StreamObjectResult].
+/// original. The wait before a try is as long as the provider's `Retry-After`
+/// says, or else below a second. [timeout] covers all tries and waits; there is
+/// none by default. A stream that breaks later is not started again: its error
+/// comes from the [StreamObjectResult].
 Future<StreamObjectResult<T>> streamObject<T>({
   required LanguageModelV4 model,
   required Schema<T> schema,

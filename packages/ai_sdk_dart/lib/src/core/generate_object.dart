@@ -45,8 +45,10 @@ class GenerateObjectResult<T> {
 ///
 /// A retryable [AiApiCallError], such as a 529, is tried again up to
 /// [maxRetries] times. Then it becomes an [AiRetryError], whose `lastError` is
-/// the original. [timeout] covers all tries. An answer that does not fit is not
-/// asked for again.
+/// the original. The wait before a try is as long as the provider's
+/// `Retry-After` says, or else below a second. [timeout] covers all tries and
+/// waits; there is none by default. An answer that does not fit is not asked
+/// for again.
 ///
 /// Throws an [AiNoObjectGeneratedError] when the answer is not a JSON object,
 /// or when [schema] refuses it. The error holds the model's text.

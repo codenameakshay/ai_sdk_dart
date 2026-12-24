@@ -1350,9 +1350,10 @@ void main() {
       noUser.respondToApproval(approvalId: 'approval-1', approved: true),
       throwsA(anything),
     );
+    // The answer reached nobody, so the question is open again.
     expect(
       noUser.conversation.messages.single.status,
-      ConversationMessageStatus.streaming,
+      ConversationMessageStatus.pendingApproval,
     );
     await noUser.dispose();
   });

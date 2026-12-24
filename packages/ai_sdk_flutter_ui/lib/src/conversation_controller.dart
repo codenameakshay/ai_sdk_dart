@@ -1874,6 +1874,10 @@ class RemoteConversationBackend
   /// open stream does not know them, so each of its snapshots gets them.
   final _answers = <String, ApprovalPart>{};
 
+  /// The answers of a request that got no response. Their questions are open
+  /// again, and [retryLastTurn] can send the same answers once more.
+  var _unsentAnswers = const <String, ApprovalPart>{};
+
   /// Messages that were edited since the last request started, by id. Its stream
   /// does not know them either.
   final _edits = <String, ConversationMessage>{};
@@ -1889,8 +1893,18 @@ class RemoteConversationBackend
   /// and shows no tool call. The server may still have started a tool that this
   /// client never saw, when the connection broke just before the call arrived.
   /// So a tool that must not run twice needs an approval, or a check of its own.
+  ///
+  /// It can also send an answer to an approval again, when the request with it
+  /// got no response. The question is open again until then. The server can have
+  /// received the first answer, so it must accept each approval only once, as
+  /// `ChatHandler` does.
   @override
   ConversationRetryInfo get retryInfo {
+    if (_unsentAnswers.isNotEmpty) {
+      return const ConversationRetryInfo(
+        ConversationRetryAvailability.available,
+      );
+    }
     final question = _conversation.messages.lastIndexWhere(
       (message) => message.role == ConversationRole.user,
     );
@@ -1912,7 +1926,8 @@ class RemoteConversationBackend
         : const ConversationRetryInfo(ConversationRetryAvailability.available);
   }
 
-  /// Removes the partial answer and sends the last question again.
+  /// Removes the partial answer and sends the last question again, or sends the
+  /// answers to approvals that got no response.
   ///
   /// Throws a [RetryUnsafeError] when [retryInfo] does not allow it.
   @override
@@ -1920,6 +1935,12 @@ class RemoteConversationBackend
     if (_disposed) throw StateError('Conversation backend is disposed');
     final info = retryInfo;
     if (!info.isAvailable) throw RetryUnsafeError(info.reason!);
+    if (_unsentAnswers.isNotEmpty) {
+      _answers.addAll(_unsentAnswers);
+      _conversation = _withAnswers(_conversation);
+      _changes.add(_conversation);
+      return _request();
+    }
     final interruption = interrupt();
     final epoch = _epoch;
     await interruption;
@@ -2005,7 +2026,10 @@ class RemoteConversationBackend
     final epoch = _epoch;
     final cancellation = RemoteCancellationToken();
     _cancellation = cancellation;
+    final answers = {..._answers};
+    var hasResponse = false;
     _answers.clear();
+    _unsentAnswers = const {};
     _edits.clear();
     final ended = Completer<void>();
     final request = _openRequest = ended.future;
@@ -2015,11 +2039,18 @@ class RemoteConversationBackend
         cancellation: cancellation,
       )) {
         if (_disposed || epoch != _epoch) return;
+        hasResponse = true;
         _accept(value);
       }
     } catch (error) {
       if (!_disposed && epoch == _epoch) {
-        _setLastAssistantStatusForLatestTurn(ConversationMessageStatus.failed);
+        if (hasResponse || answers.isEmpty) {
+          _setLastAssistantStatusForLatestTurn(
+            ConversationMessageStatus.failed,
+          );
+        } else {
+          _askAgain(answers);
+        }
         rethrow;
       }
     } finally {
@@ -2064,6 +2095,7 @@ class RemoteConversationBackend
     if (_disposed || epoch != _epoch) return;
     _conversation = ConversationCodec.decode(encoded);
     _answers.clear();
+    _unsentAnswers = const {};
     _edits.clear();
     _changes.add(_conversation);
   }
@@ -2079,6 +2111,8 @@ class RemoteConversationBackend
       _conversation,
     ).where((part) => _approvalId(part) == approvalId).firstOrNull;
     if (binding == null) return;
+    // The user decides anew.
+    _unsentAnswers = const {};
     _answers[approvalId] = ApprovalPart(
       id: binding.id,
       callId: binding.callId,
@@ -2230,6 +2264,50 @@ class RemoteConversationBackend
     _conversation = Conversation(
       id: _conversation.id,
       messages: messages,
+      metadata: _conversation.metadata,
+      extra: _conversation.extra,
+    );
+    _changes.add(_conversation);
+  }
+
+  /// Opens the questions of [answers] again, which reached nobody.
+  void _askAgain(Map<String, ApprovalPart> answers) {
+    final current = _currentAssistant(_conversation);
+    if (current == null) return;
+    _unsentAnswers = answers;
+    _conversation = Conversation(
+      id: _conversation.id,
+      messages: [
+        for (final message in _conversation.messages)
+          if (!identical(message, current))
+            message
+          else
+            ConversationMessage(
+              id: message.id,
+              role: message.role,
+              status: ConversationMessageStatus.pendingApproval,
+              metadata: message.metadata,
+              extra: message.extra,
+              parts: [
+                for (final part in message.parts)
+                  if (part is ApprovalPart &&
+                      answers[_approvalId(part)]?.callId == part.callId)
+                    ApprovalPart(
+                      id: part.id,
+                      callId: part.callId,
+                      status: ApprovalStatus.pending,
+                      approvalId: part.approvalId,
+                      toolName: part.toolName,
+                      argumentsFingerprint: part.argumentsFingerprint,
+                      policyVersion: part.policyVersion,
+                      metadata: part.metadata,
+                      extra: {...part.extra}..remove('reason'),
+                    )
+                  else
+                    part,
+              ],
+            ),
+      ],
       metadata: _conversation.metadata,
       extra: _conversation.extra,
     );

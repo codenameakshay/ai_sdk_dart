@@ -522,6 +522,124 @@ void main() {
       expect(chat.error, isNull);
     });
 
+    for (final (name, fail) in <(String, void Function(_Request))>[
+      ('the server is off', (r) => r.fail(http.ClientException('refused'))),
+      ('the server refuses it', (r) => r.refuse(503)),
+      ('the answer breaks off at once', (r) => r.finish()),
+    ]) {
+      test(
+        'is open again when $name, and a retry sends the same answer',
+        () async {
+          open([_user('u', 'Delete it'), _waiting('a', 'c')]);
+          chat.addToolApprovalResponse(
+            approvalId: 'ok-c',
+            approved: false,
+            reason: 'Not now',
+          );
+          final first = await request(1);
+          expect(chat.pendingApprovalRequests, isEmpty);
+          fail(first);
+          await until(ChatStatus.error);
+          expect(chat.pendingApprovalRequests.single.approvalId, 'ok-c');
+          expect(chat.retryInfo.isAvailable, isTrue);
+          // An app can save the chat now, and the question is still open in it.
+          expect(
+            backend.conversation.messages.last.status,
+            ConversationMessageStatus.pendingApproval,
+          );
+
+          unawaited(chat.reload());
+          final second = await request(2);
+          expect(second.body, first.body);
+          expect(chat.pendingApprovalRequests, isEmpty);
+          second.finish(_answer('a', 'Fine.'));
+          await until(ChatStatus.ready);
+          expect(chat.error, isNull);
+          expect(server.requests, hasLength(2));
+        },
+      );
+    }
+
+    test('that got no response can be answered in another way', () async {
+      open([_user('u', 'Delete it'), _waiting('a', 'c')]);
+      chat.addToolApprovalResponse(approvalId: 'ok-c', approved: true);
+      (await request(1)).fail(http.ClientException('refused'));
+      await until(ChatStatus.error);
+      chat.clearError();
+      expect(chat.status, ChatStatus.awaitingApproval);
+
+      chat.addToolApprovalResponse(approvalId: 'ok-c', approved: false);
+      final second = await request(2);
+      final part =
+          ((second.body['messages'] as List).last['parts'] as List).single
+              as Map;
+      expect(part['approval'], {'id': 'ok-c', 'approved': false});
+      second.finish(_answer('a', 'Fine.'));
+      await until(ChatStatus.ready);
+    });
+
+    test('that got no response is not sent after a new message', () async {
+      open([_user('u', 'Delete it'), _waiting('a', 'c')]);
+      chat.addToolApprovalResponse(approvalId: 'ok-c', approved: true);
+      (await request(1)).fail(http.ClientException('refused'));
+      await until(ChatStatus.error);
+      unawaited(chat.sendText('Never mind'));
+      final second = await request(2);
+      expect(second.messages[1], 'assistant: approval-requested');
+      second.fail(http.ClientException('refused'));
+      await until(ChatStatus.error);
+      expect(chat.pendingApprovalRequests, isEmpty);
+      unawaited(chat.reload());
+      expect((await request(3)).messages, second.messages);
+    });
+
+    test('that is lost after the answer began is not asked again', () async {
+      open([_user('u', 'Delete it'), _waiting('a', 'c')]);
+      chat.addToolApprovalResponse(approvalId: 'ok-c', approved: true);
+      final resumed = await request(1);
+      resumed.start(_answer('a', 'Dele').sublist(0, 1));
+      await pumpUntil(() => false, tries: 5);
+      resumed._frames.addError(http.ClientException('lost'));
+      await until(ChatStatus.error);
+      expect(chat.pendingApprovalRequests, isEmpty);
+      expect(chat.retryInfo.isAvailable, isFalse);
+    });
+
+    testWidgets('that got no response shows its card and a retry button', (
+      tester,
+    ) async {
+      open([_user('u', 'Delete it'), _waiting('a', 'c')]);
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: AiChatScaffold.conversation(
+              conversationController: chat.conversationController,
+            ),
+          ),
+        ),
+      );
+      Future<void> settle() async {
+        for (var i = 0; i < 10; i++) {
+          await tester.runAsync(() => Future<void>.delayed(Duration.zero));
+          await tester.pump(const Duration(milliseconds: 50));
+        }
+      }
+
+      await tester.tap(find.text('Approve'));
+      await settle();
+      expect(find.byType(ToolApprovalCard), findsNothing);
+      server.requests.single.fail(http.ClientException('refused'));
+      await settle();
+      expect(find.byType(ToolApprovalCard), findsOneWidget);
+      await tester.tap(find.byKey(const ValueKey('chat-error-retry')));
+      await settle();
+      expect(find.byType(ToolApprovalCard), findsNothing);
+      server.requests.last.finish(_answer('a', 'Deleted.'));
+      await settle();
+      expect(find.text('Deleted.'), findsOneWidget);
+      await tester.pumpWidget(const SizedBox());
+    });
+
     test('that is sent although its stream broke ends without error', () async {
       open();
       unawaited(chat.sendText('Delete it'));

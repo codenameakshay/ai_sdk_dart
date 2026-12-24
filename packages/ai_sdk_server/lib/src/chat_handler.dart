@@ -154,7 +154,9 @@ class ChatHandler {
   final Duration keepAlive;
 
   final _instance = _randomId();
-  final _claimed = <String, DateTime>{};
+
+  /// The used approval ids, with the user's answer, until they expire.
+  final _claimed = <String, ({DateTime until, bool approved})>{};
 
   /// Answers one request.
   ///
@@ -319,18 +321,22 @@ class ChatHandler {
     final closed = _whyClosed(answered);
     // A denial uses the id up too. Otherwise it could be approved later.
     final isFirst = closed == null && await _claim(answered);
+    // A client that got no response sends its answer again, or lets the user
+    // answer anew. A denial must not hide that the call may have run by then.
+    if (closed == null &&
+        !isFirst &&
+        (answered.approved || !_wasDenied(answered))) {
+      return finish(
+        'This approval was already used. It is not known how the call ended.',
+        isError: true,
+      );
+    }
     if (!answered.approved) {
       answered.resolve(deniedText(answered.reason), isError: true);
       encoder.sendDenied(call.toolCallId);
       return;
     }
     if (closed != null) return finish(closed, isError: true);
-    if (!isFirst) {
-      return finish(
-        'This approval was already used. It is not known how the call ended.',
-        isError: true,
-      );
-    }
     final tool = guarded[call.toolName];
     final execute = tool?.executeDynamic;
     if (tool == null || execute == null) {
@@ -410,10 +416,18 @@ class ChatHandler {
     // check in [_whyClosed] and this one must still count as used.
     if (_claimed.containsKey(answered.approvalId)) return false;
     final now = DateTime.now();
-    _claimed.removeWhere((_, expiry) => !expiry.isAfter(now));
-    _claimed[answered.approvalId] = answered.issuedAt.add(approvalLifetime);
+    _claimed.removeWhere((_, used) => !used.until.isAfter(now));
+    _claimed[answered.approvalId] = (
+      until: answered.issuedAt.add(approvalLifetime),
+      approved: answered.approved,
+    );
     return true;
   }
+
+  /// Whether the user has denied this call before, so that it never ran. With
+  /// [claimApproval], only the app could know that.
+  bool _wasDenied(AnsweredCall answered) =>
+      _claimed[answered.approvalId]?.approved == false;
 
   Future<Uint8List> _read(ChatRequest request) async {
     final tooLarge = ChatException(

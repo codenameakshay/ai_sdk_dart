@@ -8,6 +8,8 @@
   is now `text`.
 - Fixed: a name in `headers` or `authHeaders` with other capitals, such as `Content-Type`, could
   replace a header of the protocol, and the server refused the request.
+- Fixed: when a server answered a denied approval with an error (because the call may have run
+  before), the next request sent it back as denied instead of keeping the server's error result.
 - Docs: the exceptions are documented in full.
 - The major version is for the move of the Flutter packages to `material_ui`: there is no breaking
   API change here, and this package still needs only Dart 3.11.1.

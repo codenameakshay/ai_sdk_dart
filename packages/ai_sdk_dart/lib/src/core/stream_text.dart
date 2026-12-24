@@ -899,10 +899,8 @@ Future<StreamTextResult<TOutput>> streamText<TOutput>({
         );
 
         // A provider can leave out the end of a block. What has arrived counts.
-        for (final id in textRunsById.keys.toList()) {
-          closeText(id);
-          fullController.add(StreamTextTextEndEvent(id: id));
-        }
+        // The end events of the text follow at the end of the step.
+        final openTexts = textRunsById.keys.toList()..forEach(closeText);
         for (final call in stepToolCalls) {
           if (openToolInputs.contains(call.toolCallId)) {
             // The deltas can be missing too, but the call has the input.
@@ -1091,6 +1089,9 @@ Future<StreamTextResult<TOutput>> streamText<TOutput>({
         lastContent = stepContent;
 
         safeInvoke(() => (onStepEnd ?? onStepFinish)?.call(stepFinish));
+        for (final id in openTexts) {
+          fullController.add(StreamTextTextEndEvent(id: id));
+        }
         fullController.add(StreamTextFinishStepEvent(step: stepFinish));
 
         final shouldStop = shouldStopAfterStep(

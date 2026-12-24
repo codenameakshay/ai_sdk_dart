@@ -78,6 +78,44 @@ void main() {
     expect(await result.reasoningText, 'why');
   });
 
+  test('open blocks end in the order that clients know', () async {
+    final result = await run(
+      const [
+        StreamPartTextDelta(id: 't', delta: 'a'),
+        StreamPartReasoningDelta(id: 'r', delta: 'why'),
+        StreamPartToolInputStart(id: 'c', toolName: 'echo'),
+        StreamPartToolCall(
+          toolCall: LanguageModelV4ToolCallPart(
+            toolCallId: 'c',
+            toolName: 'echo',
+            input: {'a': 1},
+          ),
+        ),
+      ],
+      tools: {'echo': dynamicTool(execute: (input, options) async => input)},
+    );
+    final events = await result.stream.toList();
+    expect(
+      [
+        for (final event in events)
+          if (event
+              case StreamTextToolInputEndEvent() ||
+                  StreamTextReasoningEndEvent() ||
+                  StreamTextToolResultEvent() ||
+                  StreamTextTextEndEvent() ||
+                  StreamTextFinishStepEvent())
+            event.runtimeType,
+      ],
+      [
+        StreamTextToolInputEndEvent,
+        StreamTextReasoningEndEvent,
+        StreamTextToolResultEvent,
+        StreamTextTextEndEvent,
+        StreamTextFinishStepEvent,
+      ],
+    );
+  });
+
   test('an open block without text adds no empty part', () async {
     final result = await run(const [StreamPartTextStart(id: '1')]);
     final events = result.stream.toList();

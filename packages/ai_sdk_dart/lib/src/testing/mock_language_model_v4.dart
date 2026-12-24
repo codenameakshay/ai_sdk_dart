@@ -26,15 +26,30 @@ import '../utils/utils.dart';
 ///   ],
 /// );
 /// ```
+///
+/// Use [respond] when the order of the calls is not known, for example on a
+/// server. It chooses the answer from the prompt:
+///
+/// ```dart
+/// final model = MockLanguageModelV4(
+///   respond: (options) =>
+///       options.prompt.messages.last.role == LanguageModelV4Role.tool
+///       ? [mockText('It is sunny.')]
+///       : [mockToolCall(toolName: 'getWeather', input: {'city': 'Paris'})],
+/// );
+/// ```
+///
+/// Set [delay] to try a Stop button or a time limit.
 class MockLanguageModelV4 extends LanguageModelV4 {
-  /// Creates a mock that answers with [response] on every call, or with the
-  /// next entry of [responses].
+  /// Creates a mock that answers with [response] on every call, with the next
+  /// entry of [responses], or with what [respond] returns.
   ///
-  /// Set only one of the two. Asserts that they are not both set and that
-  /// [responses] is not empty.
+  /// Set only one of the three. Asserts that, and that [responses] is not empty.
   MockLanguageModelV4({
     this.response = const [],
     this.responses,
+    this.respond,
+    this.delay = Duration.zero,
     this.finishReason = LanguageModelV4FinishReason.stop,
     this.rawFinishReason = 'stop',
     this.usage,
@@ -51,6 +66,10 @@ class MockLanguageModelV4 extends LanguageModelV4 {
        assert(
          responses == null || responses.isNotEmpty,
          'responses needs at least one entry.',
+       ),
+       assert(
+         respond == null || (response.isEmpty && responses == null),
+         'Set respond, response or responses, not more than one.',
        );
 
   /// Content parts to return from every call. Ignored when [responses] is set.
@@ -66,6 +85,24 @@ class MockLanguageModelV4 extends LanguageModelV4 {
   /// [LanguageModelV4FinishReason.toolCalls], with `tool_calls` as the raw
   /// reason. The other entries finish as [finishReason].
   final List<List<LanguageModelV4ContentPart>>? responses;
+
+  /// Returns the content parts for one call, from its prompt and options.
+  ///
+  /// The mock keeps no position for it, so several conversations can share one
+  /// mock. An answer with a tool call finishes as in [responses].
+  final List<LanguageModelV4ContentPart> Function(
+    LanguageModelV4CallOptions options,
+  )?
+  respond;
+
+  /// The wait before a generated answer, and before each content part of a
+  /// streamed one. Zero by default.
+  ///
+  /// Give a streamed answer several parts, such as `[mockText('Hel'),
+  /// mockText('lo')]`, to see it grow. The wait ends early with an
+  /// [AiOperationCancelledError] when the run is cancelled or times out. An error
+  /// from [doGenerateError] or [doStreamError] comes after the wait.
+  final Duration delay;
 
   /// Finish reason to report. See [responses] for its exception.
   final LanguageModelV4FinishReason finishReason;
@@ -111,11 +148,13 @@ class MockLanguageModelV4 extends LanguageModelV4 {
     LanguageModelV4FinishReason finishReason,
     String? rawFinishReason,
   })
-  _nextAnswer() {
-    var content = response;
+  _nextAnswer(LanguageModelV4CallOptions options) {
+    var content = respond?.call(options) ?? response;
     if (responses case final responses?) {
       content = responses[_position];
       if (_position < responses.length - 1) _position++;
+    }
+    if (respond != null || responses != null) {
       if (content.any((part) => part is LanguageModelV4ToolCallPart)) {
         return (
           content: content,
@@ -136,8 +175,9 @@ class MockLanguageModelV4 extends LanguageModelV4 {
     LanguageModelV4CallOptions options,
   ) async {
     generateCalls.add(options);
+    if (delay > Duration.zero) await _Pause().wait(delay, options.abortSignal);
     if (doGenerateError != null) throw doGenerateError!;
-    final answer = _nextAnswer();
+    final answer = _nextAnswer(options);
     return LanguageModelV4GenerateResult(
       content: answer.content,
       finishReason: answer.finishReason,
@@ -155,8 +195,13 @@ class MockLanguageModelV4 extends LanguageModelV4 {
     LanguageModelV4CallOptions options,
   ) async {
     streamCalls.add(options);
-    if (doStreamError != null) throw doStreamError!;
-    final answer = _nextAnswer();
+    if (doStreamError != null) {
+      if (delay > Duration.zero) {
+        await _Pause().wait(delay, options.abortSignal);
+      }
+      throw doStreamError!;
+    }
+    final answer = _nextAnswer(options);
 
     final textId = generateId();
     final parts = <LanguageModelV4StreamPart>[];
@@ -166,7 +211,9 @@ class MockLanguageModelV4 extends LanguageModelV4 {
 
     parts.add(StreamPartStreamStart(warnings: streamWarnings));
 
+    final pauses = <int>{if (answer.content.isEmpty) parts.length};
     for (final part in answer.content) {
+      pauses.add(parts.length);
       if (part is LanguageModelV4TextPart) {
         parts.add(StreamPartTextStart(id: textId));
         parts.add(StreamPartTextDelta(id: textId, delta: part.text));
@@ -219,9 +266,67 @@ class MockLanguageModelV4 extends LanguageModelV4 {
     );
 
     return LanguageModelV4StreamResult(
-      stream: Stream.fromIterable(parts),
+      stream: delay > Duration.zero
+          ? _spaced(parts, pauses, options.abortSignal)
+          : Stream.fromIterable(parts),
       warnings: streamWarnings,
     );
+  }
+
+  /// Gives [parts] with a wait before each place in [pauses].
+  Stream<LanguageModelV4StreamPart> _spaced(
+    List<LanguageModelV4StreamPart> parts,
+    Set<int> pauses,
+    AbortSignal? signal,
+  ) {
+    final pause = _Pause();
+    late final StreamController<LanguageModelV4StreamPart> controller;
+    controller = StreamController(
+      onListen: () async {
+        try {
+          for (var i = 0; i < parts.length; i++) {
+            if (pauses.contains(i)) await pause.wait(delay, signal);
+            if (pause.isStopped) break;
+            controller.add(parts[i]);
+          }
+        } catch (error, stackTrace) {
+          controller.addError(error, stackTrace);
+        }
+        await controller.close();
+      },
+      onCancel: pause.stop,
+    );
+    return controller.stream;
+  }
+}
+
+/// A wait that ends early, and then leaves no timer behind.
+class _Pause {
+  Timer? _timer;
+  Completer<void>? _done;
+  bool isStopped = false;
+
+  Future<void> wait(Duration duration, AbortSignal? signal) {
+    if (signal?.isCancelled ?? false) {
+      return Future.error(const AiOperationCancelledError());
+    }
+    final done = _done = Completer<void>();
+    _timer = Timer(duration, () {
+      if (!done.isCompleted) done.complete();
+    });
+    signal?.onCancelled.then((_) {
+      if (done.isCompleted) return;
+      _timer?.cancel();
+      done.completeError(const AiOperationCancelledError());
+    });
+    return done.future;
+  }
+
+  /// Ends the current wait, when nobody listens any more.
+  void stop() {
+    isStopped = true;
+    _timer?.cancel();
+    if (_done case final done? when !done.isCompleted) done.complete();
   }
 }
 

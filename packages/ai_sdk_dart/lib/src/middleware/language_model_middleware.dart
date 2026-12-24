@@ -178,9 +178,12 @@ abstract class LanguageModelMiddlewareBase implements LanguageModelMiddleware {
 /// );
 /// ```
 ///
-/// With [streamText], it moves every block, also when a tag is split over two
-/// deltas. With [generateText], it moves only the first block of a text, and a
-/// second one stays in the text.
+/// It moves every block, and keeps the order of text and reasoning. When you
+/// stream, a tag can be split over two deltas.
+///
+/// Two things are different without streaming. White space around the whole text
+/// goes away, and a block that never ends stays in the text. When you stream,
+/// that block is reasoning.
 LanguageModelMiddleware extractReasoningMiddleware({String tagName = 'think'}) {
   return _ExtractReasoningMiddleware(tagName: tagName);
 }
@@ -203,15 +206,7 @@ class _ExtractReasoningMiddleware extends LanguageModelMiddlewareBase {
     final newContent = <LanguageModelV4ContentPart>[];
     for (final part in result.content) {
       if (part is LanguageModelV4TextPart) {
-        final extracted = _extractReasoning(part.text, tagName);
-        if (extracted.reasoning != null) {
-          newContent.add(
-            LanguageModelV4ReasoningPart(text: extracted.reasoning!),
-          );
-        }
-        if (extracted.text.isNotEmpty) {
-          newContent.add(LanguageModelV4TextPart(text: extracted.text));
-        }
+        newContent.addAll(_splitReasoning(part.text, tagName));
       } else {
         newContent.add(part);
       }
@@ -348,22 +343,41 @@ class _ReasoningTextState {
   }
 }
 
-({String? reasoning, String text}) _extractReasoning(
-  String text,
-  String tagName,
-) {
+/// Splits [text] at its complete reasoning blocks and keeps the order.
+///
+/// With a block, the white space around the whole remaining text goes away. A
+/// block that never ends stays in the text.
+List<LanguageModelV4ContentPart> _splitReasoning(String text, String tagName) {
   final openTag = '<$tagName>';
   final closeTag = '</$tagName>';
-  final start = text.indexOf(openTag);
-  final end = text.indexOf(closeTag);
-  if (start >= 0 && end > start) {
-    final reasoning = text.substring(start + openTag.length, end);
-    final remaining =
-        (text.substring(0, start) + text.substring(end + closeTag.length))
-            .trim();
-    return (reasoning: reasoning, text: remaining);
+  final texts = <String>[];
+  final blocks = <String>[];
+  var position = 0;
+  while (true) {
+    final open = text.indexOf(openTag, position);
+    final close = open < 0 ? -1 : text.indexOf(closeTag, open + openTag.length);
+    if (close < 0) break;
+    texts.add(text.substring(position, open));
+    blocks.add(text.substring(open + openTag.length, close));
+    position = close + closeTag.length;
   }
-  return (reasoning: null, text: text);
+  texts.add(text.substring(position));
+  if (blocks.isNotEmpty) {
+    for (var i = 0; i < texts.length; i++) {
+      texts[i] = texts[i].trimLeft();
+      if (texts[i].isNotEmpty) break;
+    }
+    for (var i = texts.length - 1; i >= 0; i--) {
+      texts[i] = texts[i].trimRight();
+      if (texts[i].isNotEmpty) break;
+    }
+  }
+  return [
+    for (var i = 0; i < texts.length; i++) ...[
+      if (texts[i].isNotEmpty) LanguageModelV4TextPart(text: texts[i]),
+      if (i < blocks.length) LanguageModelV4ReasoningPart(text: blocks[i]),
+    ],
+  ];
 }
 
 /// Removes the Markdown fence when a whole answer is one fenced block, such as

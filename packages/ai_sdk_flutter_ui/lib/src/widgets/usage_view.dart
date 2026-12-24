@@ -17,6 +17,7 @@ import 'material_host.dart';
 /// if (usage != null) UsageView(usage: usage)
 /// ```
 class UsageView extends StatelessWidget {
+  /// Creates the pills for a [usage].
   const UsageView({super.key, required this.usage, this.spacing = 6});
 
   /// The token usage to display.

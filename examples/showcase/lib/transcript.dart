@@ -292,12 +292,18 @@ class _Problem extends StatelessWidget {
         error: error,
         message: reason is String
             ? reason
-            : error is RemoteProtocolException &&
-                  failed.role == ConversationRole.user
-            ? 'The server refused the question. Check that it has a key for '
-                  'this model, and that the app has its token.'
-            : 'The answer did not arrive. Check that the server is running, '
-                  'then try again.',
+            : switch (error) {
+                RemoteProtocolException(:final serverText?, :final statusCode?)
+                    when statusCode < 500 =>
+                  serverText,
+                RemoteProtocolException()
+                    when failed.role == ConversationRole.user =>
+                  'The server refused the question. Check that it has a key '
+                      'for this model, and that the app has its token.',
+                _ =>
+                  'The answer did not arrive. Check that the server is '
+                      'running, then try again.',
+              },
         onRetry: trips.canAsk ? trips.askAgain : null,
       ),
     );

@@ -18,6 +18,7 @@ class MockEmbeddingModelV2<VALUE> implements EmbeddingModelV2<VALUE> {
   @override
   bool get supportsParallelCalls => true;
 
+  /// Creates a mock that returns [embedding] for each value.
   MockEmbeddingModelV2({
     required this.embedding,
     this.usage,

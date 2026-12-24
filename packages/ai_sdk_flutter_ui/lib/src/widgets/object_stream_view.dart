@@ -25,6 +25,8 @@ typedef ObjectValueBuilder<T> =
 /// )
 /// ```
 class ObjectStreamView<T> extends StatelessWidget {
+  /// Creates a view of a [controller]. The controller stays yours: dispose it
+  /// yourself.
   const ObjectStreamView({
     super.key,
     required this.controller,

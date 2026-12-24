@@ -13,10 +13,16 @@ class SafeToolError implements Exception {
   String toString() => text;
 }
 
-/// A tool call whose input does not fit the tool's schema.
+/// The model called a tool with an input that does not fit the tool's schema.
+///
+/// `ChatHandler.errorText` and `ChatHandler.onError` get it. The tool did not
+/// run.
 class InvalidToolInput implements Exception {
+  /// Creates an error around what the schema threw.
   const InvalidToolInput(this.cause);
 
+  /// What the schema threw. Its text can hold parts of the input, so do not
+  /// show it to the client.
   final Object cause;
 
   @override

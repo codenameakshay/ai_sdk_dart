@@ -4,13 +4,13 @@ import 'package:ai_sdk_provider/ai_sdk_provider.dart';
 
 import '../messages/model_message.dart';
 
-/// Computes the cosine similarity between two embedding vectors.
+/// Tells how alike two embedding vectors are.
 ///
-/// Returns a value in [-1, 1] where 1 means identical direction,
-/// 0 means orthogonal, and -1 means opposite.
-/// Mirrors `cosineSimilarity` from the JS AI SDK v6.
+/// Returns a value from -1 to 1. 1 means the same direction, 0 no relation, and
+/// -1 the opposite. A vector of only zeros gives 0.
 ///
-/// Throws [ArgumentError] if the vectors have different lengths or are empty.
+/// Throws an [ArgumentError] when the vectors have different lengths or are
+/// empty.
 double cosineSimilarity(List<double> a, List<double> b) {
   if (a.length != b.length) {
     throw ArgumentError(
@@ -43,11 +43,11 @@ final _random = Random.secure();
 const _nanoidAlphabet =
     'useandom-26T198340PX75pxJACKVERYMINDBUSHWOLF_GQZbfghjklqvwyzrict';
 
-/// Generates a unique random ID string.
+/// Returns a random id of [size] characters. Its characters are letters,
+/// digits, `-` and `_`.
 ///
-/// Produces a nanoid-style 7-character alphanumeric ID matching the JS AI
-/// SDK v6 default output format.  Optionally a [size] can be specified.
-/// Mirrors `generateId` from the JS AI SDK v6.
+/// It uses a secure random source. The default of 7 characters is short: use 16
+/// or more when many ids must not clash.
 String generateId({int size = 7}) {
   final bytes = List<int>.generate(
     size,

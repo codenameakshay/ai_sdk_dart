@@ -1,16 +1,16 @@
 import 'package:ai_sdk_provider/ai_sdk_provider.dart';
 
-/// Snapshot of the current step state for [StopCondition] evaluation.
-///
-/// Contains [stepCount], [toolCallNames], and [finishReason].
+/// What a [StopCondition] knows about the step that has just ended.
 class StepSnapshot {
+  /// Creates a snapshot. The SDK makes these; create one yourself only in a
+  /// test.
   const StepSnapshot({
     required this.stepCount,
     this.toolCallNames = const [],
     this.finishReason,
   });
 
-  /// Number of steps completed so far (1-indexed).
+  /// How many steps have ended. It is 1 after the first step.
   final int stepCount;
 
   /// Names of tool calls made in the most recent step.
@@ -20,28 +20,23 @@ class StepSnapshot {
   final LanguageModelV4FinishReason? finishReason;
 }
 
-/// Function that returns true when multi-step generation should stop.
+/// Returns true to end a run after the current step.
 ///
-/// Passed to [generateText] / [streamText] via `stopWhen` or `stopConditions`.
+/// Pass one, or a list, as `stopWhen`, or add it to `stopConditions`. A run
+/// also ends by itself when a step has no tool results. An error that a
+/// condition throws ends the run.
 typedef StopCondition = bool Function(StepSnapshot snapshot);
 
 // ---------------------------------------------------------------------------
 // Built-in stop condition factories
 // ---------------------------------------------------------------------------
 
-/// Never stop — run as many steps as [maxSteps] allows.
+/// Never stops the run. The run ends when the model stops calling tools.
 ///
-/// Use this to let `maxSteps` be the sole limit without any additional
-/// stop conditions.
-///
-/// ```dart
-/// await generateText(
-///   model: model,
-///   prompt: 'Help me',
-///   maxSteps: 20,
-///   stopWhen: never,
-/// );
-/// ```
+/// As `stopWhen` it also turns `maxSteps` off, like any other condition there.
+/// A model that keeps calling tools then goes on for [stopWhenStepSafetyCap]
+/// steps, and you pay for each. To limit a run with `maxSteps`, leave
+/// `stopWhen` out.
 const StopCondition never = _never;
 bool _never(StepSnapshot _) => false;
 

@@ -92,7 +92,7 @@ Change the packages:
 
 ```sh
 dart pub remove google_generative_ai
-dart pub add ai_sdk_dart ai_sdk_google ai_sdk_provider
+dart pub add ai_sdk_dart ai_sdk_google
 ```
 
 Before:
@@ -230,10 +230,10 @@ final response = await model.generateContent([
 ]);
 ```
 
-After, with the part classes from `ai_sdk_provider`:
+After, with a message made of parts:
 
 ```dart
-import 'package:ai_sdk_provider/ai_sdk_provider.dart';
+import 'package:ai_sdk_dart/ai_sdk_dart.dart';
 
 final result = await generateText(
   model: model,
@@ -321,7 +321,7 @@ print(result.text);
 
 - **To ask the user first**, add `approvalPolicy: ToolApprovalPolicy.always` to the tool. The run then stops, and `result.toolApprovalRequests` has the question.
 - **To run the function yourself**, as before, leave out both `execute` and `maxSteps`, and read `result.toolCalls`. To send your own result back, also pass `stopOnToolWithoutExecute: true`. Then the run stops at the call, and `result.responseMessages` has no result for it. Without it, the model gets the error "Tool has no executor." instead of your result.
-- **`FunctionCallingConfig`** is now `toolChoice:`, with `ToolChoiceAuto()`, `ToolChoiceRequired()`, `ToolChoiceNone()` or `ToolChoiceSpecific(toolName: 'getWeather')` from `ai_sdk_provider`. It can name one function, not a list.
+- **`FunctionCallingConfig`** is now `toolChoice:`, with `ToolChoiceAuto()`, `ToolChoiceRequired()`, `ToolChoiceNone()` or `ToolChoiceSpecific(toolName: 'getWeather')`. It can name one function, not a list.
 
 ## Safety settings
 
@@ -339,7 +339,7 @@ final response = await model.generateContent(
 After, there are no classes for this. Options under `google` go into the request as they are, so use the names from Google's [safety settings](https://ai.google.dev/gemini-api/docs/safety-settings):
 
 ```dart
-import 'package:ai_sdk_provider/ai_sdk_provider.dart';
+import 'package:ai_sdk_dart/ai_sdk_dart.dart';
 
 final result = await generateText(
   model: model,
@@ -467,7 +467,7 @@ final many = await embedMany(model: embedder, values: ['Hello', 'Goodbye']);
 | Before | After |
 |---|---|
 | `GenerativeAIException` and its kinds, such as `InvalidApiKey` and `ServerException` | `AiApiCallError`, with `message` and `statusCode` |
-| No retries | `generateText` and `streamText` try again up to 2 times after an error that can pass, such as status 503, and then throw an `AiRetryError`. Set `maxRetries: 0` to turn this off. `generateObject`, `embed` and `embedMany` do not retry. |
+| No retries | `generateText`, `streamText`, `generateObject` and `streamObject` try again up to 2 times after an error that can pass, such as status 503, and then fail with an `AiRetryError`. Set `maxRetries: 0` to turn this off. `embed` and `embedMany` do not retry. |
 | No timeout | `timeout: const TimeoutConfiguration(total: Duration(seconds: 30))` for `generateText` and `streamText`, and a plain `Duration` for `generateObject` and `embed`. None is set by default. |
 
 ## What has no counterpart here

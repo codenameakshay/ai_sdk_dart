@@ -1,13 +1,19 @@
 import 'dart:async';
 import 'dart:convert';
 
+import 'package:ai_sdk_conversation/ai_sdk_conversation.dart';
 import 'package:ai_sdk_provider/ai_sdk_provider.dart';
+import 'package:ai_sdk_remote/ai_sdk_remote.dart';
 import 'package:ai_sdk_server/ai_sdk_server.dart';
 import 'package:test/test.dart';
 
 import 'support.dart';
 
-/// Sends [request] to a handler and checks that nothing was started for it.
+/// What the last refused request gave to `onError`.
+late Object _reported;
+
+/// Sends [request] to a handler and checks that nothing was started for it, and
+/// that the server hears of it once.
 Future<ChatResponse> _refused(
   ChatRequest request, {
   String? Function(ChatRequest request)? user,
@@ -16,6 +22,7 @@ Future<ChatResponse> _refused(
     [...textParts('Hi'), finishStop],
   ]);
   var tools = 0;
+  final errors = <Object>[];
   final handler = ChatHandler(
     secret: secret,
     authenticate: user ?? (_) => 'user-1',
@@ -26,7 +33,7 @@ Future<ChatResponse> _refused(
       tools++;
       return const {};
     },
-    onError: (error, _) => fail('A client error is no server error: $error'),
+    onError: (error, _) => errors.add(error),
     run: (_) => fail('A refused request must not start a run.'),
   );
   final response = await handler.handle(request);
@@ -34,6 +41,15 @@ Future<ChatResponse> _refused(
   expect(tools, 0);
   expect(response.headers['content-type'], contains('application/json'));
   expect(response.headers, isNot(contains('x-vercel-ai-ui-message-stream')));
+  _reported = errors.single;
+  expect(
+    _reported,
+    isA<ChatException>().having(
+      (error) => error.statusCode,
+      'statusCode',
+      response.statusCode,
+    ),
+  );
   return response;
 }
 
@@ -380,8 +396,18 @@ void main() {
       final response = await _refused(jsonRequest({'messages': messages}));
       final body = await errorOf(response);
       expect(response.statusCode, 400);
-      expect(body['error'], startsWith('Invalid request: '));
-      expect(body['error'], contains(error));
+      expect('$_reported', contains('Invalid request: '));
+      expect('$_reported', contains(error));
+      // Only a history that this server did not write ends the chat.
+      final isForeign =
+          error.contains('from this server') ||
+          error.contains('a signature that');
+      expect(
+        body['error'],
+        isForeign
+            ? 'This chat cannot go on. Please start a new one.'
+            : allOf(startsWith('Invalid request: '), contains(error)),
+      );
     });
   }
 
@@ -595,6 +621,57 @@ void main() {
     );
     expect(turns.single.userId, 'user-1');
     expect(turns.single.body['mode'], 'short');
+  });
+
+  test('after a new secret, a chat with a tool call says that it has ended, '
+      'and the server why', () async {
+    const next = 'next-secret-with-more-than-32-characters';
+    ChatHandler server(
+      String key,
+      List<Object> errors, {
+      List<String> older = const [],
+    }) => handlerFor(
+      ScriptedModel([
+        if (key == secret) ...[
+          [
+            ...callParts('c1', 'weather', {'city': 'Rome'}),
+            finishTools,
+          ],
+          [...textParts('Sunny.'), finishStop],
+        ] else
+          [...textParts('Rainy.'), finishStop],
+      ]),
+      secret: key,
+      previousSecrets: older,
+      tools: {'weather': simpleTool((_) => 'sun')},
+      onError: (error, _) => errors.add(error),
+    );
+    Future<Conversation> send(ChatHandler to, Conversation chat) {
+      final client = remoteClient(to);
+      addTearDown(client.dispose);
+      return client.send(chat).last;
+    }
+
+    final errors = <Object>[];
+    final first = await send(
+      server(secret, errors),
+      conversation().ask('Weather?'),
+    );
+    expect(errors, isEmpty);
+    final question = first.ask('And tomorrow?');
+    await expectLater(
+      send(server(next, errors), question),
+      throwsA(
+        isA<RemoteProtocolException>().having(
+          (error) => error.serverText,
+          'serverText',
+          'This chat cannot go on. Please start a new one.',
+        ),
+      ),
+    );
+    expect('${errors.single}', contains('previousSecrets'));
+    final answer = await send(server(next, errors, older: [secret]), question);
+    expect(answer.messages.last.status, ConversationMessageStatus.complete);
   });
 
   test('a short secret is refused at once', () {

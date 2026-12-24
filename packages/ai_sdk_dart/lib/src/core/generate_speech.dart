@@ -9,6 +9,7 @@ import 'shared/operation_scope.dart';
 ///
 /// Contains [audio] bytes and [mediaType] (e.g. `audio/mpeg`).
 class GenerateSpeechResult {
+  /// Creates a result. The SDK makes these; create one yourself only in a test.
   const GenerateSpeechResult({required this.audio, required this.mediaType});
 
   /// Raw audio bytes.
@@ -18,9 +19,14 @@ class GenerateSpeechResult {
   final String mediaType;
 }
 
-/// Converts [text] to speech using the provided [model].
+/// Reads [text] aloud with a speech model.
 ///
-/// Mirrors `experimental_generateSpeech` from the JS AI SDK v6.
+/// [voice] and [format] are names that the provider knows, and [speed] is 1 for
+/// the normal speed. What is left out is the provider's choice.
+///
+/// A failed request is not tried again. Throws an [AiNoSpeechGeneratedError]
+/// when the provider returns no audio. [timeout] ends the call with a
+/// `TimeoutException`, and [abortSignal] with an [AiOperationCancelledError].
 Future<GenerateSpeechResult> generateSpeech({
   required SpeechModelV1 model,
   required String text,

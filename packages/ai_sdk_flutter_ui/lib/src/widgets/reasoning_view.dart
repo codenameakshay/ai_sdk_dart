@@ -18,6 +18,7 @@ import 'material_host.dart';
 /// Stateful only to track expansion; it holds no business logic and reads no
 /// controller.
 class ReasoningView extends StatefulWidget {
+  /// Creates a panel. A later change of [initiallyExpanded] has no effect.
   const ReasoningView({
     super.key,
     required this.text,

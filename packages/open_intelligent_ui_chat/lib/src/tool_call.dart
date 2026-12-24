@@ -1,5 +1,6 @@
 import 'package:ai_sdk_conversation/ai_sdk_conversation.dart'
     show ApprovalPart, ApprovalStatus;
+import 'package:ai_sdk_dart/ai_sdk_dart.dart' show ModelMessageRole;
 import 'package:ai_sdk_flutter_ui/ai_sdk_flutter_ui.dart';
 import 'package:ai_sdk_provider/ai_sdk_provider.dart';
 import 'package:flutter/widgets.dart';
@@ -16,9 +17,10 @@ typedef OpenUiToolCallBuilder =
 /// A tool call of an answer, with what is known about it so far.
 ///
 /// A [ConversationChatController] has the calls of every message. A plain
-/// [ChatController] has those of its last answer, and none while that waits for
-/// approval: it adds the answer when the turn is complete. Of older messages it
-/// has only the calls that the app put into them.
+/// [ChatController] has those of every answer that it wrote itself, but none
+/// while an answer runs or waits for approval: it adds the answer when the turn
+/// is complete. Of messages that the app gave it, such as those of a saved chat,
+/// it has only the calls in their parts.
 @immutable
 final class OpenUiToolCall {
   const OpenUiToolCall(
@@ -48,13 +50,35 @@ List<OpenUiToolCall> toolCallsOf(
   ChatController controller,
   ChatMessage message,
 ) {
+  final entries = controller.chatMessages;
+  final index = entries.indexWhere((entry) => entry.id == message.id);
   final calls = [
     ...?message.message.parts?.whereType<LanguageModelV4ToolCallPart>(),
   ];
   if (calls.isEmpty) {
+    // The calls of a turn that did not finish, such as after a stop, are on the
+    // message before the answer.
+    final before = index > 0 ? entries[index - 1] : null;
+    final kept = before?.message.role == ModelMessageRole.assistant
+        ? null
+        : before;
+    final known = [...?kept?.toolCalls, ...message.toolCalls];
+    if (known.isNotEmpty) {
+      return _answered(known, [
+        ...?kept?.toolResults,
+        ...message.toolResults,
+        // Of a tool that the app runs itself.
+        for (final entry
+            in entries
+                .skip(index + 1)
+                .takeWhile((e) => e.message.role == ModelMessageRole.tool))
+          ...?entry.message.parts?.whereType<LanguageModelV4ToolResultPart>(),
+      ]);
+    }
     if (controller is ConversationChatController ||
         controller.isLoading ||
-        controller.chatMessages.lastOrNull?.id != message.id) {
+        index < 0 ||
+        index != entries.length - 1) {
       return const [];
     }
     return _answered(controller.lastToolCalls, controller.lastToolResults);
@@ -63,8 +87,7 @@ List<OpenUiToolCall> toolCallsOf(
   // ids again, so a later call with the same id has the results after it.
   final open = {for (final call in calls) call.toolCallId};
   final results = <LanguageModelV4ToolResultPart>[];
-  final from = controller.chatMessages.indexWhere((e) => e.id == message.id);
-  for (final (i, entry) in controller.messages.skip(from).indexed) {
+  for (final (i, entry) in controller.messages.skip(index).indexed) {
     final parts = entry.parts ?? const <LanguageModelV4ContentPart>[];
     if (i > 0) {
       for (final part in parts.whereType<LanguageModelV4ToolCallPart>()) {

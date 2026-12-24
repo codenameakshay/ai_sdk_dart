@@ -18,6 +18,7 @@ import 'ui_strings.dart';
 /// )
 /// ```
 class SourceCitations extends StatelessWidget {
+  /// Creates the chips. Without [onTap], they cannot be tapped.
   const SourceCitations({
     super.key,
     required this.sources,

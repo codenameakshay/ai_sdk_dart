@@ -2,7 +2,6 @@ import 'dart:async';
 
 import 'package:ai_sdk_dart/ai_sdk_dart.dart';
 import 'package:ai_sdk_dart/src/core/retry_helper.dart';
-import 'package:ai_sdk_provider/ai_sdk_provider.dart';
 import 'package:test/test.dart';
 
 import 'helpers/fake_models.dart';
@@ -199,46 +198,43 @@ void main() {
       },
     );
 
-    test(
-      'cancelling during retry backoff rethrows the triggering provider error',
-      () async {
-        final token = CancellationToken();
-        final sleepEntered = Completer<void>();
-        final sleepCompleter = Completer<void>();
-        debugConfigureRetryHooksForTests(
-          sleep: (duration) async {
-            if (!sleepEntered.isCompleted) sleepEntered.complete();
-            await sleepCompleter.future;
-          },
-          randomDouble: () => 1.0,
-        );
+    test('cancelling during retry backoff throws typed cancellation', () async {
+      final token = CancellationToken();
+      final sleepEntered = Completer<void>();
+      final sleepCompleter = Completer<void>();
+      debugConfigureRetryHooksForTests(
+        sleep: (duration) async {
+          if (!sleepEntered.isCompleted) sleepEntered.complete();
+          await sleepCompleter.future;
+        },
+        randomDouble: () => 1.0,
+      );
 
-        var callCount = 0;
-        final model = _CountingFakeModel(
-          onCall: () {
-            callCount++;
-            throw const AiApiCallError(
-              'Transient upstream failure',
-              statusCode: 503,
-              isRetryable: true,
-            );
-          },
-        );
+      var callCount = 0;
+      final model = _CountingFakeModel(
+        onCall: () {
+          callCount++;
+          throw const AiApiCallError(
+            'Transient upstream failure',
+            statusCode: 503,
+            isRetryable: true,
+          );
+        },
+      );
 
-        final future = generateText(
-          model: model,
-          prompt: 'hi',
-          maxRetries: 3,
-          abortSignal: token,
-        );
+      final future = generateText(
+        model: model,
+        prompt: 'hi',
+        maxRetries: 3,
+        abortSignal: token,
+      );
 
-        await sleepEntered.future;
-        token.cancel();
+      await sleepEntered.future;
+      token.cancel();
 
-        await expectLater(future, throwsA(isA<AiApiCallError>()));
-        expect(callCount, 1);
-      },
-    );
+      await expectLater(future, throwsA(isA<AiOperationCancelledError>()));
+      expect(callCount, 1);
+    });
 
     test('honors Retry-After headers before retrying', () async {
       final slept = <Duration>[];

@@ -1,20 +1,26 @@
 import 'package:flutter/widgets.dart';
 
-/// Shared near-bottom policy for transcript auto-pin and the return-to-latest
-/// affordance.
+/// Tells whether a list is at its end. [ChatMessageList] follows new text only
+/// then, and [ScrollToBottomButton] shows only when it is not.
 abstract final class ScrollBottomPolicy {
+  /// How far from the end still counts as the end, in logical pixels.
   static const double threshold = 120;
 
+  /// The logical pixels between the view and the end of the list. 0 when the
+  /// list is scrolled past its end.
   static double distanceFromBottom(ScrollMetrics metrics) {
     final distance = metrics.maxScrollExtent - metrics.pixels;
     return distance <= 0 ? 0 : distance;
   }
 
+  /// Whether the view is at most [threshold] from the end.
   static bool isNearBottom(
     ScrollMetrics metrics, {
     double threshold = ScrollBottomPolicy.threshold,
   }) => distanceFromBottom(metrics) <= threshold;
 
+  /// Like [isNearBottom], for a controller. True while it has no list, or the
+  /// list has no size yet.
   static bool isNearBottomController(
     ScrollController controller, {
     double threshold = ScrollBottomPolicy.threshold,

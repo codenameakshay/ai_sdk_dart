@@ -8,40 +8,50 @@ import 'shared/output_instruction.dart';
 import 'shared/operation_scope.dart';
 import 'shared/strict_json.dart';
 import 'body_inclusion.dart';
+import 'retry_helper.dart';
 
-/// Result returned by [generateObject].
-///
-/// Contains the parsed [object], the raw [response], and [rawJson].
-/// Throws [AiNoObjectGeneratedError] when the model output cannot be parsed.
+/// What [generateObject] returns.
 class GenerateObjectResult<T> {
+  /// Creates a result. The SDK makes these; create one yourself only in a test.
   const GenerateObjectResult({
     required this.object,
     required this.response,
     required this.rawJson,
   });
 
+  /// The answer, converted with your schema.
   final T object;
+
+  /// The provider's whole result, with the tokens and the finish reason.
   final LanguageModelV4GenerateResult response;
+
+  /// The JSON that [object] was made from.
   final Map<String, dynamic> rawJson;
 }
 
-/// Generates a structured JSON object from a schema.
+/// Asks a model for one JSON object and converts it with [schema].
 ///
-/// Dart convenience API for object-only generation. For combined text + tools
-/// or structured output in [generateText]/[streamText], use [Output.object]
-/// instead. Mirrors the deprecated `generateObject` from the JS AI SDK v6.
-///
-/// Throws [AiNoObjectGeneratedError] when the model output cannot be parsed.
-///
-/// Example:
 /// ```dart
 /// final result = await generateObject(
 ///   model: model,
-///   schema: mySchema,
-///   prompt: 'Generate a recipe.',
+///   schema: recipeSchema,
+///   prompt: 'Write a vegetarian lasagna recipe for 4 people.',
 /// );
-/// print(result.object);
+/// print(result.object.name);
 /// ```
+///
+/// It is a short form without tools. [generateText] with [Output.object] does
+/// the same, and also has tools and callbacks.
+///
+/// A retryable [AiApiCallError], such as a 529, is tried again up to
+/// [maxRetries] times. Then it becomes an [AiRetryError], whose `lastError` is
+/// the original. The wait before a try is as long as the provider's
+/// `Retry-After` says, or else below a second. [timeout] covers all tries and
+/// waits; there is none by default. An answer that does not fit is not asked
+/// for again.
+///
+/// Throws an [AiNoObjectGeneratedError] when the answer is not a JSON object,
+/// or when [schema] refuses it. The error holds the model's text.
 Future<GenerateObjectResult<T>> generateObject<T>({
   required LanguageModelV4 model,
   required Schema<T> schema,
@@ -52,6 +62,7 @@ Future<GenerateObjectResult<T>> generateObject<T>({
   int? maxOutputTokens,
   double? temperature,
   double? topP,
+  int maxRetries = 2,
   Duration? timeout,
   CancellationToken? abortSignal,
   bool allowSystemInMessages = false,
@@ -77,21 +88,26 @@ Future<GenerateObjectResult<T>> generateObject<T>({
       abortSignal: abortSignal,
       timeout: timeout,
       operation: (signal) async {
-        final response = await model.doGenerate(
-          LanguageModelV4CallOptions(
-            prompt: LanguageModelV4Prompt(
-              system: buildOutputSystemInstruction(
-                instructions ?? system,
-                output,
-              ),
-              messages: normalizedMessages,
+        final options = LanguageModelV4CallOptions(
+          prompt: LanguageModelV4Prompt(
+            system: buildOutputSystemInstruction(
+              instructions ?? system,
+              output,
             ),
-            maxOutputTokens: maxOutputTokens,
-            temperature: temperature,
-            topP: topP,
-            responseFormat: buildResponseFormat(output),
-            abortSignal: signal,
+            messages: normalizedMessages,
           ),
+          maxOutputTokens: maxOutputTokens,
+          temperature: temperature,
+          topP: topP,
+          responseFormat: buildResponseFormat(output),
+          abortSignal: signal,
+        );
+        final response = await withRetry(
+          maxRetries: maxRetries,
+          totalTimeout: timeout,
+          stepTimeout: null,
+          abortSignal: signal,
+          fn: (_) => model.doGenerate(options),
         );
         final text = response.content
             .whereType<LanguageModelV4TextPart>()

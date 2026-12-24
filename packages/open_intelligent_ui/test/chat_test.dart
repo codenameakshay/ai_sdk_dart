@@ -10,7 +10,6 @@ import 'package:ai_sdk_openui/ai_sdk_openui.dart'
         OpenUiTextDelta,
         OpenUiMessageDone,
         buildActionUserMessage;
-import 'package:ai_sdk_provider/ai_sdk_provider.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:open_intelligent_ui_core/open_intelligent_ui_core.dart' as core;
@@ -975,6 +974,26 @@ void main() {
           },
         ]),
         [('tags', 'a,b')],
+      );
+    });
+
+    test('reads the state that controls are bound to', () {
+      expect(
+        formFields([
+          'User clicked: Go',
+          {
+            r'$city': 'Rome',
+            r'$days': 4.0,
+            r'$tags': ['food', 'art'],
+            r'$note': '',
+            r'$none': <Object?>[],
+            r'$rows': [
+              {'id': 1},
+            ],
+            'user': 'not state',
+          },
+        ]),
+        [('city', 'Rome'), ('days', '4'), ('tags', 'food,art')],
       );
     });
 

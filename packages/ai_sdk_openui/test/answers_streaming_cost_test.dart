@@ -53,9 +53,10 @@ void main() {
       }
       answers.finish('m1');
 
-      // Re-parsing and re-stringifying the whole text on every delta took
-      // about 15 s here; the bound leaves room for slower CI machines.
-      expect(watch.elapsed, lessThan(const Duration(seconds: 8)));
+      // This takes 2.5 s on a fast machine and 9 s on a busy CI machine.
+      // Re-parsing and re-stringifying the whole text on every delta takes six
+      // times as long on each.
+      expect(watch.elapsed, lessThan(const Duration(seconds: 20)));
 
       expect(answers.sessionOf('m1')!.errors, isEmpty);
       expect(answers.sessionOf('m1')!.state, {r'$filter': 'all', r'$page': 1});

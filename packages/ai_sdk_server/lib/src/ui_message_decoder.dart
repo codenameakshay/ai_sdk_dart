@@ -1,10 +1,28 @@
 import 'dart:convert';
 
 import 'package:ai_sdk_dart/ai_sdk_dart.dart';
-import 'package:ai_sdk_provider/ai_sdk_provider.dart';
 
 import 'chat_types.dart';
 import 'part_signer.dart';
+
+/// Refuses a history with a part that this server did not sign.
+///
+/// The user reads only that the chat has ended: no message that they send in it
+/// can be accepted. [toString], for the server's log, says which part it is and
+/// what the causes can be.
+class UnverifiedChatException extends ChatException {
+  const UnverifiedChatException(this.problem)
+    : super('This chat cannot go on. Please start a new one.');
+
+  final String problem;
+
+  @override
+  String toString() =>
+      'ChatException($statusCode): Invalid request: $problem. The server '
+      'accepts only what it has signed with its secret, for the same user id '
+      'and the same chat id. After a change of the secret, put the old one '
+      'into previousSecrets.';
+}
 
 /// A tool call that the user has just approved or denied.
 class AnsweredCall {
@@ -581,7 +599,9 @@ class UiMessageDecoder {
     try {
       return read();
     } on BadSignature {
-      _fail('has a signature that does not match its content');
+      throw UnverifiedChatException(
+        '$_where has a signature that does not match its content',
+      );
     } on FormatException catch (error) {
       _fail(error.message);
     }
@@ -602,7 +622,8 @@ class UiMessageDecoder {
     return value is String ? value : _fail('needs a string "$key"');
   }
 
-  Never _unsigned() => _fail('did not come from this server');
+  Never _unsigned() =>
+      throw UnverifiedChatException('$_where did not come from this server');
 
   Never _fail(String problem) =>
       throw ChatException('Invalid request: $_where $problem.');

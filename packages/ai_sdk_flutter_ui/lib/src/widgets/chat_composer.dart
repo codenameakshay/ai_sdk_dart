@@ -22,6 +22,8 @@ import 'ui_strings.dart';
 /// honors reduced motion. Provide a [controller] to keep ownership of the text,
 /// or let the widget manage its own internally.
 class ChatComposer extends StatefulWidget {
+  /// Creates an input row. A [controller] that you pass stays yours: clear it
+  /// in [onSend], and dispose it yourself.
   const ChatComposer({
     super.key,
     required this.onSend,

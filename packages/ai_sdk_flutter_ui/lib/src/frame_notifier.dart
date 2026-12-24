@@ -3,16 +3,25 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/scheduler.dart';
 
+/// Cancels a notification that a [FrameNotificationScheduler] has scheduled.
 typedef CancelFrameNotification = void Function();
 
-/// Schedules coalesced visual notifications onto a future Flutter frame.
+/// Decides when the listeners of a controller hear about new text. A model can
+/// send many pieces between two frames, and the UI needs only one rebuild for
+/// them.
+///
+/// Pass your own to a controller in a test, to call the listeners when you
+/// want.
 abstract interface class FrameNotificationScheduler {
+  /// Calls [callback] once, later. The returned function cancels it.
   CancelFrameNotification schedule(VoidCallback callback);
 }
 
-/// Default scheduler backed by Flutter's transient frame callbacks.
+/// Calls back in the next Flutter frame, and asks for one. This is the default.
+/// Without a Flutter binding, it uses a timer.
 final class SchedulerBindingFrameNotificationScheduler
     implements FrameNotificationScheduler {
+  /// Creates the default scheduler.
   const SchedulerBindingFrameNotificationScheduler();
 
   @override
@@ -35,6 +44,8 @@ final class SchedulerBindingFrameNotificationScheduler
 /// A [ChangeNotifier] that can either notify immediately or coalesce multiple
 /// synchronous updates into a single frame notification.
 class FrameNotifier extends ChangeNotifier {
+  /// Creates a notifier. Without a [scheduler], it waits for the next Flutter
+  /// frame.
   FrameNotifier({FrameNotificationScheduler? scheduler})
     : _scheduler =
           scheduler ?? const SchedulerBindingFrameNotificationScheduler();

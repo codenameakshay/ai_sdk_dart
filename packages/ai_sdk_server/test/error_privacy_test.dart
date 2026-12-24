@@ -3,7 +3,6 @@ import 'dart:convert';
 
 import 'package:ai_sdk_conversation/ai_sdk_conversation.dart';
 import 'package:ai_sdk_dart/ai_sdk_dart.dart';
-import 'package:ai_sdk_provider/ai_sdk_provider.dart';
 import 'package:ai_sdk_server/ai_sdk_server.dart';
 import 'package:test/test.dart';
 
@@ -111,6 +110,17 @@ void main() {
     );
     expect(body, contains('"errorText":"An error occurred."'));
     _expectPrivate(body);
+  });
+
+  test('an error hook that fails later does not stop the server', () async {
+    // Any client can cause a refusal, so it must not reach the zone.
+    final handler = handlerFor(
+      ScriptedModel([]),
+      onError: (_, _) async => throw StateError(_key),
+    );
+    final response = await handler.handle(jsonRequest({}, method: 'GET'));
+    expect(response.statusCode, 405);
+    await Future<void>.delayed(Duration.zero);
   });
 
   test('a failure in the app gives a 500 without detail', () async {

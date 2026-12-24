@@ -902,6 +902,11 @@ class MCPClient {
   /// Discover all tools available on the MCP server.
   ///
   /// Returns a [ToolSet] compatible with `generateText`/`streamText`.
+  ///
+  /// These tools run without asking the user, and the server chooses their
+  /// names: set the `approvalPolicy` or `approvalPolicyFor` of the run to ask.
+  /// Put your own tools last, as in `{...await client.tools(), ...ownTools}`, so
+  /// that the server cannot replace one of them.
   Future<ToolSet> tools() async {
     final toolsList = await _paginate('tools/list', 'tools');
 
@@ -1116,8 +1121,9 @@ class MCPClient {
 
   /// Read the current content of a resource at [uri].
   ///
-  /// The legacy singular fields expose the first item. Use [allContents] or
-  /// [readResourceContents] when the server returns multiple items.
+  /// The legacy singular fields expose the first item. Use
+  /// [MCPResourceContent.allContents] or [readResourceContents] when the server
+  /// returns multiple items.
   Future<MCPResourceContent> readResource(String uri) async {
     final contents = await readResourceContents(uri);
     if (contents.isEmpty) {

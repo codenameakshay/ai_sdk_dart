@@ -6,7 +6,7 @@ import '../../tools/tool.dart';
 import '../cancellation.dart';
 
 Future<T> runOperation<T>({
-  required Future<T> Function(AbortSignal signal) operation,
+  required Future<T> Function(CancellationToken signal) operation,
   CancellationToken? abortSignal,
   Duration? timeout,
 }) async {
@@ -132,6 +132,9 @@ class OperationScope {
     _terminal.add(_failure!);
     signal.cancel();
   }
+
+  /// Leaves the deadline to another scope. The caller can still cancel.
+  void handOverDeadline() => _timer?.cancel();
 
   void close() {
     if (_closed) return;

@@ -110,6 +110,7 @@ class _WrappedEmbeddingModel<VALUE> implements EmbeddingModelV2<VALUE> {
 /// Extend this and override only the methods you need.
 abstract class EmbeddingModelMiddlewareBase<VALUE>
     implements EmbeddingModelMiddleware<VALUE> {
+  /// For the subclasses.
   const EmbeddingModelMiddlewareBase();
 
   /// Default: returns [options] unchanged.

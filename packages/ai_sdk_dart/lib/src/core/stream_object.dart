@@ -7,6 +7,7 @@ import '../output/output.dart';
 import '../tools/tool.dart';
 import 'partial_json.dart';
 import 'body_inclusion.dart';
+import 'retry_helper.dart';
 import 'shared/common_helpers.dart';
 import 'shared/output_instruction.dart';
 import 'shared/operation_scope.dart';
@@ -14,28 +15,33 @@ import 'shared/strict_json.dart';
 import 'shared/stream_outcome.dart';
 import '../telemetry/telemetry.dart';
 
-/// A JSON Patch-style operation for incremental object updates.
-///
-/// Used by [StreamObjectResult.patchStream] to represent changes between
-/// partial object snapshots.
+/// One change between two partial objects, in the form of JSON Patch (RFC
+/// 6902).
 class StreamObjectPatchOperation {
+  /// Creates an operation.
   const StreamObjectPatchOperation({
     required this.op,
     required this.path,
     this.value,
   });
 
+  /// `add`, `replace` or `remove`.
   final String op;
+
+  /// The JSON Pointer to the value that changes. Empty for the whole object.
   final String path;
+
+  /// The new value. Null for `remove`.
   final Object? value;
 }
 
-/// Result returned by [streamObject].
+/// A run of [streamObject] that is under way.
 ///
-/// Provides [stream] for completed objects, [partialObjectStream] for
-/// incremental snapshots, [patchStream] for JSON Patch operations,
-/// [rawStream] and [textStream] for raw data, and [object] future.
+/// Listen to the streams as soon as you have the result: events that nobody
+/// hears are lost. When the run fails, the streams give the error, and [object]
+/// fails with it.
 class StreamObjectResult<T> {
+  /// Creates a result. The SDK makes these; create one yourself only in a test.
   const StreamObjectResult({
     required this.stream,
     required this.partialObjectStream,
@@ -45,33 +51,58 @@ class StreamObjectResult<T> {
     required this.object,
   });
 
+  /// Gives [object] once, when it is complete. For the object while it grows,
+  /// use [partialObjectStream].
   final Stream<T> stream;
 
-  /// Unvalidated JSON snapshots; only [object] and [stream] contain final T values.
+  /// The JSON so far, while the model writes it. It is not checked, and not
+  /// converted with your schema. The maps cannot be changed.
+  ///
+  /// To save work, an event comes after 16 characters, then each time that the
+  /// length has doubled, and when the JSON is complete.
   final Stream<Map<String, dynamic>> partialObjectStream;
+
+  /// The same growth as [partialObjectStream], as changes. The first event
+  /// replaces the whole object.
   final Stream<List<StreamObjectPatchOperation>> patchStream;
+
+  /// The parts as the provider package gives them.
   final Stream<LanguageModelV4StreamPart> rawStream;
+
+  /// The pieces of JSON text as the model writes them.
   final Stream<String> textStream;
+
+  /// The whole object, converted with your schema.
+  ///
+  /// Fails with an [AiNoObjectGeneratedError] when the answer is not a JSON
+  /// object. When the schema refuses it, it fails with the error of the schema.
   final Future<T> object;
 }
 
-/// Streams a structured object as it is generated.
+/// Asks a model for one JSON object and shows it while the model writes it.
 ///
-/// Dart convenience API for streaming object-only generation. For combined
-/// text + tools or structured output in [streamText], use [Output.object]
-/// with [StreamTextResult.partialOutputStream] or [StreamTextResult.elementStream].
-///
-/// Example:
 /// ```dart
 /// final result = await streamObject(
 ///   model: model,
-///   schema: mySchema,
-///   prompt: 'Generate a recipe.',
+///   schema: recipeSchema,
+///   prompt: 'Write a vegetarian lasagna recipe for 4 people.',
 /// );
 /// await for (final partial in result.partialObjectStream) {
 ///   print(partial);
 /// }
+/// final recipe = await result.object;
 /// ```
+///
+/// It is a short form without tools. [streamText] with [Output.object] does the
+/// same, and also has tools and callbacks.
+///
+/// This call waits until the provider accepts the request. Until then, a
+/// retryable [AiApiCallError], such as a 529, is tried again up to [maxRetries]
+/// times. Then this call throws an [AiRetryError], whose `lastError` is the
+/// original. The wait before a try is as long as the provider's `Retry-After`
+/// says, or else below a second. [timeout] covers all tries and waits; there is
+/// none by default. A stream that breaks later is not started again: its error
+/// comes from the [StreamObjectResult].
 Future<StreamObjectResult<T>> streamObject<T>({
   required LanguageModelV4 model,
   required Schema<T> schema,
@@ -79,6 +110,7 @@ Future<StreamObjectResult<T>> streamObject<T>({
   String? system,
   String? prompt,
   List<ModelMessage>? messages,
+  int maxRetries = 2,
   Duration? timeout,
   CancellationToken? abortSignal,
   bool allowSystemInMessages = false,
@@ -158,35 +190,40 @@ Future<StreamObjectResult<T>> streamObject<T>({
   final scope = OperationScope(abortSignal: abortSignal, timeout: timeout);
   final LanguageModelV4StreamResult response;
   try {
-    response = await scope.run(() {
-      final pending = model.doStream(
-        LanguageModelV4CallOptions(
-          prompt: LanguageModelV4Prompt(
-            system: buildOutputSystemInstruction(
-              instructions ?? system,
-              output,
-            ),
-            messages: normalizedMessages,
-          ),
-          responseFormat: buildResponseFormat(output),
-          abortSignal: scope.signal,
-        ),
-      );
-      unawaited(
-        pending.then((lateResponse) async {
-          if (scope.signal.isCancelled) {
-            try {
-              final subscription = lateResponse.stream.listen(
-                (_) {},
-                onError: (_, _) {},
-              );
-              await subscription.cancel();
-            } catch (_) {}
-          }
-        }, onError: (_) {}),
-      );
-      return pending;
-    }, raceCancellation: true);
+    final options = LanguageModelV4CallOptions(
+      prompt: LanguageModelV4Prompt(
+        system: buildOutputSystemInstruction(instructions ?? system, output),
+        messages: normalizedMessages,
+      ),
+      responseFormat: buildResponseFormat(output),
+      abortSignal: scope.signal,
+    );
+    response = await scope.run(
+      () => withRetry(
+        maxRetries: maxRetries,
+        totalTimeout: timeout,
+        stepTimeout: null,
+        abortSignal: scope.signal,
+        fn: (_) {
+          final pending = model.doStream(options);
+          unawaited(
+            pending.then((lateResponse) async {
+              if (scope.signal.isCancelled) {
+                try {
+                  final subscription = lateResponse.stream.listen(
+                    (_) {},
+                    onError: (_, _) {},
+                  );
+                  await subscription.cancel();
+                } catch (_) {}
+              }
+            }, onError: (_) {}),
+          );
+          return pending;
+        },
+      ),
+      raceCancellation: true,
+    );
   } catch (error, stackTrace) {
     scope.close();
     final filtered = filterBodyBearingError(error, bodyInclusion);

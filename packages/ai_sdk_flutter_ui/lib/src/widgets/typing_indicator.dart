@@ -4,17 +4,16 @@ import '../theme/ai_motion.dart';
 import 'material_host.dart';
 import 'ui_strings.dart';
 
-/// An animated three-dot "assistant is typing" indicator.
-///
-/// Use it as a standalone affordance while waiting for the first token (e.g.
-/// when [ChatController.status] is submitted but no text has streamed yet).
-/// The dots breathe on a staggered wave; under reduced motion they hold steady.
-/// Themed via `Theme.of(context)`; holds no business logic.
+/// Three moving dots that say that the assistant is about to answer.
 ///
 /// ```dart
-/// if (controller.status == ChatStatus.submitted) const TypingIndicator()
+/// if (chat.isLoading && chat.streamingContent.isEmpty) const TypingIndicator()
 /// ```
+///
+/// The dots stand still when the user has asked for less motion.
 class TypingIndicator extends StatefulWidget {
+  /// Creates an indicator. Without a [label], a screen reader says
+  /// [AiSdkUiStrings.assistantTyping].
   const TypingIndicator({
     super.key,
     this.label,

@@ -329,7 +329,7 @@ For your own provider, start from [`ai_sdk_openai_compatible`](https://pub.dev/p
 
 ## Errors, deadlines and testing
 
-- **Errors:** a request that the provider refuses throws an `AiApiCallError` with its `message` and `statusCode`. A request that still fails after the retries throws an `AiRetryError`.
+- **Errors:** a request that the provider refuses throws an `AiApiCallError` with its `message` and `statusCode`. `generateText`, `streamText`, `generateObject` and `streamObject` first try a request again when the error can pass, such as status 503, up to 2 times. After that they fail with an `AiRetryError`, whose `lastError` is the original. The wait between two tries can be long when the provider asks for it, so set a `timeout`. The other functions, such as `embed`, do not try again.
 - **Deadlines:** `timeout: const TimeoutConfiguration(total: Duration(seconds: 30))`. You can also limit a `step`, the wait for the `firstChunk`, the wait between two pieces (`chunk`), and each `tool`.
 - **Cancellation:** pass a `CancellationToken` as `abortSignal:` and call its `cancel()`. This stops the request too.
 - **Testing:** the mock from the starts above is in `package:ai_sdk_dart/test.dart`, so your tests need no key and no network. It records what it received in `generateCalls` and `streamCalls`. In a widget test of a `ChatController` chat, tap the send button and wait for the answer inside one `tester.runAsync`.

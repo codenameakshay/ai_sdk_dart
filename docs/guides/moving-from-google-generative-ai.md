@@ -469,7 +469,7 @@ final many = await embedMany(model: embedder, values: ['Hello', 'Goodbye']);
 | Before | After |
 |---|---|
 | `GenerativeAIException` and its kinds, such as `InvalidApiKey` and `ServerException` | `AiApiCallError`, with `message` and `statusCode` |
-| No retries | `generateText`, `streamText` and `generateObject` try again up to 2 times after an error that can pass, such as status 503, and then throw an `AiRetryError`. Set `maxRetries: 0` to turn this off. `embed` and `embedMany` do not retry. |
+| No retries | `generateText`, `streamText`, `generateObject` and `streamObject` try again up to 2 times after an error that can pass, such as status 503, and then fail with an `AiRetryError`. Set `maxRetries: 0` to turn this off. `embed` and `embedMany` do not retry. |
 | No timeout | `timeout: const TimeoutConfiguration(total: Duration(seconds: 30))` for `generateText` and `streamText`, and a plain `Duration` for `generateObject` and `embed`. None is set by default. |
 
 ## What has no counterpart here

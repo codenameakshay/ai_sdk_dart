@@ -387,7 +387,7 @@ For your own provider, start from [`ai_sdk_openai_compatible`](https://pub.dev/p
 | A deadline passes | `TimeoutException`, from `dart:async` |
 | You cancel | `AiOperationCancelledError` |
 
-With `streamText`, they come out of `textStream` and of the futures, such as `text`.
+With `streamText`, they come out of `textStream` and of the futures, such as `text`. Only the calls for text and objects try again, not `embed` and the others.
 
 - **Deadlines:** `timeout: const TimeoutConfiguration(total: Duration(seconds: 30))` for `generateText`, `streamText` and agents. It can also limit a `step`, the wait for the `firstChunk`, the wait between two pieces (`chunk`), and each `tool`. All other calls, such as `generateObject`, take a plain `timeout: Duration(seconds: 30)`.
 - **Cancellation:** pass a `CancellationToken` as `abortSignal:` and call its `cancel()`. This stops the request too.

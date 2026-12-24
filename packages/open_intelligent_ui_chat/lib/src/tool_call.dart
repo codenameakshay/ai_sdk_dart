@@ -16,9 +16,10 @@ typedef OpenUiToolCallBuilder =
 /// A tool call of an answer, with what is known about it so far.
 ///
 /// A [ConversationChatController] has the calls of every message. A plain
-/// [ChatController] has those of its last answer, and none while that waits for
-/// approval: it adds the answer when the turn is complete. Of older messages it
-/// has only the calls that the app put into them.
+/// [ChatController] has those of every answer that it wrote itself, but none
+/// while an answer runs or waits for approval: it adds the answer when the turn
+/// is complete. Of messages that the app gave it, such as those of a saved chat,
+/// it has only the calls in their parts.
 @immutable
 final class OpenUiToolCall {
   const OpenUiToolCall(
@@ -51,6 +52,9 @@ List<OpenUiToolCall> toolCallsOf(
   final calls = [
     ...?message.message.parts?.whereType<LanguageModelV4ToolCallPart>(),
   ];
+  if (calls.isEmpty && message.toolCalls.isNotEmpty) {
+    return _answered(message.toolCalls, message.toolResults);
+  }
   if (calls.isEmpty) {
     if (controller is ConversationChatController ||
         controller.isLoading ||

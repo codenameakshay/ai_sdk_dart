@@ -315,7 +315,7 @@ void main() {
     });
   });
 
-  testWidgets('a plain controller has the calls of its last answer', (
+  testWidgets('a plain controller has the calls of each answer', (
     tester,
   ) async {
     final agent = ToolLoopAgent(
@@ -325,6 +325,7 @@ void main() {
             mockToolCall(toolName: 'weather', input: {'city': 'Porto'}),
           ],
           [mockText(_page)],
+          [mockText('root = Text("Welcome")')],
         ],
       ),
       tools: {
@@ -369,5 +370,13 @@ void main() {
     expect(find.text('Before you go'), findsOneWidget);
     expect((seen.last.result!.output as ToolResultOutputText).text, 'sunny');
     expect(seen.last.approvalStatus, isNull);
+
+    await tester.runAsync(
+      () => controller.sendMessage(agent: agent, text: 'Thanks'),
+    );
+    await _until(tester, () => controller.status == ChatStatus.ready);
+    await tester.pump(const Duration(seconds: 1));
+    expect(find.text('Welcome'), findsOneWidget);
+    expect(find.text('call weather'), findsOneWidget);
   });
 }

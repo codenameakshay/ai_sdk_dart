@@ -217,6 +217,14 @@ $sample
     expect(result.stderr, isEmpty);
     expect(result.stdout, block('text'));
   });
+
+  test('ai_sdk_azure README reads its API key from the environment', () {
+    final readme = File(
+      '${root.path}/packages/ai_sdk_azure/README.md',
+    ).readAsStringSync();
+    expect(readme, isNot(contains("'my-api-key'")));
+    expect(readme, contains("Platform.environment['AZURE_OPENAI_API_KEY']"));
+  });
 }
 
 /// Lets files in [temp] import what the workspace at [root] can import.

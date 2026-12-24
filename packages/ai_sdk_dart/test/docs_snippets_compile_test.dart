@@ -170,6 +170,8 @@ final next = 1;
     ).first.code;
     final script = File('${temp!.path}/structured_output.dart')
       ..writeAsStringSync('''
+import 'package:ai_sdk_dart/ai_sdk_dart.dart';
+import 'package:ai_sdk_dart/test.dart';
 
 /// Asks for the weather when it can, and then answers with the object.
 LanguageModelV4 anthropic(String id) => MockLanguageModelV4(

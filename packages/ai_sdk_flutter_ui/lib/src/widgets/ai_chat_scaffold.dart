@@ -284,9 +284,7 @@ class _AiChatScaffoldState extends State<AiChatScaffold> {
       panels.add(_buildErrorView(context, error));
     }
 
-    // Also next to an error: a question whose answer did not reach the server is
-    // open again.
-    for (final request in controller.pendingApprovalRequests) {
+    for (final request in openQuestions(controller)) {
       panels.add(_buildApprovalView(context, request));
     }
 

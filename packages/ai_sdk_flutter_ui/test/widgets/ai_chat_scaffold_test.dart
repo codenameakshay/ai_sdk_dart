@@ -270,6 +270,58 @@ void main() {
       expect(find.byType(ToolCallCard), findsOneWidget);
     });
 
+    for (final status in [
+      ConversationMessageStatus.failed,
+      ConversationMessageStatus.interrupted,
+    ]) {
+      testWidgets('a question of an answer that is ${status.name} shows as a '
+          'tool card only', (tester) async {
+        final conversation = ConversationController(
+          LocalConversationBackend(
+            agent: approvalAgent(repeatCallAfterApproval: false),
+            initial: Conversation(
+              id: 'chat',
+              messages: [
+                ConversationMessage(
+                  id: 'u',
+                  role: ConversationRole.user,
+                  parts: [TextPart(id: 't', text: 'Delete it')],
+                ),
+                ConversationMessage(
+                  id: 'a',
+                  role: ConversationRole.assistant,
+                  status: status,
+                  parts: [
+                    ToolCallPart(
+                      id: 'call',
+                      callId: 'c1',
+                      name: 'deleteFile',
+                      arguments: const {},
+                    ),
+                    ApprovalPart(
+                      id: 'approval',
+                      callId: 'c1',
+                      approvalId: 'ok',
+                      status: ApprovalStatus.pending,
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        );
+        await tester.pumpWidget(
+          _wrap(
+            AiChatScaffold.conversation(conversationController: conversation),
+          ),
+        );
+        await tester.pump(const Duration(seconds: 1));
+        expect(find.byType(ToolApprovalCard), findsNothing);
+        expect(find.byType(ToolCallCard), findsOneWidget);
+        await tester.pumpWidget(const SizedBox());
+      });
+    }
+
     testWidgets('a message list without the scaffold keeps a waiting call', (
       tester,
     ) async {

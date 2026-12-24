@@ -234,8 +234,7 @@ class _ChatMessageListState extends State<ChatMessageList> {
                     : const [],
                 waitingCalls: {
                   if (inScaffold)
-                    for (final request
-                        in widget.controller.pendingApprovalRequests)
+                    for (final request in openQuestions(widget.controller))
                       request.toolCall.toolCallId,
                 },
               );

@@ -140,6 +140,14 @@ Future<T> withRetry<T>({
       } else if (abortSignal?.isCancelled ?? false) {
         rethrow;
       }
+      // A timer can end a little early. The provider asked for a longer wait,
+      // so send nothing in the time that is left.
+      if (remaining != null && requestedDelay >= remaining) {
+        throw TimeoutException(
+          'Retry budget exhausted.',
+          minTimeout(totalTimeout, stepTimeout),
+        );
+      }
       onRetry?.call();
       retryCount++;
     }

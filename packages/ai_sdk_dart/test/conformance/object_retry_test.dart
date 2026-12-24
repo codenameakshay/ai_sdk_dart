@@ -175,6 +175,25 @@ void main() {
         expect(model.requests, 1);
       });
 
+      test('sends nothing before the time of Retry-After', () async {
+        // The clock stands still, as if the timer had ended a little early.
+        debugConfigureRetryHooksForTests(elapsed: () => Duration.zero);
+        final model = _Flaky(
+          9,
+          error: const AiApiCallError(
+            'Overloaded',
+            isRetryable: true,
+            responseHeaders: {'Retry-After': '60'},
+          ),
+        );
+        expect(
+          await _errorOf(ask(model, timeout: const Duration(seconds: 1))),
+          isA<TimeoutException>(),
+        );
+        expect(delays, [const Duration(seconds: 1)]);
+        expect(model.requests, 1);
+      });
+
       test('the timeout covers all tries', () async {
         debugConfigureRetryHooksForTests(
           sleep: (_) => Completer<void>().future,

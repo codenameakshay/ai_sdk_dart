@@ -8,6 +8,7 @@ import 'shared/output_instruction.dart';
 import 'shared/operation_scope.dart';
 import 'shared/strict_json.dart';
 import 'body_inclusion.dart';
+import 'retry_helper.dart';
 
 /// What [generateObject] returns.
 class GenerateObjectResult<T> {
@@ -40,8 +41,12 @@ class GenerateObjectResult<T> {
 /// ```
 ///
 /// It is a short form without tools. [generateText] with [Output.object] does
-/// the same, and also has tools, retries and callbacks. Here a failed request
-/// is not tried again.
+/// the same, and also has tools and callbacks.
+///
+/// A retryable [AiApiCallError], such as a 529, is tried again up to
+/// [maxRetries] times. Then it becomes an [AiRetryError], whose `lastError` is
+/// the original. [timeout] covers all tries. An answer that does not fit is not
+/// asked for again.
 ///
 /// Throws an [AiNoObjectGeneratedError] when the answer is not a JSON object,
 /// or when [schema] refuses it. The error holds the model's text.
@@ -55,6 +60,7 @@ Future<GenerateObjectResult<T>> generateObject<T>({
   int? maxOutputTokens,
   double? temperature,
   double? topP,
+  int maxRetries = 2,
   Duration? timeout,
   CancellationToken? abortSignal,
   bool allowSystemInMessages = false,
@@ -80,21 +86,26 @@ Future<GenerateObjectResult<T>> generateObject<T>({
       abortSignal: abortSignal,
       timeout: timeout,
       operation: (signal) async {
-        final response = await model.doGenerate(
-          LanguageModelV4CallOptions(
-            prompt: LanguageModelV4Prompt(
-              system: buildOutputSystemInstruction(
-                instructions ?? system,
-                output,
-              ),
-              messages: normalizedMessages,
+        final options = LanguageModelV4CallOptions(
+          prompt: LanguageModelV4Prompt(
+            system: buildOutputSystemInstruction(
+              instructions ?? system,
+              output,
             ),
-            maxOutputTokens: maxOutputTokens,
-            temperature: temperature,
-            topP: topP,
-            responseFormat: buildResponseFormat(output),
-            abortSignal: signal,
+            messages: normalizedMessages,
           ),
+          maxOutputTokens: maxOutputTokens,
+          temperature: temperature,
+          topP: topP,
+          responseFormat: buildResponseFormat(output),
+          abortSignal: signal,
+        );
+        final response = await withRetry(
+          maxRetries: maxRetries,
+          totalTimeout: timeout,
+          stepTimeout: null,
+          abortSignal: signal,
+          fn: (_) => model.doGenerate(options),
         );
         final text = response.content
             .whereType<LanguageModelV4TextPart>()

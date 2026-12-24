@@ -339,7 +339,7 @@ void main() {
     final approved = (await bench.ask()).answer(approved: true);
     final done = await bench.send(approved, to: bench.handlerWith());
     expect(bench.deleted, isEmpty);
-    expect(_result(done).output, contains('too late'));
+    expect(_result(done).output, 'This question is no longer open. Ask again.');
     expect('${bench.errors.single}', contains('claimApproval'));
   });
 

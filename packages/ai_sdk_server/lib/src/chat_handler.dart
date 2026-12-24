@@ -101,7 +101,8 @@ class ChatHandler {
   ///
   /// Without this callback the handler remembers ids in memory and accepts only
   /// approvals that it asked for itself. An approval that reaches another
-  /// instance, or this one after a restart, then counts as expired.
+  /// instance, or this one after a restart, then does not run the call: the
+  /// user reads that the question is no longer open.
   final FutureOr<bool> Function(String approvalId)? claimApproval;
 
   /// How long after the question an approval is accepted. 24 hours by default.
@@ -310,20 +311,15 @@ class ChatHandler {
       );
     }
 
-    final expired = _isExpired(answered);
+    final closed = _whyClosed(answered);
     // A denial uses the id up too. Otherwise it could be approved later.
-    final isFirst = !expired && await _claim(answered);
+    final isFirst = closed == null && await _claim(answered);
     if (!answered.approved) {
       answered.resolve(deniedText(answered.reason), isError: true);
       encoder.sendDenied(call.toolCallId);
       return;
     }
-    if (expired) {
-      return finish(
-        'The approval came too late. Ask for it again.',
-        isError: true,
-      );
-    }
+    if (closed != null) return finish(closed, isError: true);
     if (!isFirst) {
       return finish(
         'This approval was already used. It is not known how the call ended.',
@@ -383,12 +379,16 @@ class ChatHandler {
     }
   }
 
-  bool _isExpired(AnsweredCall answered) {
+  /// Why the question can no longer be answered, in words for the user, or null
+  /// while it can.
+  String? _whyClosed(AnsweredCall answered) {
     final age = DateTime.now().difference(answered.issuedAt);
-    if (age >= approvalLifetime) return true;
+    if (age >= approvalLifetime) {
+      return 'The approval came too late. Ask for it again.';
+    }
     // Without shared storage, only the instance that asked knows whether the
     // answer was used.
-    if (claimApproval != null || answered.instance == _instance) return false;
+    if (claimApproval != null || answered.instance == _instance) return null;
     _report(
       StateError(
         'An approval came from another instance, or from before a restart. Set '
@@ -396,13 +396,13 @@ class ChatHandler {
       ),
       StackTrace.current,
     );
-    return true;
+    return 'This question is no longer open. Ask again.';
   }
 
   Future<bool> _claim(AnsweredCall answered) async {
     if (claimApproval case final claim?) return claim(answered.approvalId);
     // Looked up before old ids are dropped: an id that expires between the
-    // check in [_isExpired] and this one must still count as used.
+    // check in [_whyClosed] and this one must still count as used.
     if (_claimed.containsKey(answered.approvalId)) return false;
     final now = DateTime.now();
     _claimed.removeWhere((_, expiry) => !expiry.isAfter(now));

@@ -15,11 +15,13 @@
 - **Security fix: a program could freeze an app, or call a tool of a `Query` without a pause.**
   `@Histogram` with very large numbers never ended, a very long refresh time of a `Query` became no
   time at all, and `@MovingAvg` was slow for a large window. Since 3.1.0. This affects apps that run
-  programs from a model or a user. What to do: update. A refresh time over 24 days is now none.
-- **Security fix: `validate` could accept a stored message that breaks your `ValidationPolicy`.** Text
-  after a `]]>openui:` line could hide a program over your limits, or a saved action that
-  `allowedActions` does not have. This affects you if you check stored messages with `validate`. What
-  to do: update.
+  programs from a model or a user. What to do: update. A refresh time over 2,147,483 seconds (about
+  24.8 days) is now none.
+- **Security fix: `validate` could accept text with `]]>openui:` lines that breaks your
+  `ValidationPolicy`.** Text after a `]]>openui:` line, even inside a string, could hide a program
+  over your limits, or a saved action that `allowedActions` does not have. Since 3.1.0. This affects
+  any code that checks untrusted text (model output, user input or stored messages) with `validate`,
+  `validateProgram` or `openui validate`. What to do: update.
 - Fixed: `@Round` with a very large number of decimals has a value outside of a browser too.
 - `OpenUiLibrary.parse` and `validate` warn about two mistakes that leave a value empty or 0 and
   that nothing reported:

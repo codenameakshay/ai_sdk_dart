@@ -332,4 +332,72 @@ void main() {
     await start(otherSecret: 'another-secret-with-32-characters-in-it');
     await expectLater(send(approve(asked)), throwsA(anything));
   });
+
+  test('the without-a-key server edit leaves no unused import', () {
+    final readme = File('${root.path}/README.md').readAsStringSync();
+    final note = RegExp(
+      r'\*\*To try it without a key,\*\*[^\n]+',
+    ).firstMatch(readme)![0]!;
+    expect(note, contains('ai_sdk_anthropic'));
+    expect(note, contains('package:ai_sdk_dart/test.dart'));
+  });
+
+  test('ai_sdk_remote keeps a server error on a denied call in the next '
+      'request and notes it in its changelog', () async {
+    await start();
+    final asked = await send(question);
+    await stop();
+    await start();
+    final denied = Conversation(
+      id: asked.id,
+      messages: [
+        for (final message in asked.messages)
+          ConversationMessage(
+            id: message.id,
+            role: message.role,
+            metadata: message.metadata,
+            parts: [
+              for (final part in message.parts)
+                if (part is ApprovalPart)
+                  ApprovalPart(
+                    id: part.id,
+                    approvalId: part.approvalId,
+                    callId: part.callId,
+                    toolName: part.toolName,
+                    status: ApprovalStatus.rejected,
+                    extra: part.extra,
+                    metadata: part.metadata,
+                  )
+                else
+                  part,
+            ],
+          ),
+      ],
+    );
+    final settled = await send(denied);
+    expect(resultOf(settled), contains('question was no longer open'));
+    // Sending a follow-up must preserve the server's signed error result, not
+    // rewrite it as output-denied (which would fail verification).
+    final followUp = Conversation(
+      id: settled.id,
+      messages: [
+        ...settled.messages,
+        ConversationMessage(
+          id: 'm-next',
+          role: ConversationRole.user,
+          parts: [TextPart(id: 'p-next', text: 'Next')],
+        ),
+      ],
+    );
+    final nextAnswer = await send(followUp);
+    expect(
+      nextAnswer.messages.last.parts.whereType<ApprovalPart>(),
+      isNotEmpty,
+    );
+
+    final changelog = File(
+      '${root.path}/packages/ai_sdk_remote/CHANGELOG.md',
+    ).readAsStringSync().split('\n## 3.3.1').first;
+    expect(changelog, contains('denied'));
+  });
 }

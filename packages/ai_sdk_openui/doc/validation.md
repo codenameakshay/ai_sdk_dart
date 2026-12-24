@@ -131,15 +131,18 @@ whose first object gives the `$variables` their values. A marker counts wherever
 the program. The split is lang-core's `parseMessage`, which this package has under the same name, and the scripts
 section is read as react-lang reads it.
 
-So with `allowedActions`, a text that contains `]]>` gets two more checks, after the check of the whole text:
+So a text that contains `]]>` gets extra checks, after the check of the whole text:
 
-1. The program that the client reads is validated like any text. Its `action-not-allowed` issues are added after the
-   other issues. An issue that is already there with the same fields is not added again.
-2. In the context, when it is JSON, each object with a `type` field is checked by the rules above. Its issue has the
-   `statementId` `context`, no `component`, and the path of the object in the JSON, such as `/0/$go`.
+1. For every policy, when the program that the client reads differs from the whole text, that program is validated like
+   any text. Every non-warning issue that is not already there with the same fields is added after the other issues.
+2. With `allowedActions`, in the context when it is JSON, each object with a `type` field is checked by the rules above.
+   Its issue has the `statementId` `context`, no `component`, and the path of the object in the JSON, such as `/0/$go`.
+   Each entry of an `__openui_actions` object whose `phase` is `"pending"` or `"unknown"` and whose `attempt` is a finite
+   non-negative number is checked against `allowedActions` too; one whose `name` is not in the list adds an
+   `action-not-allowed` issue at `<path>/__openui_actions/<key>`.
 
-`ok` follows all issues. `stats`, and every issue with another code, are those of the whole text. A validator that
-cannot split a stored message can refuse every text with a `]]>openui:` line, when its model does not write such lines.
+`ok` follows all issues. `stats` and warnings are those of the whole text. A validator that cannot split a stored
+message can refuse every text with a `]]>openui:` line, when its model does not write such lines.
 
 The list is about actions. These are not actions, and the list does not stop them:
 

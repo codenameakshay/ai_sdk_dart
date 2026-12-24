@@ -223,15 +223,31 @@ class ObjectStreamController<T> extends StreamingControllerBase {
     if (const <String, dynamic>{} is T) {
       return result.partialOutputStream.map((value) => value as T);
     }
-    return result.partialOutputStream.expand((part) {
-      try {
-        return [schema.fromJson(part! as Map<String, dynamic>)];
-      } catch (_) {
-        // Something that the schema needs has not arrived yet. When it never
-        // arrives, the run fails.
-        return const [];
-      }
-    });
+    var isConverted = false;
+    return result.partialOutputStream.transform(
+      StreamTransformer.fromHandlers(
+        handleData: (part, sink) {
+          try {
+            sink.add(schema.fromJson(part! as Map<String, dynamic>));
+            isConverted = true;
+          } catch (_) {
+            // Something that the schema needs has not arrived yet. When it
+            // never arrives, the run fails.
+            isConverted = false;
+          }
+        },
+        handleDone: (sink) async {
+          // A part cannot be changed, so a conversion that sorts a list in
+          // place fails for each one. It works for the output of the run.
+          try {
+            if (!isConverted) sink.add(await result.output);
+          } catch (error, stackTrace) {
+            sink.addError(error, stackTrace);
+          }
+          sink.close();
+        },
+      ),
+    );
   }
 
   /// Shows the values of a [stream] of your own. Each one replaces the one

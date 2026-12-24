@@ -75,6 +75,24 @@ void main() {
     expect(errors, everyElement(isNull));
   });
 
+  test('a schema that changes the JSON still gives the last value', () async {
+    List<String>? finished;
+    final controller = ObjectStreamController<List<String>>(
+      model: _Deltas(['{"tags":["b",', '"a"]}']),
+      schema: Schema(
+        jsonSchema: const {'type': 'object'},
+        fromJson: (json) => (json['tags'] as List).cast<String>()..sort(),
+      ),
+      onFinish: (value) => finished = value,
+    );
+    addTearDown(controller.dispose);
+    await controller.submit('p');
+    await pumpUntil(() => !controller.isLoading);
+    expect(controller.error, isNull);
+    expect(controller.value, ['a', 'b']);
+    expect(finished, ['a', 'b']);
+  });
+
   test('an answer that the schema refuses is an error', () async {
     Object? failed;
     final controller = ObjectStreamController<Book>(

@@ -488,6 +488,38 @@ class RenderFlexRow extends RenderBox
 
   FlexAlign _alignOf(RenderBox c) => _data(c).alignSelf ?? _align;
 
+  /// The least width of each child when the ones that cannot shrink, such as
+  /// badges, fill more than half of a row without [wrap] and leave the others
+  /// too little for their longest words. Null when they do not.
+  ///
+  /// CSS lets such a row overflow. Here a label beside two badges in large text
+  /// would get no width at all, and nobody could read it.
+  List<double>? _crowdedWidths(
+    List<RenderBox> children,
+    List<double> natural,
+    double available,
+  ) {
+    if (_wrap || !available.isFinite) return null;
+    var rigid = 0.0;
+    for (final (i, c) in children.indexed) {
+      if (_data(c).fixed != null) return null;
+      if (!_isFlexible(c)) rigid += natural[i];
+    }
+    if (rigid <= available / 2 || !children.any(_isFlexible)) return null;
+    final widths = [
+      for (final (i, c) in children.indexed)
+        !_isFlexible(c)
+            ? natural[i]
+            : _data(c).zeroBasis
+            ? minContentWidth(c)
+            : math.min(natural[i], minContentWidth(c)),
+    ];
+    final needed =
+        widths.fold(0.0, (a, b) => a + b) +
+        _gap * math.max(0, children.length - 1);
+    return needed > available + 1e-6 ? widths : null;
+  }
+
   /// Child indexes per flex line: one line, or with [wrap] as many as it
   /// takes for each line's natural widths and gaps to fit in [available].
   List<List<int>> _lines(
@@ -509,7 +541,8 @@ class RenderFlexRow extends RenderBox
           ],
       ];
     }
-    if (!_wrap) {
+    final crowded = _crowdedWidths(children, natural, available);
+    if (!_wrap && crowded == null) {
       return [
         [for (var i = 0; i < natural.length; i++) i],
       ];
@@ -517,7 +550,9 @@ class RenderFlexRow extends RenderBox
     final lines = <List<int>>[];
     var used = 0.0;
     for (final (i, c) in children.indexed) {
-      final width = _data(c).keepWords || _data(c).zeroBasis
+      final width = crowded != null
+          ? crowded[i]
+          : _data(c).keepWords || _data(c).zeroBasis
           ? math.max(natural[i], minContentWidth(c))
           : natural[i];
       if (lines.isNotEmpty && used + _gap + width <= available) {

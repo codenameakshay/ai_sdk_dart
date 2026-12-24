@@ -1,7 +1,8 @@
 import 'package:flutter/widgets.dart';
 
-/// Tells whether a list is at its end. [ChatMessageList] follows new text only
-/// then, and [ScrollToBottomButton] shows only when it is not.
+/// Tells whether a list is near its end. [ScrollToBottomButton] shows only when
+/// it is not. [ChatMessageList] uses it where the user did not scroll: by hand,
+/// even a little way up stops it from following new text.
 abstract final class ScrollBottomPolicy {
   /// How far from the end still counts as the end, in logical pixels.
   static const double threshold = 120;

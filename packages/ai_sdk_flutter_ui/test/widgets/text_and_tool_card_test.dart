@@ -181,10 +181,8 @@ void main() {
     expect(chat.pendingApprovalRequests, isEmpty);
     expect(ran, ['read']);
     final shown = transcript(tester);
-    expect(shown.where((row) => row.startsWith('[read')), [
-      '[read: read done]',
-    ]);
-    expect(shown.last, 'I look. I delete it. ');
+    // The call that nobody answered has no card.
+    expect(shown, ['Clean up', '[read: read done]', 'I look. I delete it. ']);
     expect(
       chat.chatMessages.last.status,
       ConversationMessageStatus.interrupted,
@@ -214,8 +212,13 @@ void main() {
     );
     await settle(tester);
     expect(ran, ['read']);
-    expect(transcript(tester).last, 'You said: Leave it');
-    expect(chat.chatMessages[1].message.text, 'I look. I delete it. ');
+    expect(transcript(tester), [
+      'Clean up',
+      '[read: read done]',
+      'I look. I delete it. ',
+      'Leave it',
+      'You said: Leave it',
+    ]);
     expect(sent(), [
       'user: Clean up',
       'assistant: I look. ',

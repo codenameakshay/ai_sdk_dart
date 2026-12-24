@@ -9,6 +9,9 @@ final class ComponentAddition {
   final ComponentSpec component;
 
   /// "Parent.prop" or "Parent" (when it has one content slot) to place the component in.
+  ///
+  /// Only for a parent that lists the components it takes. One that takes any,
+  /// such as those with `Node` in their signature, needs no slot: leave this out.
   final List<String>? slots;
 }
 
@@ -174,6 +177,12 @@ String _resolveSlot(
   final what = 'Slot "$slot" for "$name"';
   if (!byName.containsKey(parent)) {
     _fail('$what: "$parent" is not in the library.');
+  }
+  if (candidates.isEmpty &&
+      byName[parent]!.props.values.any(takesAnyComponent)) {
+    _fail(
+      '$what: "$parent" takes any component, so "$name" needs no slot in it. Leave "slots" out, or name only parents that need one.',
+    );
   }
   if (candidates.isEmpty) {
     _fail(

@@ -16,8 +16,8 @@ class SchemaValidationIssue {
   /// JSON Pointer to the invalid value; the empty string denotes the root.
   final String path;
 
-  /// What is wrong, in words. When the value is a tool's input, the model does
-  /// not see it.
+  /// What is wrong, in words. When the value is a tool's input, the model reads
+  /// it.
   final String message;
 
   /// The place in the schema that the value broke, or null when the validator
@@ -27,8 +27,10 @@ class SchemaValidationIssue {
 
 /// Thrown by [Schema.fromJson] when the validator found faults.
 ///
-/// Its text has only their number, and that is what the model reads when the
-/// value is a tool's input. Read [issues] for the details.
+/// Its text has only their number. Read [issues] for the details.
+///
+/// When the value is a tool's input, the model reads the path and the message of
+/// the first 10 issues, so that it can correct the input. A long text is cut.
 class SchemaValidationException implements Exception {
   /// Creates an exception with a copy of the issues.
   SchemaValidationException(List<SchemaValidationIssue> issues)

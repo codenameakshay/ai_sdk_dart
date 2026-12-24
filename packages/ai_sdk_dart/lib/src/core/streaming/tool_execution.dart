@@ -9,6 +9,7 @@ import '../generate_text.dart';
 import '../shared/common_helpers.dart';
 import '../shared/stream_outcome.dart';
 import '../timeout_helpers.dart';
+import '../../tools/schema_validation.dart';
 import '../../tools/tool.dart';
 
 @internal
@@ -100,7 +101,17 @@ Future<ToolExecutionResult> executeToolCall({
 
   try {
     final timeoutStopwatch = Stopwatch()..start();
-    final parsedInput = parseToolInput(tool: tool, rawInput: rawInput);
+    final Object? parsedInput;
+    try {
+      parsedInput = parseToolInput(tool: tool, rawInput: rawInput);
+    } on SchemaValidationException catch (error) {
+      // Only here is the exception about the model's own input. A tool can
+      // throw the same one about data that the model must not see.
+      return ToolExecutionResult(
+        toolResult: _failedResult(call, describeInputIssues(error)),
+        toolError: error,
+      );
+    }
     if (leaveToAppWithoutExecutor && tool.executeDynamic == null) {
       return const ToolExecutionResult();
     }
@@ -260,12 +271,42 @@ bool _endsRun(Object error) =>
 LanguageModelV4ToolResultPart _errorResult(
   LanguageModelV4ToolCallPart call,
   Object error,
+) => _failedResult(call, error.toString());
+
+LanguageModelV4ToolResultPart _failedResult(
+  LanguageModelV4ToolCallPart call,
+  String text,
 ) => LanguageModelV4ToolResultPart(
   toolCallId: call.toolCallId,
   toolName: call.toolName,
   isError: true,
-  output: ToolResultOutputText(error.toString()),
+  output: ToolResultOutputText(text),
 );
+
+/// Tells the model what is wrong with its input, so that it can correct it.
+///
+/// Leaves out [SchemaValidationIssue.schemaPath], which can name a file.
+@internal
+String describeInputIssues(SchemaValidationException error) {
+  const maxIssues = 10;
+  final issues = error.issues;
+  return [
+    '$error',
+    for (final issue in issues.take(maxIssues))
+      '- ${issue.path.isEmpty ? 'The input' : _short(issue.path, 100)}: '
+          '${_short(issue.message, 200)}',
+    if (issues.length > maxIssues) 'And ${issues.length - maxIssues} more.',
+  ].join('\n');
+}
+
+/// [text] on one line, with at most [length] characters.
+String _short(String text, int length) {
+  final line = text.replaceAll(RegExp(r'\s+'), ' ').trim();
+  final characters = line.runes;
+  return characters.length <= length
+      ? line
+      : '${String.fromCharCodes(characters.take(length))}…';
+}
 
 Future<Object?> _resolveFinalToolOutput(
   Object? output, {

@@ -40,6 +40,19 @@ void main() {
       }
 
       test(
+        'stops at the end of the input, when the model asks again',
+        () async {
+          final model = MockLanguageModelV4(
+            response: [
+              mockToolCall(toolName: 'deleteFile', input: {'path': 'a'}),
+            ],
+          );
+          final out = await run(example.createAgent(model: model), ['n', null]);
+          expect('[y/N]'.allMatches(out), hasLength(2));
+        },
+      );
+
+      test(
         'asks for each call of each step, and sends a full history',
         () async {
           final model = MockLanguageModelV4(

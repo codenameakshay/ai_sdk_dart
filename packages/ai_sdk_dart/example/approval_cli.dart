@@ -39,7 +39,8 @@ Future<void> run(
   }
 
   // As long as calls wait, ask the user and go on.
-  while (true) {
+  var inputEnded = false;
+  while (!inputEnded) {
     final replay = ToolApprovalReplay.fromResponse(added);
     if (replay.requests.isEmpty) break;
     final answers = <LanguageModelV4ToolApprovalResponse>[];
@@ -47,6 +48,8 @@ Future<void> run(
       final call = request.toolCall;
       sink.write('\nRun ${call.toolName} with ${call.input}? [y/N] ');
       final line = (readLine ?? stdin.readLineSync)();
+      // When the input has ended, nobody can say yes. So do not ask again.
+      if (line == null) inputEnded = true;
       answers.add(request.answer(approved: line?.trim() == 'y'));
     }
     final result = await agent.resume(

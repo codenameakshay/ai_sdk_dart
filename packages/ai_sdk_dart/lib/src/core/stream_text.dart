@@ -500,6 +500,7 @@ Future<StreamTextResult<TOutput>> streamText<TOutput>({
         final textRunsById = <String, List<({int index, StringBuffer text})>>{};
         final toolInputBuffers = <String, StringBuffer>{};
         final toolInputNames = <String, String>{};
+        final openToolInputs = <String>{};
         final reasoningBuffers = <String, ReasoningBuffer>{};
         ImmutableArraySnapshotBuilder<dynamic>? arraySnapshotBuilder;
         var arraySnapshotLength = 0;
@@ -512,6 +513,38 @@ Future<StreamTextResult<TOutput>> streamText<TOutput>({
         }
 
         StreamPartFinish? stepFinishPart;
+
+        /// Puts the text of block [id] into its places in [stepContent].
+        void closeText(String id, {bool isEnded = false}) {
+          final runs = textRunsById.remove(id) ?? [];
+          if (runs.isEmpty && isEnded) {
+            stepContent.add(
+              LanguageModelV4TextPart(
+                text: '',
+                providerOptions: textProviderMetadataById[id],
+              ),
+            );
+          }
+          for (final run in runs) {
+            stepContent[run.index] = LanguageModelV4TextPart(
+              text: run.text.toString(),
+              providerOptions: textProviderMetadataById[id],
+            );
+          }
+        }
+
+        void endToolInput(String id) {
+          openToolInputs.remove(id);
+          final inputBuffer = toolInputBuffers[id]?.toString() ?? '';
+          final event = StreamTextToolInputEndEvent(
+            toolCallId: id,
+            toolName: toolInputNames[id] ?? '',
+            input: _safeParseStreamToolInput(inputBuffer),
+            inputBuffer: inputBuffer,
+          );
+          fullController.add(event);
+          onInputAvailable?.call(event);
+        }
 
         final iterator =
             StreamIterator<StreamOutcome<LanguageModelV4StreamPart>>(
@@ -561,6 +594,10 @@ Future<StreamTextResult<TOutput>> streamText<TOutput>({
 
             switch (part) {
               case StreamPartTextStart(:final id, :final providerMetadata):
+                if (textRunsById.containsKey(id)) {
+                  closeText(id);
+                  fullController.add(StreamTextTextEndEvent(id: id));
+                }
                 textRunsById[id] = [];
                 textProviderMetadataById[id] = null;
                 _mergeTextProviderMetadata(
@@ -683,21 +720,7 @@ Future<StreamTextResult<TOutput>> streamText<TOutput>({
                   id,
                   providerMetadata,
                 );
-                final runs = textRunsById.remove(id) ?? [];
-                if (runs.isEmpty) {
-                  stepContent.add(
-                    LanguageModelV4TextPart(
-                      text: '',
-                      providerOptions: textProviderMetadataById[id],
-                    ),
-                  );
-                }
-                for (final run in runs) {
-                  stepContent[run.index] = LanguageModelV4TextPart(
-                    text: run.text.toString(),
-                    providerOptions: textProviderMetadataById[id],
-                  );
-                }
+                closeText(id, isEnded: true);
                 fullController.add(
                   StreamTextTextEndEvent(
                     id: id,
@@ -774,6 +797,7 @@ Future<StreamTextResult<TOutput>> streamText<TOutput>({
                 fullController.add(StreamTextOpaqueEvent(opaque: opaque));
               case StreamPartToolInputStart(:final id, :final toolName):
                 toolInputBuffers[id] = StringBuffer();
+                openToolInputs.add(id);
                 toolInputNames[id] = toolName;
                 final event = StreamTextToolInputStartEvent(
                   toolCallId: id,
@@ -788,10 +812,10 @@ Future<StreamTextResult<TOutput>> streamText<TOutput>({
                   ),
                 );
               case StreamPartToolInputDelta(:final id, :final delta):
-                final buffer = toolInputBuffers.putIfAbsent(
-                  id,
-                  StringBuffer.new,
-                );
+                final buffer = toolInputBuffers.putIfAbsent(id, () {
+                  openToolInputs.add(id);
+                  return StringBuffer();
+                });
                 buffer.write(delta);
                 final event = StreamTextToolInputDeltaEvent(
                   toolCallId: id,
@@ -810,17 +834,7 @@ Future<StreamTextResult<TOutput>> streamText<TOutput>({
                   ),
                 );
               case StreamPartToolInputEnd(:final id):
-                final inputBuffer = toolInputBuffers[id]?.toString() ?? '';
-                final toolName = toolInputNames[id] ?? '';
-                final input = _safeParseStreamToolInput(inputBuffer);
-                final inputEvent = StreamTextToolInputEndEvent(
-                  toolCallId: id,
-                  toolName: toolName,
-                  input: input,
-                  inputBuffer: inputBuffer,
-                );
-                fullController.add(inputEvent);
-                onInputAvailable?.call(inputEvent);
+                endToolInput(id);
               case StreamPartToolCall(:final toolCall):
                 toolInputNames[toolCall.toolCallId] = toolCall.toolName;
                 stepToolCalls.add(toolCall);
@@ -884,6 +898,16 @@ Future<StreamTextResult<TOutput>> streamText<TOutput>({
           stepStopwatch: stepStopwatch,
         );
 
+        // A provider can leave out the end of a block. What has arrived counts.
+        for (final id in textRunsById.keys.toList()) {
+          closeText(id);
+          fullController.add(StreamTextTextEndEvent(id: id));
+        }
+        for (final call in stepToolCalls) {
+          if (openToolInputs.contains(call.toolCallId)) {
+            endToolInput(call.toolCallId);
+          }
+        }
         for (final entry in reasoningBuffers.entries) {
           stepContent.add(entry.value.finish());
           fullController.add(StreamTextReasoningEndEvent(id: entry.key));

@@ -5,7 +5,13 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:open_intelligent_ui/open_intelligent_ui.dart';
 import 'package:open_intelligent_ui_core/src/components/chart.dart'
-    show areaFill, chartCategoryStyle, chartFormat, chartTickStyle, niceStep;
+    show
+        areaFill,
+        axisStep,
+        chartCategoryStyle,
+        chartFormat,
+        chartTickStyle,
+        niceStep;
 
 import '../gallery_fixture.dart';
 import '../support/pump.dart';
@@ -156,6 +162,12 @@ void main() {
         expect(f(0), '0%');
       },
     );
+  });
+
+  test('axisStep keeps the step of ordinary values and takes huge ones', () {
+    expect(axisStep(-23.6, 1.4), 5);
+    expect(axisStep(-11.8, 0.7), 2.5);
+    expect(axisStep(-1e308, 1e308), 5e307);
   });
 
   group('niceStep', () {

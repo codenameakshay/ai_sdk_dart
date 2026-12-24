@@ -128,6 +128,13 @@ double niceStep(double span) {
   return step.isFinite ? step : power;
 }
 
+/// The step of an axis from [lo] to [hi]. Their difference can be too large for
+/// a double. Only then is it divided first, because that rounds differently.
+double axisStep(double lo, double hi) {
+  final span = hi - lo;
+  return niceStep(span.isFinite ? span / 5 : hi / 5 - lo / 5);
+}
+
 double _axisFraction(double v, double lo, double hi) {
   final span = hi - lo;
   if (span.isFinite) return span == 0 ? 0 : (v - lo) / span;
@@ -141,10 +148,9 @@ double _axisFraction(double v, double lo, double hi) {
   final all = [...values, if (zero) 0.0];
   final min = all.isEmpty ? 0.0 : all.reduce(math.min),
       max = all.isEmpty ? 0.0 : all.reduce(math.max);
-  final scaledSpan = max / 5 - min / 5;
-  final step = niceStep(
-    scaledSpan != 0 ? scaledSpan : (max.abs() != 0 ? max.abs() / 5 : 1 / 5),
-  );
+  final step = max != min
+      ? axisStep(min, max)
+      : axisStep(0, max != 0 ? max.abs() : 1);
   final rawLo = (min / step).floorToDouble() * step;
   final rawHi = (max / step).ceilToDouble() * step;
   final lo = rawLo.isFinite ? rawLo : min;
@@ -564,7 +570,7 @@ final class _CartesianGeometry extends _Geometry {
           ];
     final maxV = math.max(0.0, values.fold(0.0, math.max));
     final minV = math.min(0.0, values.fold(0.0, math.min));
-    final step = niceStep(maxV / 5 - minV / 5);
+    final step = axisStep(minV, maxV);
     final rawLo = (minV / step).floorToDouble() * step;
     final rawHi = (maxV / step).ceilToDouble() * step;
     lo = rawLo.isFinite ? rawLo : minV;

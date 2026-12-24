@@ -136,9 +136,9 @@ final class ValidationReport {
 /// Checks [program] against [schema] and [policy] without running it. Works
 /// from a spec's JSON Schema alone, so a server needs no library object.
 ///
-/// With [ValidationPolicy.allowedActions], a text with `]]>openui:` marker
-/// lines is also checked as the stored message that a client reads it as: the
-/// program of its last content section, and the saved state of its context.
+/// A text with `]]>openui:` marker lines is also checked as the stored message
+/// that a client reads it as: the program of its last content section and, for
+/// [ValidationPolicy.allowedActions], the saved state of its context.
 ValidationReport validateProgram(
   String program,
   CompiledSchema schema, {

@@ -1,5 +1,6 @@
 import 'package:flutter/semantics.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart' show DatePickerDialog;
 
 import '../support/pump.dart';
 
@@ -68,16 +69,31 @@ void main() {
     handle.dispose();
   });
 
-  testWidgets('a screen reader hears a labelled DatePicker date once', (
-    tester,
-  ) async {
-    final handle = tester.ensureSemantics();
-    await pumpProgram(tester, 'root = DatePicker("2026-03-10", "Due")');
-    final data = tester
-        .getSemantics(find.text('03/10/2026'))
-        .getSemanticsData();
-    expect(data.label, 'Due');
-    expect(data.value, '2026-03-10');
-    handle.dispose();
-  });
+  for (final (program, label) in [
+    ('DatePicker("2026-03-10", "Due")', 'Due'),
+    ('DatePicker("2026-03-10")', 'Date'),
+  ]) {
+    testWidgets(
+      'a screen reader hears the date of a $label picker once and can '
+      'open it',
+      (tester) async {
+        final handle = tester.ensureSemantics();
+        await pumpProgram(tester, 'root = $program');
+        expect(
+          tester.getSemantics(find.bySemanticsLabel(label)),
+          isSemantics(
+            label: label,
+            value: '2026-03-10',
+            isButton: true,
+            isFocusable: true,
+            hasTapAction: true,
+          ),
+        );
+        tester.semantics.tap(find.semantics.byLabel(label));
+        await tester.pumpAndSettle();
+        expect(find.byType(DatePickerDialog), findsOneWidget);
+        handle.dispose();
+      },
+    );
+  }
 }

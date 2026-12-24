@@ -1648,7 +1648,6 @@ Widget buildDatePicker(BuildContext context, OpenUiNode node) {
       label: _nonEmpty(label) == null
           ? OpenUiLocalizations.of(context).date
           : null,
-      excludeSemantics: true,
       value: current == null ? null : _formatDate(current),
       child: Press(
         radius: theme.radii.md,
@@ -1714,29 +1713,32 @@ Widget buildDatePicker(BuildContext context, OpenUiNode node) {
           );
           if (picked != null) f.set(_formatDate(picked));
         },
-        builder: (hovered, pressed) => Container(
-          constraints: const BoxConstraints(minHeight: 42),
-          padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 12),
-          decoration: BoxDecoration(
-            color: theme.canvas,
-            borderRadius: BorderRadius.circular(theme.radii.md),
-            border: Border.all(color: theme.borderStrong),
-          ),
-          child: Row(
-            children: [
-              Expanded(
-                child: Text(
-                  shown,
-                  style: current == null
-                      ? style.copyWith(color: theme.faint)
-                      : style,
+        builder: (hovered, pressed) => ExcludeSemantics(
+          // The value of the button has the date already.
+          child: Container(
+            constraints: const BoxConstraints(minHeight: 42),
+            padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 12),
+            decoration: BoxDecoration(
+              color: theme.canvas,
+              borderRadius: BorderRadius.circular(theme.radii.md),
+              border: Border.all(color: theme.borderStrong),
+            ),
+            child: Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    shown,
+                    style: current == null
+                        ? style.copyWith(color: theme.faint)
+                        : style,
+                  ),
                 ),
-              ),
-              Opacity(
-                opacity: 0.55,
-                child: Glyph('calendar', size: 16, color: theme.ink),
-              ),
-            ],
+                Opacity(
+                  opacity: 0.55,
+                  child: Glyph('calendar', size: 16, color: theme.ink),
+                ),
+              ],
+            ),
           ),
         ),
       ),

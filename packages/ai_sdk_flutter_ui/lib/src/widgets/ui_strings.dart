@@ -53,6 +53,10 @@ class AiSdkUiStrings {
     this.documentSource = _documentSource,
     this.document = _document,
     this.toolCall = _toolCall,
+    this.connectionFailed =
+        'No connection to the server. Check your internet connection and try '
+        'again.',
+    this.requestFailed = 'Something went wrong. Please try again.',
   });
 
   final String messageHint;
@@ -92,6 +96,12 @@ class AiSdkUiStrings {
   final AiSdkUiFormatter documentSource;
   final AiSdkUiFormatter document;
   final AiSdkUiFormatter toolCall;
+
+  /// Shown when a request did not reach the server, or its connection broke.
+  final String connectionFailed;
+
+  /// Shown when a server failed and wrote no text for the user.
+  final String requestFailed;
 }
 
 /// Inherited localization scope for the built-in Flutter UI labels.

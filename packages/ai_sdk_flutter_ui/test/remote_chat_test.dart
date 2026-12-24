@@ -100,8 +100,17 @@ class _Request {
 
   void fail(Object error) => _response.completeError(error);
 
-  void refuse(int status) =>
-      _response.complete(http.StreamedResponse(const Stream.empty(), status));
+  void refuse(int status, {String? error, Stream<List<int>>? body}) =>
+      _response.complete(
+        http.StreamedResponse(
+          body ??
+              (error == null
+                  ? const Stream.empty()
+                  : Stream.value(utf8.encode(jsonEncode({'error': error})))),
+          status,
+          headers: {'content-type': 'application/json'},
+        ),
+      );
 }
 
 ConversationMessage _user(String id, String text) => ConversationMessage(
@@ -528,6 +537,151 @@ void main() {
     });
   });
 
+  group('an error', () {
+    // Cancelling a stream ends on the real event loop, not on the fake one.
+    Future<void> settle(WidgetTester tester) async {
+      for (var i = 0; i < 10; i++) {
+        await tester.runAsync(() => Future<void>.delayed(Duration.zero));
+        await tester.pump(const Duration(milliseconds: 50));
+      }
+    }
+
+    Future<void> ask(
+      WidgetTester tester,
+      void Function(_Request request) answer, {
+      AiSdkUiStrings strings = const AiSdkUiStrings(),
+    }) async {
+      open();
+      await tester.pumpWidget(
+        MaterialApp(
+          home: AiSdkUiStringsScope(
+            strings: strings,
+            child: Scaffold(
+              body: AiChatScaffold.conversation(
+                conversationController: chat.conversationController,
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.enterText(find.byType(TextField), 'Hello');
+      await tester.testTextInput.receiveAction(TextInputAction.send);
+      await settle(tester);
+      answer(server.requests.last);
+      await settle(tester);
+    }
+
+    final retry = find.byKey(const ValueKey('chat-error-retry'));
+
+    for (final (name, answer, text, canRetry) in [
+      (
+        'in the stream shows the text of the server',
+        (_Request request) => request.finish([
+          {'type': 'start', 'messageId': 'a'},
+          {'type': 'error', 'errorText': 'The assistant is busy.'},
+          {'type': 'finish'},
+        ]),
+        'The assistant is busy.',
+        true,
+      ),
+      (
+        'of a full quota shows the text of the server',
+        (_Request request) => request.refuse(429, error: 'Come back tomorrow.'),
+        'Come back tomorrow.',
+        true,
+      ),
+      (
+        'of a missing sign-in offers no retry',
+        (_Request request) => request.refuse(401, error: 'Sign in first.'),
+        'Sign in first.',
+        false,
+      ),
+      (
+        'of a missing right offers no retry',
+        (_Request request) => request.refuse(403, error: 'No access.'),
+        'No access.',
+        false,
+      ),
+      (
+        'without a text of the server shows a sentence',
+        (_Request request) => request.refuse(502),
+        'Something went wrong. Please try again.',
+        true,
+      ),
+      (
+        'of the connection shows a sentence',
+        (_Request request) => request.fail(
+          http.ClientException('SocketException: Connection refused'),
+        ),
+        'No connection to the server. Check your internet connection and try '
+            'again.',
+        true,
+      ),
+    ]) {
+      testWidgets(name, (tester) async {
+        await ask(tester, answer);
+        expect(find.text(text), findsOneWidget);
+        expect(retry, canRetry ? findsOneWidget : findsNothing);
+        await tester.pumpWidget(const SizedBox());
+      });
+    }
+
+    testWidgets('has a sentence that an app can translate', (tester) async {
+      await ask(
+        tester,
+        (request) => request.fail(http.ClientException('refused')),
+        strings: const AiSdkUiStrings(connectionFailed: 'Keine Verbindung.'),
+      );
+      expect(find.text('Keine Verbindung.'), findsOneWidget);
+      await tester.pumpWidget(const SizedBox());
+    });
+
+    test('of the connection stays available to the app', () async {
+      open();
+      unawaited(chat.sendText('Hello'));
+      (await request(1)).fail(http.ClientException('refused'));
+      await until(ChatStatus.error);
+      expect(chat.error, isA<http.ClientException>());
+    });
+
+    testWidgets('does not wait long for a body that never ends', (
+      tester,
+    ) async {
+      final body = StreamController<List<int>>();
+      addTearDown(() => unawaited(body.close()));
+      await ask(tester, (request) => request.refuse(500, body: body.stream));
+      await tester.pump(const Duration(seconds: 5));
+      await settle(tester);
+      expect(
+        find.text('Something went wrong. Please try again.'),
+        findsOneWidget,
+      );
+      await tester.pumpWidget(const SizedBox());
+    });
+
+    test('of a restored conversation has the text of the server', () {
+      open([
+        _user('u', 'Hello'),
+        ConversationMessage(
+          id: 'a',
+          role: ConversationRole.assistant,
+          status: ConversationMessageStatus.failed,
+          parts: const [],
+          metadata: const {'error': 'The assistant is busy.'},
+        ),
+      ]);
+      expect(
+        chat.error,
+        isA<ConversationFailedError>().having(
+          (error) => error.serverText,
+          'serverText',
+          'The assistant is busy.',
+        ),
+      );
+      expect('${chat.error}', 'The assistant is busy.');
+    });
+  });
+
   group("the user's message", () {
     test('shows before the server answers', () async {
       open();
@@ -698,7 +852,7 @@ void main() {
       expect(find.text('Hello'), findsOneWidget);
       final retry = find.byKey(const ValueKey('chat-error-retry'));
       expect(retry, findsNothing);
-      server.requests.last.refuse(401);
+      server.requests.last.refuse(503);
       await settle();
       expect(retry, findsOneWidget);
 
@@ -708,7 +862,7 @@ void main() {
       expect(server.requests, hasLength(2));
       expect(retry, findsNothing);
 
-      server.requests.last.refuse(401);
+      server.requests.last.refuse(503);
       await settle();
       expect(retry, findsOneWidget);
       expect(server.requests, hasLength(2));

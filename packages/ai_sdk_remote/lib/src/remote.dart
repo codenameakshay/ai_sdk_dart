@@ -18,11 +18,38 @@ const remoteUiMessageStreamVersion = 'v1';
 /// be read, or the stream ends without a `finish` or `abort` frame and
 /// `[DONE]`.
 class RemoteProtocolException implements Exception {
-  const RemoteProtocolException(this.message);
+  /// Creates an error. [statusCode] and [serverText] are for a refused request.
+  const RemoteProtocolException(
+    this.message, {
+    this.statusCode,
+    this.serverText,
+  });
+
+  /// What went wrong, in words for a developer.
   final String message;
+
+  /// The HTTP status of a refused request, such as 401 or 429. Null when the
+  /// server accepted the request and the stream broke the protocol.
+  final int? statusCode;
+
+  /// What the server wrote for the user when it refused the request, as plain
+  /// text of at most 500 characters.
+  ///
+  /// It is the `error` of a JSON body, which `ai_sdk_server` sends, or with a
+  /// 4xx status a `text/plain` body. Null for any other body, such as the HTML
+  /// page of a proxy.
+  final String? serverText;
+
   @override
   String toString() => 'RemoteProtocolException: $message';
 }
+
+/// Whether [error] says that the connection to the server failed: the server
+/// is off, the device is offline, or the connection broke.
+///
+/// Such an error comes from the HTTP client. On the web, a server without CORS
+/// headers looks the same.
+bool isRemoteConnectionError(Object error) => error is http.ClientException;
 
 /// A request was cancelled, or its transport disposed, before the response
 /// arrived.
@@ -288,16 +315,20 @@ class RemoteConversationTransport {
             ..body = jsonEncode({...fields, 'messages': uiMessages});
       final response = await _client.send(request);
       final streamVersion = response.headers['x-vercel-ai-ui-message-stream'];
-      if (response.statusCode < 200 || response.statusCode >= 300) {
-        throw RemoteProtocolException(
-          'Remote request failed (${response.statusCode})',
-        );
-      }
       final mediaType = (response.headers['content-type'] ?? '')
           .split(';')
           .first
           .trim()
           .toLowerCase();
+      if (response.statusCode < 200 || response.statusCode >= 300) {
+        final text = await _refusalText(response, mediaType);
+        if (stopped()) throw const RemoteCancelledException();
+        throw RemoteProtocolException(
+          'Remote request failed (${response.statusCode})',
+          statusCode: response.statusCode,
+          serverText: text,
+        );
+      }
       if (streamVersion != remoteUiMessageStreamVersion ||
           mediaType != 'text/event-stream') {
         throw const RemoteProtocolException(
@@ -366,6 +397,41 @@ class RemoteConversationTransport {
     if (_ownsClient) _client.close();
   }
 }
+
+/// The text for the user in a refusal, see [RemoteProtocolException.serverText].
+Future<String?> _refusalText(
+  http.StreamedResponse response,
+  String mediaType,
+) async {
+  final isJson = mediaType == 'application/json';
+  // The text of a 5xx can be a stack trace.
+  if (!isJson && (mediaType != 'text/plain' || response.statusCode >= 500)) {
+    return null;
+  }
+  Future<String?> read() async {
+    final bytes = BytesBuilder(copy: false);
+    await for (final chunk in response.stream) {
+      bytes.add(chunk);
+      if (bytes.length > 64 * 1024) return null;
+    }
+    final body = utf8.decode(bytes.takeBytes());
+    if (!isJson) return body;
+    final json = jsonDecode(body);
+    final error = json is Map ? json['error'] : null;
+    return error is String ? error : null;
+  }
+
+  try {
+    // The status is what counts. A slow body must not hold it back for long.
+    final text = await read().timeout(const Duration(seconds: 5));
+    final plain = text?.replaceAll(_blankOrControl, ' ').trim() ?? '';
+    return plain.isEmpty ? null : String.fromCharCodes(plain.runes.take(500));
+  } catch (_) {
+    return null;
+  }
+}
+
+final _blankOrControl = RegExp(r'[\s\x00-\x1f\x7f-\x9f]+');
 
 Future<T> _beforeAbort<T>(FutureOr<T> operation, Future<void> abortTrigger) {
   return Future.any<T>([

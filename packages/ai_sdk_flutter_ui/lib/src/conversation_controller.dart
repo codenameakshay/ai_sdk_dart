@@ -6,6 +6,7 @@ import 'package:ai_sdk_conversation/ai_sdk_conversation.dart';
 import 'package:ai_sdk_dart/ai_sdk_dart.dart';
 import 'package:ai_sdk_provider/ai_sdk_provider.dart';
 import 'package:ai_sdk_remote/ai_sdk_remote.dart';
+import 'package:flutter/foundation.dart' show debugPrint;
 
 import 'chat_controller.dart';
 import 'tool_history.dart';
@@ -73,6 +74,23 @@ abstract interface class ConversationMessageEditBackend {
   /// conversation must win: a write that finishes after
   /// [ConversationBackend.restore] was called must not change it.
   Future<void> updateMessage(ConversationMessage message);
+}
+
+/// The answer of a [ConversationChatController] failed.
+///
+/// It is the [ChatController.error] when the server ended the answer with an
+/// error, or when a restored conversation ends with a failed answer.
+class ConversationFailedError extends StateError {
+  /// Creates an error with the text that the server sent, if any.
+  ConversationFailedError({this.serverText})
+    : super('Conversation request failed.');
+
+  /// What the server wrote for the user, such as the message of a
+  /// `ChatException`. Null when it wrote nothing.
+  final String? serverText;
+
+  @override
+  String toString() => serverText ?? super.toString();
 }
 
 class ConversationRetryError implements Exception {
@@ -470,9 +488,7 @@ class ConversationChatController extends ChatController {
       await conversationController.send(text);
     } catch (error) {
       if (generation != _operationGeneration || isDisposed) return;
-      _conversationError = error;
-      _conversationStatus = ChatStatus.error;
-      notifyListenersSafely(immediate: true, status: true, content: true);
+      _fail(error);
     } finally {
       if (generation == _operationGeneration && !isDisposed) {
         _sending = false;
@@ -536,9 +552,7 @@ class ConversationChatController extends ChatController {
           })
           .catchError((error) {
             if (generation != _operationGeneration || isDisposed) return;
-            _conversationError = error;
-            _conversationStatus = ChatStatus.error;
-            notifyListenersSafely(immediate: true, status: true);
+            _fail(error);
           }),
     );
   }
@@ -580,15 +594,24 @@ class ConversationChatController extends ChatController {
       await conversationController.retryLastTurn();
     } catch (error) {
       if (generation != _operationGeneration || isDisposed) return;
-      _conversationError = error;
-      _conversationStatus = ChatStatus.error;
-      notifyListenersSafely(immediate: true, status: true, content: true);
+      _fail(error);
     } finally {
       if (generation == _operationGeneration && !isDisposed) {
         _sending = false;
         _refreshFromSnapshot();
       }
     }
+  }
+
+  void _fail(Object error) {
+    _conversationError = error;
+    _conversationStatus = ChatStatus.error;
+    assert(() {
+      // The screen has a sentence for users. A developer needs the error.
+      debugPrint('ai_sdk_flutter_ui: the chat request failed: $error');
+      return true;
+    }());
+    notifyListenersSafely(immediate: true, status: true, content: true);
   }
 
   void _refreshFromSnapshot() {
@@ -605,7 +628,12 @@ class ConversationChatController extends ChatController {
           ChatStatus.awaitingApproval,
         ConversationMessageStatus.failed => () {
           if (!_failureDismissed) {
-            _conversationError ??= StateError('Conversation request failed.');
+            _conversationError ??= ConversationFailedError(
+              serverText: switch (assistant!.metadata['error']) {
+                final String text when text.isNotEmpty => text,
+                _ => null,
+              },
+            );
           }
           return ChatStatus.error;
         }(),

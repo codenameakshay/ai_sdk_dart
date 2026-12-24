@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../chat_controller.dart';
 import '../conversation_controller.dart';
+import '../error_text.dart';
 import 'assistant_message_view.dart';
 import 'chat_composer.dart';
 import 'chat_error_view.dart';
@@ -297,7 +298,9 @@ class _AiChatScaffoldState extends State<AiChatScaffold> {
 
     return ChatErrorView(
       error: error,
-      onRetry: (_conversationAdapter?.retryInfo.isAvailable ?? true)
+      onRetry:
+          canRetryError(error) &&
+              (_conversationAdapter?.retryInfo.isAvailable ?? true)
           ? _retryLastRequest
           : null,
       onDismiss: _controller.clearError,

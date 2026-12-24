@@ -9,6 +9,7 @@ import '../theme.dart';
 import '../view.dart';
 import 'controls.dart' show Press;
 import 'glyph.dart';
+import 'flex_row.dart' show ScrollsSideways;
 
 String _str(Object? value) => value == null ? '' : jsString(value);
 
@@ -127,17 +128,19 @@ class _CodeBlockState extends State<_CodeBlock> {
               ],
             ),
           ),
-          SingleChildScrollView(
-            scrollDirection: Axis.horizontal,
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-            child: SelectableText(
-              contextMenuBuilder: hostedTextMenu,
-              widget.code,
-              style: TextStyle(
-                fontFamily: theme.monoFontFamily,
-                fontSize: theme.fontSizeOf('Code', 13),
-                height: 1.6,
-                color: theme.ink,
+          ScrollsSideways(
+            child: SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+              child: SelectableText(
+                contextMenuBuilder: hostedTextMenu,
+                widget.code,
+                style: TextStyle(
+                  fontFamily: theme.monoFontFamily,
+                  fontSize: theme.fontSizeOf('Code', 13),
+                  height: 1.6,
+                  color: theme.ink,
+                ),
               ),
             ),
           ),

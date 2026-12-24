@@ -1,14 +1,14 @@
 {
  "question": "q06",
  "model": "claude-haiku-5-5",
- "askedAt": "2026-12-23T06:04:43.133066Z",
- "text": "root = Col([title, intro, swimCycle, runNote, advice])\ntitle = Title(\"Exercise with bad knees\", \"lg\")\nintro = Text(\"You can usually stay active. Which option suits you best depends on what's causing the pain, but **swimming and cycling** are generally the easiest on the knees.\")\nswimCycle = List([\"**Swimming:** no impact at all. Freestyle and backstroke are gentle on the knees. Breaststroke kicks can strain them, so try a pull buoy or flutter kick instead.\", \"**Cycling:** low impact, and it strengthens the muscles around the knee. Set the saddle so your knee is slightly bent at the bottom of each pedal stroke.\"], \"bullet\")\nrunNote = Text(\"**Running** is high impact, so it's harder on the knees. It can still work if your knees are only mildly sore: wear cushioned shoes, run on softer surfaces, keep the distance short, and build up slowly. Stop if the pain is sharp or the knee swells, or if the ache lasts more than a day afterward.\")\nadvice = Quote(\"Pain that is sharp, swollen, locks or gives way, or lasts after activity, should be checked by a doctor or physiotherapist before you carry on.\", \"General guidance\")",
+ "askedAt": "2026-12-23T11:41:15.926793Z",
+ "text": "root = Col([title, intro, table, tips, note])\ntitle = Title(\"Running, cycling or swimming with bad knees?\", \"lg\")\nintro = Text(\"**Swimming and cycling** are usually the safest choices. Running is high-impact and can aggravate many knee problems, though some people with knee issues run comfortably with the right plan.\")\ntable = Table([\"Activity\", \"Knee load\", \"Why\"], [[\"Swimming\", \"Low\", \"Water supports your body weight, so the joints move with little impact.\"], [\"Cycling\", \"Low to moderate\", \"Smooth, circular motion with no jarring. Correct seat height prevents strain.\"], [\"Running\", \"High\", \"Each stride sends impact forces several times your body weight through the knees.\"]])\ntips = Markdown(\"**Tips**\\n- Start with swimming or cycling and build up gradually.\\n- Set the saddle so your knee is slightly bent at the bottom of the pedal stroke.\\n- If you want to run, try walk-run intervals on soft surfaces in supportive shoes.\\n- Strengthen your quads, hips and glutes, which take load off the knee.\")\nnote = Quote(\"Sharp pain, swelling, locking or pain that lasts after activity means you should see a doctor or physiotherapist before continuing.\", \"General guidance\")",
  "finish": "stop",
  "error": null,
  "warnings": 0,
- "inputTokens": 14210,
- "outputTokens": 1266,
- "firstTextMs": 5296,
- "totalMs": 6720,
- "usd": 0.002054
+ "inputTokens": 14223,
+ "outputTokens": 1278,
+ "firstTextMs": 5170,
+ "totalMs": 6463,
+ "usd": 0.0020613000000000003
 }

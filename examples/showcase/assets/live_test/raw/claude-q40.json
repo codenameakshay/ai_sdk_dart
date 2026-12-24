@@ -1,14 +1,14 @@
 {
  "question": "q40",
  "model": "claude-haiku-5-5",
- "askedAt": "2026-12-23T06:05:55.485652Z",
- "text": "root = Col([title, intro, ideaCard, button])\n$idea = \"Tap the button and I'll pick something for you.\"\nactivities = [\"Take a 10-minute walk and name five colors you see along the way.\", \"Learn ten words in a language you've never tried.\", \"Cook something using the oldest ingredient in your fridge.\", \"Sketch your desk from memory in three minutes, then compare.\", \"Text a friend you haven't spoken to in a while.\", \"Clear one drawer and sort everything into keep, donate and toss.\", \"Read the first chapter of a book you've been ignoring.\", \"Make a playlist of ten songs from a year you loved.\"]\ntitle = Title(\"Bored? Let's fix that.\", \"xl\")\nintro = Text(\"Each idea takes 15 minutes or less. Tap again if it doesn't fit your mood.\", \"md\", \"muted\")\nideaCard = Card([Caption(\"Try this\"), Title($idea, \"md\")], \"soft\", 4, 2)\nbutton = Button(\"Give me another\", @Set($idea, @Pick(activities)), \"solid\", null, null, \"sparkles\")",
+ "askedAt": "2026-12-23T11:42:33.253631Z",
+ "text": "root = Col([title, intro, card])\n$idea = \"Learn to juggle with two socks\"\ntitle = Title(\"Bored? Let's fix that\", \"xl\")\nintro = Text(\"Tap the button for a quick, low-effort idea to break the boredom.\", \"md\", \"muted\")\nideas = [\"Go for a 10-minute walk and notice five colours\", \"Learn to juggle with two socks\", \"Cook something with the three oddest things in your fridge\", \"Write a haiku about the nearest object\", \"Make a playlist of songs from the year you were born\", \"Try drawing your hand in 60 seconds\", \"Look up a random Wikipedia article and follow its links for 10 minutes\", \"Clean one drawer and rate the result out of ten\"]\ncard = Card([Caption(\"Your idea\"), Title($idea, \"md\"), Row([Button(\"Another one\", @Set($idea, @Pick(ideas)), \"solid\", null, null, \"shuffle\")], 2)], \"soft\")",
  "finish": "stop",
  "error": null,
  "warnings": 0,
- "inputTokens": 14198,
- "outputTokens": 1283,
- "firstTextMs": 5378,
- "totalMs": 6724,
- "usd": 0.0020613000000000003
+ "inputTokens": 14211,
+ "outputTokens": 1155,
+ "firstTextMs": 5467,
+ "totalMs": 6773,
+ "usd": 0.0019986
 }

@@ -1,14 +1,14 @@
 {
  "question": "q50",
  "model": "gemini-3.5-flash-lite",
- "askedAt": "2026-12-23T06:05:07.379848Z",
- "text": "root = Col([head, quoteBox, detailsCard, relatedCard])\nhead = Col([Title(\"Pride and Prejudice\", \"2xl\"), Text(\"Authored by **Jane Austen** and published anonymously on January 3, 1813.\", \"lg\", \"muted\")], 2)\nquoteBox = Card([Quote(\"It is a truth universally acknowledged, that a single man in possession of a good fortune, must be in want of a wife.\", \"Jane Austen, Pride and Prejudice\")], \"soft\")\ndetailsCard = Card([Title(\"About the Book\", \"md\"), Text(\"Originally written under the working title *First Impressions*, this romantic novel of manners follows the character development of Elizabeth Bennet, the dynamic protagonist of the book who learns the error of hasty judgments and comes to appreciate the difference between superficial goodness and actual goodness.\"), Row([Badge(\"Classic Literature\", \"purple\"), Badge(\"Romance\", \"pink\"), Badge(\"Satire\", \"info\")], 2, null, null, true)], 2)\nrelatedCard = Card([Title(\"Other Works by Jane Austen\", \"md\"), List([\"Sense and Sensibility (1811)\", \"Mansfield Park (1814)\", \"Emma (1815)\", \"Northanger Abbey (1818)\", \"Persuasion (1818)\"])], 2)",
+ "askedAt": "2026-12-23T11:41:42.024062Z",
+ "text": "root = Col([header, content, quote])\n\nheader = Title(\"Pride and Prejudice\", \"2xl\")\n\ncontent = Markdown(\"Pride and Prejudice was written by **Jane Austen** and first published on 27 January 1813. It is a romantic novel of manners that follows the character development of Elizabeth Bennet, the dynamic protagonist of the book who learns about the repercussions of hasty judgments and comes to appreciate the difference between superficial goodness and actual goodness.\")\n\nquote = Quote(\"It is a truth universally acknowledged, that a single man in possession of a good fortune, must be in want of a wife.\", \"Jane Austen, Pride and Prejudice (1813)\")",
  "finish": "stop",
  "error": null,
  "warnings": 0,
- "inputTokens": 10659,
- "outputTokens": 282,
- "firstTextMs": 522,
- "totalMs": 1408,
- "usd": 0.0039027
+ "inputTokens": 10673,
+ "outputTokens": 139,
+ "firstTextMs": 857,
+ "totalMs": 1245,
+ "usd": 0.0035494000000000003
 }

@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 
 import 'package:flutter/rendering.dart';
+import 'package:flutter/scheduler.dart';
 import 'package:flutter/widgets.dart';
 
 /// How a [FlexRow] child takes free space: `grow` 0 keeps its own width
@@ -67,10 +68,10 @@ enum FlexJustify { start, center, end, between }
 
 enum FlexAlign { start, center, end, stretch, baseline }
 
-/// A CSS flex row (`display: flex; min-width: 0` children): children keep
-/// their natural width, free space goes to growers (or to [justify]), and when
-/// the children do not fit every one shrinks in proportion to its width, as
-/// `flex-shrink: 1` does. Flutter's Row cannot express both at once.
+/// A CSS flex row: children keep their natural width, free space goes to
+/// growers (or to [justify]), and when the children do not fit every one
+/// shrinks in proportion to its width, as `flex-shrink: 1` does, but not below
+/// its longest word. Flutter's Row cannot express both at once.
 class FlexRow extends MultiChildRenderObjectWidget {
   const FlexRow({
     super.key,
@@ -137,6 +138,129 @@ void relayoutRowsAround(BuildContext context) =>
       return true;
     });
 
+/// The CSS min-content width of [child], from Flutter's intrinsic widths: that
+/// of its longest word. A LayoutBuilder cannot report one, so it counts as 0.
+double minContentWidth(RenderBox child) {
+  if (_measuresWords) return child.getMinIntrinsicWidth(double.infinity);
+  _measuresWords = true;
+  final checking = RenderObject.debugCheckingIntrinsics;
+  try {
+    // Only in debug builds: a LayoutBuilder of the app throws when it is asked,
+    // and Flutter lets a box that an error leaves in a dry layout do no other
+    // one. The flag makes the LayoutBuilder count as 0 there too, but Flutter
+    // remembers nothing then.
+    assert(() {
+      if (_refusesQuestions(child)) RenderObject.debugCheckingIntrinsics = true;
+      return true;
+    }());
+    return child.getMinIntrinsicWidth(double.infinity);
+  } on FlutterError {
+    // Another box that throws in debug builds.
+    RenderObject.debugCheckingIntrinsics = true;
+    return child.getMinIntrinsicWidth(double.infinity);
+  } finally {
+    RenderObject.debugCheckingIntrinsics = checking;
+    _measuresWords = false;
+  }
+}
+
+/// Whether [minContentWidth] runs.
+bool _measuresWords = false;
+
+/// Whether a LayoutBuilder that is not in a [RoomBuilder] can be asked in
+/// [box]. Nothing asks a child that a Stack gives a place.
+bool _refusesQuestions(RenderObject box) {
+  if (box is _RenderRoom) return false;
+  if (box is RenderAbstractLayoutBuilderMixin) return true;
+  var refuses = false;
+  box.visitChildren((child) {
+    final data = child.parentData;
+    if (refuses || data is StackParentData && data.isPositioned) return;
+    refuses = _refusesQuestions(child);
+  });
+  return refuses;
+}
+
+/// A [LayoutBuilder] that [minContentWidth] can ask, and counts as 0.
+class RoomBuilder extends StatelessWidget {
+  const RoomBuilder({super.key, required this.builder});
+  final LayoutWidgetBuilder builder;
+
+  @override
+  Widget build(BuildContext context) =>
+      _Room(child: LayoutBuilder(builder: builder));
+}
+
+class _Room extends SingleChildRenderObjectWidget {
+  const _Room({required Widget super.child});
+
+  @override
+  RenderObject createRenderObject(BuildContext context) => _RenderRoom();
+}
+
+class _RenderRoom extends RenderProxyBox {
+  @override
+  double computeMinIntrinsicWidth(double height) =>
+      _measuresWords ? 0 : super.computeMinIntrinsicWidth(height);
+
+  @override
+  double computeMaxIntrinsicWidth(double height) =>
+      _measuresWords ? 0 : super.computeMaxIntrinsicWidth(height);
+
+  @override
+  double computeMinIntrinsicHeight(double width) =>
+      _measuresWords ? 0 : super.computeMinIntrinsicHeight(width);
+
+  @override
+  double computeMaxIntrinsicHeight(double width) =>
+      _measuresWords ? 0 : super.computeMaxIntrinsicHeight(width);
+
+  @override
+  Size computeDryLayout(BoxConstraints constraints) =>
+      _measuresWords ? Size.zero : super.computeDryLayout(constraints);
+
+  @override
+  double? computeDryBaseline(
+    BoxConstraints constraints,
+    TextBaseline baseline,
+  ) => _measuresWords ? null : super.computeDryBaseline(constraints, baseline);
+}
+
+/// Around a component in a text. A column that a row measures asks for the
+/// height of the text at an endless width, and a component that fills it would
+/// be endless too, which a text cannot hold. So it is as wide as its content.
+class InlineRoom extends SingleChildRenderObjectWidget {
+  const InlineRoom({super.key, required Widget super.child});
+
+  @override
+  RenderObject createRenderObject(BuildContext context) => _RenderInlineRoom();
+}
+
+class _RenderInlineRoom extends RenderProxyBox {
+  @override
+  Size computeDryLayout(BoxConstraints constraints) => super.computeDryLayout(
+    constraints.hasBoundedWidth
+        ? constraints
+        : constraints.copyWith(maxWidth: getMaxIntrinsicWidth(double.infinity)),
+  );
+}
+
+/// Around a horizontal scroll view: it fits into any width, so its min-content
+/// width is 0, as CSS has it for `overflow-x: auto`. Flutter gives the width
+/// of the content.
+class ScrollsSideways extends SingleChildRenderObjectWidget {
+  const ScrollsSideways({super.key, required Widget super.child});
+
+  @override
+  RenderObject createRenderObject(BuildContext context) =>
+      _RenderScrollsSideways();
+}
+
+class _RenderScrollsSideways extends RenderProxyBox {
+  @override
+  double computeMinIntrinsicWidth(double height) => 0;
+}
+
 class _FlexRowData extends ContainerBoxParentData<RenderBox> {
   double grow = 0;
   bool spacer = false;
@@ -146,6 +270,8 @@ class _FlexRowData extends ContainerBoxParentData<RenderBox> {
   FlexAlign? alignSelf;
   double Function(double available)? fixed;
 }
+
+typedef _Line = ({List<RenderBox> kids, List<double> widths, double height});
 
 class RenderFlexRow extends RenderBox
     with
@@ -228,37 +354,113 @@ class RenderFlexRow extends RenderBox
 
   _FlexRowData _data(RenderBox c) => c.parentData! as _FlexRowData;
 
+  /// Whether the row can give [c] less than its natural width, or a share of
+  /// the free space instead of it.
+  bool _isFlexible(RenderBox c) {
+    final data = _data(c);
+    return data.fixed == null &&
+        !data.spacer &&
+        (data.shrink || data.zeroBasis);
+  }
+
   /// The width each child gets, from natural widths measured at [available].
+  ///
+  /// As CSS does with `min-width: auto`, the row gives no child less than its
+  /// longest word, and takes the difference from the others.
   List<double> _widths(
     List<RenderBox> children,
     double available,
     List<double> natural,
   ) {
-    final gaps = _gap * math.max(0, children.length - 1);
-    final total = natural.fold(0.0, (a, b) => a + b) + gaps;
     if (!available.isFinite) return natural;
-    if (total <= available) {
-      double grows(RenderBox c) =>
-          _data(c).fixed != null ? 0 : (_data(c).spacer ? 1 : _data(c).grow);
-      final growth = children.fold(0.0, (a, c) => a + grows(c));
-      if (growth == 0) return natural;
-      final free = available - total;
-      return [
-        for (final (i, c) in children.indexed)
-          natural[i] + free * grows(c) / growth,
-      ];
-    }
-    final shrinkable = [
-      for (final (i, c) in children.indexed)
-        if (_data(c).fixed == null && _data(c).shrink) natural[i],
-    ].fold(0.0, (a, b) => a + b);
-    final overflow = total - available;
-    return [
-      for (final (i, c) in children.indexed)
-        _data(c).fixed != null || !_data(c).shrink || shrinkable == 0
+    final room = available - _gap * math.max(0, children.length - 1);
+    final widths = [...natural];
+    // One flexible child alone gets what the others leave, whatever it needs. A
+    // spacer beside it would take a share of that.
+    final keepsWords =
+        children.where((c) => _isFlexible(c) || _data(c).spacer).length > 1;
+    final atMinimum = <int>{};
+    while (true) {
+      var free = room;
+      for (final (i, _) in children.indexed) {
+        free -= atMinimum.contains(i) ? widths[i] : natural[i];
+      }
+      double weight(int i) {
+        final data = _data(children[i]);
+        if (atMinimum.contains(i) || data.fixed != null) return 0;
+        if (free < 0) return data.shrink ? natural[i] : 0;
+        return data.spacer ? 1 : data.grow;
+      }
+
+      final weights = [for (var i = 0; i < natural.length; i++) weight(i)];
+      final sum = weights.fold(0.0, (a, b) => a + b);
+      var changed = false;
+      for (final (i, c) in children.indexed) {
+        if (atMinimum.contains(i)) continue;
+        widths[i] = sum == 0
             ? natural[i]
-            : math.max(0.0, natural[i] - overflow * natural[i] / shrinkable),
-    ];
+            : math.max(0, natural[i] + free * weights[i] / sum);
+        if (!keepsWords || !_isFlexible(c)) continue;
+        if (!_data(c).zeroBasis && widths[i] >= natural[i]) continue;
+        final word = _data(c).zeroBasis
+            ? minContentWidth(c)
+            : math.min(natural[i], minContentWidth(c));
+        if (widths[i] < word) {
+          widths[i] = word;
+          atMinimum.add(i);
+          changed = true;
+        }
+      }
+      if (!changed) break;
+    }
+    if (atMinimum.isNotEmpty) _capLongest(children, widths, natural, room);
+    return widths;
+  }
+
+  /// Makes the widest flexible children narrower, all to one width, until
+  /// [widths] fit into [room]: the longest words break before a short one.
+  ///
+  /// These words break in any case, so their children also give room to a child
+  /// that has no long word, such as a map, until it has its [natural] width or
+  /// is as wide as they are.
+  void _capLongest(
+    List<RenderBox> children,
+    List<double> widths,
+    List<double> natural,
+    double room,
+  ) {
+    // Less is only a rounding error, and would cut the last letter of a word.
+    if (widths.fold(0.0, (a, b) => a + b) <= room + 1e-6) return;
+    var left = room;
+    final flexible = <int>[];
+    for (final (i, c) in children.indexed) {
+      _isFlexible(c) ? flexible.add(i) : left -= widths[i];
+    }
+    left = math.max(0, left);
+    flexible.sort((a, b) => widths[a].compareTo(widths[b]));
+    var whole = 0;
+    var wholeWidth = 0.0;
+    while (whole < flexible.length &&
+        widths[flexible[whole]] <=
+            (left - wholeWidth) / (flexible.length - whole)) {
+      wholeWidth += widths[flexible[whole++]];
+    }
+    // The children before [whole] keep their words, the others get [cap].
+    double width(int k, double cap) => k < whole
+        ? math.max(widths[flexible[k]], math.min(natural[flexible[k]], cap))
+        : cap;
+    var low = 0.0, high = left;
+    for (var step = 0; step < 50; step++) {
+      final cap = (low + high) / 2;
+      var sum = 0.0;
+      for (var k = 0; k < flexible.length; k++) {
+        sum += width(k, cap);
+      }
+      sum > left ? high = cap : low = cap;
+    }
+    for (final (k, i) in flexible.indexed) {
+      widths[i] = width(k, low);
+    }
   }
 
   List<double> _natural(
@@ -271,6 +473,9 @@ class RenderFlexRow extends RenderBox
           ? 0
           : _data(c).fixed != null && available.isFinite
           ? _data(c).fixed!(available)
+          : dry && !available.isFinite
+          // Not a dry layout: a child that fills the width would be endless.
+          ? c.getMaxIntrinsicWidth(available)
           : dry
           ? c.getDryLayout(BoxConstraints(maxWidth: available)).width
           : (c..layout(
@@ -312,8 +517,8 @@ class RenderFlexRow extends RenderBox
     final lines = <List<int>>[];
     var used = 0.0;
     for (final (i, c) in children.indexed) {
-      final width = _data(c).keepWords
-          ? math.max(natural[i], c.getMinIntrinsicWidth(double.infinity))
+      final width = _data(c).keepWords || _data(c).zeroBasis
+          ? math.max(natural[i], minContentWidth(c))
           : natural[i];
       if (lines.isNotEmpty && used + _gap + width <= available) {
         lines.last.add(i);
@@ -326,15 +531,25 @@ class RenderFlexRow extends RenderBox
     return lines;
   }
 
+  /// The lines of the last layout. A row around this one that stretches it lays
+  /// it out a second time right after, with the same width and a limited height.
+  ///
+  /// They hold for one frame: a child that this row stretched does not tell the
+  /// row when its content grows later.
+  ({double available, Duration frame, List<_Line> lines})? _found;
+
   @override
-  void performLayout() {
+  void markNeedsLayout() {
+    _found = null;
+    super.markNeedsLayout();
+  }
+
+  /// Lays out each child at the width it gets.
+  List<_Line> _layoutLines(double available) {
     final children = _children;
-    final available = constraints.maxWidth;
     final natural = _natural(children, available, dry: false);
-    var top = 0.0;
-    var widest = 0.0;
-    for (final (k, line) in _lines(children, natural, available).indexed) {
-      if (k > 0) top += _gap;
+    final lines = <_Line>[];
+    for (final line in _lines(children, natural, available)) {
       final kids = [for (final i in line) children[i]];
       final widths = _widths(kids, available, [
         for (final i in line) natural[i],
@@ -347,6 +562,31 @@ class RenderFlexRow extends RenderBox
         );
         height = math.max(height, c.size.height);
       }
+      lines.add((kids: kids, widths: widths, height: height));
+    }
+    return lines;
+  }
+
+  @override
+  void performLayout() {
+    final available = constraints.maxWidth;
+    final again = constraints.hasBoundedHeight;
+    final frame = SchedulerBinding.instance.currentSystemFrameTimeStamp;
+    final found = _found;
+    final lines =
+        again &&
+            found != null &&
+            found.available == available &&
+            found.frame == frame
+        ? found.lines
+        : _layoutLines(available);
+    _found = again ? null : (available: available, frame: frame, lines: lines);
+    var top = 0.0;
+    var widest = 0.0;
+    for (final (k, line) in lines.indexed) {
+      if (k > 0) top += _gap;
+      final (:kids, :widths, height: ownHeight) = line;
+      var height = ownHeight;
       double baselineOf(RenderBox c) => _alignOf(c) == FlexAlign.baseline
           ? c.getDistanceToBaseline(TextBaseline.alphabetic) ?? 0
           : 0;
@@ -397,7 +637,7 @@ class RenderFlexRow extends RenderBox
       Size(available.isFinite ? available : widest, top),
     );
     if (_textDirection == TextDirection.rtl) {
-      for (final c in children) {
+      for (final c in _children) {
         final data = _data(c);
         data.offset = Offset(
           size.width - data.offset.dx - c.size.width,

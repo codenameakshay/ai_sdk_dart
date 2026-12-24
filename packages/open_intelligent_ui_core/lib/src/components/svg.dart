@@ -6,6 +6,7 @@ import 'package:path_parsing/path_parsing.dart';
 
 import '../theme.dart';
 import '../view.dart';
+import 'flex_row.dart' show RoomBuilder;
 
 // Every attribute is checked here, as in the reference: nothing malformed
 // reaches the painter.
@@ -147,7 +148,7 @@ Widget buildSvg(BuildContext context, OpenUiNode node) {
       : double.infinity;
   return Directionality(
     textDirection: TextDirection.ltr,
-    child: LayoutBuilder(
+    child: RoomBuilder(
       builder: (context, constraints) {
         final available = constraints.maxWidth.isFinite
             ? constraints.maxWidth

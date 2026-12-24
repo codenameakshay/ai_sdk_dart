@@ -454,7 +454,7 @@ class EmptyTrip extends StatelessWidget {
                   contentPadding: EdgeInsets.zero,
                   title: const Text('More questions'),
                   subtitle: const Text(
-                    '50 other questions, asked once each. Nothing was picked.',
+                    '50 other questions to both models. Nothing was picked.',
                   ),
                   trailing: const Icon(Icons.chevron_right_rounded),
                   onTap: () => Navigator.of(context).push(

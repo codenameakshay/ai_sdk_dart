@@ -1,14 +1,14 @@
 {
  "question": "q31",
  "model": "claude-haiku-5-5",
- "askedAt": "2026-12-23T06:05:36.148651Z",
- "text": "root = Col([title, intro, basics, formula, table, why])\ntitle = Title(\"Compound interest, explained\", \"xl\")\nintro = Text(\"Compound interest is **interest on your interest**. Your money earns money, and then that money earns money too, so the growth speeds up over time.\")\nbasics = Markdown(\"## How it works\\n\\nSay you put $1,000 in a savings account that pays 10% a year.\\n\\n- **Year 1:** you earn $100, so you have $1,100.\\n- **Year 2:** you earn 10% of $1,100, which is $110, so you have $1,210.\\n- **Year 3:** you earn 10% of $1,210, which is $121, so you have $1,331.\\n\\nThe extra earnings each year get bigger because each year's interest is calculated on a bigger balance.\")\nformula = Card([Caption(\"The formula\"), Math(\"A = P(1 + r)^t\")])\ntable = Markdown(\"## Simple vs. compound\\n\\n| Year | Simple interest | Compound interest |\\n|---|---|---|\\n| 1 | $1,100 | $1,100 |\\n| 5 | $1,500 | $1,610.51 |\\n| 10 | $2,000 | $2,593.74 |\\n\\nSimple interest only pays 10% of the original $1,000 each year. Compound interest pays 10% of everything you have built up, so after 10 years you have about $600 more.\")\nwhy = Markdown(\"## Why it matters\\n\\n- **Start early.** Time does most of the work. $1,000 left alone for 40 years at 10% grows to about $45,000.\\n- **Watch the other side.** Credit card debt compounds too, and it works against you. An unpaid $1,000 balance at 20% a year grows fast.\\n- **Rates matter.** A higher rate or a longer time makes a much bigger difference than adding a little more money.\\n\\nIn short: let your money earn, let those earnings earn, and give it time.\")",
+ "askedAt": "2026-12-23T11:42:17.315930Z",
+ "text": "root = Col([title, intro, controls, summary, chart, rules])\n$years = 20\n$rate = 7\ntitle = Title(\"Compound interest, explained\", \"xl\")\nintro = Text(\"Compound interest means you earn interest on your interest. Money grows slowly at first, then faster and faster, like a snowball rolling downhill. Move the sliders to see it happen.\")\ncontrols = Card([Slider($years, 1, 40, 1, \"Years\", \" yrs\"), Slider($rate, 1, 12, 1, \"Yearly return\", \"%\")])\nsummary = Card([Caption(\"Start with \" + @Format(1000, \"currency\", 0, \"USD\")), Title(@Format(1000 * @Pow(1 + $rate / 100, $years), \"currency\", 0, \"USD\"), \"2xl\"), Text(\"After \" + $years + \" years you have earned \" + @Format(1000 * @Pow(1 + $rate / 100, $years) - 1000, \"currency\", 0, \"USD\") + \" in interest, and you never had to add a cent.\", \"sm\")], \"soft\")\nrows = @Each(@Range(0, $years + 1), \"y\", {year: y, Simple: 1000 + 1000 * $rate / 100 * y, Compound: @Round(1000 * @Pow(1 + $rate / 100, y), 0)})\nchart = Chart(\"line\", rows, \"year\", [\"Simple\", \"Compound\"], \"currency\", \"USD\")\nrules = Col([Title(\"Three things to remember\", \"md\"), List([\"**Start early.** Time does most of the work, so the first years matter most.\", \"**Leave it alone.** Every withdrawal shrinks the snowball.\", \"**Small rates add up.** A few extra percent over decades can double the result.\"], \"number\")])",
  "finish": "stop",
  "error": null,
  "warnings": 0,
- "inputTokens": 14205,
- "outputTokens": 1736,
- "firstTextMs": 5961,
- "totalMs": 8507,
- "usd": 0.0022885
+ "inputTokens": 14218,
+ "outputTokens": 1859,
+ "firstTextMs": 6810,
+ "totalMs": 8756,
+ "usd": 0.0023513
 }

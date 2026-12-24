@@ -1,14 +1,14 @@
 {
  "question": "q12",
  "model": "claude-haiku-5-5",
- "askedAt": "2026-12-23T06:04:49.962040Z",
- "text": "root = Markdown(\"At 70 kg, walking for one hour burns roughly:\\n\\n- **Leisurely (about 3 km/h):** around 165 kcal\\n- **Moderate (about 5 km/h):** around 245 kcal\\n- **Brisk (about 6.5 km/h):** around 300 kcal\\n\\nThe estimate scales with your body weight, pace, terrain and incline, so treat these as approximate. Hills and carrying a load push the number higher.\")",
+ "askedAt": "2026-12-23T11:41:32.235794Z",
+ "text": "root = Col([title, intro, table, note])\ntitle = Title(\"About 245 kcal in an hour\", \"lg\")\nintro = Text(\"A one-hour walk at a moderate pace of 4.8 km/h (3 mph) burns about **245 kcal** for someone weighing 70 kg.\")\ntable = Table([\"Pace\", \"Speed\", \"Calories per hour\"], [[\"Easy stroll\", \"3.2 km/h\", \"about 196\"], [\"Moderate\", \"4.8 km/h\", \"about 245\"], [\"Brisk\", \"5.6 km/h\", \"about 301\"], [\"Fast\", \"6.4 km/h\", \"about 350\"]])\nnote = Caption(\"Estimates from standard MET values. Hills, carrying a load or a faster pace burn more, and your exact figure depends on fitness and stride.\")",
  "finish": "stop",
  "error": null,
  "warnings": 0,
- "inputTokens": 14217,
- "outputTokens": 514,
- "firstTextMs": 2826,
- "totalMs": 4110,
- "usd": 0.0016787
+ "inputTokens": 14230,
+ "outputTokens": 1360,
+ "firstTextMs": 6008,
+ "totalMs": 6825,
+ "usd": 0.002103
 }

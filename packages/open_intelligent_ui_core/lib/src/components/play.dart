@@ -6,6 +6,7 @@ import 'package:flutter/rendering.dart';
 import '../localizations.dart';
 import '../theme.dart';
 import '../view.dart';
+import 'block_slot.dart';
 import 'controls.dart' show Press;
 import 'markdown.dart';
 
@@ -140,12 +141,13 @@ class _FlashcardState extends State<Flashcard> {
           child: side(child, back: back),
         ),
       );
-      return _Faces(
-        children: [
-          face(widget.front, back: false),
-          face(widget.back, back: true),
-        ],
-      );
+      final faces = [
+        face(widget.front, back: false),
+        face(widget.back, back: true),
+      ];
+      return RepeatedLayout.isUsedUp(context)
+          ? Stack(children: faces)
+          : RepeatedLayout.around(context, child: _Faces(children: faces));
     },
   );
 }

@@ -1,14 +1,14 @@
 {
  "question": "q14",
  "model": "claude-haiku-5-5",
- "askedAt": "2026-12-23T06:04:56.552443Z",
- "text": "root = Col([title, intro, input, stats, method])\n$cups = 5\ntitle = Title(\"Coffee for a French press\", \"lg\")\nintro = Text(\"A ratio of about 1 part coffee to 16 parts water gives a full, balanced cup. Use a coarse grind.\")\ninput = Input($cups, \"Cups (240 ml each)\", \"number\")\ncups = @Clamp(@Default($cups, 5), 1, 12)\nwater = cups * 240\ncoffee = @Round(water / 16)\ncoffeeStat = Col([Caption(\"Coffee\"), Title(coffee + \" g\", \"xl\")], 1)\nwaterStat = Col([Caption(\"Water\"), Title(water + \" ml\", \"xl\")], 1)\nstats = Row([coffeeStat, waterStat], 4)\nmethod = Card([Title(\"Method\", \"md\"), List([\"Add the coarse grounds to the press.\", \"Pour in the hot water (about 95 °C), stir gently, and put the lid on with the plunger up.\", \"Steep for 4 minutes.\", \"Press down slowly, then pour out right away.\"], \"number\")], \"soft\")",
+ "askedAt": "2026-12-23T11:41:36.666232Z",
+ "text": "root = Card([title, cupsInput, results, ratioNote, steps])\n$cups = 5\nn = @Clamp(@Default($cups, 1), 1, 12)\nwater = n * 240\ncoffee = @Round(water / 15)\ntitle = Title(\"French press for \" + @Plural(n, \"cup\"), \"lg\")\ncupsInput = Input($cups, \"Cups (240 ml each)\", \"number\", \"5\")\nresults = Row([Col([Caption(\"Coffee\"), Title(@Format(coffee, \"number\") + \" g\", \"2xl\")], 1), Col([Caption(\"Water\"), Title(@Format(water, \"number\") + \" ml\", \"2xl\")], 1)], 4)\nratioNote = Caption(\"Ratio 1:15, about 7 level tablespoons of coarse ground coffee per 5 cups.\")\nsteps = List([\"Grind coarsely, about the texture of sea salt\", \"Heat the water to just off the boil, around 95°C\", \"Pour over the grounds, stir gently, and steep for 4 minutes\", \"Press the plunger slowly and pour out right away\"], \"number\")",
  "finish": "stop",
  "error": null,
  "warnings": 0,
- "inputTokens": 14210,
- "outputTokens": 1551,
- "firstTextMs": 6643,
- "totalMs": 7711,
- "usd": 0.0021965
+ "inputTokens": 14223,
+ "outputTokens": 1296,
+ "firstTextMs": 5548,
+ "totalMs": 6833,
+ "usd": 0.0020703
 }

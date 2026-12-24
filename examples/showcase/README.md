@@ -112,12 +112,22 @@ So the pages have flaws that a script can't see:
 - On Gemini's first cost page, the label of the total touches the price.
 - Claude's cost page for the full plan with views calls it "the Relaxed plan".
 
-"More questions" is different: a separate test asked 50 questions once each, with the
-default instructions, and nothing was asked again or left out. The files in
-`assets/live_test/raw/` are its unchanged results. Its automatic checks look for
-mistakes in the program, so a page can pass them and still be wrong. The test measured
-when the first and the last word came, so the app spreads the text evenly between the
-two.
+"More questions" is different: a separate test asked each model 50 questions with the
+default instructions, in two runs on 23 December 2026. The first run showed faults in our
+packages, and we fixed them before the second. The app has the second run:
+
+| Answers that passed the automatic checks | Claude | Gemini |
+| --- | --- | --- |
+| Second run, after the fixes: in the app | 48 of 50 | 33 of 50 |
+| First run, before them | 50 of 50 | 29 of 50 |
+
+Both runs had the same questions, so don't add the numbers up. A difference of a few
+answers can be chance: the models write a new answer each time.
+
+Within a run, nothing was asked again or left out. The files in `assets/live_test/raw/`
+are the unchanged results. The checks look for mistakes in the program, so a page can pass
+them and still be wrong. The test measured when the first and the last word came, so the
+app spreads the text evenly between the two.
 
 ## How it works
 

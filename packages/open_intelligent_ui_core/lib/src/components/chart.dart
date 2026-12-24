@@ -9,6 +9,7 @@ import 'package:intl/intl.dart' show NumberFormat;
 import '../localizations.dart';
 import '../theme.dart';
 import '../view.dart';
+import 'flex_row.dart' show RoomBuilder;
 
 typedef ChartRow = Map<String, Object?>;
 typedef ChartFormat = String Function(num value, {bool compact});
@@ -297,7 +298,7 @@ class _PlotChartState extends State<_PlotChart> {
   Widget build(BuildContext context) {
     final theme = OpenUiTheme.of(context);
     final spec = widget.spec;
-    return LayoutBuilder(
+    return RoomBuilder(
       builder: (context, constraints) {
         final width = constraints.maxWidth.isFinite
             ? constraints.maxWidth
@@ -345,7 +346,7 @@ class _PlotChartState extends State<_PlotChart> {
                     ),
                     if (tip != null)
                       Positioned.fill(
-                        child: LayoutBuilder(
+                        child: RoomBuilder(
                           builder: (context, box) => CustomSingleChildLayout(
                             delegate: _TipLayout(tip.anchor),
                             child: _ShrinkToFit(
@@ -932,7 +933,7 @@ class _PieChart extends StatelessWidget {
     ];
     final sum = items.fold(0.0, (a, b) => a + b.value);
     final total = sum == 0 ? 1.0 : sum;
-    return LayoutBuilder(
+    return RoomBuilder(
       builder: (context, constraints) {
         final width = constraints.maxWidth.isFinite
             ? constraints.maxWidth

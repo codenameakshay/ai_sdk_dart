@@ -39,6 +39,32 @@ final class BlockSlot extends InheritedWidget {
       flow != oldWidget.flow;
 }
 
+/// Counts the containers around a block that lay it out more than once, such as
+/// a row, which measures its children first. In each other, they multiply the
+/// work, so after [limit] of them a container lays out each child once, in a
+/// column.
+final class RepeatedLayout extends InheritedWidget {
+  const RepeatedLayout._({required this.levels, required super.child});
+
+  /// Twice as deep as the deepest page that a model has written for us.
+  static const limit = 6;
+
+  final int levels;
+
+  static int _levels(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<RepeatedLayout>()?.levels ?? 0;
+
+  /// Whether a container at [context] must lay out each child once.
+  static bool isUsedUp(BuildContext context) => _levels(context) >= limit;
+
+  /// Around a container at [context] that lays out its children again.
+  static Widget around(BuildContext context, {required Widget child}) =>
+      RepeatedLayout._(levels: _levels(context) + 1, child: child);
+
+  @override
+  bool updateShouldNotify(RepeatedLayout old) => levels != old.levels;
+}
+
 /// Inside a Card's first-child row, a small or medium Title reads as the card title.
 final class CardHeadScope extends InheritedWidget {
   const CardHeadScope({super.key, required this.active, required super.child});

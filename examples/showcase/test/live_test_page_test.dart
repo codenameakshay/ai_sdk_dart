@@ -209,7 +209,7 @@ void main() {
       assets: _OneAnswer(
         'root = Col([Text("Plain")])',
         failedChecks: {
-          'gemini-${question.id}': ['Clean text'],
+          'gemini-${question.id}': ['References', 'Values exist'],
         },
       ),
     );
@@ -218,15 +218,24 @@ void main() {
           find.descendant(of: find.byType(AppBar), matching: find.text(title)),
         )
         .headingLevel;
+    // There were two runs, so not "once each".
+    expect(
+      find.text('50 other questions to both models. Nothing was picked.'),
+      findsOneWidget,
+    );
     await tester.tapText('More questions');
     expect(level('More questions'), 1);
     expect(
-      find.text('Claude: 50 of 50 passed the automatic checks.'),
+      find.text(
+        'Claude: 50 of 50 passed the automatic checks. In the first run, 50 did.',
+      ),
       findsOneWidget,
     );
     await tester.tapText('Gemini');
     expect(
-      find.text('Gemini: 49 of 50 passed the automatic checks.'),
+      find.text(
+        'Gemini: 49 of 50 passed the automatic checks. In the first run, 29 did.',
+      ),
       findsOneWidget,
     );
 
@@ -235,7 +244,9 @@ void main() {
     final heard = tester.countCompletePages();
     await tester.tapText('Show it now');
     expect(
-      find.textContaining('It failed these automatic checks: clean text.'),
+      find.textContaining(
+        'It failed these automatic checks: “References”, “Values exist”.',
+      ),
       findsOneWidget,
     );
     expect(heard(), 1);

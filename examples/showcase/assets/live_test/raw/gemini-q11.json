@@ -1,14 +1,14 @@
 {
  "question": "q11",
  "model": "gemini-3.5-flash-lite",
- "askedAt": "2026-12-23T06:04:38.007723Z",
- "text": "root = Col([head, summaryCard, detailCard, breakdownCard])\n\n$principal = 250000\n$rate = 4.5\n$years = 25\n\nmonthlyRate = $rate / 100 / 12\ntotalMonths = $years * 12\nmonthlyPayment = @Payment($principal, $rate / 12, totalMonths)\ntotalPaid = monthlyPayment * totalMonths\ntotalInterest = totalPaid - $principal\n\nhead = Col([\n  Title(\"Mortgage Calculator\", \"xl\"),\n  Text(\"Here is the breakdown for a **$\" + @Format($principal, \"number\", 0) + \"** mortgage at **\" + $rate + \"%** interest over **\" + $years + \" years**.\", \"md\")\n], 2)\n\nsummaryCard = Card([\n  Row([\n    Col([\n      Caption(\"Monthly Payment\"),\n      Title(\"$\" + @Format(monthlyPayment, \"number\", 2), \"2xl\", \"primary\")\n    ], 1),\n    Spacer(),\n    Box([\n      Badge(@Format($rate, \"number\", 1) + \"% Fixed\", \"info\")\n    ], \"col\", null, null, null, null, null, null, \"end\")\n  ], 2),\n  Divider(),\n  Row([\n    Col([\n      Caption(\"Total Interest\"),\n      Text(\"$\" + @Format(totalInterest, \"number\", 0), \"md\", \"semibold\")\n    ], 1),\n    Spacer(),\n    Col([\n      Caption(\"Total Cost\"),\n      Text(\"$\" + @Format(totalPaid, \"number\", 0), \"md\", \"semibold\")\n    ], 1)\n  ], 4)\n], \"soft\", 4, 3)\n\nchartData = [\n  {category: \"Principal\", amount: $principal},\n  {category: \"Interest\", amount: @Round(totalInterest, 2)}\n]\n\nbreakdownCard = Card([\n  Title(\"Payment Breakdown\", \"md\"),\n  Chart(\"donut\", chartData, \"category\", [\"amount\"], \"currency\", null, false, 200),\n  Table([\"Component\", \"Amount\"], [\n    [\"Principal Loan Amount\", \"$\" + @Format($principal, \"number\", 2)],\n    [\"Total Interest Paid\", \"$\" + @Format(totalInterest, \"number\", 2)],\n    [\"Total Payments over \" + $years + \" Years\", \"$\" + @Format(totalPaid, \"number\", 2)]\n  ])\n], \"outline\", 4, 3)",
+ "askedAt": "2026-12-23T11:41:11.889954Z",
+ "text": "root = Col([head, summary, breakdown, schedulePreview])\n\n$amount = 250000\n$rate = 4.5\n$years = 25\n$periods = $years * 12\n$monthlyRate = $rate / 100 / 12\n$monthlyPayment = @Payment($amount, $monthlyRate, $periods)\n$totalPayment = $monthlyPayment * $periods\n$totalInterest = $totalPayment - $amount\n\nhead = Col([Title(\"Mortgage Calculator\", \"xl\"), Text(\"Here is the monthly breakdown for a **\" + @Format($amount, \"currency\") + \"** mortgage at **\" + $rate + \"%** interest over **\" + $years + \" years** (\" + $periods + \" months).\")], 2)\n\nsummary = Grid([\n  Card([\n    Caption(\"Monthly Payment\"),\n    Title(@Format($monthlyPayment, \"currency\"), \"2xl\"),\n    Text(\"Principal & Interest\", \"xs\", \"muted\")\n  ], \"soft\"),\n  Card([\n    Caption(\"Total Interest\"),\n    Title(@Format($totalInterest, \"currency\"), \"2xl\"),\n    Text(\"Paid over \" + $years + \" years\", \"xs\", \"muted\")\n  ], \"soft\"),\n  Card([\n    Caption(\"Total Cost\"),\n    Title(@Format($totalPayment, \"currency\"), \"2xl\"),\n    Text(\"Principal + Interest\", \"xs\", \"muted\")\n  ], \"soft\")\n], 3, 200, 3)\n\nbreakdown = Card([\n  Title(\"Loan Summary\", \"md\"),\n  Table([\"Component\", \"Amount\", \"Share\"], [\n    [\"Principal Amount\", @Format($amount, \"currency\"), @Percent($amount, $totalPayment) + \"%\"],\n    [\"Total Interest\", @Format($totalInterest, \"currency\"), @Percent($totalInterest, $totalPayment) + \"%\"],\n    [\"Total Repayment\", @Format($totalPayment, \"currency\"), \"100%\"]\n  ])\n], \"outline\", 4, 3)\n\nschedulePreview = Card([\n  Title(\"Amortization Insight\", \"md\"),\n  Text(\"In the early years of the mortgage, a larger portion of your monthly payment goes toward interest. Over time, more of your payment chips away directly at the principal balance.\")\n], \"outline\", 4, 3)",
  "finish": "stop",
  "error": null,
  "warnings": 0,
- "inputTokens": 10681,
- "outputTokens": 570,
- "firstTextMs": 540,
- "totalMs": 1945,
- "usd": 0.004629299999999999
+ "inputTokens": 10695,
+ "outputTokens": 524,
+ "firstTextMs": 580,
+ "totalMs": 1912,
+ "usd": 0.0045185
 }

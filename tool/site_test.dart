@@ -236,6 +236,7 @@ seen();
         jsonDecode(File('$assets/live_test/questions.json').readAsStringSync())
             as List;
     final failed = read('live_test/failed_checks.json').keys;
+    final firstRun = read('live_test/first_run.json');
     String id(String model) =>
         '<code>${read('live_test/raw/$model-q01.json')['model']}</code>';
     String passed(String model) {
@@ -246,14 +247,29 @@ seen();
     expect(
       paragraph('live-test'),
       allOf(
-        contains('each model ${questions.length} other questions once'),
+        contains('each model ${questions.length} other questions'),
         contains(
-          '${id('claude')} passed every automatic check in '
-          '${passed('claude')} answers',
+          'In the second run, ${id('claude')} passed every automatic check '
+          'in ${passed('claude')} answers',
         ),
         contains('${id('gemini')} in ${passed('gemini')}.'),
+        contains(
+          'In the first run, it was ${firstRun['claude']} and '
+          '${firstRun['gemini']}.',
+        ),
       ),
     );
+    // The README of the app has the same numbers in a table.
+    final rows = File('examples/showcase/README.md').readAsLinesSync().where(
+      (line) => RegExp(r'^\| (First|Second) run').hasMatch(line),
+    );
+    expect(rows, [
+      endsWith('| ${passed('claude')} | ${passed('gemini')} |'),
+      endsWith(
+        '| ${firstRun['claude']} of ${questions.length} '
+        '| ${firstRun['gemini']} of ${questions.length} |',
+      ),
+    ]);
   });
 
   test('the page shows the code of the tested samples', () {

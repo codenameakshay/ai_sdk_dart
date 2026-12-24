@@ -1,64 +1,67 @@
 {
+ "claude-q35": [
+  "Components"
+ ],
+ "claude-q38": [
+  "Components"
+ ],
+ "gemini-q01": [
+  "Components"
+ ],
  "gemini-q02": [
-  "References"
+  "References",
+  "Data is shown",
+  "Values exist"
  ],
  "gemini-q04": [
+  "Syntax",
+  "References",
   "Components"
  ],
- "gemini-q05": [
+ "gemini-q08": [
   "Components"
- ],
- "gemini-q09": [
-  "Clean text"
- ],
- "gemini-q11": [
-  "References"
  ],
  "gemini-q12": [
-  "Components"
- ],
- "gemini-q13": [
-  "References"
+  "Components",
+  "Values exist"
  ],
  "gemini-q14": [
+  "Values exist"
+ ],
+ "gemini-q16": [
+  "Components"
+ ],
+ "gemini-q20": [
   "Components",
   "Clean text"
  ],
- "gemini-q15": [
+ "gemini-q25": [
   "Components"
- ],
- "gemini-q17": [
-  "Components",
-  "Draws on a phone",
-  "Draws on a desktop",
-  "Controls work"
  ],
  "gemini-q27": [
-  "Components",
-  "Controls work"
- ],
- "gemini-q31": [
   "Components"
  ],
- "gemini-q32": [
-  "References"
+ "gemini-q30": [
+  "Components"
+ ],
+ "gemini-q31": [
+  "Syntax",
+  "Components"
  ],
  "gemini-q33": [
   "Components"
  ],
- "gemini-q37": [
-  "Draws on a phone"
- ],
- "gemini-q38": [
-  "Clean text"
- ],
- "gemini-q41": [
-  "References"
- ],
- "gemini-q48": [
+ "gemini-q39": [
   "Components"
  ],
- "gemini-q50": [
+ "gemini-q45": [
+  "Syntax",
+  "References"
+ ],
+ "gemini-q46": [
+  "Components"
+ ],
+ "gemini-q48": [
   "Components"
  ]
 }

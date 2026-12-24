@@ -805,28 +805,31 @@ class _TextBoxState extends State<_TextBox> {
       ),
       child: Material(
         type: MaterialType.transparency,
-        child: TextField(
-          contextMenuBuilder: hostedFieldMenu,
-          controller: _controller,
-          focusNode: _focus,
-          readOnly: widget.readOnly,
-          style: style,
-          cursorColor: theme.ink,
-          minLines: rows,
-          maxLines: rows ?? 1,
-          keyboardType: widget.numeric
-              ? const TextInputType.numberWithOptions(
-                  decimal: true,
-                  signed: true,
-                )
-              : (rows == null ? TextInputType.text : TextInputType.multiline),
-          decoration: InputDecoration(
-            isCollapsed: true,
-            border: InputBorder.none,
-            hintText: widget.hint,
-            hintStyle: style.copyWith(color: theme.faint),
+        // What is typed scrolls, so it takes no room from what is beside it.
+        child: ScrollsSideways(
+          child: TextField(
+            contextMenuBuilder: hostedFieldMenu,
+            controller: _controller,
+            focusNode: _focus,
+            readOnly: widget.readOnly,
+            style: style,
+            cursorColor: theme.ink,
+            minLines: rows,
+            maxLines: rows ?? 1,
+            keyboardType: widget.numeric
+                ? const TextInputType.numberWithOptions(
+                    decimal: true,
+                    signed: true,
+                  )
+                : (rows == null ? TextInputType.text : TextInputType.multiline),
+            decoration: InputDecoration(
+              isCollapsed: true,
+              border: InputBorder.none,
+              hintText: widget.hint,
+              hintStyle: style.copyWith(color: theme.faint),
+            ),
+            onChanged: widget.onChanged,
           ),
-          onChanged: widget.onChanged,
         ),
       ),
     );
@@ -1003,11 +1006,13 @@ Widget buildSegmentedControl(BuildContext context, OpenUiNode node) {
                 ),
             ],
           )
-        : SingleChildScrollView(
-            scrollDirection: Axis.horizontal,
-            child: Row(
-              spacing: 2,
-              children: [for (final (i, o) in choices.indexed) segment(i, o)],
+        : ScrollsSideways(
+            child: SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              child: Row(
+                spacing: 2,
+                children: [for (final (i, o) in choices.indexed) segment(i, o)],
+              ),
             ),
           ),
   );
@@ -1137,7 +1142,7 @@ Widget buildSlider(BuildContext context, OpenUiNode node) {
       ),
       if (marks.isNotEmpty)
         ExcludeSemantics(
-          child: LayoutBuilder(
+          child: RoomBuilder(
             builder: (context, box) {
               final style = _text(
                 theme,
@@ -1508,7 +1513,7 @@ Widget buildRadioGroup(BuildContext context, OpenUiNode node) {
       runSpacing: theme.spacing.controlGap,
       children: [for (final (i, node) in nodes.indexed) option(i, node)],
     ),
-    'cards' => LayoutBuilder(
+    'cards' => RoomBuilder(
       builder: (context, box) {
         final gap = theme.spacing.controlGap;
         final columns = math.max(

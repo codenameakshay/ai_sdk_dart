@@ -1,14 +1,14 @@
 {
  "question": "q48",
  "model": "gemini-3.5-flash-lite",
- "askedAt": "2026-12-23T06:05:06.858290Z",
- "text": "root = Col([head, answer, explanation, tip, quiz], 4)\n\nhead = Col([Title(\"Affect vs. Effect\", \"xl\"), Text(\"A simple guide to choosing the right word every time.\", \"md\", \"muted\")], 2)\n\nanswer = Card([\n    Row([\n        Icon(\"check-circle\", \"lg\", \"success\"),\n        Col([\n            Title(\"The correct word is **affect**\", \"lg\"),\n            Text(\"“The rain will **affect** the match.”\", \"sm\", \"muted\")\n        ], 2)\n    ], 4, \"center\")\n], \"soft\")\n\nexplanation = Col([\n    Title(\"Why? The RAVEN rule\", \"md\"),\n    Text(\"The easiest way to remember is the acronym **RAVEN**:\", \"sm\"),\n    Grid([\n        Card([\n            Title(\"A\", \"2xl\", \"primary\"),\n            Title(\"Affect\", \"md\"),\n            Text(\"is a **V**erb\", \"sm\", \"muted\"),\n            Text(\"to influence\", \"sm\")\n        ], \"outline\"),\n        Card([\n            Title(\"E\", \"2xl\", \"purple\"),\n            Title(\"Effect\", \"md\"),\n            Text(\"is a **N**oun\", \"sm\", \"muted\"),\n            Text(\"a result\", \"sm\")\n        ], \"outline\")\n    ], 2, 16)\n], 2)\n\ntip = Quote(\"In your sentence, you need an action word (verb) following 'will'. Therefore, **affect** is correct. If you were talking about the result, you would say 'The rain had an *effect* on the match.'\", \"Grammar Tip\")\n\n$score = 0\n$answered = false\n$selected = \"\"\n\nquiz = Card([\n    Title(\"Quick Practice\", \"sm\"),\n    Text(\"Which word completes this sentence? 'The new policy had a major ___ on employees.'\", \"sm\"),\n    SegmentedControl($selected, [\"affect\", \"effect\"]),\n    Button(\"Check Answer\", Action([\n        @Set($answered, true),\n        @Set($score, $selected == \"effect\" ? 1 : 0)\n    ]), \"solid\", \"sm\"),\n    Celebration($score == 1 && $answered),\n    Text($answered ? ($score == 1 ? \"Correct! 'Effect' is a noun here.\" : \"Not quite. 'Effect' is the noun needed after 'a major'.\") : \"\", \"sm\", $score == 1 ? \"success\" : \"danger\")\n], \"outline\")",
+ "askedAt": "2026-12-23T11:41:41.907159Z",
+ "text": "root = Col([header, mainCard, explanationCard, tipCard])\n\nheader = Col([\n    Title(\"Affect vs. Effect\", \"2xl\"),\n    Text(\"The quick guide to choosing the right word.\")\n], 2)\n\nmainCard = Card([\n    Row([\n        Icon(\"check-circle\", \"xl\", \"success\"),\n        Col([\n            Title(\"The Correct Word is 'Affect'\", \"lg\"),\n            Text(\"The sentence should read: **The rain will affect the match.**\", \"md\")\n        ], 1)\n    ], 4, \"center\")\n], \"soft\")\n\nexplanationCard = Card([\n    Title(\"Why 'Affect'?\", \"md\"),\n    Text(\"• **Affect** (with an **A**) is usually a *verb* meaning to influence or to produce a change in something.\\n• **Effect** (with an **E**) is usually a *noun* meaning the result of a change.\"),\n    Markdown(\"Since you need an action word (verb) following 'will', **affect** is correct.\")\n], 3)\n\ntipCard = Card([\n    Title(\"Quick Memory Trick\", \"sm\"),\n    Text(\"Think of the acronym **RAVEN**: **R**emember **A**ffect **V**erb, **E**ffect **N**oun.\")\n], 2)",
  "finish": "stop",
  "error": null,
  "warnings": 0,
- "inputTokens": 10671,
- "outputTokens": 565,
- "firstTextMs": 553,
- "totalMs": 2180,
- "usd": 0.0046137999999999995
+ "inputTokens": 10685,
+ "outputTokens": 292,
+ "firstTextMs": 884,
+ "totalMs": 1779,
+ "usd": 0.0039355
 }

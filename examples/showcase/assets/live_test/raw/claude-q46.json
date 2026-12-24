@@ -1,14 +1,14 @@
 {
  "question": "q46",
  "model": "claude-haiku-5-5",
- "askedAt": "2026-12-23T06:04:01.120553Z",
- "text": "root = Col([title, answer])\ntitle = Title(\"Capital of Australia\", \"lg\")\nanswer = Text(\"The capital of Australia is **Canberra**, not Sydney or Melbourne as many people assume. Canberra was purpose-built as the capital and became the seat of government in 1927.\")",
+ "askedAt": "2026-12-23T11:42:37.915361Z",
+ "text": "root = Col([title, photo, body])\ntitle = Title(\"The capital of Australia\", \"lg\")\nphoto = SearchImage(\"Parliament House Canberra\", 1.5, \"lg\")\nbody = Text(\"The capital of Australia is **Canberra**, not Sydney or Melbourne. It was chosen as a compromise between those two rival cities and became the seat of government in 1927.\")",
  "finish": "stop",
  "error": null,
  "warnings": 0,
- "inputTokens": 14202,
- "outputTokens": 96,
- "firstTextMs": 1283,
- "totalMs": 1698,
- "usd": 0.0014682
+ "inputTokens": 14215,
+ "outputTokens": 333,
+ "firstTextMs": 1745,
+ "totalMs": 2115,
+ "usd": 0.001588
 }

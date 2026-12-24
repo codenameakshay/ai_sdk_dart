@@ -1,14 +1,14 @@
 {
  "question": "q45",
  "model": "claude-haiku-5-5",
- "askedAt": "2026-12-23T06:06:03.798255Z",
- "text": "root = Col([title, intro, recetas])\ntitle = Title(\"Recetas con garbanzos, espinacas y huevos\", \"xl\")\nintro = Text(\"Tres ideas sencillas que combinan los tres ingredientes, desde un guiso casero hasta una cena rápida.\")\nrecetas = Grid([receta1, receta2, receta3], 3, 240, 3)\nreceta1 = Card([SearchImage(\"garbanzos con espinacas guiso\", 1.5), Title(\"Garbanzos con espinacas\", \"md\"), Row([Badge(\"40 min\", null, \"clock\"), Badge(\"Fácil\", \"success\")], 1, null, null, true), Text(\"Garbanzos cocidos guisados con espinacas, ajo, pimentón y un chorrito de aceite de oliva.\", \"sm\")])\nreceta2 = Card([SearchImage(\"huevos al horno con espinacas y garbanzos\", 1.5), Title(\"Huevos al horno sobre garbanzos\", \"md\"), Row([Badge(\"25 min\", null, \"clock\"), Badge(\"Rápida\", \"info\")], 1, null, null, true), Text(\"Huevos cocidos sobre una cama de garbanzos y espinacas salteadas con tomate.\", \"sm\")])\nreceta3 = Card([SearchImage(\"tortilla de espinacas y garbanzos\", 1.5), Title(\"Tortilla de espinacas y garbanzos\", \"md\"), Row([Badge(\"20 min\", null, \"clock\"), Badge(\"Económica\", \"warning\")], 1, null, null, true), Text(\"Una tortilla jugosa con garbanzos triturados ligeramente y espinacas salteadas.\", \"sm\")])",
+ "askedAt": "2026-12-23T11:42:41.244113Z",
+ "text": "root = Col([title, intro, ideas, tip])\ntitle = Title(\"Garbanzos, espinacas y huevos\", \"xl\")\nintro = Text(\"Con estos tres ingredientes puedes preparar platos sencillos, baratos y muy nutritivos. Estas son tres ideas:\")\nideas = Grid([c1, c2, c3], 3, 260, 3)\nc1 = Card([SearchImage(\"Shakshuka with chickpeas\", 1.5), Col([Title(\"Shakshuka con garbanzos\", \"md\"), Row([Badge(\"30 min\", null, \"clock\"), Badge(\"Fácil\", \"success\")], 1, null, null, true)], 2), Text(\"Cebolla, pimiento y tomate guisados con especias; añade garbanzos y espinacas y cuece los huevos encima hasta que cuajen.\", \"sm\")])\nc2 = Card([SearchImage(\"Spanish chickpeas with spinach\", 1.5), Col([Title(\"Garbanzos con espinacas\", \"md\"), Row([Badge(\"25 min\", null, \"clock\"), Badge(\"Vegano\", \"success\")], 1, null, null, true)], 2), Text(\"Un clásico andaluz con ajo, pimentón y comino. Las espinacas se saltean y los garbanzos se añaden al final.\", \"sm\")])\nc3 = Card([SearchImage(\"Spinach and chickpea omelette\", 1.5), Col([Title(\"Tortilla de espinacas y garbanzos\", \"md\"), Row([Badge(\"20 min\", null, \"clock\"), Badge(\"Económico\", \"info\")], 1, null, null, true)], 2), Text(\"Bate los huevos con espinacas salteadas y garbanzos cocidos. Cuaja a fuego medio y dale la vuelta cuando esté firme.\", \"sm\")])\ntip = Quote(\"Tuesta los garbanzos escurridos en un poco de aceite antes de añadirlos: quedan más crujientes y con más sabor.\")",
  "finish": "stop",
  "error": null,
  "warnings": 0,
- "inputTokens": 14220,
- "outputTokens": 1275,
- "firstTextMs": 4189,
- "totalMs": 6155,
- "usd": 0.0020595
+ "inputTokens": 14233,
+ "outputTokens": 1739,
+ "firstTextMs": 5503,
+ "totalMs": 7536,
+ "usd": 0.0022928000000000002
 }

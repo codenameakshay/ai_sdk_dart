@@ -1,14 +1,14 @@
 {
  "question": "q44",
  "model": "claude-haiku-5-5",
- "askedAt": "2026-12-23T06:06:01.262402Z",
- "text": "root = Col([title, intro, table, note])\ntitle = Title(\"Trinkgeld in Italien, Frankreich und Deutschland\", \"lg\")\nintro = Text(\"In allen drei Ländern ist Trinkgeld freiwillig. Die Erwartungen unterscheiden sich aber deutlich.\")\ntable = Table([\"Land\", \"Üblich\", \"Hinweis\"], [[\"Italien\", \"Kaum erwartet, 0–10 %\", \"Die Bedienung (coperto/servizio) steht oft schon auf der Rechnung. Bei sehr gutem Service lässt man ein paar Euro da.\"], [\"Frankreich\", \"Ca. 5–10 % oder aufrunden\", \"Der Service ist gesetzlich im Preis enthalten (service compris). Extra ist eine Geste für guten Service.\"], [\"Deutschland\", \"5–10 %\", \"Beim Bezahlen den Betrag nennen, z. B. „18 Euro, stimmt so“. Bei kleinen Beträgen wird oft aufgerundet.\"]])\nnote = Caption(\"Faustregel: Wenn Sie zufrieden sind, geben Sie in Deutschland etwa 10 %, in Frankreich und Italien genügt oft ein kleiner Betrag.\")",
+ "askedAt": "2026-12-23T11:42:39.954568Z",
+ "text": "root = Col([title, intro, table, note])\ntitle = Title(\"Trinkgeld in Italien, Frankreich und Deutschland\", \"lg\")\nintro = Text(\"Die Erwartungen unterscheiden sich deutlich. In **Frankreich** und **Italien** ist der Service meist schon im Preis enthalten, in **Deutschland** ist Trinkgeld üblich.\")\ntable = Table([\"Land\", \"Restaurant\", \"Taxi\", \"Hotel\"], [[\"Italien\", \"Service meist inklusive; bei gutem Service etwa 5 % oder aufrunden\", \"Auf den nächsten Euro aufrunden\", \"Etwa 1–2 € pro Tag für das Zimmerpersonal\"], [\"Frankreich\", \"Service (15 %) bereits enthalten; 1–2 € oder etwa 5 % extra bei gutem Service\", \"Aufrunden oder etwa 5 %\", \"1–2 € pro Tag oder Gepäckstück\"], [\"Deutschland\", \"5–10 %; den Betrag beim Bezahlen direkt nennen\", \"Etwa 5–10 %, auf volle Euro runden\", \"Etwa 1–2 € pro Tag für das Personal\"]])\nnote = Caption(\"Trinkgeld ist überall freiwillig. Bargeld wird in allen drei Ländern gern gesehen.\")",
  "finish": "stop",
  "error": null,
  "warnings": 0,
- "inputTokens": 14225,
- "outputTokens": 1020,
- "firstTextMs": 3773,
- "totalMs": 5278,
- "usd": 0.0019325
+ "inputTokens": 14238,
+ "outputTokens": 1323,
+ "firstTextMs": 5315,
+ "totalMs": 6695,
+ "usd": 0.0020853
 }

@@ -1,14 +1,14 @@
 {
  "question": "q26",
  "model": "claude-haiku-5-5",
- "askedAt": "2026-12-23T06:05:27.637078Z",
- "text": "root = Col([title, intro, form, letterCard])\n$name = \"\"\n$landlord = \"\"\n$address = \"\"\n$since = \"\"\n$deadline = \"48 hours\"\ntitle = Title(\"Complaint about broken heating\", \"xl\")\nintro = Text(\"Fill in the details and the letter below updates. Copy it, add your signature, and send it by email or post so you have a written record.\")\nform = Form([Row([Input($landlord, \"Landlord's name\", \"text\", \"e.g. Ms Patel\"), Input($name, \"Your name\", \"text\", \"Your full name\")], 3), Input($address, \"Address of the flat\", \"text\", \"Street, city\"), Input($since, \"Heating broken since\", \"text\", \"e.g. 3 March\"), Label(\"Ask for a repair within\"), SegmentedControl($deadline, [\"48 hours\", \"7 days\"], true)])\nld = $landlord == \"\" ? \"[Landlord's name]\" : $landlord\nad = $address == \"\" ? \"[address of the flat]\" : $address\nsn = $since == \"\" ? \"[date]\" : $since\nnm = $name == \"\" ? \"[Your name]\" : $name\np1 = \"Dear \" + ld + \",\"\np2 = \"I am writing to report that the heating at \" + ad + \" has not worked since \" + sn + \". Without heating the flat is cold, and this puts my household's health at risk.\"\np3 = \"Please arrange a repair within \" + $deadline + \" and confirm the date to me in writing. If the repair will take longer, please tell me when it will be done and what temporary heating you can provide in the meantime.\"\np4 = \"Thank you,\\n\" + nm\nletterText = @Join([p1, p2, p3, p4], \"\\n\\n\")\ncopy = Button(\"Copy letter\", @CopyToClipboard(letterText), \"outline\", null, \"sm\", \"copy\")\nletterCard = Card([Title(\"Your letter\", \"md\"), Text(p1, \"sm\"), Text(p2, \"sm\"), Text(p3, \"sm\"), Text(p4, \"sm\"), copy])",
+ "askedAt": "2026-12-23T11:42:04.736942Z",
+ "text": "root = Col([title, intro, form, letter, copy])\n$landlord = \"\"\n$address = \"\"\n$since = \"\"\ntitle = Title(\"Complaint about broken heating\", \"lg\")\nintro = Text(\"Fill in the blanks, then copy the letter. Keep a dated record of every message you send.\", \"sm\", \"muted\")\nform = Card([Input($landlord, \"Landlord's name\", \"text\", \"Ms. Smith\"), Input($address, \"Your address\", \"text\", \"12 Oak Street, Flat 3\"), Input($since, \"Heating broken since\", \"text\", \"e.g. 3 January\")], \"soft\", 3, 3)\ngreet = \"Dear \" + ($landlord == \"\" ? \"Landlord\" : $landlord) + \",\"\naddr = ($address == \"\" ? \"my flat\" : $address)\nwhen = ($since == \"\" ? \"[date]\" : $since)\nletterBody = greet + \"\\n\\nI am writing to report that the heating at \" + addr + \" has not worked since \" + when + \". The flat is too cold to live in comfortably.\\n\\nPlease arrange for a qualified engineer to inspect and repair the heating as soon as possible, and confirm in writing when they will attend.\\n\\nI would be grateful for a reply within 7 days. I am keeping a record of all our correspondence.\\n\\nKind regards,\\n[Your name]\"\nletter = Card([Text(letterBody, \"sm\")], \"outline\", 4, 3)\ncopy = Button(\"Copy letter\", @CopyToClipboard(letterBody), \"solid\", null, null, \"copy\")",
  "finish": "stop",
  "error": null,
  "warnings": 0,
- "inputTokens": 14212,
- "outputTokens": 2675,
- "firstTextMs": 9952,
- "totalMs": 11801,
- "usd": 0.0027586999999999998
+ "inputTokens": 14225,
+ "outputTokens": 1997,
+ "firstTextMs": 7841,
+ "totalMs": 9228,
+ "usd": 0.002421
 }

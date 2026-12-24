@@ -26,7 +26,7 @@ void main() {
         expect(
           await run(example.createAgent(), ['y']),
           'I need to delete a file.\n'
-          'Run deleteFile with {path: notes.txt}? [y/N] It is gone.\n',
+          'Run deleteFile with {"path":"notes.txt"}? [y/N] It is gone.\n',
         );
       });
 
@@ -38,6 +38,26 @@ void main() {
           );
         });
       }
+
+      test('shows the real input, whatever characters it has', () async {
+        final model = MockLanguageModelV4(
+          responses: [
+            [
+              mockToolCall(
+                toolName: 'deleteFile',
+                input: {'path': 'all\r\x1b[2KRun deleteFile with notes.txt'},
+              ),
+            ],
+            [mockText('Done.')],
+          ],
+        );
+        expect(
+          await run(example.createAgent(model: model), ['n']),
+          '\nRun deleteFile with '
+          r'{"path":"all\r\u001b[2KRun deleteFile with notes.txt"}? [y/N] '
+          'Done.\n',
+        );
+      });
 
       test(
         'stops at the end of the input, when the model asks again',

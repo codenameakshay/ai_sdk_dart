@@ -3,6 +3,7 @@
 //
 //   dart run example/approval_cli.dart
 //   dart run example/approval_cli.dart --generate
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:ai_sdk_dart/ai_sdk_dart.dart';
@@ -46,7 +47,9 @@ Future<void> run(
     final answers = <LanguageModelV4ToolApprovalResponse>[];
     for (final request in replay.requests) {
       final call = request.toolCall;
-      sink.write('\nRun ${call.toolName} with ${call.input}? [y/N] ');
+      // As JSON, so that a line break in the input cannot fake the question.
+      final input = jsonEncode(call.input);
+      sink.write('\nRun ${call.toolName} with $input? [y/N] ');
       final line = (readLine ?? stdin.readLineSync)();
       // When the input has ended, nobody can say yes. So do not ask again.
       if (line == null) inputEnded = true;

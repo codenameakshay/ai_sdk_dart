@@ -827,6 +827,22 @@ void main() {
       );
       expect(find.text('Choose…'), findsOneWidget);
     });
+
+    testWidgets('null does not match an empty-string option', (tester) async {
+      await pumpProgram(
+        tester,
+        r'root = Select($v, [{value: "", label: "Blank"}, "A"], "Pick", "Choose")'
+        '\n'
+        r'$v = null',
+      );
+      expect(
+        tester
+            .widget<DropdownButton<int>>(find.byType(DropdownButton<int>))
+            .value,
+        isNull,
+      );
+      expect(find.text('Choose'), findsOneWidget);
+    });
   });
 
   group('SegmentedControl', () {

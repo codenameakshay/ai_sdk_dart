@@ -103,6 +103,7 @@ bool _isText(Object? value) =>
 /// The index of the choice that has [value], or -1. A choice of the same type
 /// comes first: `1` and `"1"` can both be there.
 int _chosen(List<_Choice> choices, Object? value) {
+  if (value == null) return -1;
   final same = choices.indexWhere((o) => o.value == value);
   if (same >= 0) return same;
   final text = _plain(value);

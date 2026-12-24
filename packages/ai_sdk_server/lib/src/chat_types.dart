@@ -72,7 +72,8 @@ class ChatTurn {
   /// client. Pass these to the run, not the originals.
   final ToolSet tools;
 
-  /// Cancelled when the client disconnects. Pass it to the run.
+  /// Cancelled when the client disconnects before the answer is complete, and
+  /// when the run fails. Pass it to the run.
   ///
   /// You can cancel it yourself too. The client then sees an aborted answer.
   final CancellationToken abortSignal;

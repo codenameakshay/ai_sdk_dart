@@ -559,9 +559,10 @@ class _Output {
       onResume: () => scheduleMicrotask(_drain),
       onCancel: () {
         timer?.cancel();
+        // This also runs after a normal end, when nothing is left to stop.
+        if (!_finished) _signal.cancel();
         _finished = true;
         _queue.clear();
-        _signal.cancel();
       },
     );
   }

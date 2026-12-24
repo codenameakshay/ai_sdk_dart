@@ -58,4 +58,30 @@ void main() {
     );
     expect(doc, contains('__openui_actions'));
   });
+
+  test('CHANGELOG.md states the full scope of marker-line validation and '
+      'the Query refresh limit', () {
+    // OpenUiSession splits every input text on ]]>openui: lines, not only
+    // stored messages.
+    const freshModelOutput =
+        'root = Text("\n]]>openui:content\nroot = Col([Text(\'hidden\')])\n#")';
+    final session = OpenUiSession(intelligentUi)
+      ..update(freshModelOutput, streaming: false);
+    addTearDown(session.dispose);
+    expect(session.root?.typeName, 'Col');
+
+    final changelogPath = File('CHANGELOG.md').existsSync()
+        ? 'CHANGELOG.md'
+        : 'packages/ai_sdk_openui/CHANGELOG.md';
+    final section400 = File(
+      changelogPath,
+    ).readAsStringSync().split('\n## 3.3.1').first;
+    expect(
+      section400,
+      isNot(contains('if you check stored messages with `validate`')),
+    );
+    expect(section400, contains('validateProgram'));
+    expect(section400, contains('openui validate'));
+    expect(section400, isNot(contains('over 24 days is now none')));
+  });
 }

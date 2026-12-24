@@ -15,6 +15,14 @@ String deniedCallText(String? reason) => reason == null || reason.isEmpty
     ? 'The user denied this tool call.'
     : 'The user denied this tool call. Reason: $reason';
 
+/// Whether [result] only fills in for one that never came.
+bool isCutOff(LanguageModelV4ToolResultPart result) => switch (result.output) {
+  ToolResultOutputText(:final text) =>
+    result.isError &&
+        (text == interruptedCallText || text == unansweredCallText),
+  _ => false,
+};
+
 /// The result that says [text] about a [call] that has no result of its own.
 LanguageModelV4ToolResultPart failedCallResult(
   LanguageModelV4ToolCallPart call,

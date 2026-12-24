@@ -182,9 +182,9 @@ abstract class LanguageModelMiddlewareBase implements LanguageModelMiddleware {
 /// It moves every block, and keeps the order of text and reasoning. When you
 /// stream, a tag can be split over two deltas.
 ///
-/// Two things are different without streaming. White space around the whole text
-/// goes away, and a block that never ends stays in the text. When you stream,
-/// that block is reasoning.
+/// Two things are different without streaming. When a text has a complete block,
+/// the white space around the whole text goes away. A block that never ends
+/// stays in the text. When you stream, that block is reasoning.
 LanguageModelMiddleware extractReasoningMiddleware({String tagName = 'think'}) {
   return _ExtractReasoningMiddleware(tagName: tagName);
 }

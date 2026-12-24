@@ -90,6 +90,25 @@ void main() {
     }
   });
 
+  test('a conversion that fails on other data keeps that to itself', () async {
+    final stored = schema(const [
+      SchemaValidationIssue(path: '/token', message: 'secret'),
+    ]);
+    for (final validator in [null, const _Validator([])]) {
+      final (text, error) = await read(
+        tool(
+          inputSchema: Schema<Map<String, dynamic>>(
+            jsonSchema: const {'type': 'object'},
+            fromJson: (json) => stored.fromJson({}),
+            validator: validator,
+          ),
+        ),
+      );
+      expect(text, 'Schema validation failed (1 issues).');
+      expect(error, isA<SchemaValidationException>());
+    }
+  });
+
   test('a tool that fails on data of its own keeps that to itself', () async {
     final (text, _) = await read(
       tool(

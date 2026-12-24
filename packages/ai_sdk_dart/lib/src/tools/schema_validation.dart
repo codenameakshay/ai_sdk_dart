@@ -29,8 +29,10 @@ class SchemaValidationIssue {
 ///
 /// Its text has only their number. Read [issues] for the details.
 ///
-/// When the value is a tool's input, the model reads the path and the message of
-/// the first 10 issues, so that it can correct the input. A long text is cut.
+/// When the validator refuses a tool's input, the model reads the path and the
+/// message of the first 10 issues, so that it can correct the input. A long text
+/// is cut. When your own conversion or the tool throws this, the model reads
+/// only the number.
 class SchemaValidationException implements Exception {
   /// Creates an exception with a copy of the issues.
   SchemaValidationException(List<SchemaValidationIssue> issues)

@@ -105,10 +105,21 @@ Future<ToolExecutionResult> executeToolCall({
     try {
       parsedInput = parseToolInput(tool: tool, rawInput: rawInput);
     } on SchemaValidationException catch (error) {
-      // Only here is the exception about the model's own input. A tool can
-      // throw the same one about data that the model must not see.
+      // Only the validator speaks about the model's own input. The conversion
+      // and the tool can throw the same exception about data that the model
+      // must not see.
+      final issues =
+          tool.inputSchema.validator?.validate(
+            (rawInput as Map).cast<String, dynamic>(),
+          ) ??
+          const <SchemaValidationIssue>[];
       return ToolExecutionResult(
-        toolResult: _failedResult(call, describeInputIssues(error)),
+        toolResult: issues.isEmpty
+            ? _errorResult(call, error)
+            : _failedResult(
+                call,
+                describeInputIssues(SchemaValidationException(issues)),
+              ),
         toolError: error,
       );
     }

@@ -1199,5 +1199,21 @@ void main() {
       );
       expect(_plot, paints..rrect(color: OpenUiTheme.dark.chart[0]));
     });
+
+    testWidgets('extreme values do not throw in bar, stacked, scatter, or pie', (
+      tester,
+    ) async {
+      for (final program in [
+        'root = Col([Chart("bar", [{m: "a", v: -1e308}, {m: "b", v: 1e308}], "m", ["v"])])',
+        'root = Col([Chart("bar", [{m: "a", v: 1.7e308}], "m", ["v"])])',
+        'root = Col([Chart("bar", [{m: "a", a: 1e308, b: 1e308}], "m", ["a", "b"], null, null, true)])',
+        'root = Col([Chart("scatter", [{x: -1e308, y: 1.7e308}, {x: 1e308, y: -1.7e308}], "x", ["y"])])',
+        'root = Col([Chart("pie", [{m: "a", v: 1e308}, {m: "b", v: 1e308}], "m", ["v"])])',
+      ]) {
+        await pumpProgram(tester, program);
+        expect(tester.takeException(), isNull, reason: program);
+      }
+      expect(find.text('50%'), findsNWidgets(2));
+    });
   });
 }

@@ -117,8 +117,7 @@ class Response {
 };
 
 const _core = '''
-import 'package:ai_sdk_dart/ai_sdk_dart.dart';
-import 'package:ai_sdk_provider/ai_sdk_provider.dart';''';
+import 'package:ai_sdk_dart/ai_sdk_dart.dart';''';
 
 const _flutterUi = '''
 import 'package:ai_sdk_flutter_ui/ai_sdk_flutter_ui.dart';''';

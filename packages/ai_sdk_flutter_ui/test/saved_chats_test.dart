@@ -1,5 +1,7 @@
+import 'dart:convert';
 import 'dart:io';
 
+import 'package:ai_sdk_conversation/ai_sdk_conversation.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -59,5 +61,40 @@ void main() {
     expect(find.text('Third question'), findsOneWidget);
     expect(saved.keys, ['chat-1', 'chat-2']);
     expect(saved['chat-2'], contains('Third question'));
+  });
+
+  testWidgets('goes on with a chat that was saved in the middle of an answer', (
+    tester,
+  ) async {
+    saved['chat-1'] = jsonEncode(
+      ConversationCodec.encode(
+        Conversation(
+          id: 'chat-1',
+          messages: [
+            ConversationMessage(
+              id: 'question',
+              role: ConversationRole.user,
+              parts: [TextPart(id: 'a', text: 'Question')],
+            ),
+            ConversationMessage(
+              id: 'answer',
+              role: ConversationRole.assistant,
+              status: ConversationMessageStatus.streaming,
+              parts: [TextPart(id: 'b', text: 'Hello fr')],
+            ),
+          ],
+        ),
+      ),
+    );
+    await tester.pumpWidget(const MaterialApp(home: ChatsPage()));
+    await tester.enterText(find.byType(EditableText), 'Next question');
+    await tester.pump();
+    await tester.runAsync(() async {
+      await tester.tap(find.byTooltip('Send message'));
+      await Future<void>.delayed(const Duration(milliseconds: 200));
+    });
+    await tester.pumpAndSettle();
+    expect(find.text('Next question'), findsOneWidget);
+    expect(find.text('Hello from a mock.'), findsOneWidget);
   });
 }

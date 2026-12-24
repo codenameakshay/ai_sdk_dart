@@ -51,4 +51,20 @@ void main() {
     );
     handle.dispose();
   });
+
+  testWidgets('a screen reader hears an IconButton label once, not again as '
+      'a tooltip', (tester) async {
+    final handle = tester.ensureSemantics();
+    await pumpProgram(
+      tester,
+      'root = IconButton("plus", @ToAssistant("a"), "Pace")',
+    );
+    final data = tester
+        .getSemantics(find.bySemanticsLabel('Pace'))
+        .getSemanticsData();
+    expect(data.label, 'Pace');
+    expect(data.tooltip, isEmpty);
+    expect(findTooltip('Pace'), findsOneWidget);
+    handle.dispose();
+  });
 }

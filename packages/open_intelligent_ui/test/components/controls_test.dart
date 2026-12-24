@@ -282,13 +282,13 @@ void main() {
         tester,
         'root = Col([Text("n=" + \$n), IconButton("plus", @Set(\$n, \$n + 1), "More")])\n\$n = 0',
       );
-      expect(find.byTooltip('More'), findsOneWidget);
+      expect(findTooltip('More'), findsOneWidget);
       expect(find.bySemanticsLabel('More'), findsOneWidget);
-      await tester.tap(find.byTooltip('More'));
+      await tester.tap(findTooltip('More'));
       await tester.pump();
       expect(pumped.session.state[r'$n'], 1);
       expect(find.text('n=1'), findsOneWidget);
-      expect(tester.getSize(find.byTooltip('More')), const Size(34, 34));
+      expect(tester.getSize(findTooltip('More')), const Size(34, 34));
     });
 
     testWidgets(
@@ -313,7 +313,7 @@ void main() {
                   .widget<Container>(
                     find
                         .descendant(
-                          of: find.byTooltip(label),
+                          of: findTooltip(label),
                           matching: find.byType(Container),
                         )
                         .first,
@@ -336,7 +336,7 @@ void main() {
       await mouse.addPointer(location: Offset.zero);
       addTearDown(mouse.removePointer);
       for (final label in ['a', 'b', 'c']) {
-        await mouse.moveTo(tester.getCenter(find.byTooltip(label)));
+        await mouse.moveTo(tester.getCenter(findTooltip(label)));
         await tester.pump(const Duration(milliseconds: 200));
       }
       final pumped = await pumpProgram(
@@ -344,7 +344,7 @@ void main() {
         '\$n = 0\nroot = IconButton("plus", @Set(\$n, 1), "More")\nx = 1\n',
         streaming: true,
       );
-      await tester.tap(find.byTooltip('More'));
+      await tester.tap(findTooltip('More'));
       await tester.pump();
       expect(pumped.session.state[r'$n'], 0);
     });
@@ -1466,7 +1466,7 @@ void main() {
       expect(pumped.events.single.humanFriendlyMessage, 'Go');
 
       final gesture = await tester.startGesture(
-        tester.getCenter(find.byTooltip('More')),
+        tester.getCenter(findTooltip('More')),
       );
       await tester.pump(const Duration(milliseconds: 200));
       await gesture.moveBy(const Offset(0, 200));
@@ -1481,7 +1481,7 @@ void main() {
         'root = IconButton("plus", null, "More", "ghost")',
       );
       final gesture = await tester.startGesture(
-        tester.getCenter(find.byTooltip('More')),
+        tester.getCenter(findTooltip('More')),
       );
       await tester.pump(const Duration(milliseconds: 200));
       final box =
@@ -1489,7 +1489,7 @@ void main() {
                   .widget<AnimatedContainer>(
                     find
                         .descendant(
-                          of: find.byTooltip('More'),
+                          of: findTooltip('More'),
                           matching: find.byType(AnimatedContainer),
                         )
                         .first,

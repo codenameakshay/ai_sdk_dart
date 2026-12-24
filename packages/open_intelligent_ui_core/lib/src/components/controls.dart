@@ -524,6 +524,7 @@ Widget buildIconButton(BuildContext context, OpenUiNode node) {
         if (given != null) {
           button = Tooltip(
             message: given,
+            excludeFromSemantics: true,
             decoration: BoxDecoration(
               color: theme.ink,
               borderRadius: BorderRadius.circular(theme.radii.sm),

@@ -128,6 +128,9 @@ class ToolCallCard extends StatelessWidget {
       switch (output) {
         ToolResultOutputText(:final text) ||
         ToolResultOutputErrorText(:final text) => text,
+        // A saved chat can have text as JSON. Quotes are not part of it.
+        ToolResultOutputJson(value: final String text) ||
+        ToolResultOutputErrorJson(value: final String text) => text,
         ToolResultOutputJson(:final value) ||
         ToolResultOutputErrorJson(:final value) => prettyJson(value),
         ToolResultOutputExecutionDenied(:final reason) => reason,

@@ -1067,7 +1067,13 @@ class _ConversationReducer {
         isError: error,
         toolName: _optionalString(e, 'toolName') ?? previousResult?.toolName,
         outputKind:
-            _optionalString(e, 'outputKind') ?? (error ? 'error_text' : 'json'),
+            _optionalString(e, 'outputKind') ??
+            // A tool that returns a string has text, as in a local chat.
+            (error
+                ? 'error_text'
+                : e['output'] is String
+                ? 'text'
+                : 'json'),
         preliminary: e['preliminary'] == true,
         isDynamic: e['dynamic'] == true,
         providerOptions: _mergeProviderMetadata(

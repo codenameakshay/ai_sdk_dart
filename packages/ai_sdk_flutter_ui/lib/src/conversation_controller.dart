@@ -1822,30 +1822,29 @@ class LocalConversationBackend
       final approvals = [
         for (final step in resumedSteps) ...step.toolApprovalRequests,
       ];
-      final priorApprovalIds = replay.requests
-          .map((request) => request.approvalId)
-          .toSet();
-      final priorCallIds = replay.requests
-          .map((request) => request.toolCall.toolCallId)
-          .toSet();
-      final freshApprovals = approvals
-          .where(
-            (request) =>
-                !priorApprovalIds.contains(request.approvalId) &&
-                !priorCallIds.contains(request.toolCall.toolCallId),
-          )
-          .toList();
-      if (freshApprovals.isNotEmpty) {
-        _checkShownCalls(freshApprovals);
+      if (approvals.isNotEmpty) {
+        final answered = [
+          for (final request in replay.requests) request.toolCall,
+        ];
+        for (final request in approvals) {
+          final id = request.toolCall.toolCallId;
+          if (answered.any((call) => call.toolCallId == id)) {
+            // The answer and the result in the conversation are for this one.
+            _mergeToolCalls(answered);
+            throw StateError(
+              'A new tool call that waits for an approval has the id "$id" of '
+              'a call that the user has answered.',
+            );
+          }
+        }
+        _checkShownCalls(approvals);
         _pendingApprovalRequests
           ..clear()
           ..addEntries(
-            freshApprovals.map(
-              (request) => MapEntry(request.approvalId, request),
-            ),
+            approvals.map((request) => MapEntry(request.approvalId, request)),
           );
         _pendingApprovalResponses.clear();
-        final approvalIds = freshApprovals
+        final approvalIds = approvals
             .map((request) => request.approvalId)
             .toSet();
         _liveParts.removeWhere(
@@ -1873,7 +1872,7 @@ class LocalConversationBackend
               parts: List.of(_liveParts),
             ),
           ),
-          requests: freshApprovals,
+          requests: approvals,
         );
         _publishLive(ConversationMessageStatus.pendingApproval);
         return;

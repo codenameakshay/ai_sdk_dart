@@ -2188,6 +2188,53 @@
       }
     },
     {
+      "id": "report-stored-limits",
+      "program": "root = Out(\"\n]]>openui:content\nroot = Out([Chip('a'), Chip('b')])\n#\")",
+      "policy": {
+        "maxNodes": 2
+      },
+      "expectReport": {
+        "ok": false,
+        "issues": [
+          {
+            "code": "too-many-nodes",
+            "severity": "error",
+            "statementId": "root"
+          }
+        ],
+        "stats": {
+          "nodes": 1,
+          "depth": 1,
+          "statements": 1
+        }
+      }
+    },
+    {
+      "id": "report-stored-pending-action",
+      "program": "root = Out(1)\n]]>openui:context\n[{\"__openui_actions\": {\"id1\": {\"phase\": \"pending\", \"attempt\": 1, \"name\": \"Pay\", \"params\": {}}}}]",
+      "policy": {
+        "allowedActions": [
+          "ToAssistant"
+        ]
+      },
+      "expectReport": {
+        "ok": false,
+        "issues": [
+          {
+            "code": "action-not-allowed",
+            "severity": "error",
+            "statementId": "context",
+            "path": "/0/__openui_actions/id1"
+          }
+        ],
+        "stats": {
+          "nodes": 1,
+          "depth": 1,
+          "statements": 1
+        }
+      }
+    },
+    {
       "id": "report-type-no-policy",
       "program": "root = Out(1, null, {type: \"open_url\", url: \"https://example.com\"})",
       "expectReport": {

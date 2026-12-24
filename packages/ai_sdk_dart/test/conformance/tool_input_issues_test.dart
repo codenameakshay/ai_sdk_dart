@@ -147,6 +147,32 @@ void main() {
     }
   });
 
+  test('a long API error body from a tool is cut for the model', () async {
+    final html = AiApiCallError.fromResponse(
+      statusCode: 502,
+      body: '<html>\n${'<p>x</p>\n' * 5000}</html>',
+    );
+    final (htmlText, _) = await read(
+      tool(
+        inputSchema: jsonSchema(const {'type': 'object'}),
+        execute: (input, options) async => throw html,
+      ),
+    );
+    expect(htmlText.length, lessThan(300));
+    expect(htmlText, isNot(contains('\n')));
+    expect(htmlText, endsWith('…'));
+
+    final longMessage = AiApiCallError('x' * 5000, statusCode: 500);
+    final (longText, _) = await read(
+      tool(
+        inputSchema: jsonSchema(const {'type': 'object'}),
+        execute: (input, options) async => throw longMessage,
+      ),
+    );
+    expect(longText.length, lessThan(600));
+    expect(longText, endsWith('…'));
+  });
+
   test('the text of the exception names the first issues for a log', () {
     String text(List<SchemaValidationIssue> issues) =>
         SchemaValidationException(issues).toString();
@@ -168,6 +194,38 @@ void main() {
     expect(long, contains('; /4/4'));
     expect(long, isNot(contains('/5')));
     expect(long, endsWith('; and 25 more'));
+
+    expect(
+      text(const [
+        SchemaValidationIssue(
+          path: '/email',
+          message: '"email" format not accepted alice@secret.example',
+        ),
+        SchemaValidationIssue(
+          path: '',
+          message: 'file:///srv/app/schema.json#: allOf violated {secret: 1}',
+        ),
+      ]),
+      'Schema validation failed (2 issues): '
+      '/email: "email" format not accepted; '
+      '(root): allOf violated',
+    );
+  });
+
+  test('tool input issues strip schema file paths from messages', () async {
+    final text = await readIssues(const [
+      SchemaValidationIssue(
+        path: '',
+        message: 'file:///srv/app/schema.json#/oneOf: violated',
+      ),
+      SchemaValidationIssue(
+        path: '',
+        message: 'file:///srv/app/schema.json#: allOf violated',
+      ),
+    ]);
+    expect(text, isNot(contains('/srv')));
+    expect(text, contains('- The input: oneOf: violated'));
+    expect(text, contains('- The input: allOf violated'));
   });
 
   test('an object that does not fit the schema says why in a log', () async {

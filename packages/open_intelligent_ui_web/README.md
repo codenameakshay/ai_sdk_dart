@@ -9,6 +9,10 @@ Install:
 flutter pub add open_intelligent_ui_web
 ```
 
+> **Needs Flutter 3.44 or later.** The widgets use the [`material_ui`](https://pub.dev/packages/material_ui)
+> package. An app that still uses `package:flutter/material.dart` works too, and needs a wrapper to pass on its
+> colors: see [Moving to 4.0.0 and `material_ui`](https://github.com/codenameakshay/ai_sdk_dart/blob/main/docs/material-ui.md).
+
 ## Use
 
 ```dart

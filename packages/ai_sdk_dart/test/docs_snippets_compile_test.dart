@@ -162,6 +162,45 @@ final next = 1;
     ]);
   });
 
+  test('structured output prints what the README shows', () async {
+    final readme = File('${root.path}/README.md').readAsStringSync();
+    final sample = _snippetsFromText(
+      readme.substring(readme.indexOf('## Structured output')),
+      label: 'README.md',
+    ).first.code;
+    final script = File('${temp!.path}/structured_output.dart')
+      ..writeAsStringSync('''
+import 'package:ai_sdk_dart/ai_sdk_dart.dart';
+import 'package:ai_sdk_dart/test.dart';
+
+/// Asks for the weather when it can, and then answers with the object.
+LanguageModelV4 anthropic(String id) => MockLanguageModelV4(
+  respond: (options) =>
+      options.tools.isEmpty ||
+          options.prompt.messages.last.role == LanguageModelV4Role.tool
+      ? [mockText('{"capital": "Tokyo"}')]
+      : [mockToolCall(toolName: 'getWeather', input: {'city': 'Oslo'})],
+);
+final getWeather = tool(
+  inputSchema: jsonSchema({'type': 'object'}),
+  execute: (input, _) async => 'Cold',
+);
+
+Future<void> main() async {
+$sample
+}
+''');
+    final result = await Process.run(
+      Platform.resolvedExecutable,
+      ['--packages=$packages', script.path],
+      stdoutEncoding: utf8,
+      stderrEncoding: utf8,
+    );
+    expect(result.stderr, isEmpty);
+    expect(RegExp(r'print\(.*\); // Tokyo').allMatches(sample), hasLength(2));
+    expect(result.stdout, 'Tokyo\nTokyo\n');
+  });
+
   test('the start without a key prints what the README shows', () async {
     final readme = File('${root.path}/README.md').readAsStringSync();
     final start = readme.substring(readme.indexOf('## Start without a key'));

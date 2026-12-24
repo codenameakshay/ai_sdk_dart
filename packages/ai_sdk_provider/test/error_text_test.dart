@@ -89,6 +89,34 @@ void main() {
     expect('$error', isNot(contains('\n')));
     expect('$error', endsWith('… (status 502)'));
     expect(error.message.length, greaterThan(5000));
+
+    final statusPastCut = AiApiCallError.fromResponse(
+      statusCode: 502,
+      body: '<html>${'x' * 300} 502 </html>',
+    );
+    expect('$statusPastCut', endsWith('… (status 502)'));
+
+    final shortHtml = AiApiCallError.fromResponse(
+      statusCode: 502,
+      body: '<html>\n<body>Bad Gateway</body>\n</html>',
+    );
+    expect('$shortHtml', isNot(contains('\n')));
+    expect('$shortHtml', endsWith('(status 502)'));
+  });
+
+  test('an API error strips URL credentials and query from message', () {
+    for (final error in const [
+      AiApiCallError(
+        'Failed to reach https://me:SECRET@api.test/v1?key=SECRET',
+      ),
+      AiApiCallError(
+        'Bad request for https://me:SECRET@api.test/v1?key=SECRET',
+        statusCode: 400,
+      ),
+    ]) {
+      expect('$error', isNot(contains('SECRET')));
+      expect('$error', contains('https://api.test/v1'));
+    }
   });
 
   test('each error with a cause names it', () {

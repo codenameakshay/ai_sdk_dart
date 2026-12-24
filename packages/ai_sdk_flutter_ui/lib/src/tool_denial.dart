@@ -52,8 +52,7 @@ LanguageModelV4ToolResultPart withDenial(
     // The core gives the model the reason itself as the text of the error.
     ToolResultOutputText(:final text) when isRejected =>
       denialReason(result.output) ?? text,
-    ToolResultOutputExecutionDenied() => denialReason(result.output)!,
-    _ => null,
+    final output => denialReason(output),
   };
   if (reason == null) return result;
   return asDenied(

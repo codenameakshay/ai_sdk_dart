@@ -164,28 +164,32 @@ class _ToolApprovalCardState extends State<ToolApprovalCard> {
                 ),
               ],
               const SizedBox(height: 12),
-              Row(
-                mainAxisAlignment: MainAxisAlignment.end,
-                children: [
-                  PressableScale(
-                    child: TextButton(
-                      key: const ValueKey('tool-approval-deny'),
-                      onPressed: _deny,
-                      style: TextButton.styleFrom(
-                        foregroundColor: scheme.error,
+              Align(
+                alignment: AlignmentDirectional.centerEnd,
+                child: Wrap(
+                  alignment: WrapAlignment.end,
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: [
+                    PressableScale(
+                      child: TextButton(
+                        key: const ValueKey('tool-approval-deny'),
+                        onPressed: _deny,
+                        style: TextButton.styleFrom(
+                          foregroundColor: scheme.error,
+                        ),
+                        child: Text(denyLabel),
                       ),
-                      child: Text(denyLabel),
                     ),
-                  ),
-                  const SizedBox(width: 8),
-                  PressableScale(
-                    child: FilledButton(
-                      key: const ValueKey('tool-approval-approve'),
-                      onPressed: _approve,
-                      child: Text(approveLabel),
+                    PressableScale(
+                      child: FilledButton(
+                        key: const ValueKey('tool-approval-approve'),
+                        onPressed: _approve,
+                        child: Text(approveLabel),
+                      ),
                     ),
-                  ),
-                ],
+                  ],
+                ),
               ),
             ],
           ),

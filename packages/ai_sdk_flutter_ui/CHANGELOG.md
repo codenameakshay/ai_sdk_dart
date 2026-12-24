@@ -1,3 +1,111 @@
+## 4.0.0
+
+- **Breaking:** needs Flutter 3.44 and Dart 3.12 or later. It was Flutter 3.41.3 and Dart 3.11.1. On
+  an older Flutter, stay on 3.x.
+- **Breaking:** the widgets use the `material_ui` package instead of
+  `package:flutter/material.dart`. An app that uses `material_ui` has nothing to do, and can remove
+  `MaterialUiCompatibilityBridge` if it was only for these widgets. An app on the old library keeps
+  working, with Flutter's default colors and English texts, until you add the wrapper from
+  [Moving to 4.0.0 and `material_ui`](https://github.com/codenameakshay/ai_sdk_dart/blob/main/docs/material-ui.md).
+  A test that finds a part of our widgets by its type, such as `TextField`, has to import that type
+  from `material_ui`.
+- **Changed:** the user's message appears in a remote chat at once, and no longer only with the
+  answer. What to do: if your app shows its own copy until then, remove it.
+- **Fixed: a question for an approval was lost when the conversation was interrupted.**
+  `interrupt()` of a `LocalConversationBackend` ended a turn that waited for the user, also in the
+  saved chat. Since 3.0.0. This affects you if your app calls `interrupt()`, for example before it
+  changes the chat. You only need to update. The question now stays open, also after `stop()` and
+  after you open the chat again. A new message still takes its place.
+- **Fixed: with a `ChatController`, a tool card stood below its answer and was gone after the next
+  message.** It now stands above the answer and stays. `ChatMessage.toolCalls` and `toolResults`
+  have the calls of each turn, in memory only.
+- **Fixed: the chat showed "Bad state: Conversation request failed." instead of the text that the
+  server sent.** Without such a text, or when the server broke (5xx), it shows a sentence that you
+  can translate: `connectionFailed` and `requestFailed` of `AiSdkUiStrings`. `error` keeps the
+  original error. For a failed answer it is a `ConversationFailedError`: its `cause` has the error
+  of a local run, such as a refused key, and debug builds print it.
+- **Fixed: an answer to an approval was lost when the server did not get it.** The question is open
+  again, and Retry sends the same answer.
+- **Fixed: a conversation that was saved in the middle of an answer waited for ever after a
+  restart.** A backend that starts with it, or restores it, has it as a stopped answer.
+- **Fixed: a long saved chat opened at its oldest message, and nothing followed the conversation
+  after that.** It opens at the newest one now, and a message that the user sends always comes into
+  view. A `scrollController` with an `initialScrollOffset` opens where that says.
+- **Fixed: `ChatMessageList` pulled a reader back to the end while an answer arrived.** Within 120
+  pixels of the end it went on following, also during the user's own drag. Now any scroll up stops
+  it, by finger, wheel, trackpad or keyboard, and nothing moves the list while a finger is on it. It
+  follows again when the user is back at the end or sends a message.
+- **Fixed: a keyboard, a panel or a rotation hid the newest message** from a reader at the end.
+- **Fixed: a second tap on an approval could end the turn with an error**, while another question
+  still waited. The first answer counts.
+- **Fixed: `AiChatScaffold` offered Retry although a tool may have run**, when a
+  `ConversationChatController` was its `controller`. You only need to update.
+- **Changed: a tool call that the user denied no longer looks like an error.** The card has a
+  neutral color and `AiSdkUiStrings.denied`, and shows a reason only when somebody gave one. A
+  `toolCallBuilder` gets a `ToolResultOutputExecutionDenied`.
+- Fixed: a stop or an error no longer loses the finished tools of a step. The next request has every
+  call with its result, or says that it is not known whether it ran.
+- Fixed: a new message instead of an answer to an approval no longer sends a call without a result.
+- Fixed: a tool that throws no longer ends the turn of a `LocalConversationBackend`, and its error
+  is stored once.
+- Fixed: text that a stopped turn already sent to the model is not sent twice.
+- Fixed: text that the model writes before it asks for an approval stays in `messages`. After a stop,
+  or a new message instead of an answer, it is a message with the status `interrupted`.
+- Fixed: a call that waits for approval showed twice in a conversation chat, and a failed answer
+  left an empty row.
+- Fixed: when a provider gives two calls of one step the same id, a local chat fails the turn
+  instead of asking about the wrong one.
+- Fixed: `ObjectStreamController.submit` works for every type that the schema makes, not only for a
+  map.
+- Fixed: `clearError` removes an error that is still there after `stop`.
+- Fixed: the reason that a user gave for a refusal is stored with the approval in a
+  `LocalConversationBackend`, so the model also gets it after a stop.
+- Fixed: when a question had to be asked again, earlier ones of the same turn, whose tool had run,
+  showed as open too.
+- Fixed: the reason of a denial was lost when the app was closed while a second question waited.
+- Fixed: a chat that was restored during a request stayed in the state `submitted`, and could show
+  the error of the old request.
+- Fixed: long file names, large text and long button labels overflowed in attachments and in the
+  approval card.
+- Fixed: `ConversationChatController.reload()` does nothing while a request runs.
+- **Fixed: the chat could overflow for one frame while the iOS keyboard closed**
+  ([flutter/flutter#193343](https://github.com/flutter/flutter/issues/193343)).
+- Fixed: the label of `TypingIndicator` wraps when large text needs the room.
+- **Added `toolCallBuilder`** to `AiChatScaffold` and `ChatMessageList`: a card of your own for one
+  tool, and the default look for the rest.
+- Changed: no Retry button when the server would refuse the same request again, such as with a 401
+  or a 403.
+- Added: a chat with a `RemoteConversationBackend` can retry a question whose answer failed or was
+  stopped, unless the turn shows a tool call. After an error, `AiChatScaffold` shows its Retry
+  button. After a stop, call `retryLastTurn()`. A tool that must not run twice needs an approval, or
+  its own check.
+- Added: `RemoteConversationBackend` saves edits made with `updateMessage`.
+- A `LocalConversationBackend` publishes the result of a tool as soon as the tool ends, and no longer
+  only after the whole step.
+- Added `ConversationController.restoreCount`, for a widget that keeps something for each message.
+- Added `ToolApprovalCard.inputBuilder`, which draws the input of the tool instead of its JSON.
+- Docs: every public member has an API comment. A `RemoteConversationBackend` disposes its
+  transport, so make one for each backend.
+- New dependencies: `material_ui` and `cupertino_ui`.
+
+---
+
+## 3.3.1
+
+- **Fixed: an approval that waits in the `initial` conversation can be answered.** After a
+  restart of the app, `RemoteConversationBackend` and `LocalConversationBackend` showed the
+  question, but an answer did nothing.
+- Fixed: in a remote chat, an approval that is answered while its stream is still open is kept,
+  and sent when the stream has ended. This also holds for several approvals.
+- Fixed: an open question of an earlier turn no longer blocks a later one, and is no longer
+  offered after a new message.
+- Fixed: after `LocalConversationBackend.restore`, an answer did nothing while an approved tool of
+  the conversation before was still running.
+- `ConversationChatController` reports an answer that no approval waits for as its `error`. It
+  was ignored before.
+
+---
+
 ## 3.3.0
 
 - **Fixed: the widgets showed an error in new Flutter apps.** `flutter create` in Flutter 3.50

@@ -1,3 +1,27 @@
+## 4.0.0
+
+- **Breaking:** needs Flutter 3.44 and Dart 3.12 or later. It was Flutter 3.41.3 and Dart 3.11.1. On
+  an older Flutter, stay on 3.x.
+- **Breaking:** the components use the `material_ui` package, and `OpenUiTheme` uses its types. What
+  to do is in the changes of `open_intelligent_ui_core` 4.0.0 and in
+  [Moving to 4.0.0 and `material_ui`](https://github.com/codenameakshay/ai_sdk_dart/blob/main/docs/material-ui.md).
+- Includes the changes of `ai_sdk_openui` and of the `open_intelligent_ui` packages at 4.0.0. The
+  largest: calculated `$variables` have their values, a page with many containers inside each other
+  no longer takes very long to draw, amounts in rows stay whole, and `OpenUiTheme` has an `accent`.
+- Added `OpenUiChat.toolCallBuilder`, which draws the tool calls of a message above its page, with
+  its types `OpenUiToolCall` and `OpenUiToolCallBuilder`.
+- **Fixed: `WikimediaImageSearch` could fail in a browser**, because its requests set a User-Agent.
+- Docs: put today's date into the instructions, because the model doesn't know it.
+
+---
+
+## 3.3.1
+
+- Added `OpenUiChat.policy`, the policy for the answers of a chat. If your server validates with
+  `allowedActions`, give the chat the same policy: see the security fix in `ai_sdk_openui` 3.3.1.
+
+---
+
 ## 3.3.0
 
 - **Fixed: answers showed errors in new Flutter apps**, which use `material_ui`. To use your app's colors and

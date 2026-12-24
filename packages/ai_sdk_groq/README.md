@@ -11,8 +11,8 @@ The package has no embeddings, and ignores the `reasoning` setting.
 
 ```yaml
 dependencies:
-  ai_sdk_dart: ^3.3.0
-  ai_sdk_groq: ^3.3.0
+  ai_sdk_dart: ^4.0.0
+  ai_sdk_groq: ^4.0.0
 ```
 
 ## Usage

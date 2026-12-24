@@ -9,21 +9,26 @@ Its tests use fakes and recorded wire formats.
 
 ```yaml
 dependencies:
-  ai_sdk_dart: ^3.3.0
-  ai_sdk_azure: ^3.3.0
+  ai_sdk_dart: ^4.0.0
+  ai_sdk_azure: ^4.0.0
 ```
 
 ## Usage
 
+Read your key from the environment in server and CLI apps, and keep keys out of
+client apps that other people install or open.
+
 ### Language model
 
 ```dart
+import 'dart:io';
+
 import 'package:ai_sdk_dart/ai_sdk_dart.dart';
 import 'package:ai_sdk_azure/ai_sdk_azure.dart';
 
 final provider = AzureOpenAIProvider(
   endpoint: 'https://my-resource.openai.azure.com',
-  apiKey: 'my-api-key',
+  apiKey: Platform.environment['AZURE_OPENAI_API_KEY'],
 );
 
 final result = await generateText(
@@ -71,7 +76,7 @@ The default API version is `2024-02-15-preview`. Override it with the `apiVersio
 ```dart
 final provider = AzureOpenAIProvider(
   endpoint: 'https://my-resource.openai.azure.com',
-  apiKey: 'my-api-key',
+  apiKey: Platform.environment['AZURE_OPENAI_API_KEY'],
   apiVersion: '2024-05-01-preview',
 );
 ```

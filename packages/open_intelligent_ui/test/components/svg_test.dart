@@ -228,6 +228,24 @@ void main() {
       expect(painter.viewBox, const Rect.fromLTWH(0, 0, 100, 100));
     });
 
+    testWidgets(
+      'malformed numeric viewBox tokens and negative SvgText sizes do not throw',
+      (tester) async {
+        for (final box in [
+          '0 0 -- 100',
+          '. . . .',
+          '0,0,1.2.3,100',
+          '0 0 1 ${'9' * 310}',
+          '0 0 0.${'0' * 200}1 ${'9' * 200}',
+        ]) {
+          await _svg(tester, 'Circle(10, 10, 5)', box: box);
+          expect(tester.takeException(), isNull, reason: box);
+        }
+        await _svg(tester, 'SvgText("hi", 10, 10, -5)');
+        expect(tester.takeException(), isNull);
+      },
+    );
+
     testWidgets('a viewBox with commas and a negative origin is read', (
       tester,
     ) async {

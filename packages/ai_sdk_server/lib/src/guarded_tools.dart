@@ -69,6 +69,8 @@ ToolSet guardTools(
           : (input, options) async {
               try {
                 return await needsApproval(input, options);
+              } on AiOperationCancelledError {
+                rethrow;
               } catch (error, stackTrace) {
                 fail(error, stackTrace);
               }
@@ -79,7 +81,10 @@ ToolSet guardTools(
               try {
                 final output = await execute(input, options);
                 return output is Stream<Object?>
-                    ? output.handleError(fail)
+                    ? output.handleError(
+                        fail,
+                        test: (error) => error is! AiOperationCancelledError,
+                      )
                     : output;
               } on AiOperationCancelledError {
                 rethrow;

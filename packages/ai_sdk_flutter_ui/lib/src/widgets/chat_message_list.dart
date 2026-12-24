@@ -139,9 +139,15 @@ class _ChatMessageListState extends State<ChatMessageList> {
   bool _pinnedToBottom = true;
   bool _scrollScheduled = false;
 
+  /// The height of the list, once it is known.
+  double? _viewport;
+
   /// While the list is on its way to the end, where it does not count as
   /// scrolled up.
   bool _goesToEnd = false;
+
+  /// Whether the list had to stay where it is because a finger was on it.
+  bool _waits = false;
 
   /// The pointers that are down on the list.
   final Set<int> _pointers = {};
@@ -177,6 +183,9 @@ class _ChatMessageListState extends State<ChatMessageList> {
       widget.controller.addListener(_onChange);
       _seen.clear();
       _messageCount = 0;
+      _sentCount = 0;
+      _pinnedToBottom = true;
+      _goesToEnd = false;
     }
     if (oldWidget.scrollController != widget.scrollController) {
       _replaceScrollController(widget.scrollController);
@@ -258,10 +267,38 @@ class _ChatMessageListState extends State<ChatMessageList> {
     return false;
   }
 
-  void _pointerDown(PointerEvent event) => _pointers.add(event.pointer);
+  /// Keeps the end in view when a keyboard, a panel or a rotation changes the
+  /// height of the list. Not when a card at the end grows: the user, who opened
+  /// it, reads on from there.
+  bool _handleScrollMetricsNotification(
+    ScrollMetricsNotification notification,
+  ) {
+    if (notification.depth != 0) return false;
+    final before = _viewport;
+    final now = _viewport = notification.metrics.viewportDimension;
+    if (before != null && now != before) _resume();
+    return false;
+  }
+
+  void _pointerDown(PointerEvent event) {
+    _pointers.add(event.pointer);
+    _userMoves(event);
+  }
+
+  /// Before the user moves the list. When a card that they opened has moved the
+  /// end far away, they want to read it, and not to go to that end.
+  void _userMoves(PointerEvent _) {
+    if (_goesToEnd || _scrollScheduled || _animations > 0) return;
+    _pinnedToBottom &= ScrollBottomPolicy.isNearBottomController(
+      _scrollController,
+    );
+  }
 
   void _pointerUp(PointerEvent event) {
     _pointers.remove(event.pointer);
+    // Not after each tap: one on a card can open it, and nothing has arrived.
+    if (!_waits || _pointers.isNotEmpty) return;
+    _waits = false;
     _resume();
   }
 
@@ -272,7 +309,11 @@ class _ChatMessageListState extends State<ChatMessageList> {
 
   /// Catches up with what arrived while the list was not free to move.
   void _resume() {
-    if (!_pinnedToBottom || _pointers.isNotEmpty) return;
+    if (!_pinnedToBottom) return;
+    if (_pointers.isNotEmpty) {
+      _waits = true;
+      return;
+    }
     _scheduleScrollToBottom();
     WidgetsBinding.instance.ensureVisualUpdate();
   }
@@ -303,6 +344,7 @@ class _ChatMessageListState extends State<ChatMessageList> {
       if (_pointers.isNotEmpty) {
         // Goes on when the finger leaves, if it has not moved the list.
         _goesToEnd = false;
+        _waits = true;
         return;
       }
       final position = _scrollController.position;
@@ -336,7 +378,7 @@ class _ChatMessageListState extends State<ChatMessageList> {
         .where((message) => message.role == ModelMessageRole.user)
         .length;
     if (_messageCount case final before?) {
-      if (before == 0 && messages.length > 1) {
+      if (before == 0 && messages.isNotEmpty) {
         _goToEnd(animated: false);
       } else if (sent > _sentCount && !_pinnedToBottom) {
         _goToEnd(animated: true);
@@ -354,8 +396,11 @@ class _ChatMessageListState extends State<ChatMessageList> {
       if (!mounted ||
           !_pinnedToBottom ||
           _goesToEnd ||
-          !_scrollController.hasClients ||
-          _isTaken) {
+          !_scrollController.hasClients) {
+        return;
+      }
+      if (_isTaken) {
+        _waits = _pointers.isNotEmpty;
         return;
       }
       if (!_scrollController.position.hasContentDimensions) return;
@@ -437,41 +482,46 @@ class _ChatMessageListState extends State<ChatMessageList> {
           onPointerDown: _pointerDown,
           onPointerUp: _pointerUp,
           onPointerCancel: _pointerUp,
-          child: NotificationListener<ScrollNotification>(
-            onNotification: _handleScrollNotification,
-            child: ListView.builder(
-              controller: _scrollController,
-              padding: widget.padding,
-              itemCount: itemCount,
-              itemBuilder: (context, index) {
-                if (pendingActive && index == messages.length) {
-                  return _buildPendingRow(context, streaming);
-                }
-                final message = messages[index];
-                final isNew = !_seen.contains(message);
-                final row = entries == null
-                    ? _buildRow(context, messages, index, shown)
-                    : widget.chatMessageBuilder!(
-                        context,
-                        entries[index],
-                        entries[index].status ==
-                            ConversationMessageStatus.streaming,
-                      );
-                if (entries != null) {
-                  return KeyedSubtree(
-                    key: ValueKey(entries[index].id),
-                    child: AiEntrance(
-                      duration: isNew ? AiMotion.entrance : Duration.zero,
-                      child: row,
-                    ),
+          onPointerSignal: _userMoves,
+          onPointerPanZoomStart: _userMoves,
+          child: NotificationListener<ScrollMetricsNotification>(
+            onNotification: _handleScrollMetricsNotification,
+            child: NotificationListener<ScrollNotification>(
+              onNotification: _handleScrollNotification,
+              child: ListView.builder(
+                controller: _scrollController,
+                padding: widget.padding,
+                itemCount: itemCount,
+                itemBuilder: (context, index) {
+                  if (pendingActive && index == messages.length) {
+                    return _buildPendingRow(context, streaming);
+                  }
+                  final message = messages[index];
+                  final isNew = !_seen.contains(message);
+                  final row = entries == null
+                      ? _buildRow(context, messages, index, shown)
+                      : widget.chatMessageBuilder!(
+                          context,
+                          entries[index],
+                          entries[index].status ==
+                              ConversationMessageStatus.streaming,
+                        );
+                  if (entries != null) {
+                    return KeyedSubtree(
+                      key: ValueKey(entries[index].id),
+                      child: AiEntrance(
+                        duration: isNew ? AiMotion.entrance : Duration.zero,
+                        child: row,
+                      ),
+                    );
+                  }
+                  // Always in the same widget, or a card would lose its state.
+                  return AiEntrance(
+                    duration: isNew ? AiMotion.entrance : Duration.zero,
+                    child: row,
                   );
-                }
-                // Always in the same widget, or a card would lose its state.
-                return AiEntrance(
-                  duration: isNew ? AiMotion.entrance : Duration.zero,
-                  child: row,
-                );
-              },
+                },
+              ),
             ),
           ),
         );

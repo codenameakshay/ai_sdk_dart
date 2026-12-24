@@ -6,6 +6,40 @@ import 'package:ai_sdk_dart/test.dart';
 import 'package:ai_sdk_flutter_ui/ai_sdk_flutter_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+class _SlowSendBackend implements ConversationBackend {
+  final _changes = StreamController<Conversation>.broadcast();
+  Conversation _conversation = Conversation(id: 'first', messages: const []);
+  final sendGate = Completer<void>();
+
+  @override
+  Conversation get conversation => _conversation;
+
+  @override
+  Stream<Conversation> get changes => _changes.stream;
+
+  @override
+  Future<void> send(String text) => sendGate.future;
+
+  @override
+  Future<void> interrupt() async {}
+
+  @override
+  Future<void> restore(Map<String, dynamic> encoded) async {
+    _conversation = ConversationCodec.decode(encoded);
+    _changes.add(_conversation);
+  }
+
+  @override
+  Future<void> respondToApproval({
+    required String approvalId,
+    required bool approved,
+    String? reason,
+  }) async {}
+
+  @override
+  Future<void> dispose() => _changes.close();
+}
+
 class _SharedBackend implements ConversationBackend, ConversationRetryBackend {
   int calls = 0;
   final _changes = StreamController<Conversation>.broadcast();
@@ -129,4 +163,32 @@ void main() {
       expect(chat.status, ChatStatus.ready);
     },
   );
+
+  test('restoring another conversation clears loading state and ignores late '
+      'errors from a superseded send', () async {
+    final backend = _SlowSendBackend();
+    final conversation = ConversationController(backend);
+    final chat = ConversationChatController(conversation);
+    addTearDown(() {
+      if (!backend.sendGate.isCompleted) backend.sendGate.complete();
+      chat.dispose();
+    });
+
+    unawaited(chat.sendText('hello'));
+    await pumpEventQueue();
+    expect(chat.status, ChatStatus.submitted);
+
+    await conversation.restore(
+      ConversationCodec.encode(Conversation(id: 'other', messages: const [])),
+    );
+    await pumpEventQueue();
+
+    expect(chat.status, ChatStatus.ready);
+    expect(chat.isLoading, isFalse);
+
+    backend.sendGate.completeError(StateError('aborted old send'));
+    await pumpEventQueue();
+    expect(chat.status, ChatStatus.ready);
+    expect(chat.error, isNull);
+  });
 }

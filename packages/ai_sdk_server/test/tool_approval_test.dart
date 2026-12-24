@@ -259,6 +259,28 @@ void main() {
       );
       await expectLater(bench.send(approved, to: other), _refusedRequest);
     });
+
+    test(
+      'skip an open approval by appending an input-streaming tool part',
+      () async {
+        await expectLater(
+          bench.send(
+            approved,
+            tamper: (body) {
+              _toolPart(body)['state'] = 'approval-requested';
+              final parts =
+                  ((body['messages'] as List).last as Map)['parts'] as List;
+              parts.add({
+                'type': 'tool-fake',
+                'toolCallId': 'fake',
+                'state': 'input-streaming',
+              });
+            },
+          ),
+          _refusedRequest,
+        );
+      },
+    );
   });
 
   test('a call that needs no approval cannot be approved again', () async {
@@ -414,6 +436,32 @@ void main() {
     expect('${bench.errors.single}', contains('claimApproval'));
   });
 
+  test(
+    'an instance with a store does not run an approval issued without one',
+    () async {
+      final bench = _Bench();
+      final approved = (await bench.ask()).answer(approved: true);
+      // The first instance runs the call and records it only in memory.
+      await bench.send(approved);
+      expect(bench.deleted, hasLength(1));
+
+      // Another instance with a shared store cannot tell whether the first
+      // instance already ran it, so it must refuse the instance-bound id.
+      final claimed = <String>{};
+      final done = await bench.send(
+        approved,
+        to: bench.handlerWith(claimed.add),
+      );
+      expect(bench.deleted, hasLength(1));
+      expect(claimed, isEmpty);
+      expect(_result(done).isError, isTrue);
+      expect(
+        _result(done).output,
+        'This question is no longer open. Ask again.',
+      );
+    },
+  );
+
   test('an old approval is too late', () async {
     final claimed = <String>[];
     final bench = _Bench(
@@ -429,6 +477,31 @@ void main() {
     expect(_result(done).output, contains('too late'));
     expect(done.messages.last.status, ConversationMessageStatus.complete);
   });
+
+  test(
+    'a denial of a closed question says that the call may have run',
+    () async {
+      const text =
+          'The user denied this tool call, but the question was no longer open. '
+          'It is not known whether the call ran before.';
+      final bench = _Bench();
+      final asked = await bench.ask();
+      await bench.send(asked.answer(approved: true));
+      expect(bench.deleted, hasLength(1));
+      final afterRestart = await bench.send(
+        asked.answer(approved: false),
+        to: bench.handlerWith(),
+      );
+      expect(_result(afterRestart).output, text);
+      expect(bench.lastResult['output'], ['text', text]);
+
+      final expired = _Bench(approvalLifetime: Duration.zero);
+      final old = await expired.ask();
+      final tooLate = await expired.send(old.answer(approved: false));
+      expect(_result(tooLate).output, text);
+      expect(expired.lastResult['output'], ['text', text]);
+    },
+  );
 
   test('a tool that the user has lost does not run', () async {
     final bench = _Bench();

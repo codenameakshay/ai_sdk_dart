@@ -138,4 +138,109 @@ void main() {
     expect(result.toolResults.single.isError, isTrue);
     expect(result.toolApprovalRequests, hasLength(1));
   });
+
+  test(
+    'ToolApprovalReplay.fromResponse keeps a pending request when an earlier '
+    'call of the same step already ran with the same id',
+    () async {
+      final result = await generateText(
+        model: MockLanguageModelV4(
+          responses: [
+            [_pay(), _pay()],
+            [mockText('Done.')],
+          ],
+        ),
+        prompt: 'p',
+        tools: tools,
+        maxSteps: 5,
+        toolApprovalResponses: const [_answer],
+      );
+      expect(paid, 1);
+      expect(result.toolApprovalRequests, hasLength(1));
+
+      final replay = ToolApprovalReplay.fromResponse(result.responseMessages);
+      expect(replay.requests, hasLength(1));
+      expect(replay.requests.single.toolCall.toolCallId, 'call_0');
+
+      final resumed =
+          await ToolLoopAgent(
+            model: MockLanguageModelV4(response: [mockText('Done.')]),
+            tools: tools,
+            maxSteps: 5,
+          ).resume(
+            messages: const [
+              ModelMessage(role: ModelMessageRole.user, content: 'p'),
+            ],
+            replay: replay,
+            toolApprovalResponses: [
+              replay.requests.single.answer(approved: true),
+            ],
+          );
+      expect(await resumed.text, 'Done.');
+      expect(paid, 2);
+
+      final combined = ToolApprovalReplay.fromResponse([
+        ...result.responseMessages,
+        ...(await resumed.response).messages,
+      ]);
+      expect(combined.requests, isEmpty);
+    },
+  );
+
+  group('ToolApprovalReplay.fromResponse', () {
+    LanguageModelV4ToolCallPart call({bool hosted = false}) =>
+        LanguageModelV4ToolCallPart(
+          toolCallId: 'call_0',
+          toolName: 'pay',
+          input: const {'amount': 10},
+          providerExecuted: hosted,
+        );
+    const result = LanguageModelV4ToolResultPart(
+      toolCallId: 'call_0',
+      toolName: 'pay',
+      output: ToolResultOutputText('ok'),
+    );
+    final request = LanguageModelV4ToolApprovalRequestPart(
+      approvalId: 'ask',
+      toolCall: call(),
+    );
+    LanguageModelV4Message assistant(List<LanguageModelV4ContentPart> parts) =>
+        LanguageModelV4Message(
+          role: LanguageModelV4Role.assistant,
+          content: parts,
+        );
+    const tool = LanguageModelV4Message(
+      role: LanguageModelV4Role.tool,
+      content: [result],
+    );
+
+    test('does not ask again beside a call of the provider with that id', () {
+      final messages = [
+        assistant([call(hosted: true), result, call(), request]),
+      ];
+      expect(ToolApprovalReplay.fromResponse(messages).requests, [request]);
+      expect(
+        ToolApprovalReplay.fromResponse([...messages, tool]).requests,
+        isEmpty,
+      );
+    });
+
+    test('keeps a question when a later step has a result with that id', () {
+      for (final later in [
+        [
+          assistant([call(hosted: true), result]),
+        ],
+        [
+          assistant([call()]),
+          tool,
+        ],
+      ]) {
+        final replay = ToolApprovalReplay.fromResponse([
+          assistant([call(), request]),
+          ...later,
+        ]);
+        expect(replay.requests, [request]);
+      }
+    });
+  });
 }

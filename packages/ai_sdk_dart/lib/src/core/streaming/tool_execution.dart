@@ -292,7 +292,11 @@ LanguageModelV4ToolResultPart _errorResult(
 /// The text of [error] for the model. It also reaches the user and a stored
 /// chat, so it leaves out the details that `toString` has for a log.
 String _shortText(Object error) => switch (error) {
-  AiSdkError(:final message) => '${error.runtimeType}: $message',
+  AiApiCallError(:final message, :final responseBody) =>
+    '${error.runtimeType}: '
+        '${shortLine(message, message == responseBody?.trim() ? 200 : 500)}',
+  AiSdkError(:final message) =>
+    '${error.runtimeType}: ${shortLine(message, 500)}',
   SchemaValidationException(:final issues) =>
     'Schema validation failed (${issues.length} issues).',
   _ => error.toString(),
@@ -319,7 +323,7 @@ String describeInputIssues(SchemaValidationException error) {
     _shortText(error),
     for (final issue in issues.take(maxIssues))
       '- ${issue.path.isEmpty ? 'The input' : shortLine(issue.path, 100)}: '
-          '${shortLine(issue.message, 200)}',
+          '${shortLine(stripSchemaPathPrefix(issue.message), 200)}',
     if (issues.length > maxIssues) 'And ${issues.length - maxIssues} more.',
   ].join('\n');
 }

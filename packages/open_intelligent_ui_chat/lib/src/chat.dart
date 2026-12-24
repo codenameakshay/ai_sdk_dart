@@ -50,6 +50,7 @@ base class OpenUiChat {
       policy: policy,
       onSave: _onSave,
     );
+    _shown = _conversation;
     controller.addListener(_prune);
   }
 
@@ -96,6 +97,7 @@ base class OpenUiChat {
 
   late final OpenUiAnswers _answers;
   final Map<String, ChatMessage> _committedEntries = {};
+  (String, int)? _shown;
   String? _writing;
   bool _sendingAction = false;
   bool _disposed = false;
@@ -240,8 +242,13 @@ base class OpenUiChat {
   /// [error] in one line, without a value of the page or an answer of a tool.
   static String _describe(OpenUiError error) {
     final place = [?error.statementId, ?error.component].join(', ');
-    final text = error.source == OpenUiErrorSource.parser
-        ? error.message.replaceFirst(RegExp(r' but got ".*', dotAll: true), '')
+    final text =
+        error.source == OpenUiErrorSource.parser &&
+            error.code != OpenUiErrorCode.parseException
+        ? error.message.replaceFirst(
+            RegExp(r' but got (?:"|-?\d|true\b|false\b).*', dotAll: true),
+            '',
+          )
         : [error.code.wire, ?error.toolName].join(' ');
     final line = place.isEmpty ? text : '$text ($place)';
     return line.length <= 160 ? line : '${line.substring(0, 159)}…';
@@ -283,19 +290,39 @@ base class OpenUiChat {
     }());
   }
 
+  /// The stored chat that [controller] shows: its id, and how often one was
+  /// restored. An app can also restore through the backend, which only the id
+  /// tells.
+  (String, int)? get _conversation => switch (controller) {
+    ConversationChatController(:final conversationController) => (
+      conversationController.conversation.id,
+      conversationController.restoreCount,
+    ),
+    _ => null,
+  };
+
   /// Drops the sessions of answers that left the transcript (reload, clear),
   /// or were replaced by another text, so their Query timers stop. Feeds a
   /// committed answer its final text.
   void _prune() {
+    if (_disposed) return;
+    final conversation = _conversation;
+    if (_shown != conversation) {
+      // Another stored chat, whose messages can have the same ids.
+      _shown = conversation;
+      _committedEntries.clear();
+      _answers.retain(const []);
+    }
     final entries = {for (final m in controller.chatMessages) m.id: m};
     _committedEntries.removeWhere((id, _) => !entries.containsKey(id));
     for (final MapEntry(key: id, value: entry) in entries.entries) {
       final previous = _committedEntries[id];
       final replaced =
           previous != null &&
-          !identical(previous, entry) &&
           _writing != id &&
-          controller is! ConversationChatController;
+          (controller is ConversationChatController
+              ? _startsOver(previous, entry)
+              : !identical(previous, entry));
       if (replaced) {
         _answers.remove(id);
         _committedEntries.remove(id);
@@ -327,6 +354,22 @@ base class OpenUiChat {
       if (streamingId != null && _answers.isStreaming(streamingId)) streamingId,
     ]);
   }
+}
+
+/// Whether [entry] is a new answer with the id of [previous], as after a retry.
+/// An answer that goes on after an approval begins with the page it had. The
+/// saved state does not count: an edit changes it, and a failed save takes the
+/// edit back.
+bool _startsOver(ChatMessage previous, ChatMessage entry) {
+  const failed = ConversationMessageStatus.failed;
+  if (previous.status == ConversationMessageStatus.streaming) return false;
+  if (previous.status == failed && entry.status != failed) return true;
+  final before = _answerText(previous.message) ?? '';
+  final now = _answerText(entry.message) ?? '';
+  return before != now &&
+      !parseMessage(
+        now,
+      ).content.startsWith(parseMessage(before).content.trimRight());
 }
 
 /// The text of an answer: its content, or the text of its text parts, which is

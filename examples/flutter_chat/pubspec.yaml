@@ -12,12 +12,12 @@ dependencies:
   flutter:
     sdk: flutter
   material_ui: ^1.0.0
-  ai_sdk_dart: ^3.3.0
-  ai_sdk_openai: ^3.3.0
-  ai_sdk_flutter_ui: ^3.3.0
-  ai_sdk_conversation: ^3.3.0
-  ai_sdk_remote: ^3.3.0
-  ai_sdk_provider: ^3.3.0
+  ai_sdk_dart: ^4.0.0
+  ai_sdk_openai: ^4.0.0
+  ai_sdk_flutter_ui: ^4.0.0
+  ai_sdk_conversation: ^4.0.0
+  ai_sdk_remote: ^4.0.0
+  ai_sdk_provider: ^4.0.0
 
 dev_dependencies:
   flutter_test:

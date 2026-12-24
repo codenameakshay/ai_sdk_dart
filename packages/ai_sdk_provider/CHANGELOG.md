@@ -1,3 +1,22 @@
+## 4.0.0
+
+- Changed: the text of an error says more, for your log. `AiRetryError` has the number of attempts
+  and the last error, `AiApiCallError` has the status, and `AiNoObjectGeneratedError`,
+  `AiNoImageGeneratedError`, `AiNoSpeechGeneratedError` and `AiNoTranscriptGeneratedError` have the
+  cause. The text is one line with a limit. It leaves out what the model wrote, and the password,
+  the query and the fragment of a URL, where a key can be. `message` and the other fields
+  are the same. What to do: if you compare the text of an error, read its fields instead.
+- The major version is for the move of the Flutter packages to `material_ui`: there is no breaking
+  API change here, and this package still needs only Dart 3.11.1.
+
+---
+
+## 3.3.1
+
+- No changes. Released with the other AI SDK Dart packages at 3.3.1.
+
+---
+
 ## 3.3.0
 
 - Added `parseToolArguments`, which adapters use to read a tool call's arguments. Blank text

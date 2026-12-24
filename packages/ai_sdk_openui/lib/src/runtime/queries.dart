@@ -413,7 +413,9 @@ final class QueryManager {
         q.timer?.cancel();
         q.timer = null;
         final seconds = Js.number(interval);
-        if (seconds > 0 && (seconds * 1000).isFinite) {
+        // 2^31 - 1 ms (~24.8 days): past this, setInterval on the web wraps to
+        // 1 ms and Duration microseconds on the VM can overflow to negative.
+        if (seconds > 0 && seconds <= 2147483) {
           q.timer = Timer.periodic(
             Duration(milliseconds: math.max(1, (seconds * 1000).round())),
             (_) {

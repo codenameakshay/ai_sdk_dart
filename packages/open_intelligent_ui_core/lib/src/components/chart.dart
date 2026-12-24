@@ -71,8 +71,21 @@ ChartFormat chartFormat(String? kind, String? currency, {String? locale}) {
       ? currency.toUpperCase()
       : 'USD';
   return (value, {compact = false}) {
+    if (!value.isFinite) return jsString(value);
     if (kind == 'percent') {
       return '${jsString(num.parse(value.toStringAsFixed(compact ? 1 : 2)))}%';
+    }
+    if (value.abs() >= 1e21) {
+      if (kind == 'currency') {
+        final symbol = NumberFormat.simpleCurrency(
+          locale: loc,
+          name: code,
+        ).currencySymbol;
+        return value < 0
+            ? '-$symbol${jsString(-value)}'
+            : '$symbol${jsString(value)}';
+      }
+      return jsString(value);
     }
     final big = value.abs() >= (compact ? 1000 : 1e6);
     final digits = compact && big ? 1 : 2;
@@ -98,10 +111,11 @@ ChartFormat chartFormat(String? kind, String? currency, {String? locale}) {
 }
 
 double niceStep(double span) {
-  if (span <= 0) return 1;
-  final power = math.pow(10, (math.log(span) / math.ln10).floor()).toDouble();
+  if (!span.isFinite || span <= 0) return 1;
+  final power = math.pow(10.0, (math.log(span) / math.ln10).floor()).toDouble();
   final n = span / power;
-  return (n <= 1
+  final step =
+      (n <= 1
           ? 1
           : n <= 2
           ? 2
@@ -111,6 +125,20 @@ double niceStep(double span) {
           ? 5
           : 10) *
       power;
+  return step.isFinite ? step : power;
+}
+
+/// The step of an axis from [lo] to [hi]. Their difference can be too large for
+/// a double. Only then is it divided first, because that rounds differently.
+double axisStep(double lo, double hi) {
+  final span = hi - lo;
+  return niceStep(span.isFinite ? span / 5 : hi / 5 - lo / 5);
+}
+
+double _axisFraction(double v, double lo, double hi) {
+  final span = hi - lo;
+  if (span.isFinite) return span == 0 ? 0 : (v - lo) / span;
+  return ((v / 2) - (lo / 2)) / ((hi / 2) - (lo / 2));
 }
 
 ({double lo, double hi, List<double> ticks}) _axis(
@@ -120,17 +148,24 @@ double niceStep(double span) {
   final all = [...values, if (zero) 0.0];
   final min = all.isEmpty ? 0.0 : all.reduce(math.min),
       max = all.isEmpty ? 0.0 : all.reduce(math.max);
-  final span = max - min;
-  final step = niceStep(
-    (span != 0 ? span : (max.abs() != 0 ? max.abs() : 1)) / 5,
-  );
-  final lo = (min / step).floorToDouble() * step;
-  final hi = math.max(lo + step, (max / step).ceilToDouble() * step);
+  final step = max != min
+      ? axisStep(min, max)
+      : axisStep(0, max != 0 ? max.abs() : 1);
+  final rawLo = (min / step).floorToDouble() * step;
+  final rawHi = (max / step).ceilToDouble() * step;
+  final lo = rawLo.isFinite ? rawLo : min;
+  var hi = rawHi.isFinite ? rawHi : max;
+  if (hi <= lo) {
+    final next = lo + step;
+    hi = next.isFinite ? next : double.maxFinite;
+  }
+  final count = ((hi / step) - (lo / step)).round().clamp(1, 20);
   return (
     lo: lo,
     hi: hi,
     ticks: [
-      for (var k = 0; k <= ((hi - lo) / step).round(); k++) lo + k * step,
+      for (var k = 0; k <= count; k++)
+        if ((lo + k * step).isFinite) lo + k * step else hi,
     ],
   );
 }
@@ -520,7 +555,10 @@ final class _CartesianGeometry extends _Geometry {
           var total = 0.0;
           return [
             for (final s in series)
-              total += math.max(0, _num(row[s])).toDouble(),
+              total = math.min(
+                double.maxFinite,
+                total + math.max(0, _num(row[s])).toDouble(),
+              ),
           ];
         }(),
     ];
@@ -532,11 +570,17 @@ final class _CartesianGeometry extends _Geometry {
           ];
     final maxV = math.max(0.0, values.fold(0.0, math.max));
     final minV = math.min(0.0, values.fold(0.0, math.min));
-    final step = niceStep((maxV - minV) / 5);
-    lo = (minV / step).floorToDouble() * step;
-    hi = math.max(lo + step, (maxV / step).ceilToDouble() * step);
+    final step = axisStep(minV, maxV);
+    final rawLo = (minV / step).floorToDouble() * step;
+    final rawHi = (maxV / step).ceilToDouble() * step;
+    lo = rawLo.isFinite ? rawLo : minV;
+    final bumped = rawHi.isFinite ? rawHi : maxV;
+    final minHi = lo + step;
+    hi = bumped > lo ? bumped : (minHi.isFinite ? minHi : double.maxFinite);
+    final count = ((hi / step) - (lo / step)).round().clamp(1, 20);
     ticks = [
-      for (var k = 0; k <= ((hi - lo) / step).round(); k++) lo + k * step,
+      for (var k = 0; k <= count; k++)
+        if ((lo + k * step).isFinite) lo + k * step else hi,
     ];
     final left =
         ticks
@@ -561,7 +605,7 @@ final class _CartesianGeometry extends _Geometry {
   late final int every;
 
   double xAt(int i) => pad.left + band * i + band / 2;
-  double y(double v) => pad.top + h - ((v - lo) / (hi - lo)) * h;
+  double y(double v) => pad.top + h - _axisFraction(v, lo, hi) * h;
   double top(int i, int si) =>
       stacked ? tops[i][si] : _num(spec.rows[i][spec.series[si]]).toDouble();
   double base(int i, int si) => stacked && si > 0 ? tops[i][si - 1] : 0;
@@ -618,8 +662,8 @@ final class _ScatterGeometry extends _Geometry {
   late final double w, h;
   late final int every;
 
-  double px(double v) => pad.left + ((v - xa.lo) / (xa.hi - xa.lo)) * w;
-  double py(double v) => pad.top + h - ((v - ya.lo) / (ya.hi - ya.lo)) * h;
+  double px(double v) => pad.left + _axisFraction(v, xa.lo, xa.hi) * w;
+  double py(double v) => pad.top + h - _axisFraction(v, ya.lo, ya.hi) * h;
   Offset point(int i, int si) => Offset(
     px(_num(spec.rows[i][spec.x]).toDouble()),
     py(_num(spec.rows[i][spec.series[si]]).toDouble()),
@@ -778,13 +822,18 @@ class _PlotPainter extends CustomPainter {
         }
         for (final (k, t) in s.xa.ticks.indexed) {
           if (k % s.every != 0) continue;
-          final value = num.parse(t.toStringAsFixed(6));
-          final f = value.abs() >= 1e4
-              ? NumberFormat.compact(locale: spec.locale)
-              : NumberFormat.decimalPattern(spec.locale);
+          final label = t.abs() >= 1e21
+              ? jsString(t)
+              : () {
+                  final value = num.parse(t.toStringAsFixed(6));
+                  final f = value.abs() >= 1e4
+                      ? NumberFormat.compact(locale: spec.locale)
+                      : NumberFormat.decimalPattern(spec.locale);
+                  return f.format(value);
+                }();
           _text(
             canvas,
-            f.format(value),
+            label,
             Offset(s.px(t), spec.height - 6),
             tick,
             anchor: 'middle',
@@ -931,7 +980,10 @@ class _PieChart extends StatelessWidget {
           value: math.max(0, key == null ? 0 : _num(row[key])).toDouble(),
         ),
     ];
-    final sum = items.fold(0.0, (a, b) => a + b.value);
+    final peak = items.fold(0.0, (a, b) => math.max(a, b.value));
+    final scale = peak > 1e150 ? peak : 1.0;
+    final scaled = [for (final item in items) item.value / scale];
+    final sum = scaled.fold(0.0, (a, b) => a + b);
     final total = sum == 0 ? 1.0 : sum;
     return RoomBuilder(
       builder: (context, constraints) {
@@ -960,7 +1012,7 @@ class _PieChart extends StatelessWidget {
                   ),
                   const SizedBox(width: 8),
                   Text(
-                    '${jsString((item.value / total * 1000).round() / 10)}%',
+                    '${jsString((scaled[i] / total * 1000).round() / 10)}%',
                     style: TextStyle(
                       fontSize: theme.fontSizeOf('Chart.slice', 13),
                       fontWeight: theme.typography.medium,
@@ -976,7 +1028,7 @@ class _PieChart extends StatelessWidget {
           dimension: size,
           child: CustomPaint(
             painter: _PiePainter(
-              [for (final i in items) i.value / total],
+              [for (final s in scaled) s / total],
               spec.type == 'donut',
               theme,
             ),

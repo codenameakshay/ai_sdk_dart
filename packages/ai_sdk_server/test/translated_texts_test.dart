@@ -14,6 +14,7 @@ const _german = {
   'unverified-chat': 'Dieser Chat kann nicht weitergehen. Beginne einen neuen.',
   'approval-not-open': 'Diese Frage ist nicht mehr offen. Frag noch einmal.',
   'approval-too-late': 'Die Antwort kam zu spät. Frag noch einmal.',
+  'denial-not-open': 'Abgelehnt, aber die Frage war nicht mehr offen.',
   'approval-already-used': 'Diese Antwort wurde schon verwendet.',
   'tool-unavailable': 'Diese Funktion gibt es nicht mehr.',
   'too-many-messages': 'Der Chat ist zu lang.',
@@ -260,6 +261,21 @@ void main() {
               );
               final chat = await send(server, conversation().ask('Book'));
               return send(server, chat.answer(approved: true));
+            },
+          ),
+          (
+            'denial-not-open',
+            'The user denied this tool call, but the question was no longer '
+                'open. It is not known whether the call ran before.',
+            (text, model) async {
+              final server = handlerWith(
+                text,
+                tools: tools,
+                model: model,
+                approvalLifetime: Duration.zero,
+              );
+              final chat = await send(server, conversation().ask('Book'));
+              return send(server, chat.answer(approved: false));
             },
           ),
           (

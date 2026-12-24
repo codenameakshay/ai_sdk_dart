@@ -64,7 +64,7 @@ They do say what a page is for and what the app needs from it:
 - **The form.** Two choices, with these words: Relaxed or Full, Food or Views. Its
   button sends "Update my plan". The app offers "What will it cost?" and "Add it to
   my calendar" itself.
-- **The costs.** One total that follows two numbers: 1 to 6 travellers and 1 to 5
+- **The costs.** One total that follows two numbers: 1 to 6 travelers and 1 to 5
   nights, from 2 and 2. The parts add up to it, and the largest one is easy to see.
   The page has to call the prices estimates.
 - **The places.** The model picks from a list of 22 public places in Porto with their
@@ -139,7 +139,7 @@ Trips -> ConversationChatController -> RemoteConversationBackend -> RemoteConver
 ```
 
 - **Answers.** The model writes a small program in OpenUI Lang. `OpenUiChat` from
-  `open_intelligent_ui_chat` draws it with the colours and the font in
+  `open_intelligent_ui_chat` draws it with the colors and the font in
   `lib/theme.dart`.
 - **Offline.** A recording is the event stream of the real server, with the time
   of each event. `ReplayClient` is an `http.Client` that plays it, so the app runs

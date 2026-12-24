@@ -209,6 +209,12 @@ class ConversationController {
   bool _disposed = false;
   int _restoreGeneration = 0;
   int _restoreOperations = 0;
+  int _restoreCount = 0;
+
+  /// How often [restore] has replaced the [conversation]. A widget that keeps
+  /// something for a message id can forget it when this changes: a stored
+  /// conversation can have the same ids.
+  int get restoreCount => _restoreCount;
 
   /// The latest conversation. Store `ConversationCodec.encode` of it to
   /// [restore] it later.
@@ -267,6 +273,8 @@ class ConversationController {
     _restoreOperations++;
     try {
       await backend.restore(encoded);
+      _restoreCount++;
+      if (!_disposed) _listeners.add(null);
     } finally {
       _restoreOperations--;
     }
@@ -321,13 +329,7 @@ class ConversationChatController extends ChatController {
     _conversationSubscription = conversationController.changes.listen((_) {
       if (_snapshotRestoreGeneration !=
           conversationController._restoreGeneration) {
-        _snapshotRestoreGeneration = conversationController._restoreGeneration;
-        _pendingMessageEdits.clear();
-        _messageEditQueues.clear();
-        // A restored conversation can hold that answer again.
-        _replacedAnswerId = null;
-        // The error was about the conversation before.
-        _conversationError = null;
+        _resetForRestore();
       }
       _snapshot = _withPendingMessageEdits(conversationController.conversation);
       _awaitingBackendSnapshot = false;
@@ -335,6 +337,19 @@ class ConversationChatController extends ChatController {
       _refreshFromSnapshot();
     });
     _refreshFromSnapshot();
+  }
+
+  void _resetForRestore() {
+    _snapshotRestoreGeneration = conversationController._restoreGeneration;
+    ++_operationGeneration;
+    _sending = false;
+    _awaitingBackendSnapshot = false;
+    _pendingMessageEdits.clear();
+    _messageEditQueues.clear();
+    // A restored conversation can hold that answer again.
+    _replacedAnswerId = null;
+    // The error was about the conversation before.
+    _conversationError = null;
   }
 
   /// The conversation that this controller shows.
@@ -407,9 +422,7 @@ class ConversationChatController extends ChatController {
     if (conversationController._restoreOperations > 0) return false;
     if (_snapshotRestoreGeneration !=
         conversationController._restoreGeneration) {
-      _snapshotRestoreGeneration = conversationController._restoreGeneration;
-      _pendingMessageEdits.clear();
-      _messageEditQueues.clear();
+      _resetForRestore();
       _snapshot = conversationController.backend.conversation;
     }
     final backend = conversationController.backend;
@@ -1727,6 +1740,10 @@ class LocalConversationBackend
             LanguageModelV4ToolApprovalResponse(
               approvalId: request.approvalId,
               approved: approval.status == ApprovalStatus.approved,
+              reason: switch (approval.extra['reason']) {
+                final String reason => reason,
+                _ => null,
+              },
               toolCallId: request.toolCall.toolCallId,
               toolName: request.toolCall.toolName,
               argumentsFingerprint: request.argumentsFingerprint,
@@ -1943,21 +1960,20 @@ class LocalConversationBackend
     _liveParts = [
       for (final part in _liveParts)
         if (part case final ApprovalPart approval)
-          (() {
-            final request = byId[approval.approvalId];
-            return ApprovalPart(
+          switch (byId[approval.approvalId ?? approval.id]) {
+            final request? => ApprovalPart(
               id: approval.id,
-              callId: request?.toolCall.toolCallId ?? approval.callId,
+              callId: request.toolCall.toolCallId,
               status: ApprovalStatus.pending,
               approvalId: approval.approvalId,
-              toolName: request?.toolCall.toolName ?? approval.toolName,
-              argumentsFingerprint:
-                  request?.argumentsFingerprint ??
-                  approval.argumentsFingerprint,
-              policyVersion: request?.policyRevision ?? approval.policyVersion,
+              toolName: request.toolCall.toolName,
+              argumentsFingerprint: request.argumentsFingerprint,
+              policyVersion: request.policyRevision,
               metadata: approval.metadata,
-            );
-          })()
+              extra: {...approval.extra}..remove('reason'),
+            ),
+            null => approval,
+          }
         else
           part,
     ];

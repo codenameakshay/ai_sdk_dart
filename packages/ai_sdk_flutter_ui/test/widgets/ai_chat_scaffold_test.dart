@@ -1094,5 +1094,54 @@ void main() {
       );
       expect(find.text('entry:seed-id:seed'), findsOneWidget);
     });
+
+    testWidgets(
+      'hides retry when a ConversationChatController passed directly has '
+      'unsafe retryInfo',
+      (tester) async {
+        final backend = LocalConversationBackend(
+          agent: textAgent('unused'),
+          initial: Conversation(
+            id: 'chat',
+            messages: [
+              ConversationMessage(
+                id: 'u1',
+                role: ConversationRole.user,
+                parts: [TextPart(id: 'u1-text', text: 'Charge card')],
+              ),
+              ConversationMessage(
+                id: 'a1',
+                role: ConversationRole.assistant,
+                status: ConversationMessageStatus.failed,
+                parts: [
+                  ToolCallPart(
+                    id: 'call-1',
+                    callId: 'c1',
+                    name: 'charge',
+                    arguments: const {'amount': 50},
+                  ),
+                ],
+              ),
+            ],
+          ),
+        );
+        final chat = ConversationChatController(
+          ConversationController(backend),
+        );
+        addTearDown(chat.dispose);
+        expect(
+          chat.retryInfo.availability,
+          ConversationRetryAvailability.unsafe,
+        );
+
+        await tester.pumpWidget(
+          _wrap(AiChatScaffold(controller: chat, agent: textAgent('unused'))),
+        );
+        await tester.pumpAndSettle();
+
+        expect(find.byType(ChatErrorView), findsOneWidget);
+        expect(find.byKey(const ValueKey('chat-error-retry')), findsNothing);
+      },
+    );
   });
 }

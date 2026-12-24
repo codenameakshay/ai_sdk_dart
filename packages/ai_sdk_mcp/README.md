@@ -6,8 +6,8 @@
 
 ```yaml
 dependencies:
-  ai_sdk_dart: ^3.3.0
-  ai_sdk_mcp: ^3.3.0
+  ai_sdk_dart: ^4.0.0
+  ai_sdk_mcp: ^4.0.0
 ```
 
 ## Usage

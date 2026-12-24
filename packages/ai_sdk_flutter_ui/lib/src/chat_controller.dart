@@ -636,7 +636,7 @@ class ChatController extends StreamingControllerBase {
     required bool approved,
     String? reason,
   }) {
-    if (isDisposed) return;
+    if (isDisposed || _pendingApprovals.containsKey(approvalId)) return;
     final requestId = nextRequestId;
     final request = _pendingApprovalRequests
         .cast<LanguageModelV4ToolApprovalRequestPart?>()

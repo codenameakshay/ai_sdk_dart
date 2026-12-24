@@ -4,6 +4,7 @@ import 'dart:math' as math;
 import 'package:ai_sdk_conversation/ai_sdk_conversation.dart';
 import 'package:ai_sdk_dart/ai_sdk_dart.dart';
 import 'package:ai_sdk_flutter_ui/ai_sdk_flutter_ui.dart';
+import 'package:flutter/gestures.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -314,5 +315,161 @@ void main() {
     expect(find.textContaining('message 0 '), findsNothing);
     expect(find.byKey(const ValueKey('scroll-to-bottom')), findsNothing);
     await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('opening the keyboard keeps the newest message visible when at '
+      'the end, and does not pull a reader down', (tester) async {
+    final controller = chatWith(_messages(40));
+    Widget withKeyboard(double inset) => MaterialApp(
+      home: MediaQuery(
+        data: MediaQueryData(
+          size: const Size(400, 600),
+          viewInsets: EdgeInsets.only(bottom: inset),
+        ),
+        child: Scaffold(
+          body: ChatMessageList(
+            controller: controller,
+            scrollController: scroll,
+            messageBuilder: (_, message, _) =>
+                SizedBox(height: 60, child: Text(message.text)),
+          ),
+        ),
+      ),
+    );
+
+    await tester.pumpWidget(withKeyboard(0));
+    await tester.pumpAndSettle();
+    expectAtEnd(tester, 'message 39');
+
+    // Keyboard opens while pinned to the bottom.
+    await tester.pumpWidget(withKeyboard(250));
+    await tester.pumpAndSettle();
+    expectAtEnd(tester, 'message 39');
+
+    // Keyboard closes, user scrolls up to read earlier messages.
+    await tester.pumpWidget(withKeyboard(0));
+    await tester.pumpAndSettle();
+    await tester.drag(find.byType(ChatMessageList), const Offset(0, 400));
+    await tester.pumpAndSettle();
+    final offset = scroll.offset;
+    expect(scroll.position.extentAfter, greaterThan(200));
+
+    // Keyboard opens while reading back: reader stays put.
+    await tester.pumpWidget(withKeyboard(250));
+    await tester.pumpAndSettle();
+    expect(scroll.offset, offset);
+  });
+
+  testWidgets('a card that grows at the end stays where the user opened it', (
+    tester,
+  ) async {
+    final controller = chatWith(_messages(40));
+    var open = false;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: ChatMessageList(
+            controller: controller,
+            scrollController: scroll,
+            messageBuilder: (_, message, _) => message.text != 'message 39'
+                ? SizedBox(height: 60, child: Text(message.text))
+                : StatefulBuilder(
+                    builder: (_, set) => GestureDetector(
+                      onTap: () => set(() => open = true),
+                      child: SizedBox(
+                        height: open ? 2000 : 60,
+                        child: Text(message.text),
+                      ),
+                    ),
+                  ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expectAtEnd(tester, 'message 39');
+    final offset = scroll.offset;
+    await tester.tap(find.text('message 39'));
+    await tester.pumpAndSettle();
+    expect(scroll.offset, offset);
+    // Reading on in the card does not jump to its end.
+    final list = tester.getCenter(find.byType(ChatMessageList));
+    final wheel = TestPointer(1, PointerDeviceKind.mouse)..hover(list);
+    await tester.sendEventToBinding(wheel.scroll(const Offset(0, 100)));
+    await tester.pumpAndSettle();
+    expect(scroll.offset, closeTo(offset + 100, 1));
+    await tester.drag(find.byType(ChatMessageList), const Offset(0, -100));
+    await tester.pumpAndSettle();
+    expect(scroll.offset, closeTo(offset + 200, 21));
+  });
+
+  testWidgets('a rotation keeps the newest message in view', (tester) async {
+    final controller = chatWith([
+      for (final message in _messages(40))
+        ModelMessage(
+          role: message.role,
+          content: '${message.content} ${'wrapping words ' * 18}',
+        ),
+    ]);
+    Widget page(Size size) => MaterialApp(
+      home: Scaffold(
+        body: SizedBox.fromSize(
+          size: size,
+          child: ChatMessageList(
+            controller: controller,
+            scrollController: scroll,
+          ),
+        ),
+      ),
+    );
+    tester.view.physicalSize = const Size(1000, 1000);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    for (final size in const [Size(800, 400), Size(400, 800), Size(800, 400)]) {
+      await tester.pumpWidget(page(size));
+      await tester.pumpAndSettle();
+      expect(scroll.position.extentAfter, lessThanOrEqualTo(1));
+    }
+  });
+
+  testWidgets('switching from a scrolled-up chat to a single-message chat '
+      'opens at its end and follows new assistant messages', (tester) async {
+    final first = chatWith(_messages(40));
+    Widget fixedPage(ChatController controller) => MaterialApp(
+      home: MediaQuery(
+        data: const MediaQueryData(size: Size(400, 600)),
+        child: Scaffold(
+          body: ChatMessageList(
+            controller: controller,
+            scrollController: scroll,
+            messageBuilder: (_, message, _) =>
+                SizedBox(height: 400, child: Text(message.text)),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpWidget(fixedPage(first));
+    await tester.pumpAndSettle();
+    await tester.drag(find.byType(ChatMessageList), const Offset(0, 500));
+    await tester.pumpAndSettle();
+    expect(scroll.position.extentAfter, greaterThan(200));
+
+    // Switch to a single-message chat (1 user message, fits in viewport ->
+    // no scroll notification clears the stale _pinnedToBottom = false).
+    final second = chatWith(const [
+      ModelMessage(role: ModelMessageRole.user, content: 'Hi'),
+    ]);
+    await tester.pumpWidget(fixedPage(second));
+    await tester.pumpAndSettle();
+
+    // Now an assistant reply arrives (overflowing the 600px viewport).
+    second.append(
+      const ModelMessage(role: ModelMessageRole.assistant, content: 'Reply 1'),
+    );
+    second.append(
+      const ModelMessage(role: ModelMessageRole.assistant, content: 'Reply 2'),
+    );
+    await tester.pumpAndSettle();
+    expectAtEnd(tester, 'Reply 2');
   });
 }

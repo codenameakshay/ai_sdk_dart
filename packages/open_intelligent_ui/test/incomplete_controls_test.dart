@@ -166,6 +166,82 @@ void main() {
     expect(tester.getSize(find.byType(OpenUiView)).height, 0);
   });
 
+  testWidgets('an HtmlView with a part of its markup takes no space', (
+    tester,
+  ) async {
+    await _pump(tester, 'Col([HtmlView("<p>hi</p>" + b0)])');
+    expect(tester.getSize(find.byType(OpenUiView)).height, 0);
+  });
+
+  testWidgets('a photo with a part of its address or query does not fetch it', (
+    tester,
+  ) async {
+    final loaded = <Uri>[];
+    final searched = <String>[];
+    final services = OpenUiServices(
+      mapTiles: null,
+      imageLoader: (uri) {
+        loaded.add(uri);
+        return null;
+      },
+      searchImages: (query) async {
+        searched.add(query);
+        return const [];
+      },
+    );
+    await pumpProgram(
+      tester,
+      'root = Col([Image("https://photos.test/img" + b0, "Tower " + b0), '
+      'SearchImage("Belem " + b0)])\n$_overLimit',
+      services: services,
+    );
+    await tester.pump(const Duration(seconds: 1));
+    expect(loaded, isEmpty);
+    expect(searched, isEmpty);
+
+    await pumpProgram(
+      tester,
+      'root = Col([Image("https://photos.test/pic',
+      streaming: true,
+      services: services,
+    );
+    await tester.pump(const Duration(seconds: 1));
+    expect(loaded, isEmpty);
+
+    await pumpProgram(
+      tester,
+      'root = Col([SearchImage("Belem Tow',
+      streaming: true,
+      services: services,
+    );
+    await tester.pump(const Duration(seconds: 1));
+    expect(searched, isEmpty);
+  });
+
+  testWidgets('a Map skips markers whose coordinates hit a limit', (
+    tester,
+  ) async {
+    final routed = <List<LatLng>>[];
+    await pumpProgram(
+      tester,
+      r'root = Col([Map([MapMarker("BadLat", b0 + 10, 20), '
+      r'MapMarker("BadLng", 10, b0 + 20), MapMarker("Safe", 11, 21)], '
+      'true)])\n$_overLimit',
+      services: OpenUiServices(
+        mapTiles: null,
+        streetRoute: (stops) async {
+          routed.add(stops);
+          return null;
+        },
+      ),
+    );
+    await tester.pump(const Duration(seconds: 2));
+    expect(find.textContaining('BadLat'), findsNothing);
+    expect(find.textContaining('BadLng'), findsNothing);
+    expect(find.text('Safe'), findsOneWidget);
+    expect(routed, isEmpty);
+  });
+
   testWidgets('a control with a variable over a limit takes a new value', (
     tester,
   ) async {

@@ -40,5 +40,5 @@ Preconditions:
 
 - Not covered: provider-specific schema subsets. The package does not certify them, and each provider package owns its own limits.
 - Partial snapshots from `streamObject` are never validated. Only `object` and `stream` are. A failed final object also ends `partialObjectStream` with the same error.
-- `generateObject` has no `maxRetries` option. Use `generateText` with `Output.object` when a check needs retry control.
+- `generateObject` and `streamObject` try a failed request again, 2 times by default. Pass `maxRetries: 0` when a check counts requests.
 - `SchemaValidationException.toString()` shows only the issue count. Read `issues` for the paths.

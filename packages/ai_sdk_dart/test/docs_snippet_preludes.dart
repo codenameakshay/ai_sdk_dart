@@ -66,6 +66,8 @@ late LanguageModelV4 model;
 late ChatController controller;
 Widget? chartFence(BuildContext context, MarkdownFence fence) => null;
 void sendUserTurn(String? message, Object? formState) {}
+late OpenUiLibrary library;
+late String instructions;
 ''',
   'packages/open_intelligent_ui_chat/README.md':
       '''

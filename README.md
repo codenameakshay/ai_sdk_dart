@@ -116,7 +116,7 @@ export ANTHROPIC_API_KEY=your-key
 dart run
 ```
 
-In PowerShell, write `$env:ANTHROPIC_API_KEY = 'your-key'` instead of `export`. The answer appears piece by piece. For another provider, change the package, the provider and the model id: see [Providers](#providers). The same `claude` can replace the mock in the first script.
+In PowerShell, write `$env:ANTHROPIC_API_KEY = 'your-key'` instead of `export`. The answer appears piece by piece. For another provider, change the package, the provider and the model id: see [Providers](#providers).
 
 ## Build a Flutter chat
 
@@ -186,7 +186,7 @@ class MyApp extends StatelessWidget {
 }
 ```
 
-Run it with `flutter run -d chrome`, or on any device. Send any message, and the app asks you to approve or deny `bookTable`. Approve it, and your function runs: the card shows "Booked for 2." The mock says the same either way.
+Run it with `flutter run -d chrome`, or on any device. Send any message, and the app asks you to approve or deny `bookTable`. Approve it, and your function runs: the card shows "Booked for 2."
 
 - **A real model, on your own machine only:** run `flutter pub add ai_sdk_anthropic`, make `model` an `anthropic('claude-haiku-5-5')`, and start with `flutter run --dart-define=ANTHROPIC_API_KEY=your-key`. When an answer fails, such as for a wrong key, the debug console has the reason.
 - **Your own cards, another language, saved chats:** see the [guide of `ai_sdk_flutter_ui`](https://github.com/codenameakshay/ai_sdk_dart/blob/main/packages/ai_sdk_flutter_ui/README.md).
@@ -264,7 +264,7 @@ dart run
 
 In PowerShell, use `$env:` as above. Make up the secret once and keep it: with another one, the server refuses the chats that it signed before. **To try it without a key,** delete the lines `final claude = …` and `final model = …`, paste the whole `final model = MockLanguageModelV4(…);` of the Flutter chat above there, and import `package:ai_sdk_dart/test.dart`.
 
-**The app:** in the [Flutter chat](#build-a-flutter-chat) above, run `flutter pub add ai_sdk_remote`. In `lib/main.dart`, delete `agent`, `model`, `bookTable` and the two `ai_sdk_dart` imports. Then put this in place of `chat`, with the import at the top:
+**The app:** in the [Flutter chat](#build-a-flutter-chat) above, run `flutter pub add ai_sdk_remote`. In `lib/main.dart`, delete `agent`, `model`, `bookTable` and the two `ai_sdk_dart` imports. Then put this in place of `chat`, with the import at the top. If the app shows [answers as widgets](#answers-as-widgets), their `instructions` go to the server:
 
 ```dart
 import 'package:ai_sdk_remote/ai_sdk_remote.dart';
@@ -329,7 +329,7 @@ print(result.output); // Tokyo
 
 ## Answers as widgets
 
-The model can answer in OpenUI Lang instead of prose. [`open_intelligent_ui`](https://pub.dev/packages/open_intelligent_ui) draws it as Flutter widgets while it arrives: cards, forms, charts, tables, maps. The picture at the top shows such a chat, with answers that we wrote by hand. To try it in [Build a Flutter chat](#build-a-flutter-chat), run `flutter pub add open_intelligent_ui`, and put this in place of `model` and `agent`, with the imports at the top. The mock now answers with a program:
+The model can answer in OpenUI Lang instead of prose. [`open_intelligent_ui`](https://pub.dev/packages/open_intelligent_ui) draws it as Flutter widgets while it arrives: cards, forms, charts, tables, maps, as in the picture at the top (we wrote those answers by hand). To try it in [Build a Flutter chat](#build-a-flutter-chat), run `flutter pub add open_intelligent_ui`, and put this in place of `model` and `agent`, with the imports at the top. The mock now answers with a program:
 
 ```dart
 import 'package:open_intelligent_ui/chat.dart';
@@ -360,9 +360,9 @@ final answers = OpenUiChat(
 );
 ```
 
-Then add `chatMessageBuilder: answers.buildMessage,` below `conversationController: chat,`. Tools run and ask as before. Drag the slider, and the bars follow without the model. Press the button, and its label goes to the model as the user's next message, together with the values of the page.
+Then add `chatMessageBuilder: answers.buildMessage,` below `conversationController: chat,`. Drag the slider, and the bars follow without the model. Press the button, and its label goes to the model as the user's next message, with the values of the page. Tools run and ask as before, but this mock calls none, and a page [shows without the cards](https://pub.dev/packages/open_intelligent_ui_chat#tool-calls-beside-a-page) of its tools.
 
-In production, keep the model on your server and build the instructions with [`ai_sdk_openui`](https://pub.dev/packages/ai_sdk_openui). Images and map tiles load nothing until you allow it. See the [guide](https://github.com/codenameakshay/ai_sdk_dart/blob/main/packages/open_intelligent_ui/README.md) and the [gallery app](https://github.com/codenameakshay/ai_sdk_dart/tree/main/packages/open_intelligent_ui/example).
+**With a server**, the model learns the language there: run `dart pub add ai_sdk_openui`, import `package:ai_sdk_openui/intelligent_ui.dart`, and pass `instructions: intelligentUi.systemPrompt(chatPrompt)` to `streamText`. Without a key, paste this mock there, not the one of the chat. Images and map tiles load nothing until you allow it. The [guide](https://github.com/codenameakshay/ai_sdk_dart/blob/main/packages/open_intelligent_ui/README.md#add-a-component-of-your-own) shows how to add a component of your own.
 
 ## MCP
 
@@ -432,13 +432,13 @@ All packages are released together. Keep the ones you use on the same version.
 
 - **With a coding assistant:** run `dart run skills@ get --all --agent claude` in your project, or name another assistant, such as `cursor`, `codex` or `copilot`. It installs the rules that `ai_sdk_dart`, `ai_sdk_flutter_ui` and your other packages ship for it.
 - **Coming from another package?** [Moving from google_generative_ai](https://github.com/codenameakshay/ai_sdk_dart/blob/main/docs/guides/moving-from-google-generative-ai.md) shows each call before and after. [Choosing a package](https://github.com/codenameakshay/ai_sdk_dart/blob/main/docs/guides/choosing-a-package.md) compares eight packages.
-- **Upgrade:** [from 3.x to 4.0.0](https://github.com/codenameakshay/ai_sdk_dart/blob/main/docs/material-ui.md) (about the Flutter packages), [from 2.x to 3.x](https://github.com/codenameakshay/ai_sdk_dart/blob/main/docs/migration/v2-to-v3.md), [from 1.x to 2.0](https://github.com/codenameakshay/ai_sdk_dart/blob/main/docs/migration-2.0.md) (from 1.x, do this one first), and the [releases](https://github.com/codenameakshay/ai_sdk_dart/releases). Each package has its own changelog.
+- **Upgrade:** [from 3.x to 4.0.0](https://github.com/codenameakshay/ai_sdk_dart/blob/main/docs/material-ui.md) (about the Flutter packages), [from 2.x to 3.x](https://github.com/codenameakshay/ai_sdk_dart/blob/main/docs/migration/v2-to-v3.md), [from 1.x to 2.0](https://github.com/codenameakshay/ai_sdk_dart/blob/main/docs/migration-2.0.md) (from 1.x, do this one first), and the [releases](https://github.com/codenameakshay/ai_sdk_dart/releases).
 - **If you know the Vercel AI SDK:** comparisons of the [features with v6](https://github.com/codenameakshay/ai_sdk_dart/blob/main/docs/v6-parity-matrix.md) and the [contract with v7](https://github.com/codenameakshay/ai_sdk_dart/blob/main/docs/v3-contract-matrix.md).
 - **Examples that need no key:** the [showcase](https://github.com/codenameakshay/ai_sdk_dart/tree/main/examples/showcase), a trip planner whose answers are maps, sliders and forms, with recorded answers from Claude and Gemini; the [chat backend](https://github.com/codenameakshay/ai_sdk_dart/tree/main/examples/remote_backend); and the [widget gallery](https://github.com/codenameakshay/ai_sdk_dart/tree/main/packages/open_intelligent_ui/example), which draws 45 sample answers as widgets.
 - **Examples that need an OpenAI key:** the [command line tour](https://github.com/codenameakshay/ai_sdk_dart/tree/main/examples/basic) with 15 short demos, a [Flutter chat](https://github.com/codenameakshay/ai_sdk_dart/tree/main/examples/flutter_chat), and an [advanced app](https://github.com/codenameakshay/ai_sdk_dart/tree/main/examples/advanced_app) with images, transcription and web search. Keep builds of the two Flutter apps to yourself: your key is in them.
 
 ## Contributing
 
-Ask in [Discussions](https://github.com/codenameakshay/ai_sdk_dart/discussions), or [open an issue](https://github.com/codenameakshay/ai_sdk_dart/issues) before a larger change. With [FVM](https://fvm.app), run `fvm flutter pub get`, then `make test`, `make analyze` and `make format-check`. CI also needs a test coverage of at least 99%.
+Ask in [Discussions](https://github.com/codenameakshay/ai_sdk_dart/discussions), or [open an issue](https://github.com/codenameakshay/ai_sdk_dart/issues) before a larger change. With [FVM](https://fvm.app), run `fvm flutter pub get`, then `make test`, `make analyze` and `make format-check`.
 
 License: [MIT](https://github.com/codenameakshay/ai_sdk_dart/blob/main/LICENSE).

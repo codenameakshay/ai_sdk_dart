@@ -96,6 +96,11 @@ key.
 - **With a `ConversationController`**, such as for a server, give it
   `controller: ConversationChatController(conversation)` and `send: conversation.send` instead of the agent, and
   `buildMessage` to `AiChatScaffold.conversation`.
+- **What a page may do:** with `policy: ValidationPolicy(allowedActions: {'ToAssistant'})`, the app refuses every
+  other action, also one that comes later from a Query or from saved state. It does not stop what is no action: the
+  links of `Link` and `Markdown`, the copy button of `Code`, a Query, or a control that sets its `$variable`. The
+  [full list](https://github.com/codenameakshay/ai_sdk_dart/blob/main/packages/ai_sdk_openui/doc/validation.md#allowed-actions)
+  is in the validation guide.
 - **Everything else** of the scaffold, such as `emptyState`, stays as it is.
 
 The model does not know today's date, so an answer with dates can start in the wrong year: put the date into
@@ -225,6 +230,72 @@ built-in value. A key with a variant after a dot overrides its base key. The key
 - `'Button'`, `'Button.outline'`
 - `'Badge'`, `'Badge.success'`
 - `'Table'`
+
+### Add a component of your own
+
+First, what the model may write. The order of the props is the order of the arguments. This part needs only
+`ai_sdk_openui`, so a Dart server can build its instructions from the same file:
+
+```dart
+import 'package:ai_sdk_openui/ai_sdk_openui.dart';
+import 'package:ai_sdk_openui/intelligent_ui.dart';
+
+/// The model reads this as `Stars(count: number, label?: string)`.
+class Stars implements ComponentSpec {
+  const Stars();
+
+  @override
+  String get typeName => 'Stars';
+
+  @override
+  String get description => 'A rating of 0 to 5 stars, for a hotel or a place';
+
+  @override
+  get props => {
+    'count': S.number(),
+    'label': S.string().optional(),
+  };
+}
+
+final library = intelligentUi.extend(
+  const LibraryExtension(addComponents: [ComponentAddition(Stars())]),
+);
+final instructions = library.systemPrompt(chatPromptFor(library));
+```
+
+Then the widget, and a chat that knows both:
+
+```dart
+import 'package:ai_sdk_dart/ai_sdk_dart.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:open_intelligent_ui/chat.dart';
+import 'package:open_intelligent_ui/open_intelligent_ui.dart';
+
+final builders = composeBuilders([
+  {
+    'Stars': (context, node) {
+      final count = (node.props.number('count') ?? 0).round().clamp(0, 5);
+      final stars = '★' * count + '☆' * (5 - count);
+      return Text(
+        '$stars ${node.props.string('label') ?? ''}',
+        semanticsLabel: '$count of 5 stars ${node.props.string('label') ?? ''}',
+      );
+    },
+  },
+], base: intelligentUiBuilders);
+
+final answers = OpenUiChat(
+  controller: controller,
+  agent: ToolLoopAgent(model: model, instructions: instructions),
+  library: library,
+  builders: builders,
+);
+```
+
+Now `Stars(4, "Old Town Inn")` works wherever a component can stand, such as in a `Card` or a `Row`. A prop can have
+no value or a wrong one while the answer arrives, so read it with a default. The `slots` of
+`ComponentAddition` are for a prop whose type names the components it takes, so that the model reads yours there too:
+in this library, that is only `List.items`.
 
 ### Override one component
 

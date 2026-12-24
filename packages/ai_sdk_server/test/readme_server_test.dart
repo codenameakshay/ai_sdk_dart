@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -38,10 +39,12 @@ void main() {
   late int port;
   Process? process;
   final log = StringBuffer();
+  final output = StringBuffer();
 
   Future<void> start({
     bool claims = false,
     bool allowsOneQuestion = false,
+    bool answersWithPages = false,
     String? otherSecret,
   }) async {
     final file = File('${folder.path}/chat_server.dart');
@@ -55,6 +58,30 @@ void main() {
     if (claims) {
       code =
           '${code.replaceFirst('ChatHandler(', 'ChatHandler(claimApproval: claimApproval,')}\n$claimApproval';
+    }
+    if (answersWithPages) {
+      // As "Answers as widgets" in the README says.
+      final page = samples(
+        'README.md',
+      ).singleWhere((code) => code.contains('OpenUiChat('));
+      code = code
+          .replaceFirst(declaration(app, 'model'), declaration(page, 'model'))
+          .replaceFirst(
+            "import 'package:ai_sdk_server/io.dart';",
+            "import 'package:ai_sdk_openui/intelligent_ui.dart';\n"
+                "import 'package:ai_sdk_server/io.dart';",
+          )
+          .replaceFirst(
+            'streamText(',
+            'streamText(instructions: '
+                'intelligentUi.systemPrompt(chatPrompt),',
+          )
+          // Shows what the model reads.
+          .replaceFirst(
+            'await chat.serve(request);',
+            'await chat.serve(request); '
+                'print(model.streamCalls.last.prompt.system);',
+          );
     }
     if (allowsOneQuestion) {
       // As "Rate limits and spending" in the guide says.
@@ -74,9 +101,14 @@ void main() {
       workingDirectory: folder.path,
     );
     started.stderr.transform(utf8.decoder).listen(log.write);
-    await started.stdout
-        .transform(utf8.decoder)
-        .firstWhere((text) => text.contains('Listening'));
+    final listening = Completer<void>();
+    started.stdout.transform(utf8.decoder).listen((text) {
+      output.write(text);
+      if (text.contains('Listening') && !listening.isCompleted) {
+        listening.complete();
+      }
+    });
+    await listening.future;
   }
 
   Future<void> stop() async {
@@ -87,6 +119,7 @@ void main() {
 
   setUp(() async {
     log.clear();
+    output.clear();
     folder = Directory.systemTemp.createTempSync('readme-server-');
     final free = await ServerSocket.bind(InternetAddress.loopbackIPv4, 0);
     port = free.port;
@@ -239,6 +272,20 @@ void main() {
       expect(answer.messages.last.parts.whereType<ApprovalPart>(), isNotEmpty);
     },
   );
+
+  test('it can teach the model the language of the pages', () async {
+    await start(answersWithPages: true);
+    final answer = await send(question);
+    expect(
+      answer.messages.last.parts.whereType<TextPart>().single.text,
+      contains('root = Col([Title("Where to stay")'),
+    );
+    for (var i = 0; i < 50 && !'$output'.contains('Slider('); i++) {
+      await Future<void>.delayed(const Duration(milliseconds: 100));
+    }
+    expect('$output', contains('Slider('), reason: 'the instructions');
+    expect(log.toString(), isEmpty);
+  });
 
   test('run can count questions, and an approval is not one', () async {
     await start(allowsOneQuestion: true);

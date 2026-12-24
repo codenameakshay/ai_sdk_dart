@@ -189,7 +189,7 @@ class MyApp extends StatelessWidget {
 Run it with `flutter run -d chrome`, or on any device. Send any message, and the app asks you to approve or deny `bookTable`. Approve it, and your function runs: the card shows "Booked for 2." The mock says the same either way.
 
 - **A real model, on your own machine only:** run `flutter pub add ai_sdk_anthropic`, make `model` an `anthropic('claude-haiku-5-5')`, and start with `flutter run --dart-define=ANTHROPIC_API_KEY=your-key`. When an answer fails, such as for a wrong key, the debug console has the reason.
-- **Your own cards, saved chats, several chats:** see the [guide of `ai_sdk_flutter_ui`](https://github.com/codenameakshay/ai_sdk_dart/blob/main/packages/ai_sdk_flutter_ui/README.md).
+- **Your own cards, another language, saved chats:** see the [guide of `ai_sdk_flutter_ui`](https://github.com/codenameakshay/ai_sdk_dart/blob/main/packages/ai_sdk_flutter_ui/README.md).
 - **An app that still uses `package:flutter/material.dart`** can show these widgets too: see [Moving to 4.0.0 and `material_ui`](https://github.com/codenameakshay/ai_sdk_dart/blob/main/docs/material-ui.md).
 
 ## Ship it without a key in the app
@@ -262,7 +262,7 @@ export CHAT_SECRET=write-32-or-more-random-characters-here
 dart run
 ```
 
-In PowerShell, use `$env:` as above. Make up the secret once and keep it: with another one, the server refuses the chats that it signed before. **To try it without a key,** put the `model` of the app in place of `claude` and `model`, and import `package:ai_sdk_dart/test.dart`.
+In PowerShell, use `$env:` as above. Make up the secret once and keep it: with another one, the server refuses the chats that it signed before. **To try it without a key,** delete the lines `final claude = …` and `final model = …`, paste the whole `final model = MockLanguageModelV4(…);` of the Flutter chat above there, and import `package:ai_sdk_dart/test.dart`.
 
 **The app:** in the [Flutter chat](#build-a-flutter-chat) above, run `flutter pub add ai_sdk_remote`. In `lib/main.dart`, delete `agent`, `model`, `bookTable` and the two `ai_sdk_dart` imports. Then put this in place of `chat`, with the import at the top:
 
@@ -282,7 +282,7 @@ final chat = ConversationController(
 ```
 
 - **On macOS**, the app needs the `com.apple.security.network.client` entitlement. In the Android emulator, use `10.0.2.2`.
-- **Before you deploy**, replace the `demo` token with your own sign-in and the secret with random characters. Let in your site only: `if (origin == 'https://app.example.com')`. The [server guide](https://github.com/codenameakshay/ai_sdk_dart/blob/main/packages/ai_sdk_server/README.md) covers this, limits, restarts and errors.
+- **Before you deploy**, replace the `demo` token with your own sign-in and the secret with random characters. Let in your site only: `if (origin == 'https://app.example.com')`. Pass `claimApproval`, or a question that waits while the server restarts can't be answered any more. The [server guide](https://github.com/codenameakshay/ai_sdk_dart/blob/main/packages/ai_sdk_server/README.md) covers this, limits, restarts and errors.
 
 ## Tools, approval and agents
 
@@ -297,23 +297,35 @@ A tool is a Dart function with a JSON schema. The SDK decodes the input, runs th
 ## Structured output
 
 ```dart
-final result = await generateObject(
+final capital = Schema(
+  jsonSchema: const {
+    'type': 'object',
+    'properties': {'capital': {'type': 'string'}},
+    'required': ['capital'],
+    'additionalProperties': false,
+  },
+  fromJson: (json) => json['capital'] as String, // or your own class
+);
+
+final simple = await generateObject(
   model: anthropic('claude-haiku-5-5'),
   prompt: 'What is the capital of Japan?',
-  schema: Schema(
-    jsonSchema: const {
-      'type': 'object',
-      'properties': {'capital': {'type': 'string'}},
-      'required': ['capital'],
-      'additionalProperties': false,
-    },
-    fromJson: (json) => json['capital'] as String, // or your own class
-  ),
+  schema: capital,
 );
-print(result.object); // Tokyo
+print(simple.object); // Tokyo
+
+// The same together with tools:
+final result = await generateText(
+  model: anthropic('claude-haiku-5-5'),
+  prompt: 'In which capital is it warmer today, Oslo or Tokyo?',
+  tools: {'getWeather': getWeather},
+  maxSteps: 5,
+  output: Output.object(schema: capital),
+);
+print(result.output); // Tokyo
 ```
 
-`streamObject` gives you the parts that have arrived so far. `Output.object`, `Output.array` and `Output.choice` do the same inside `generateText` and `streamText`, together with tools. The schema goes to the model; [`ai_sdk_json_schema`](https://pub.dev/packages/ai_sdk_json_schema) also checks the answer against it on your side.
+`streamObject` and `streamText` give you the parts that have arrived so far. There is also `Output.array` and `Output.choice`. The schema goes to the model; [`ai_sdk_json_schema`](https://pub.dev/packages/ai_sdk_json_schema) also checks the answer against it on your side.
 
 ## Answers as widgets
 
@@ -391,7 +403,7 @@ With `streamText`, they come out of `textStream` and of the futures, such as `te
 
 - **Deadlines:** `timeout: const TimeoutConfiguration(total: Duration(seconds: 30))` for `generateText`, `streamText` and agents. It can also limit a `step`, the wait for the `firstChunk`, the wait between two pieces (`chunk`), and each `tool`. All other calls, such as `generateObject`, take a plain `timeout: Duration(seconds: 30)`.
 - **Cancellation:** pass a `CancellationToken` as `abortSignal:` and call its `cancel()`. This stops the request too.
-- **Testing:** the mock from the starts above is in `package:ai_sdk_dart/test.dart`, so your tests need no key and no network. It records what it received in `generateCalls` and `streamCalls`. In a widget test of a chat, tap the send button and wait for the answer inside one `tester.runAsync`.
+- **Testing:** the mock from the starts above is in `package:ai_sdk_dart/test.dart`, so your tests need no key and no network. It records what it received in `generateCalls` and `streamCalls`. To play an overloaded provider, throw `AiApiCallError('Busy', isRetryable: true)` in its `respond`. In a widget test of a chat, tap the send button and wait for the answer inside one `tester.runAsync`.
 
 ## Packages
 

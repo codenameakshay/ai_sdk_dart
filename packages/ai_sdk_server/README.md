@@ -237,8 +237,12 @@ such as a database table with the id as its unique key. You can delete an entry 
 - **Cookies.** An app that signs in with cookies needs its own protection against
   forged cross-site requests. The handler only refuses bodies that are not
   `application/json`.
-- **Rate limits and spending.** Limit them in `authenticate`, and set
-  `maxOutputTokens` and `maxSteps`.
+- **Rate limits and spending.** `authenticate` can count requests. It runs before the
+  body is read, and a question whose tool asks for approval is two requests or more. To
+  count questions, do it in `run`, when `turn.messages.last.role` is
+  `ModelMessageRole.user`, and throw a `ChatException` there. `onError` does not get
+  that one. Also set `maxOutputTokens` and `maxSteps`.
+- **Saved chats.** The server keeps none. Storing the chats of each user is up to your app.
 - **CORS**, for Flutter web and other browser clients on another site. The
   handler sets no CORS headers. While you develop, `flutter run -d chrome` takes a
   different port each time, so let in every origin that starts with

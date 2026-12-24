@@ -39,7 +39,11 @@ void main() {
   Process? process;
   final log = StringBuffer();
 
-  Future<void> start({bool claims = false, String? otherSecret}) async {
+  Future<void> start({
+    bool claims = false,
+    bool allowsOneQuestion = false,
+    String? otherSecret,
+  }) async {
     final file = File('${folder.path}/chat_server.dart');
     var code = server
         .replaceFirst(
@@ -51,6 +55,16 @@ void main() {
     if (claims) {
       code =
           '${code.replaceFirst('ChatHandler(', 'ChatHandler(claimApproval: claimApproval,')}\n$claimApproval';
+    }
+    if (allowsOneQuestion) {
+      // As "Rate limits and spending" in the guide says.
+      code = code.replaceFirst(
+        'run: (turn) => streamText(',
+        'run: (turn) => '
+            'turn.messages.last.role == ModelMessageRole.user && ++asked > 1 '
+            "? throw const ChatException('One question a day.') : streamText(",
+      );
+      code = '$code\nvar asked = 0;';
     }
     file.writeAsStringSync(code);
     final started = process = await Process.start(
@@ -225,6 +239,15 @@ void main() {
       expect(answer.messages.last.parts.whereType<ApprovalPart>(), isNotEmpty);
     },
   );
+
+  test('run can count questions, and an approval is not one', () async {
+    await start(allowsOneQuestion: true);
+    final asked = await send(question);
+    expect(resultOf(await send(approve(asked))), contains('Booked for 2.'));
+    final refused = await send(question);
+    expect(refused.messages.last.metadata['error'], 'One question a day.');
+    expect(log.toString(), isEmpty, reason: 'onError does not get it');
+  });
 
   test('with another secret, a chat with tool calls is refused', () async {
     await start();

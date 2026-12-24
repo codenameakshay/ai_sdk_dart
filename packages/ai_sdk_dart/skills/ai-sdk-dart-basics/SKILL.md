@@ -116,7 +116,18 @@ void main() {
 ```
 
 `streamCalls` has the calls of `streamText`. `doGenerateError` and
-`doStreamError` play a provider that refuses the request.
+`doStreamError` play a provider that refuses every request. `respond` chooses the
+answer for each call, and can throw. This provider is busy once, and the SDK
+tries again:
+
+```dart
+var calls = 0;
+final model = MockLanguageModelV4(
+  respond: (options) => calls++ == 0
+      ? throw const AiApiCallError('Busy', statusCode: 529, isRetryable: true)
+      : [mockText('Here I am.')],
+);
+```
 
 ## More
 

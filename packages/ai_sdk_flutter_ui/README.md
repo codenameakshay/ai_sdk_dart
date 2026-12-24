@@ -353,6 +353,37 @@ final screen = AiChatScaffold.conversation(
 - **Answers as widgets** have a `toolCallBuilder` of their own, on
   [`OpenUiChat`](https://pub.dev/packages/open_intelligent_ui_chat#tool-calls-beside-a-page).
 
+### Other languages
+
+Our own texts are English until you translate them with `AiSdkUiStrings`. The texts of Flutter, such as
+"Copy" in the text menu, come from the delegates of `material_ui`:
+
+```dart
+import 'package:ai_sdk_flutter_ui/ai_sdk_flutter_ui.dart';
+import 'package:material_ui/material_ui.dart';
+
+final app = MaterialApp(
+  locale: const Locale('de'),
+  supportedLocales: const [Locale('de')],
+  localizationsDelegates: GlobalMaterialLocalizations.delegates,
+  builder: (context, child) => AiSdkUiStringsScope(
+    strings: const AiSdkUiStrings(
+      messageHint: 'Nachricht …',
+      sendMessage: 'Nachricht senden',
+      approve: 'Erlauben',
+      deny: 'Ablehnen',
+    ),
+    child: child!,
+  ),
+  home: Scaffold(
+    body: AiChatScaffold.conversation(conversationController: chat),
+  ),
+);
+```
+
+What you leave out stays English. Don't import `flutter_localizations` in the same file: it has a
+`GlobalMaterialLocalizations` too, for the old library.
+
 ## Riverpod and Bloc lifecycle recipes
 
 The package stays framework-neutral at runtime. Concrete recipes live under
@@ -481,9 +512,7 @@ either way. When the backend also implements `ConversationRetryBackend`
 safely retryable — a turn that already executed a tool or provider action is
 reported `unsafe` rather than silently replayed. With `RemoteConversationBackend`,
 the server may have started a tool that the app never saw, so give a tool that
-must not run twice an approval, or a check of its own. Override any of the
-scaffold's built-in copy (button labels, status text, a11y labels) by wrapping
-it in `AiSdkUiStringsScope(strings: const AiSdkUiStrings(...))`.
+must not run twice an approval, or a check of its own.
 
 ## License
 

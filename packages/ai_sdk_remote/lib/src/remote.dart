@@ -41,6 +41,9 @@ class RemoteProtocolException implements Exception {
   /// It is the `error` of a JSON body, which `ai_sdk_server` sends, or with a
   /// 4xx status a `text/plain` body. Null for any other body, such as the HTML
   /// page of a proxy.
+  ///
+  /// With a 5xx status, it can be the text of an exception, so the chat widgets
+  /// do not show it.
   final String? serverText;
 
   @override

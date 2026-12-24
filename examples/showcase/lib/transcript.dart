@@ -293,7 +293,9 @@ class _Problem extends StatelessWidget {
         message: reason is String
             ? reason
             : switch (error) {
-                RemoteProtocolException(:final serverText?) => serverText,
+                RemoteProtocolException(:final serverText?, :final statusCode?)
+                    when statusCode < 500 =>
+                  serverText,
                 RemoteProtocolException()
                     when failed.role == ConversationRole.user =>
                   'The server refused the question. Check that it has a key '

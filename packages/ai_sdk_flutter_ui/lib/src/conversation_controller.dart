@@ -321,13 +321,7 @@ class ConversationChatController extends ChatController {
     _conversationSubscription = conversationController.changes.listen((_) {
       if (_snapshotRestoreGeneration !=
           conversationController._restoreGeneration) {
-        _snapshotRestoreGeneration = conversationController._restoreGeneration;
-        _pendingMessageEdits.clear();
-        _messageEditQueues.clear();
-        // A restored conversation can hold that answer again.
-        _replacedAnswerId = null;
-        // The error was about the conversation before.
-        _conversationError = null;
+        _resetForRestore();
       }
       _snapshot = _withPendingMessageEdits(conversationController.conversation);
       _awaitingBackendSnapshot = false;
@@ -335,6 +329,19 @@ class ConversationChatController extends ChatController {
       _refreshFromSnapshot();
     });
     _refreshFromSnapshot();
+  }
+
+  void _resetForRestore() {
+    _snapshotRestoreGeneration = conversationController._restoreGeneration;
+    ++_operationGeneration;
+    _sending = false;
+    _awaitingBackendSnapshot = false;
+    _pendingMessageEdits.clear();
+    _messageEditQueues.clear();
+    // A restored conversation can hold that answer again.
+    _replacedAnswerId = null;
+    // The error was about the conversation before.
+    _conversationError = null;
   }
 
   /// The conversation that this controller shows.
@@ -407,9 +414,7 @@ class ConversationChatController extends ChatController {
     if (conversationController._restoreOperations > 0) return false;
     if (_snapshotRestoreGeneration !=
         conversationController._restoreGeneration) {
-      _snapshotRestoreGeneration = conversationController._restoreGeneration;
-      _pendingMessageEdits.clear();
-      _messageEditQueues.clear();
+      _resetForRestore();
       _snapshot = conversationController.backend.conversation;
     }
     final backend = conversationController.backend;

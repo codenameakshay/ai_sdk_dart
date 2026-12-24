@@ -138,6 +138,10 @@ class RemoteConversationTransport {
   final _activeAborters = <Completer<void>>{};
   bool _closed = false;
 
+  static const _disposedText =
+      'Remote transport is disposed. A chat backend disposes its transport, so '
+      'make a new transport for each backend.';
+
   /// Posts [conversation] and streams it back with the answer added.
   ///
   /// Each event is the whole conversation so far, so show the latest one. The
@@ -165,7 +169,7 @@ class RemoteConversationTransport {
     Conversation conversation, {
     RemoteCancellationToken? cancellation,
   }) {
-    if (_closed) throw StateError('Remote transport is disposed');
+    if (_closed) throw StateError(_disposedText);
     if (cancellation?.isCancelled ?? false) return const Stream.empty();
     Completer<void>? aborter;
     var paused = false;
@@ -179,7 +183,7 @@ class RemoteConversationTransport {
           return;
         }
         if (_closed) {
-          controller.addError(StateError('Remote transport is disposed'));
+          controller.addError(StateError(_disposedText));
           unawaited(controller.close());
           return;
         }

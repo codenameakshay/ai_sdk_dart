@@ -92,6 +92,22 @@ void main() {
     transport.dispose();
   });
 
+  test('a disposed transport says that each backend needs its own', () {
+    final transport = RemoteConversationTransport(
+      endpoint: Uri.parse('https://chat.test'),
+    )..dispose();
+    expect(
+      () => transport.send(Conversation(id: 'c1', messages: const [])),
+      throwsA(
+        isA<StateError>().having(
+          (error) => error.message,
+          'message',
+          allOf(contains('is disposed'), contains('for each backend')),
+        ),
+      ),
+    );
+  });
+
   test('dispose during late auth cancels without sending a request', () async {
     final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
     addTearDown(() => server.close(force: true));

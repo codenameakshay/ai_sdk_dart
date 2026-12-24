@@ -1823,6 +1823,10 @@ class RemoteConversationBackend
         ConversationBackend,
         ConversationRetryBackend,
         ConversationMessageEditBackend {
+  /// Continues [initial] over [transport].
+  ///
+  /// The backend owns [transport] and disposes it in [dispose]. Make a new
+  /// transport for each backend, such as one for each chat.
   RemoteConversationBackend({
     required this._transport,
     required Conversation initial,
@@ -2207,6 +2211,8 @@ class RemoteConversationBackend
   static String _approvalId(ApprovalPart approval) =>
       approval.approvalId ?? approval.id;
 
+  /// Stops the open request and disposes the transport of this backend, which
+  /// no other backend can use after that.
   @override
   Future<void> dispose() async {
     if (_disposed) return;

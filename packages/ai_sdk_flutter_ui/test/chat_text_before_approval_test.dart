@@ -143,6 +143,29 @@ void main() {
     expect(texts(), ['go']);
   });
 
+  test('streamingContent never shows the text from before', () async {
+    for (final end in [
+      () => answer(),
+      () => chat.stop(),
+      () => chat.sendMessage(
+        agent: ToolLoopAgent(model: model),
+        text: 'no',
+      ),
+    ]) {
+      await send([
+        [mockText('Before. '), ask('1')],
+        [mockText('After.')],
+      ]);
+      final shown = <String>{};
+      chat.addListener(() => shown.add(chat.streamingContent));
+      await end();
+      await pumpUntil(() => chat.status == ChatStatus.ready);
+      expect(chat.messages[1].text, startsWith('Before. '));
+      expect(shown, isNotEmpty);
+      expect(shown, everyElement(isNot(contains('Before'))));
+    }
+  });
+
   test('a question without text adds no message', () async {
     await send([
       [ask('1')],

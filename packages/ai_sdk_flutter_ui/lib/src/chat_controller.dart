@@ -382,7 +382,19 @@ class ChatController extends StreamingControllerBase {
     _activeModel = null;
     final streamingId = _streamingMessageId;
     _streamingMessageId = null;
-    if (commitPartial) _commitInterrupted(model, streamingId);
+    if (commitPartial) _putBackTextBeforeApproval();
+    if (commitPartial && _streamBuffer.isNotEmpty) {
+      final text = _streamBuffer.toString();
+      final partial = ChatMessage(
+        id: streamingId ?? _generateId(),
+        message: ModelMessage(role: ModelMessageRole.assistant, content: text),
+        status: ConversationMessageStatus.interrupted,
+        provider: model?.provider,
+        modelId: model?.modelId,
+      );
+      _entries.add(partial);
+      if (_keptText.isNotEmpty) _newText[partial] = _rest(text, _keptText);
+    }
     _streamBuffer.clear();
     _streamingReasoning = '';
     abortSignal?.cancel();
@@ -390,20 +402,16 @@ class ChatController extends StreamingControllerBase {
     await errorSubscription?.cancel();
   }
 
-  /// Adds the text of a turn that ends early to the messages.
-  void _commitInterrupted(LanguageModelV4? model, String? id) {
-    final text = '$_textBeforeApproval$_streamBuffer';
+  /// Puts [_textBeforeApproval] back at the start of [_streamBuffer] and
+  /// returns it. The caller clears the buffer before a listener runs.
+  String _putBackTextBeforeApproval() {
+    final before = _textBeforeApproval;
+    final text = '$before$_streamBuffer';
     _textBeforeApproval = '';
-    if (text.isEmpty) return;
-    final partial = ChatMessage(
-      id: id ?? _generateId(),
-      message: ModelMessage(role: ModelMessageRole.assistant, content: text),
-      status: ConversationMessageStatus.interrupted,
-      provider: model?.provider,
-      modelId: model?.modelId,
-    );
-    _entries.add(partial);
-    if (_keptText.isNotEmpty) _newText[partial] = _rest(text, _keptText);
+    _streamBuffer
+      ..clear()
+      ..write(text);
+    return before;
   }
 
   /// The part of [text] after [said], the text of the kept steps that [text]
@@ -436,7 +444,7 @@ class ChatController extends StreamingControllerBase {
     _keepToolMessages();
     // The model had finished this text. Only its question goes away.
     if (_status == ChatStatus.awaitingApproval) {
-      _commitInterrupted(_approvalAgent?.model, null);
+      unawaited(_cancelActiveRequest(commitPartial: true));
     }
     _discardApprovalState();
     append(ModelMessage(role: ModelMessageRole.user, content: text));
@@ -898,11 +906,10 @@ class ChatController extends StreamingControllerBase {
       return;
     }
 
-    final before = _textBeforeApproval;
-    _textBeforeApproval = '';
+    final before = _putBackTextBeforeApproval();
     final assistantMessage = ModelMessage(
       role: ModelMessageRole.assistant,
-      content: '$before$_streamBuffer',
+      content: _streamBuffer.toString(),
     );
     final committed = ChatMessage(
       id: streamingId ?? _generateId(),
@@ -921,7 +928,7 @@ class ChatController extends StreamingControllerBase {
       ];
       _newText[committed] = _rest(
         assistantMessage.text,
-        [before, for (final step in steps) step.text].join(),
+        before + steps.map((step) => step.text).join(),
       );
     }
     _turnMessages = const [];

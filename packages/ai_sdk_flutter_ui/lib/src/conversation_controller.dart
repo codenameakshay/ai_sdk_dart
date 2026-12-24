@@ -959,6 +959,7 @@ class LocalConversationBackend
         for (final step in steps) ...step.toolApprovalRequests,
       ];
       if (approvals.isNotEmpty) {
+        _checkShownCalls(approvals);
         _pendingReplay = ToolApprovalReplay(
           messages: [for (final step in steps) ..._replayMessagesForStep(step)],
           requests: approvals,
@@ -987,6 +988,34 @@ class LocalConversationBackend
       if (!_disposed && epoch == _epoch) _failLive(cancellation);
     } finally {
       if (identical(_cancellation, cancellation)) _cancellation = null;
+    }
+  }
+
+  /// Fails the turn when a call that waits for the user is not the call that
+  /// the conversation shows for its id.
+  ///
+  /// A conversation holds one call for each id. When a provider gives two
+  /// calls of a step the same id, the user would answer for the other call.
+  void _checkShownCalls(
+    Iterable<LanguageModelV4ToolApprovalRequestPart> requests,
+  ) {
+    for (final request in requests) {
+      final call = request.toolCall;
+      final shown = _liveParts
+          .whereType<ToolCallPart>()
+          .where((part) => part.callId == call.toolCallId)
+          .firstOrNull;
+      final input = call.input;
+      if (shown == null ||
+          shown.name != call.toolName ||
+          (input is Map &&
+              _argumentsFingerprint(shown.arguments) !=
+                  _argumentsFingerprint(input))) {
+        throw StateError(
+          'The tool call "${call.toolCallId}" is not the one that waits for '
+          'an approval.',
+        );
+      }
     }
   }
 
@@ -1704,6 +1733,7 @@ class LocalConversationBackend
           )
           .toList();
       if (freshApprovals.isNotEmpty) {
+        _checkShownCalls(freshApprovals);
         _pendingApprovalRequests
           ..clear()
           ..addEntries(

@@ -175,6 +175,24 @@ void main() {
     );
   });
 
+  test('an answer keeps its calls when the turn after it gets no '
+      'answer', () async {
+    final agent = agentWith([
+      [call('weather', 'a')],
+      [mockText('Sunny.')],
+      [call('weather', 'b')],
+      [call('unknown', 'c')],
+    ]);
+    await send(agent, 'Weather?');
+    chat.append(
+      const ModelMessage(role: ModelMessageRole.assistant, content: 'Tip'),
+    );
+    // Removes the message of the app, and goes on after the answer.
+    await chat.reload();
+    await until(ChatStatus.error);
+    expect(_shown(chat), ['Weather?', 'Sunny. [a=Sunny] [b=Sunny]']);
+  });
+
   test('a new answer replaces the calls of the old one', () async {
     final agent = agentWith([
       [call('weather', 'a')],

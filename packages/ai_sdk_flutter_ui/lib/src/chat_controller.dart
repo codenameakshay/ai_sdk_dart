@@ -108,8 +108,12 @@ class ChatMessage {
       provider: provider,
       modelId: modelId,
       finishReason: finishReason,
-      toolCalls: [...parts.whereType<LanguageModelV4ToolCallPart>()],
+      toolCalls: [
+        ...toolCalls,
+        ...parts.whereType<LanguageModelV4ToolCallPart>(),
+      ],
       toolResults: [
+        ...toolResults,
         for (final result in parts.whereType<LanguageModelV4ToolResultPart>())
           if (!isCutOff(result)) result,
       ],

@@ -114,6 +114,56 @@ void main() {
     },
   );
 
+  test(
+    'merges static, auth, and transport headers case-insensitively',
+    () async {
+      late http.BaseRequest sent;
+      final client = MockClient((request) async {
+        sent = request;
+        return _response(
+          'data: {"type":"start"}\n\n'
+          'data: {"type":"finish"}\n\n'
+          'data: [DONE]\n\n',
+        );
+      });
+      final transport = RemoteConversationTransport(
+        endpoint: Uri.parse('https://backend.test/chat'),
+        client: client,
+        headers: const {
+          'Authorization': 'Bearer static-token',
+          'content-type': 'text/plain',
+          'accept': 'application/json',
+          'x-vercel-ai-ui-message-stream': 'v0',
+        },
+        authHeaders: () => const {
+          'authorization': 'Bearer dynamic-token',
+          'Content-Type': 'text/html',
+          'Accept': 'text/plain',
+          'X-Vercel-AI-UI-Message-Stream': 'v9',
+        },
+      );
+      addTearDown(transport.dispose);
+      addTearDown(client.close);
+
+      await transport.send(Conversation(id: 'c1', messages: const [])).toList();
+
+      List<MapEntry<String, String>> byLower(String name) => [
+        for (final entry in sent.headers.entries)
+          if (entry.key.toLowerCase() == name) entry,
+      ];
+      expect(byLower('authorization').map((e) => e.value), [
+        'Bearer dynamic-token',
+      ]);
+      expect(byLower('content-type').map((e) => e.value), [
+        startsWith('application/json'),
+      ]);
+      expect(byLower('accept').map((e) => e.value), ['text/event-stream']);
+      expect(byLower('x-vercel-ai-ui-message-stream').map((e) => e.value), [
+        'v1',
+      ]);
+    },
+  );
+
   test('auth failure prevents HTTP dispatch', () async {
     var requests = 0;
     final client = MockClient((request) async {

@@ -478,40 +478,30 @@ void main() {
     expect(done.messages.last.status, ConversationMessageStatus.complete);
   });
 
-  test('a denial after a restart or after approvalLifetime does not claim the '
-      'call was denied', () async {
-    final bench = _Bench();
-    final asked = await bench.ask();
-    await bench.send(asked.answer(approved: true));
-    expect(bench.deleted, hasLength(1));
+  test(
+    'a denial of a closed question says that the call may have run',
+    () async {
+      const text =
+          'The user denied this tool call, but the question was no longer open. '
+          'It is not known whether the call ran before.';
+      final bench = _Bench();
+      final asked = await bench.ask();
+      await bench.send(asked.answer(approved: true));
+      expect(bench.deleted, hasLength(1));
+      final afterRestart = await bench.send(
+        asked.answer(approved: false),
+        to: bench.handlerWith(),
+      );
+      expect(_result(afterRestart).output, text);
+      expect(bench.lastResult['output'], ['text', text]);
 
-    final afterRestart = await bench.send(
-      asked.answer(approved: false),
-      to: bench.handlerWith(),
-    );
-    expect(_result(afterRestart).outputKind, isNot('execution_denied'));
-    expect(
-      _result(afterRestart).output,
-      'This question is no longer open. Ask again.',
-    );
-    expect(bench.lastResult['output'], [
-      'text',
-      'This question is no longer open. Ask again.',
-    ]);
-
-    final expired = _Bench(approvalLifetime: Duration.zero);
-    final old = await expired.ask();
-    final tooLate = await expired.send(old.answer(approved: false));
-    expect(_result(tooLate).outputKind, isNot('execution_denied'));
-    expect(
-      _result(tooLate).output,
-      'The approval came too late. Ask for it again.',
-    );
-    expect(expired.lastResult['output'], [
-      'text',
-      'The approval came too late. Ask for it again.',
-    ]);
-  });
+      final expired = _Bench(approvalLifetime: Duration.zero);
+      final old = await expired.ask();
+      final tooLate = await expired.send(old.answer(approved: false));
+      expect(_result(tooLate).output, text);
+      expect(expired.lastResult['output'], ['text', text]);
+    },
+  );
 
   test('a tool that the user has lost does not run', () async {
     final bench = _Bench();

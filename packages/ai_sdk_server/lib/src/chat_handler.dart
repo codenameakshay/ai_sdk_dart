@@ -343,7 +343,18 @@ class ChatHandler {
     }
 
     final closed = _whyClosed(answered);
-    if (closed != null) return finish(_textFor(closed), isError: true);
+    if (closed != null) {
+      // The model must not ask again after a denial. It must not read a plain
+      // denial either: the call may have run by then.
+      final text = answered.approved
+          ? closed
+          : ChatException(
+              'The user denied this tool call, but the question was no longer '
+              'open. It is not known whether the call ran before.',
+              code: closed.code,
+            );
+      return finish(_textFor(text), isError: true);
+    }
     // A denial uses the id up too. Otherwise it could be approved later.
     final isFirst = await _claim(answered);
     // A client that got no response sends its answer again, or lets the user

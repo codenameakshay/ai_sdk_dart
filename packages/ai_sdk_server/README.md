@@ -281,6 +281,7 @@ The user sees as little as possible, and `onError` gets the full error:
 | The chat has parts that this server did not sign | "This chat cannot go on. Please start a new one." | What is wrong, and why it can be |
 | An approval comes after `approvalLifetime` | "The approval came too late. Ask for it again." in the card | Nothing |
 | An approval comes after a restart, without `claimApproval` | "This question is no longer open. Ask again." in the card | The reason |
+| A denial comes after `approvalLifetime`, or after a restart without `claimApproval` | "The user denied this tool call, but the question was no longer open. It is not known whether the call ran before." in the card | After a restart, the reason |
 | An approval comes a second time | "This approval was already used. It is not known how the call ended." in the card | Nothing |
 | The server can't be reached | "No connection to the server. Check your internet connection and try again." | – |
 

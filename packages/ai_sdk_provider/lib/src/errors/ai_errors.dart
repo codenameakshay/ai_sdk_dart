@@ -391,14 +391,10 @@ String _typeText(String text) {
   return 'TypeError: ${types ?? text.replaceFirst('TypeError: ', '')}';
 }
 
-/// [text] as it is, or on one line and cut when it is longer than [maxLength].
+/// [text] on one line, cut when it is longer than [maxLength].
 String _cut(String text, int maxLength) {
-  final singleLine = text.contains('\n') || text.contains('\r')
-      ? text.replaceAll(RegExp(r'\s+'), ' ').trim()
-      : text;
-  if (singleLine.runes.length <= maxLength) return singleLine;
-  final line = singleLine.replaceAll(RegExp(r'\s+'), ' ').trim().runes;
-  return line.length <= maxLength
-      ? String.fromCharCodes(line)
-      : '${String.fromCharCodes(line.take(maxLength))}…';
+  final line = text.replaceAll(RegExp(r'\s+'), ' ').trim();
+  return line.runes.length <= maxLength
+      ? line
+      : '${String.fromCharCodes(line.runes.take(maxLength))}…';
 }

@@ -105,6 +105,34 @@ void main() {
       }
     });
 
+    test('keeps the order of the calls', () async {
+      final model = MockLanguageModelV4(
+        responses: [
+          for (final text in ['1', '2', '3']) [mockText(text)],
+        ],
+        delay: _delay,
+      );
+      const prompt = LanguageModelV4Prompt(messages: []);
+      final stop = CancellationToken();
+      final cancelled = expectLater(
+        model.doGenerate(
+          LanguageModelV4CallOptions(prompt: prompt, abortSignal: stop),
+        ),
+        throwsA(isA<AiOperationCancelledError>()),
+      );
+      const options = LanguageModelV4CallOptions(prompt: prompt);
+      final generated = model.doGenerate(options);
+      final streamed = model.doStream(options);
+      stop.cancel();
+      await cancelled;
+      expect(
+        (await generated).content.single,
+        isA<LanguageModelV4TextPart>().having((part) => part.text, 'text', '2'),
+      );
+      final parts = await (await streamed).stream.toList();
+      expect(parts.whereType<StreamPartTextDelta>().single.delta, '3');
+    });
+
     test('leaves no timer when nobody listens any more', () async {
       final timers = <Timer>[];
       await runZoned(

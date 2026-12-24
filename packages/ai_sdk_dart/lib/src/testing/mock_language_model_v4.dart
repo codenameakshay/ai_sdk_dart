@@ -175,9 +175,10 @@ class MockLanguageModelV4 extends LanguageModelV4 {
     LanguageModelV4CallOptions options,
   ) async {
     generateCalls.add(options);
+    // Taken before the wait, so that the order of the calls counts.
+    final answer = doGenerateError == null ? _nextAnswer(options) : null;
     if (delay > Duration.zero) await _Pause().wait(delay, options.abortSignal);
-    if (doGenerateError != null) throw doGenerateError!;
-    final answer = _nextAnswer(options);
+    if (answer == null) throw doGenerateError!;
     return LanguageModelV4GenerateResult(
       content: answer.content,
       finishReason: answer.finishReason,

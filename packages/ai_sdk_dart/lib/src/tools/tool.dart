@@ -157,6 +157,9 @@ enum ToolApprovalPolicy {
 
   /// Ask only when the tool's `needsApproval` returns true. A tool without
   /// `needsApproval` runs without a question.
+  ///
+  /// As the policy of a run, it also replaces a tool's own [always]. Such a
+  /// tool then runs without a question, unless it has a `needsApproval`.
   conditional,
 
   /// Require approval for every call.
@@ -243,8 +246,12 @@ class Schema<T> {
 class Tool<INPUT, OUTPUT> {
   /// Creates a tool from its parts.
   ///
-  /// To wrap a tool, pass its [executeDynamic] and [needsApprovalDynamic], which
-  /// take any input. When you pass [execute] and [executeDynamic], a run calls
+  /// To wrap a tool, pass its [executeDynamic], [needsApprovalDynamic] and
+  /// [approvalPolicy]. The two functions take any input. Pass all three: a
+  /// copy that leaves out the approval function or the policy can run without
+  /// a question where the wrapped tool asks.
+  ///
+  /// When you pass [execute] and [executeDynamic], a run calls
   /// [executeDynamic]. When you pass [needsApproval] and [needsApprovalDynamic],
   /// a call needs approval when one of them says so.
   ///

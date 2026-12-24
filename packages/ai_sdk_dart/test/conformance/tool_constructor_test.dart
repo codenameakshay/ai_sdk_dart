@@ -24,6 +24,26 @@ const _constTool = Tool<City, String>(
   needsApproval: _constAsk,
 );
 
+class _AsksByTypedOverride extends Tool<City, String> {
+  _AsksByTypedOverride(ToolExecutor<City, String> execute)
+    : super(inputSchema: _city, execute: execute);
+
+  @override
+  ToolNeedsApproval<City>? get needsApproval =>
+      (city, options) => true;
+}
+
+class _AsksByUntypedOverride extends Tool<City, String> {
+  _AsksByUntypedOverride(
+    ToolExecutor<City, String> execute, {
+    super.approvalPolicy,
+  }) : super(inputSchema: _city, execute: execute);
+
+  @override
+  UntypedToolNeedsApproval? get needsApprovalDynamic =>
+      (city, options) => true;
+}
+
 MockLanguageModelV4 _callsTool({bool thenAnswers = false}) =>
     MockLanguageModelV4(
       responses: [
@@ -253,6 +273,29 @@ void main() {
       );
       expect(await resumed.text, 'Done.');
       expect(ran, ['Paris']);
+    });
+  });
+
+  group('a subclass that overrides its approval function', () {
+    test('asks with the typed function', () async {
+      final made = _AsksByTypedOverride(visit);
+      expect(made.approvalPolicy, ToolApprovalPolicy.conditional);
+      await _expectAsks(made, ran);
+    });
+
+    test('asks with the untyped function', () async {
+      final made = _AsksByUntypedOverride(visit);
+      expect(made.approvalPolicy, ToolApprovalPolicy.conditional);
+      await _expectAsks(made, ran);
+    });
+
+    test('keeps an explicit never', () async {
+      final made = _AsksByUntypedOverride(
+        visit,
+        approvalPolicy: ToolApprovalPolicy.never,
+      );
+      expect(made.approvalPolicy, ToolApprovalPolicy.never);
+      await _expectRuns(made);
     });
   });
 

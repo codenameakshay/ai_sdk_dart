@@ -266,11 +266,7 @@ class Tool<INPUT, OUTPUT> {
     this.toolContextIsBound = false,
   }) : _executeDynamic = executeDynamic,
        _needsApprovalDynamic = needsApprovalDynamic,
-       approvalPolicy =
-           approvalPolicy ??
-           (needsApproval == null && needsApprovalDynamic == null
-               ? ToolApprovalPolicy.never
-               : ToolApprovalPolicy.conditional);
+       _approvalPolicy = approvalPolicy;
 
   /// Tells the model what the tool does and when to use it.
   final String? description;
@@ -324,9 +320,17 @@ class Tool<INPUT, OUTPUT> {
         await untyped(input, options) || await typed(input as INPUT, options);
   }
 
+  final ToolApprovalPolicy? _approvalPolicy;
+
   /// When to ask the user before this tool runs. An `approvalPolicy` or
   /// `approvalPolicyFor` of the run wins over it.
-  final ToolApprovalPolicy approvalPolicy;
+  ToolApprovalPolicy get approvalPolicy =>
+      // Read here, so that an approval function that a subclass gives as an
+      // override also counts.
+      _approvalPolicy ??
+      (needsApprovalDynamic == null
+          ? ToolApprovalPolicy.never
+          : ToolApprovalPolicy.conditional);
 
   /// Whether the input skips [inputSchema]. The function then gets the model's
   /// JSON as it is.

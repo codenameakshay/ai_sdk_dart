@@ -1210,7 +1210,12 @@ Widget buildSlider(BuildContext context, OpenUiNode node) {
                           top: -2,
                           start: 9 + (box.maxWidth - 18) * m.at,
                           child: FractionalTranslation(
-                            translation: const Offset(-0.5, 0),
+                            translation: Offset(
+                              Directionality.of(context) == TextDirection.rtl
+                                  ? 0.5
+                                  : -0.5,
+                              0,
+                            ),
                             child: Text(m.label, softWrap: false, style: style),
                           ),
                         ),

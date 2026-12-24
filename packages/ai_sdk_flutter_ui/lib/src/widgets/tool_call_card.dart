@@ -2,6 +2,8 @@ import 'package:ai_sdk_provider/ai_sdk_provider.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../theme/ai_motion.dart';
+import '../tool_denial.dart';
+import 'content_direction.dart';
 import 'material_host.dart';
 import 'pretty_json.dart';
 import 'ui_strings.dart';
@@ -31,6 +33,10 @@ class ToolCallCard extends StatelessWidget {
 
   /// Optional result for [call]. When [LanguageModelV4ToolResultPart.isError]
   /// is true, it is rendered in the error color.
+  ///
+  /// A call that was not allowed, with a [ToolResultOutputExecutionDenied], is no
+  /// error: it has [AiSdkUiStrings.denied] in a neutral color. A reason shows
+  /// when a person or the app gave one.
   final LanguageModelV4ToolResultPart? result;
 
   @override
@@ -41,6 +47,8 @@ class ToolCallCard extends StatelessWidget {
     final textTheme = Theme.of(context).textTheme;
     final result = this.result;
     final isError = result?.isError ?? false;
+    // A choice of the user, or a rule, and not a fault.
+    final denial = isError ? denialReason(result!.output) : null;
     final strings = AiSdkUiStringsScope.of(context);
 
     return Semantics(
@@ -79,7 +87,9 @@ class ToolCallCard extends StatelessWidget {
               ),
               const SizedBox(height: 8),
               CodeBlock(text: prettyJson(call.input)),
-              if (result != null) ...[
+              if (denial != null)
+                ..._denied(context, denial)
+              else if (result != null) ...[
                 const SizedBox(height: 12),
                 Semantics(
                   label: isError ? strings.toolError : strings.toolResult,
@@ -124,6 +134,36 @@ class ToolCallCard extends StatelessWidget {
         ),
       ),
     );
+  }
+
+  static List<Widget> _denied(BuildContext context, String reason) {
+    final color = Theme.of(context).colorScheme.onSurfaceVariant;
+    final textTheme = Theme.of(context).textTheme;
+    final strings = AiSdkUiStringsScope.of(context);
+    return [
+      const SizedBox(height: 12),
+      Semantics(
+        label: strings.toolDenied,
+        child: Row(
+          children: [
+            Icon(Icons.do_not_disturb_on_outlined, size: 16, color: color),
+            const SizedBox(width: 6),
+            Text(
+              strings.denied,
+              style: textTheme.labelMedium?.copyWith(color: color),
+            ),
+          ],
+        ),
+      ),
+      if (reason.isNotEmpty) ...[
+        const SizedBox(height: 6),
+        Text(
+          reason,
+          textDirection: contentDirection(reason),
+          style: textTheme.bodyMedium?.copyWith(color: color),
+        ),
+      ],
+    ];
   }
 
   static String _stringifyOutput(LanguageModelV4ToolResultOutput output) =>

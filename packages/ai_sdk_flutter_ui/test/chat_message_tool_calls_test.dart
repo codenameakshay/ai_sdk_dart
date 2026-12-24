@@ -16,6 +16,7 @@ List<String> _shown(ChatController chat) => [
         '[${call.toolCallId}=${entry.toolResults.where((r) => r.toolCallId == call.toolCallId).map((r) => switch (r.output) {
           ToolResultOutputText(:final text) => text,
           ToolResultOutputErrorText(:final text) => text,
+          ToolResultOutputExecutionDenied() => 'denied',
           final other => '${other.runtimeType}',
         }).join('|')}]',
     ].where((text) => text.isNotEmpty).join(' '),
@@ -131,7 +132,7 @@ void main() {
       await until(ChatStatus.ready);
       final answer = _shown(chat).last;
       expect(answer, contains('[a=Sunny]'));
-      expect(answer, contains(approved ? '[b=Booked]' : 'denied'));
+      expect(answer, contains(approved ? '[b=Booked]' : '[b=denied]'));
       expect(chat.chatMessages.first.toolCalls, isEmpty);
     });
   }

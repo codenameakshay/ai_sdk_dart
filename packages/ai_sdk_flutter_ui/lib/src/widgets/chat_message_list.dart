@@ -1,8 +1,12 @@
+import 'package:ai_sdk_conversation/ai_sdk_conversation.dart'
+    show ApprovalPart, ConversationPart;
 import 'package:ai_sdk_dart/ai_sdk_dart.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../chat_controller.dart';
+import '../conversation_controller.dart' show ConversationChatController;
 import '../theme/ai_motion.dart';
+import '../tool_denial.dart';
 import 'assistant_message_view.dart';
 import 'chat_message_bubble.dart';
 import 'material_host.dart';
@@ -41,8 +45,9 @@ typedef ChatMessageEntryBuilder =
 ///
 /// [result] is null while the tool runs, and when a stop or an error cut it
 /// off. One with [LanguageModelV4ToolResultPart.preliminary] can still change,
-/// and one with [LanguageModelV4ToolResultPart.isError] is an error. Return null
-/// for the default [ToolCallCard].
+/// and one with [LanguageModelV4ToolResultPart.isError] is an error, or a denial
+/// when its output is a [ToolResultOutputExecutionDenied]. The reason of a denial
+/// is empty when nobody gave one. Return null for the default [ToolCallCard].
 typedef ChatToolCallBuilder =
     Widget? Function(
       BuildContext context,
@@ -242,6 +247,7 @@ class _ChatMessageListState extends State<ChatMessageList> {
                     for (final request in openQuestions(widget.controller))
                       request.toolCall.toolCallId,
                 },
+                approvals: _approvalsAt,
               );
         final hasRenderedAssistant =
             messages.lastOrNull?.role == ModelMessageRole.assistant &&
@@ -310,6 +316,18 @@ class _ChatMessageListState extends State<ChatMessageList> {
         );
       },
     );
+  }
+
+  Map<String, ApprovalPart> _approvalsAt(int index) {
+    final controller = widget.controller;
+    if (controller is! ConversationChatController) return const {};
+    final messages = controller.conversationController.conversation.messages;
+    return {
+      for (final part
+          in messages.elementAtOrNull(index)?.parts ??
+              const <ConversationPart>[])
+        if (part is ApprovalPart) part.callId: part,
+    };
   }
 
   Widget _buildPendingRow(BuildContext context, String streaming) {
@@ -450,6 +468,7 @@ class _Transcript {
     this.messages, {
     required this.entries,
     required this.waitingCalls,
+    required this.approvals,
   });
 
   final List<ModelMessage> messages;
@@ -460,6 +479,9 @@ class _Transcript {
 
   /// The ids of the calls that a question below the list shows.
   final Set<String> waitingCalls;
+
+  /// The approvals in the message at an index, by call id.
+  final Map<String, ApprovalPart> Function(int index) approvals;
 
   ChatMessage? _entry(int index) =>
       index < entries.length &&
@@ -568,7 +590,12 @@ class _Transcript {
         open.remove(call.toolCallId);
       }
     }
-    return [for (final results in byId.values) ...results];
+    final approvals = this.approvals(index);
+    return [
+      for (final results in byId.values)
+        for (final result in results)
+          withDenial(result, approvals[result.toolCallId]),
+    ];
   }
 }
 

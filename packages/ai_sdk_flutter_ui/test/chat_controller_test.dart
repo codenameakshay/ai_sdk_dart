@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:ai_sdk_dart/ai_sdk_dart.dart';
+import 'package:ai_sdk_dart/test.dart';
 import 'package:ai_sdk_flutter_ui/ai_sdk_flutter_ui.dart';
 import 'package:ai_sdk_provider/ai_sdk_provider.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -1172,6 +1173,74 @@ void main() {
       expect(controller.errorPartialContent, isEmpty);
       expect(controller.messages.last.content, 'next');
       controller.dispose();
+    });
+
+    test('duplicate addToolApprovalResponse in a two-approval step keeps the '
+        'first binding and runs each tool once', () async {
+      final ran = <String>[];
+      final model = MockLanguageModelV4(
+        responses: [
+          [
+            mockToolCall(
+              toolName: 'book',
+              toolCallId: 'c1',
+              input: const {'seat': 'A'},
+            ),
+            mockToolCall(
+              toolName: 'book',
+              toolCallId: 'c2',
+              input: const {'seat': 'B'},
+            ),
+          ],
+          [mockText('Both booked.')],
+        ],
+      );
+      final agent = ToolLoopAgent(
+        model: model,
+        maxSteps: 3,
+        tools: {
+          'book': tool<Map<String, dynamic>, String>(
+            inputSchema: jsonSchema({'type': 'object'}),
+            approvalPolicy: ToolApprovalPolicy.always,
+            execute: (input, _) async {
+              ran.add('${input['seat']}');
+              return 'ok';
+            },
+          ),
+        },
+      );
+      final controller = ChatController();
+      addTearDown(controller.dispose);
+
+      await controller.sendMessage(agent: agent, text: 'Book both');
+      await pumpUntil(() => controller.status == ChatStatus.awaitingApproval);
+      expect(controller.pendingApprovalRequests, hasLength(2));
+
+      final first = controller.pendingApprovalRequests[0];
+      final second = controller.pendingApprovalRequests[1];
+      controller.addToolApprovalResponse(
+        approvalId: first.approvalId,
+        approved: true,
+      );
+      // A second tap for the already-answered approval must be ignored.
+      controller.addToolApprovalResponse(
+        approvalId: first.approvalId,
+        approved: true,
+      );
+      controller.addToolApprovalResponse(
+        approvalId: second.approvalId,
+        approved: true,
+      );
+      await pumpUntil(
+        () =>
+            controller.status == ChatStatus.ready ||
+            controller.status == ChatStatus.error,
+      );
+
+      expect(controller.error, isNull);
+      expect(controller.status, ChatStatus.ready);
+      expect(ran, ['A', 'B']);
+      expect(controller.messages.last.content, 'Both booked.');
     });
 
     test('is empty when the request fails before any text', () async {

@@ -139,6 +139,9 @@ class _ChatMessageListState extends State<ChatMessageList> {
   bool _pinnedToBottom = true;
   bool _scrollScheduled = false;
 
+  /// The height of the list, once it is known.
+  double? _viewport;
+
   /// While the list is on its way to the end, where it does not count as
   /// scrolled up.
   bool _goesToEnd = false;
@@ -177,6 +180,9 @@ class _ChatMessageListState extends State<ChatMessageList> {
       widget.controller.addListener(_onChange);
       _seen.clear();
       _messageCount = 0;
+      _sentCount = 0;
+      _pinnedToBottom = true;
+      _goesToEnd = false;
     }
     if (oldWidget.scrollController != widget.scrollController) {
       _replaceScrollController(widget.scrollController);
@@ -258,6 +264,18 @@ class _ChatMessageListState extends State<ChatMessageList> {
     return false;
   }
 
+  /// Keeps the end in view when a keyboard or a panel takes room from the list.
+  /// Not when the content grows: a card that the user opens must stay in view.
+  bool _handleScrollMetricsNotification(
+    ScrollMetricsNotification notification,
+  ) {
+    if (notification.depth != 0) return false;
+    final before = _viewport;
+    final now = _viewport = notification.metrics.viewportDimension;
+    if (before != null && now < before) _resume();
+    return false;
+  }
+
   void _pointerDown(PointerEvent event) => _pointers.add(event.pointer);
 
   void _pointerUp(PointerEvent event) {
@@ -336,7 +354,7 @@ class _ChatMessageListState extends State<ChatMessageList> {
         .where((message) => message.role == ModelMessageRole.user)
         .length;
     if (_messageCount case final before?) {
-      if (before == 0 && messages.length > 1) {
+      if (before == 0 && messages.isNotEmpty) {
         _goToEnd(animated: false);
       } else if (sent > _sentCount && !_pinnedToBottom) {
         _goToEnd(animated: true);
@@ -437,41 +455,44 @@ class _ChatMessageListState extends State<ChatMessageList> {
           onPointerDown: _pointerDown,
           onPointerUp: _pointerUp,
           onPointerCancel: _pointerUp,
-          child: NotificationListener<ScrollNotification>(
-            onNotification: _handleScrollNotification,
-            child: ListView.builder(
-              controller: _scrollController,
-              padding: widget.padding,
-              itemCount: itemCount,
-              itemBuilder: (context, index) {
-                if (pendingActive && index == messages.length) {
-                  return _buildPendingRow(context, streaming);
-                }
-                final message = messages[index];
-                final isNew = !_seen.contains(message);
-                final row = entries == null
-                    ? _buildRow(context, messages, index, shown)
-                    : widget.chatMessageBuilder!(
-                        context,
-                        entries[index],
-                        entries[index].status ==
-                            ConversationMessageStatus.streaming,
-                      );
-                if (entries != null) {
-                  return KeyedSubtree(
-                    key: ValueKey(entries[index].id),
-                    child: AiEntrance(
-                      duration: isNew ? AiMotion.entrance : Duration.zero,
-                      child: row,
-                    ),
+          child: NotificationListener<ScrollMetricsNotification>(
+            onNotification: _handleScrollMetricsNotification,
+            child: NotificationListener<ScrollNotification>(
+              onNotification: _handleScrollNotification,
+              child: ListView.builder(
+                controller: _scrollController,
+                padding: widget.padding,
+                itemCount: itemCount,
+                itemBuilder: (context, index) {
+                  if (pendingActive && index == messages.length) {
+                    return _buildPendingRow(context, streaming);
+                  }
+                  final message = messages[index];
+                  final isNew = !_seen.contains(message);
+                  final row = entries == null
+                      ? _buildRow(context, messages, index, shown)
+                      : widget.chatMessageBuilder!(
+                          context,
+                          entries[index],
+                          entries[index].status ==
+                              ConversationMessageStatus.streaming,
+                        );
+                  if (entries != null) {
+                    return KeyedSubtree(
+                      key: ValueKey(entries[index].id),
+                      child: AiEntrance(
+                        duration: isNew ? AiMotion.entrance : Duration.zero,
+                        child: row,
+                      ),
+                    );
+                  }
+                  // Always in the same widget, or a card would lose its state.
+                  return AiEntrance(
+                    duration: isNew ? AiMotion.entrance : Duration.zero,
+                    child: row,
                   );
-                }
-                // Always in the same widget, or a card would lose its state.
-                return AiEntrance(
-                  duration: isNew ? AiMotion.entrance : Duration.zero,
-                  child: row,
-                );
-              },
+                },
+              ),
             ),
           ),
         );

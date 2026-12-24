@@ -87,7 +87,10 @@ List<OpenUiToolCall> toolCallsOf(
   // ids again, so a later call with the same id has the results after it.
   final open = {for (final call in calls) call.toolCallId};
   final results = <LanguageModelV4ToolResultPart>[];
-  for (final (i, entry) in controller.messages.skip(index).indexed) {
+  final messages = index < 0
+      ? [message.message]
+      : controller.messages.skip(index);
+  for (final (i, entry) in messages.indexed) {
     final parts = entry.parts ?? const <LanguageModelV4ContentPart>[];
     if (i > 0) {
       for (final part in parts.whereType<LanguageModelV4ToolCallPart>()) {

@@ -310,6 +310,63 @@ void main() {
     });
   }
 
+  test(
+    'a saved denial reason survives restore before the second approval',
+    () async {
+      final bench = _Local(['4A', '4B']);
+      final first = ConversationChatController(
+        ConversationController(bench.open(empty)),
+      );
+      addTearDown(first.dispose);
+      unawaited(first.sendText('Book'));
+      await pumpUntil(() => first.status == ChatStatus.awaitingApproval);
+
+      final firstRequest = first.pendingApprovalRequests.singleWhere(
+        (r) => r.toolCall.toolCallId == 'c-4A',
+      );
+      first.addToolApprovalResponse(
+        approvalId: firstRequest.approvalId,
+        approved: false,
+        reason: 'Too expensive.',
+      );
+      await pumpEventQueue();
+
+      final saved = jsonEncode(
+        ConversationCodec.encode(first.conversationController.conversation),
+      );
+      final restored = ConversationChatController(
+        ConversationController(
+          bench.open(
+            ConversationCodec.decode(jsonDecode(saved) as Map<String, dynamic>),
+          ),
+        ),
+      );
+      addTearDown(restored.dispose);
+      expect(restored.status, ChatStatus.awaitingApproval);
+      final secondRequest = restored.pendingApprovalRequests.single;
+      expect(secondRequest.toolCall.toolCallId, 'c-4B');
+      restored.addToolApprovalResponse(
+        approvalId: secondRequest.approvalId,
+        approved: true,
+      );
+      await pumpUntil(() => restored.status == ChatStatus.ready);
+
+      expect(bench.booked, ['4B']);
+      final deniedResult = bench.model.streamCalls.last.prompt.messages
+          .expand((m) => m.content)
+          .whereType<LanguageModelV4ToolResultPart>()
+          .singleWhere((r) => r.toolCallId == 'c-4A');
+      expect(
+        deniedResult.output,
+        isA<ToolResultOutputText>().having(
+          (o) => o.text,
+          'text',
+          'Too expensive.',
+        ),
+      );
+    },
+  );
+
   testWidgets('an app with several saved chats keeps the question of the one '
       'that the user leaves', (tester) async {
     final bench = _Local(['4A']);

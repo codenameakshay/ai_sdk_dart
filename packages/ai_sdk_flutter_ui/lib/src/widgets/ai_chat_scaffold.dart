@@ -312,13 +312,14 @@ class _AiChatScaffoldState extends State<AiChatScaffold> {
       );
     }
 
+    final canRetry = switch (_controller) {
+      final ConversationChatController conversation =>
+        conversation.retryInfo.isAvailable,
+      _ => true,
+    };
     return ChatErrorView(
       error: error,
-      onRetry:
-          canRetryError(error) &&
-              (_conversationAdapter?.retryInfo.isAvailable ?? true)
-          ? _retryLastRequest
-          : null,
+      onRetry: canRetryError(error) && canRetry ? _retryLastRequest : null,
       onDismiss: _controller.clearError,
     );
   }

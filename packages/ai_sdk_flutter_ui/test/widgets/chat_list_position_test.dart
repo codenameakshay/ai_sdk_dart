@@ -315,4 +315,123 @@ void main() {
     expect(find.byKey(const ValueKey('scroll-to-bottom')), findsNothing);
     await tester.pumpWidget(const SizedBox());
   });
+
+  testWidgets('opening the keyboard keeps the newest message visible when at '
+      'the end, and does not pull a reader down', (tester) async {
+    final controller = chatWith(_messages(40));
+    Widget withKeyboard(double inset) => MaterialApp(
+      home: MediaQuery(
+        data: MediaQueryData(
+          size: const Size(400, 600),
+          viewInsets: EdgeInsets.only(bottom: inset),
+        ),
+        child: Scaffold(
+          body: ChatMessageList(
+            controller: controller,
+            scrollController: scroll,
+            messageBuilder: (_, message, _) =>
+                SizedBox(height: 60, child: Text(message.text)),
+          ),
+        ),
+      ),
+    );
+
+    await tester.pumpWidget(withKeyboard(0));
+    await tester.pumpAndSettle();
+    expectAtEnd(tester, 'message 39');
+
+    // Keyboard opens while pinned to the bottom.
+    await tester.pumpWidget(withKeyboard(250));
+    await tester.pumpAndSettle();
+    expectAtEnd(tester, 'message 39');
+
+    // Keyboard closes, user scrolls up to read earlier messages.
+    await tester.pumpWidget(withKeyboard(0));
+    await tester.pumpAndSettle();
+    await tester.drag(find.byType(ChatMessageList), const Offset(0, 400));
+    await tester.pumpAndSettle();
+    final offset = scroll.offset;
+    expect(scroll.position.extentAfter, greaterThan(200));
+
+    // Keyboard opens while reading back: reader stays put.
+    await tester.pumpWidget(withKeyboard(250));
+    await tester.pumpAndSettle();
+    expect(scroll.offset, offset);
+  });
+
+  testWidgets('a card that grows at the end stays where the user opened it', (
+    tester,
+  ) async {
+    final controller = chatWith(_messages(40));
+    var open = false;
+    late StateSetter setOpen;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: ChatMessageList(
+            controller: controller,
+            scrollController: scroll,
+            messageBuilder: (_, message, _) => message.text != 'message 39'
+                ? SizedBox(height: 60, child: Text(message.text))
+                : StatefulBuilder(
+                    builder: (_, set) {
+                      setOpen = set;
+                      return SizedBox(
+                        height: open ? 2000 : 60,
+                        child: Text(message.text),
+                      );
+                    },
+                  ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expectAtEnd(tester, 'message 39');
+    final offset = scroll.offset;
+    setOpen(() => open = true);
+    await tester.pumpAndSettle();
+    expect(scroll.offset, offset);
+  });
+
+  testWidgets('switching from a scrolled-up chat to a single-message chat '
+      'opens at its end and follows new assistant messages', (tester) async {
+    final first = chatWith(_messages(40));
+    Widget fixedPage(ChatController controller) => MaterialApp(
+      home: MediaQuery(
+        data: const MediaQueryData(size: Size(400, 600)),
+        child: Scaffold(
+          body: ChatMessageList(
+            controller: controller,
+            scrollController: scroll,
+            messageBuilder: (_, message, _) =>
+                SizedBox(height: 400, child: Text(message.text)),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpWidget(fixedPage(first));
+    await tester.pumpAndSettle();
+    await tester.drag(find.byType(ChatMessageList), const Offset(0, 500));
+    await tester.pumpAndSettle();
+    expect(scroll.position.extentAfter, greaterThan(200));
+
+    // Switch to a single-message chat (1 user message, fits in viewport ->
+    // no scroll notification clears the stale _pinnedToBottom = false).
+    final second = chatWith(const [
+      ModelMessage(role: ModelMessageRole.user, content: 'Hi'),
+    ]);
+    await tester.pumpWidget(fixedPage(second));
+    await tester.pumpAndSettle();
+
+    // Now an assistant reply arrives (overflowing the 600px viewport).
+    second.append(
+      const ModelMessage(role: ModelMessageRole.assistant, content: 'Reply 1'),
+    );
+    second.append(
+      const ModelMessage(role: ModelMessageRole.assistant, content: 'Reply 2'),
+    );
+    await tester.pumpAndSettle();
+    expectAtEnd(tester, 'Reply 2');
+  });
 }

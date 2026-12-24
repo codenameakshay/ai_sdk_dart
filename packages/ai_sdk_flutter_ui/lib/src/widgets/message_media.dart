@@ -247,24 +247,26 @@ class MessageAttachment extends StatelessWidget {
                         color: scheme.onSurfaceVariant,
                       ),
                       const SizedBox(width: 10),
-                      Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Text(
-                            title,
-                            style: textTheme.bodyMedium?.copyWith(
-                              color: scheme.onSurface,
-                            ),
-                          ),
-                          if (showSubtitle)
+                      Flexible(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
                             Text(
-                              file.mediaType,
-                              style: textTheme.labelSmall?.copyWith(
-                                color: scheme.onSurfaceVariant,
+                              title,
+                              style: textTheme.bodyMedium?.copyWith(
+                                color: scheme.onSurface,
                               ),
                             ),
-                        ],
+                            if (showSubtitle)
+                              Text(
+                                file.mediaType,
+                                style: textTheme.labelSmall?.copyWith(
+                                  color: scheme.onSurfaceVariant,
+                                ),
+                              ),
+                          ],
+                        ),
                       ),
                     ],
                   ),
@@ -321,9 +323,13 @@ class MessageReasoningFileAttachment extends StatelessWidget {
             children: [
               Icon(Icons.description_outlined, color: scheme.onSurfaceVariant),
               const SizedBox(width: 10),
-              Text(
-                file.mediaType,
-                style: textTheme.bodyMedium?.copyWith(color: scheme.onSurface),
+              Flexible(
+                child: Text(
+                  file.mediaType,
+                  style: textTheme.bodyMedium?.copyWith(
+                    color: scheme.onSurface,
+                  ),
+                ),
               ),
             ],
           ),

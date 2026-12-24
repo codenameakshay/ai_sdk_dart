@@ -399,6 +399,40 @@ void main() {
     expect(find.bySemanticsLabel(RegExp('Aufruf abgelehnt')), findsOneWidget);
     semantics.dispose();
   });
+
+  testWidgets('a denial in saved messages, which have no approval, is no '
+      'error', (tester) async {
+    final chat = ChatController(
+      initialMessages: [
+        const ModelMessage(role: ModelMessageRole.user, content: 'Book'),
+        ModelMessage.parts(
+          role: ModelMessageRole.assistant,
+          parts: const [
+            LanguageModelV4ToolCallPart(
+              toolCallId: 'c1',
+              toolName: 'book',
+              input: {},
+            ),
+          ],
+        ),
+        ModelMessage.parts(
+          role: ModelMessageRole.tool,
+          parts: const [
+            LanguageModelV4ToolResultPart(
+              toolCallId: 'c1',
+              toolName: 'book',
+              isError: true,
+              output: ToolResultOutputText('Tool execution denied.'),
+            ),
+          ],
+        ),
+      ],
+    );
+    addTearDown(chat.dispose);
+    await show(tester, ChatMessageList(controller: chat));
+    expect(find.text('Abgelehnt'), findsOneWidget);
+    expect(find.text('Error'), findsNothing);
+  });
 }
 
 /// Asks for a call, and fails when it gets the answer.

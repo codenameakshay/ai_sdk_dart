@@ -278,5 +278,50 @@ void main() {
       expect(attachmentNode.value, 'application/pdf');
       semantics.dispose();
     });
+
+    testWidgets(
+      'attachments wrap instead of overflowing under large text or long names',
+      (tester) async {
+        await tester.pumpWidget(
+          MaterialApp(
+            home: MediaQuery(
+              data: const MediaQueryData(
+                size: Size(320, 600),
+                textScaler: TextScaler.linear(2.0),
+              ),
+              child: Scaffold(
+                body: Padding(
+                  padding: const EdgeInsets.all(16),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      MessageAttachment(
+                        file: LanguageModelV4FilePart(
+                          data: DataContentUrl(
+                            Uri.parse('https://example.com/report.pdf'),
+                          ),
+                          mediaType: 'application/pdf',
+                          filename:
+                              'quarterly-financial-report-2026-final-revised.pdf',
+                        ),
+                      ),
+                      const SizedBox(height: 8),
+                      const MessageReasoningFileAttachment(
+                        file: LanguageModelV4ReasoningFilePart(
+                          data: DataContentBase64(''),
+                          mediaType:
+                              'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ),
+        );
+        expect(tester.takeException(), isNull);
+      },
+    );
   });
 }

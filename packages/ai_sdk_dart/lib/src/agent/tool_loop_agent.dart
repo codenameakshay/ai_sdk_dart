@@ -25,7 +25,9 @@ class ToolApprovalReplay {
   /// `responseMessages` of [generateText], or the `messages` of
   /// [StreamTextResult.response].
   ///
-  /// When [requests] is empty, no call waits and the turn is over.
+  /// A request whose call already has a result is left out, so you can also pass
+  /// the messages of several runs of one turn. When [requests] is empty, no call
+  /// waits for the user.
   factory ToolApprovalReplay.fromResponse(
     List<LanguageModelV4Message> responseMessages,
   ) => ToolApprovalReplay(
@@ -42,10 +44,25 @@ class ToolApprovalReplay {
         ),
     ],
     requests: [
-      for (final message in responseMessages)
-        ...message.content.whereType<LanguageModelV4ToolApprovalRequestPart>(),
+      for (final (index, message) in responseMessages.indexed)
+        for (final part in message.content)
+          if (part is LanguageModelV4ToolApprovalRequestPart &&
+              !_hasResult(responseMessages.skip(index + 1), part.toolCall))
+            part,
     ],
   );
+
+  static bool _hasResult(
+    Iterable<LanguageModelV4Message> messages,
+    LanguageModelV4ToolCallPart call,
+  ) => messages
+      .expand((message) => message.content)
+      .whereType<LanguageModelV4ToolResultPart>()
+      .any(
+        (result) =>
+            result.toolCallId == call.toolCallId &&
+            result.toolName == call.toolName,
+      );
 
   /// The messages of the paused turn, without its approval requests.
   final List<ModelMessage> messages;

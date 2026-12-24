@@ -152,6 +152,35 @@ void main() {
     );
   });
 
+  test('a call that has its result does not wait again', () async {
+    // The model uses the same id in each step.
+    LanguageModelV4ToolCallPart call(String path) => mockToolCall(
+      toolName: 'deleteFile',
+      toolCallId: 'a',
+      input: {'path': path},
+    );
+    final agent = example.createAgent(
+      model: MockLanguageModelV4(
+        responses: [
+          [call('1')],
+          [call('2')],
+        ],
+      ),
+    );
+    final paused = await agent.generate(prompt: 'p');
+    final first = ToolApprovalReplay.fromResponse(paused.responseMessages);
+    final resumed = await agent.resume(
+      replay: first,
+      toolApprovalResponses: [first.requests.single.answer(approved: true)],
+    );
+    final both = ToolApprovalReplay.fromResponse([
+      ...paused.responseMessages,
+      ...(await resumed.response).messages,
+    ]);
+    expect(both.requests.single.toolCall.input, {'path': '2'});
+    expect(both.messages, hasLength(3));
+  });
+
   test('a finished run leaves nothing to answer', () async {
     final result = await generateText(
       model: MockLanguageModelV4(response: [mockText('Hi')]),

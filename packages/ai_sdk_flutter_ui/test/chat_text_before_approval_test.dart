@@ -127,6 +127,22 @@ void main() {
     expect(sent(), ['user: go', 'assistant: I look it up. ', 'user: no']);
   });
 
+  test('stop after a resumed turn failed adds no message', () async {
+    await send([
+      [mockText('I look it up. '), ask('1')],
+    ]);
+    // The answer calls a tool that the agent does not have, so the run fails.
+    final request = chat.pendingApprovalRequests.single;
+    model.responses![0] = [mockToolCall(toolName: 'gone', input: const {})];
+    chat.addToolApprovalResponse(
+      approvalId: request.approvalId,
+      approved: true,
+    );
+    await pumpUntil(() => chat.status == ChatStatus.error);
+    await chat.stop();
+    expect(texts(), ['go']);
+  });
+
   test('a question without text adds no message', () async {
     await send([
       [ask('1')],

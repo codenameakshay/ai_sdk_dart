@@ -992,6 +992,7 @@ class ChatController extends StreamingControllerBase {
     _streamingMessageId = null;
     _error = err;
     _errorPartialContent = _streamBuffer.toString();
+    _textBeforeApproval = '';
     _streamBuffer.clear();
     _streamingReasoning = '';
     _status = ChatStatus.error;

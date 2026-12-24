@@ -43,26 +43,42 @@ class ToolApprovalReplay {
           ),
         ),
     ],
-    requests: [
-      for (final (index, message) in responseMessages.indexed)
-        for (final part in message.content)
-          if (part is LanguageModelV4ToolApprovalRequestPart &&
-              !_hasResult(responseMessages.skip(index + 1), part.toolCall))
-            part,
-    ],
+    requests: _pendingRequests(responseMessages),
   );
 
-  static bool _hasResult(
-    Iterable<LanguageModelV4Message> messages,
-    LanguageModelV4ToolCallPart call,
-  ) => messages
-      .expand((message) => message.content)
-      .whereType<LanguageModelV4ToolResultPart>()
-      .any(
-        (result) =>
-            result.toolCallId == call.toolCallId &&
-            result.toolName == call.toolName,
-      );
+  static List<LanguageModelV4ToolApprovalRequestPart> _pendingRequests(
+    List<LanguageModelV4Message> responseMessages,
+  ) {
+    final pending = <LanguageModelV4ToolApprovalRequestPart>[];
+    for (final (index, message) in responseMessages.indexed) {
+      final requests = message.content
+          .whereType<LanguageModelV4ToolApprovalRequestPart>()
+          .toList();
+      final later = responseMessages.skip(index + 1).expand((m) => m.content);
+      // Some providers give several calls of one step the same id, so requests
+      // and results are matched by their number.
+      final seen = <(String, String), int>{};
+      for (final request in requests) {
+        final key = (request.toolCall.toolCallId, request.toolCall.toolName);
+        final asked = requests
+            .where((r) => (r.toolCall.toolCallId, r.toolCall.toolName) == key)
+            .length;
+        final calls = message.content
+            .whereType<LanguageModelV4ToolCallPart>()
+            .where((c) => (c.toolCallId, c.toolName) == key)
+            .length;
+        final results = later
+            .whereType<LanguageModelV4ToolResultPart>()
+            .where((r) => (r.toolCallId, r.toolName) == key)
+            .length;
+        // A call that needed no answer has a result of its own.
+        final ranAtOnce = calls > asked ? calls - asked : 0;
+        final nth = seen[key] = (seen[key] ?? 0) + 1;
+        if (results - ranAtOnce < nth) pending.add(request);
+      }
+    }
+    return pending;
+  }
 
   /// The messages of the paused turn, without its approval requests.
   final List<ModelMessage> messages;

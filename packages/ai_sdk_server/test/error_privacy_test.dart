@@ -288,6 +288,50 @@ void main() {
       );
       expect((model, client), ('Tool has no executor.', model));
     });
+
+    test(
+      'keeps cancellation from needsApproval and from a tool stream',
+      () async {
+        late CancellationToken turnSignal;
+        for (final cancelling in [
+          tool<Map<String, dynamic>, Object?>(
+            inputSchema: jsonSchema({'type': 'object'}),
+            needsApproval: (_, _) {
+              turnSignal.cancel();
+              throw const AiOperationCancelledError();
+            },
+            execute: (_, _) async => 'ok',
+          ),
+          tool<Map<String, dynamic>, Object?>(
+            inputSchema: jsonSchema({'type': 'object'}),
+            execute: (_, _) async => Stream<Object?>.fromFuture(
+              Future<Object?>.sync(() {
+                turnSignal.cancel();
+                throw const AiOperationCancelledError();
+              }),
+            ),
+          ),
+        ]) {
+          final model = ScriptedModel([
+            [...callParts('c1', 'query', {}), finishTools],
+            [...textParts('Should not run.'), finishStop],
+          ]);
+          final errors = <Object>[];
+          final body = await _answer(
+            handlerFor(
+              model,
+              tools: {'query': cancelling},
+              onTurn: (turn) => turnSignal = turn.abortSignal,
+              onError: (error, _) => errors.add(error),
+            ),
+          );
+          expect(model.calls, hasLength(1));
+          expect(errors, isEmpty);
+          expect(body, contains('"type":"abort"'));
+          expect(body, isNot(contains('An error occurred.')));
+        }
+      },
+    );
   });
 
   test('output that no client could read ends the run with an error', () async {

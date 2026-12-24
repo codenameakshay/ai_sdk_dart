@@ -308,20 +308,21 @@ class RemoteConversationTransport {
           'The transport sets this field',
         );
       }
-      final headers = <String, String>{
-        ..._headers,
-        if (authHeaders != null)
-          ...await _beforeAbort(authHeaders!(), abortTrigger),
-        'accept': 'text/event-stream',
-        'content-type': 'application/json',
-        'x-vercel-ai-ui-message-stream': remoteUiMessageStreamVersion,
-      };
+      final auth = authHeaders == null
+          ? null
+          : await _beforeAbort(authHeaders!(), abortTrigger);
       if (stopped()) {
         throw const RemoteCancelledException();
       }
       final request =
           http.AbortableRequest('POST', endpoint, abortTrigger: abortTrigger)
-            ..headers.addAll(headers)
+            ..headers.addAll(_headers)
+            ..headers.addAll(auth ?? const {})
+            ..headers.addAll(const {
+              'accept': 'text/event-stream',
+              'content-type': 'application/json',
+              'x-vercel-ai-ui-message-stream': remoteUiMessageStreamVersion,
+            })
             ..body = jsonEncode({...fields, 'messages': uiMessages});
       final response = await _client.send(request);
       final streamVersion = response.headers['x-vercel-ai-ui-message-stream'];

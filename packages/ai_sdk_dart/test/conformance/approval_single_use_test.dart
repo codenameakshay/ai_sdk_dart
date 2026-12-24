@@ -138,4 +138,52 @@ void main() {
     expect(result.toolResults.single.isError, isTrue);
     expect(result.toolApprovalRequests, hasLength(1));
   });
+
+  test(
+    'ToolApprovalReplay.fromResponse keeps a pending request when an earlier '
+    'call of the same step already ran with the same id',
+    () async {
+      final result = await generateText(
+        model: MockLanguageModelV4(
+          responses: [
+            [_pay(), _pay()],
+            [mockText('Done.')],
+          ],
+        ),
+        prompt: 'p',
+        tools: tools,
+        maxSteps: 5,
+        toolApprovalResponses: const [_answer],
+      );
+      expect(paid, 1);
+      expect(result.toolApprovalRequests, hasLength(1));
+
+      final replay = ToolApprovalReplay.fromResponse(result.responseMessages);
+      expect(replay.requests, hasLength(1));
+      expect(replay.requests.single.toolCall.toolCallId, 'call_0');
+
+      final resumed =
+          await ToolLoopAgent(
+            model: MockLanguageModelV4(response: [mockText('Done.')]),
+            tools: tools,
+            maxSteps: 5,
+          ).resume(
+            messages: const [
+              ModelMessage(role: ModelMessageRole.user, content: 'p'),
+            ],
+            replay: replay,
+            toolApprovalResponses: [
+              replay.requests.single.answer(approved: true),
+            ],
+          );
+      expect(await resumed.text, 'Done.');
+      expect(paid, 2);
+
+      final combined = ToolApprovalReplay.fromResponse([
+        ...result.responseMessages,
+        ...(await resumed.response).messages,
+      ]);
+      expect(combined.requests, isEmpty);
+    },
+  );
 }

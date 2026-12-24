@@ -72,16 +72,12 @@ const _maxIssues = 5;
 ///
 /// For example, `type: wanted [integer] got x` and `maxLength exceeded (x vs 3)`
 /// end before `got` and before the bracket.
-String _withoutValue(String message) => message
-    // The place in the schema can name a file. Its last word is the keyword.
-    .replaceFirstMapped(
-      RegExp(r'^\S*#\S*?([^\s/]*): '),
-      (match) => '${match[1]}: ',
-    )
-    .replaceFirstMapped(
-      RegExp(
-        r'\b(violated|exceeded)\b.*| got .*| from [{\[].*| Instance: .*',
-        dotAll: true,
-      ),
-      (match) => match[1] ?? '',
-    );
+String _withoutValue(
+  String message,
+) => stripSchemaPathPrefix(message).replaceFirstMapped(
+  RegExp(
+    r'\b(violated|exceeded|format not accepted)\b.*| got .*| from [{\[].*| Instance: .*',
+    dotAll: true,
+  ),
+  (match) => match[1] ?? '',
+);

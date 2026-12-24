@@ -166,6 +166,13 @@ void main() {
     expect(tester.getSize(find.byType(OpenUiView)).height, 0);
   });
 
+  testWidgets('an HtmlView with a part of its markup takes no space', (
+    tester,
+  ) async {
+    await _pump(tester, 'Col([HtmlView("<p>hi</p>" + b0)])');
+    expect(tester.getSize(find.byType(OpenUiView)).height, 0);
+  });
+
   testWidgets('a photo with a part of its address or query does not fetch it', (
     tester,
   ) async {

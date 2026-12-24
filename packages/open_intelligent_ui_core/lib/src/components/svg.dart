@@ -116,6 +116,17 @@ Widget buildG(BuildContext context, OpenUiNode node) =>
 Widget buildSvgText(BuildContext context, OpenUiNode node) =>
     _shapeOutsideSvg(context, node);
 
+Rect _parseViewBox(Object? value) {
+  const fallback = Rect.fromLTWH(0, 0, 100, 100);
+  final raw = _ok(value, _viewBox);
+  if (raw == null) return fallback;
+  final parts = raw.trim().split(RegExp(r'[\s,]+'));
+  if (parts.length != 4) return fallback;
+  final box = [for (final p in parts) double.tryParse(p)];
+  if (box.any((n) => n == null || !n.isFinite)) return fallback;
+  return Rect.fromLTWH(box[0]!, box[1]!, box[2]!, box[3]!);
+}
+
 /// `Svg(children, viewBox, width?, height?)`.
 Widget buildSvg(BuildContext context, OpenUiNode node) {
   final theme = node.theme;
@@ -124,12 +135,7 @@ Widget buildSvg(BuildContext context, OpenUiNode node) {
       DefaultTextStyle.of(context).style.fontSize ??
       theme.fontSizeOf('Svg', 14);
   final viewport = MediaQuery.sizeOf(context);
-  final box = (_ok(node.props['viewBox'], _viewBox) ?? '0 0 100 100')
-      .trim()
-      .split(RegExp(r'[\s,]+'))
-      .map(double.parse)
-      .toList();
-  final viewBox = Rect.fromLTWH(box[0], box[1], box[2], box[3]);
+  final viewBox = _parseViewBox(node.props['viewBox']);
   final scene = [
     for (final e in node.props.elements('children')) ?_shape(e, theme, ink),
   ];
@@ -157,11 +163,10 @@ Widget buildSvg(BuildContext context, OpenUiNode node) {
           math.min(width.px ?? available * (width.fraction ?? 1), maxWidth),
           available,
         );
-        final h =
-            height ??
-            (viewBox.width > 0 && viewBox.height > 0
-                ? w * viewBox.height / viewBox.width
-                : w);
+        final scaled = viewBox.width > 0 && viewBox.height > 0
+            ? w * viewBox.height / viewBox.width
+            : w;
+        final h = height ?? (scaled.isFinite ? scaled : w);
         return Align(
           alignment: Alignment.topCenter,
           heightFactor: 1,
@@ -335,10 +340,13 @@ SvgShape? _shape(OpenUiElement e, OpenUiTheme theme, Color ink) {
         SvgPaint(opacity: _opacity(p['opacity'])),
       );
     case 'SvgText':
+      final rawSize = _n(p['size']);
       return _TextShape(
         jsString(p['text'] ?? ''),
         Offset(v('x'), v('y')),
-        _n(p['size']) ?? theme.fontSizeOf('SvgText', 12),
+        rawSize != null && rawSize >= 0
+            ? rawSize
+            : theme.fontSizeOf('SvgText', 12),
         p.string('anchor') ?? 'start',
         switch (p.string('weight')) {
           'semibold' => theme.typography.semibold,

@@ -33,6 +33,12 @@ void main() {
     );
   });
 
+  test('an input that is not JSON does not end the run', () async {
+    final all = await events({'day': DateTime.utc(2026)});
+    expect(all.whereType<StreamTextErrorEvent>(), isEmpty);
+    expect(all.whereType<StreamTextToolResultEvent>(), hasLength(1));
+  });
+
   test('an input that is text already stays as it is', () async {
     final end = (await events(
       '{"city":"Paris"}',

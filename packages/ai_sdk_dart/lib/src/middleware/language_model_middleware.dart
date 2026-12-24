@@ -3,6 +3,7 @@ import 'dart:convert';
 
 import 'package:ai_sdk_provider/ai_sdk_provider.dart';
 
+import '../core/shared/common_helpers.dart' show stringifyToolOutput;
 import '../utils/utils.dart';
 
 /// Changes the calls to a language model. Use it with [wrapLanguageModel].
@@ -479,8 +480,7 @@ class _SimulateStreamingMiddleware extends LanguageModelMiddlewareBase {
                 ),
               );
             } else if (part is LanguageModelV4ToolCallPart) {
-              final input = part.input;
-              final argsJson = input is String ? input : jsonEncode(input);
+              final argsJson = stringifyToolOutput(part.input);
               controller.add(
                 StreamPartToolInputStart(
                   id: part.toolCallId,

@@ -21,11 +21,58 @@ class ToolApprovalReplay {
   /// Creates a replay from the step that stopped for the approval.
   const ToolApprovalReplay({required this.messages, required this.requests});
 
+  /// Creates a replay from the messages that a run added: the
+  /// `responseMessages` of [generateText], or the `messages` of
+  /// [StreamTextResult.response].
+  ///
+  /// When [requests] is empty, no call waits and the turn is over.
+  factory ToolApprovalReplay.fromResponse(
+    List<LanguageModelV4Message> responseMessages,
+  ) => ToolApprovalReplay(
+    messages: [
+      for (final message in responseMessages)
+        ModelMessage.fromProvider(
+          LanguageModelV4Message(
+            role: message.role,
+            content: [
+              for (final part in message.content)
+                if (part is! LanguageModelV4ToolApprovalRequestPart) part,
+            ],
+          ),
+        ),
+    ],
+    requests: [
+      for (final message in responseMessages)
+        ...message.content.whereType<LanguageModelV4ToolApprovalRequestPart>(),
+    ],
+  );
+
   /// The messages of the paused turn, without its approval requests.
   final List<ModelMessage> messages;
 
   /// The calls that wait, as `toolApprovalRequests` of the step had them.
   final List<LanguageModelV4ToolApprovalRequestPart> requests;
+}
+
+/// Makes the user's answer to an approval request.
+extension AnswerToolApproval on LanguageModelV4ToolApprovalRequestPart {
+  /// Answers this request, for the `toolApprovalResponses` of
+  /// [ToolLoopAgent.resume].
+  ///
+  /// The answer counts only for this call with these arguments. With [approved]
+  /// false, the tool does not run, and the model reads the [reason].
+  LanguageModelV4ToolApprovalResponse answer({
+    required bool approved,
+    String? reason,
+  }) => LanguageModelV4ToolApprovalResponse(
+    approvalId: approvalId,
+    approved: approved,
+    reason: reason,
+    toolCallId: toolCall.toolCallId,
+    toolName: toolCall.toolName,
+    argumentsFingerprint: argumentsFingerprint,
+    policyRevision: policyRevision,
+  );
 }
 
 /// Signals that a replayed approval no longer authorizes its exact call.
@@ -260,6 +307,22 @@ class ToolLoopAgent {
   }
 
   /// Goes on with a turn that waited for the user's approval.
+  ///
+  /// ```dart
+  /// final paused = await agent.generate(messages: history);
+  /// final replay = ToolApprovalReplay.fromResponse(paused.responseMessages);
+  /// final result = await agent.resume(
+  ///   messages: history,
+  ///   replay: replay,
+  ///   toolApprovalResponses: [
+  ///     for (final request in replay.requests)
+  ///       request.answer(approved: askTheUser(request.toolCall)),
+  ///   ],
+  /// );
+  /// ```
+  ///
+  /// The new turn can ask again, so repeat this until the replay has no
+  /// requests. `example/approval_cli.dart` shows the whole loop.
   ///
   /// It runs the approved calls first, one after the other, and then asks the
   /// model to go on with the results. For a denied call, the model reads the

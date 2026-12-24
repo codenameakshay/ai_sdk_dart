@@ -283,16 +283,37 @@ final List<FunctionSpec> dataFunctions = [
       final field = a['field'] as String;
       final window = a['window'] as num;
       if (window < 1) throw StateError('window must be at least 1');
-      final w = window.isInfinite ? rows.length : window.truncate();
-      final values = [for (final row in rows) toNum(read(row, field)) ?? 0];
+      final w = window.isInfinite || window >= rows.length
+          ? rows.length
+          : window.truncate();
+      final values = [
+        for (final row in rows) (toNum(read(row, field)) ?? 0).toDouble(),
+      ];
       final averages = <num>[];
+      // Two stacks hold the window as sums from the split point outward, so
+      // the total never subtracts and loses no precision after large values.
+      final leftSums = <double>[];
+      final rightVals = <double>[];
+      var rightSum = 0.0;
       for (var i = 0; i < values.length; i++) {
-        final from = math.max(0, i - w + 1);
-        var total = 0.0;
-        for (var j = from; j <= i; j++) {
-          total += values[j];
+        final v = values[i];
+        rightVals.add(v);
+        rightSum += v;
+        if (i >= w) {
+          if (leftSums.isEmpty) {
+            var acc = 0.0;
+            for (var k = rightVals.length - 1; k >= 0; k--) {
+              acc += rightVals[k];
+              leftSums.add(acc);
+            }
+            rightVals.clear();
+            rightSum = 0.0;
+          }
+          leftSums.removeLast();
         }
-        averages.add(total / (i - from + 1));
+        final count = i < w ? i + 1 : w;
+        final total = (leftSums.isEmpty ? 0.0 : leftSums.last) + rightSum;
+        averages.add(total / count);
       }
       return _mapField(rows, field, averages);
     },

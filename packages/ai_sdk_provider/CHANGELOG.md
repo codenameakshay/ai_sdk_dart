@@ -1,8 +1,10 @@
 ## 4.0.0
 
-- Changed: `toString()` of the errors names their cause, or the status of a refused request, on one
-  line for a log. `message` is unchanged. What to do: if you compare the text of an error, read its
-  fields instead.
+- Changed: the text of an error says more, for your log. `AiRetryError` has the number of attempts
+  and the last error, `AiApiCallError` has the status, and `AiNoObjectGeneratedError`,
+  `AiNoImageGeneratedError`, `AiNoSpeechGeneratedError` and `AiNoTranscriptGeneratedError` have the
+  cause. The text has a limit and leaves out what the model wrote. `message` and the other fields
+  are the same. What to do: if you compare the text of an error, read its fields instead.
 - The major version is for the move of the Flutter packages to `material_ui`: there is no breaking
   API change here, and this package still needs only Dart 3.11.1.
 

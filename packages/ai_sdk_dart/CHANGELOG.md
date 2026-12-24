@@ -31,11 +31,9 @@
   which asks on the terminal before a tool runs. `example/ask_in_tool.dart` asks inside a tool.
 - Added to `MockLanguageModelV4`: `delay`, to try a Stop button and time limits, and `respond`, to
   choose the answer from the prompt.
-- Changed: the text of an error names its cause, for your log: `AiRetryError`,
-  `AiNoObjectGeneratedError` and `SchemaValidationException`, among others. It is one line of
-  limited length, without input values, the text of the model, or the query of a URL. The model and
-  the user still get the short text. What to do: if you compare the text of an error, read its
-  fields instead.
+- Changed: the text of an error says more, for your log: see `ai_sdk_provider` 4.0.0. The text of
+  `SchemaValidationException` has the path and the message of the first 5 issues, without the input
+  values. The model and the user still get the short text.
 - Fixed: `text` of `streamText` was empty when the provider left out the end of a text block.
 - Fixed: a cancel between two tries is an `AiOperationCancelledError`, and leaves no timer that
   keeps a program open.

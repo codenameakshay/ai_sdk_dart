@@ -269,7 +269,7 @@ The user sees as little as possible, and `onError` gets the full error:
 | A tool throws | "An error occurred." in its card. The model reads the same | The error |
 | You throw a `ChatException` in `authenticate` or `tools` | Its message | The exception |
 | You throw a `ChatException` in `run` or in a tool | Its message | Nothing |
-| `authenticate` returns null | "Sign in first." | A `ChatException` with status 401 |
+| `authenticate` returns null | "Sign in first.", without a Retry button, as for each 4xx that would come again | A `ChatException` with status 401 |
 | The chat has parts that this server did not sign | "This chat cannot go on. Please start a new one." | What is wrong, and why it can be |
 | An approval comes after `approvalLifetime` | "The approval came too late. Ask for it again." in the card | Nothing |
 | An approval comes after a restart, without `claimApproval` | "This question is no longer open. Ask again." in the card | The reason |

@@ -29,7 +29,8 @@
 - Fixed: a tool that throws no longer ends the turn of a `LocalConversationBackend`, and its error
   is stored once.
 - Fixed: text that a stopped turn already sent to the model is not sent twice.
-- Fixed: text that the model writes before it asks for an approval stays in `messages`.
+- Fixed: text that the model writes before it asks for an approval stays in `messages`. After a stop,
+  or a new message instead of an answer, it is a message with the status `interrupted`.
 - Fixed: a call that waits for approval showed twice in a conversation chat, and a failed answer
   left an empty row.
 - Fixed: when a provider gives two calls of one step the same id, a local chat fails the turn

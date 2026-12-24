@@ -130,8 +130,8 @@ class _ChatPageState extends State<ChatPage> {
 
 **Per-message state:** `chatMessages` (`List<ChatMessage>`) is `messages` with a stable `id`
 per message. A generated turn also records the agent's `provider` and `modelId` and its
-`finishReason`. A turn cut short by `stop()`, or by a new message while it waits for an approval, has
-`status == ConversationMessageStatus.interrupted`.
+`finishReason`. When `stop()`, or a new message while the turn waits for an approval, cuts a turn short,
+its text so far is a message with `status == ConversationMessageStatus.interrupted`.
 Key per-message UI state (an "answered by" label, a "stopped" marker) by `id`, not by list index.
 Pass `generateId` to the constructor to choose the id format.
 

@@ -718,5 +718,23 @@ void main() {
       expect(calls, before);
       manager.dispose();
     });
+
+    test(
+      'a huge refresh interval does not overflow into a tight loop',
+      () async {
+        for (final huge in [1e20, 3e6]) {
+          var calls = 0;
+          final manager = QueryManager((_, _) async {
+            calls++;
+            return {'ok': true};
+          })..evaluateQueries([node('q1', huge)]);
+          addTearDown(manager.dispose);
+          await settle();
+          await Future<void>.delayed(const Duration(milliseconds: 40));
+          expect(calls, 1, reason: 'refreshInterval=$huge');
+          manager.dispose();
+        }
+      },
+    );
   });
 }

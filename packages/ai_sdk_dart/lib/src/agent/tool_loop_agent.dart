@@ -361,6 +361,12 @@ class ToolLoopAgent {
   ///   call, or was given under another [approvalPolicyRevision].
   /// - a [ToolApprovalProviderExecutedError] when the provider runs one of the
   ///   calls itself.
+  ///
+  /// The agent does not remember answers: the same [replay] and answer given
+  /// twice run the tool twice. When a request can arrive twice, as on a server,
+  /// use the `ChatHandler` of `ai_sdk_server` with its `claimApproval`. In an
+  /// app, the `LocalConversationBackend` of `ai_sdk_flutter_ui` takes each
+  /// answer once.
   Future<StreamTextResult> resume({
     required ToolApprovalReplay replay,
     List<ModelMessage>? messages,

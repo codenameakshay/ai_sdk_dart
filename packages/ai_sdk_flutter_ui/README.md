@@ -18,13 +18,14 @@ pulling in `image_picker`/`file_selector`/`url_launcher`. Everything themes via
 
 ```yaml
 dependencies:
-  ai_sdk_dart: ^3.3.0
-  ai_sdk_flutter_ui: ^3.3.0
-  ai_sdk_openai: ^3.3.0   # or another provider
+  ai_sdk_dart: ^4.0.0
+  ai_sdk_flutter_ui: ^4.0.0
+  ai_sdk_openai: ^4.0.0   # or another provider
 ```
 
 New here? [Build a Flutter chat](https://pub.dev/packages/ai_sdk_dart#build-a-flutter-chat) is a
-complete app that needs no key.
+complete app that needs no key. It uses a `ConversationController`, which can also
+[save chats](#save-and-restore-chats) and [talk to a server](#conversation-backends).
 
 > **Needs Flutter 3.44 or later.** The widgets use the [`material_ui`](https://pub.dev/packages/material_ui)
 > package. An app that still uses `package:flutter/material.dart` works too, and needs a wrapper to pass on its
@@ -129,8 +130,8 @@ class _ChatPageState extends State<ChatPage> {
 
 **Per-message state:** `chatMessages` (`List<ChatMessage>`) is `messages` with a stable `id`
 per message. A generated turn also records the agent's `provider` and `modelId` and its
-`finishReason`. A turn cut short by `stop()`, or by a new message while it waits for an approval, has
-`status == ConversationMessageStatus.interrupted`.
+`finishReason`. When `stop()`, or a new message while the turn waits for an approval, cuts a turn short,
+its text so far is a message with `status == ConversationMessageStatus.interrupted`.
 Key per-message UI state (an "answered by" label, a "stopped" marker) by `id`, not by list index.
 Pass `generateId` to the constructor to choose the id format.
 
@@ -142,11 +143,18 @@ Messages that retain the same identity and occurrence keep their ids; new entrie
 `addToolApprovalResponse({approvalId, approved, reason})` (for tools with `needsApproval`).
 
 A tool that ran before a stop or an error is not forgotten: the next request, also from `reload()`,
-has the call and its result, so the model does not need to ask for it again. One case is not covered:
-the model called several tools at once, and another one was still running or waiting for an approval.
-Make a tool that must not run twice check that itself. The controller keeps
-them in memory. They are not in `messages`, so they are lost if you save and restore that list. Use
-a [conversation backend](#conversation-backends) to keep them.
+has the call and its result, so the model does not need to ask for it again. A tool that was still
+running gets a result that says it is not known whether it ran. The model can still ask for it again,
+so make a tool that must not run twice check that itself. The controller keeps these results in
+memory. They are not in `messages`, so they are lost if you save and restore that list. Use a
+[conversation backend](#conversation-backends) to keep them.
+
+Each `ChatMessage` in `chatMessages` has the `toolCalls` and `toolResults` of its turn, and
+`AiChatScaffold` shows their cards above the answer. These live in memory too.
+
+**When an answer fails**, such as for a wrong key, `error` has the reason. A `ConversationController`
+chat shows its user a general sentence. The reason is in the debug console, and in the `cause` of the
+`ConversationFailedError` that `error` then is.
 
 If a stream fails mid-answer, the text that came through moves to `errorPartialContent`. It is not
 added to `messages`, so `reload()` retries the same user turn. The next request, `clearError()`,
@@ -244,7 +252,7 @@ public state. Use them piecemeal, or drop in `AiChatScaffold` for a full chat sc
 | Widget | Purpose |
 | --- | --- |
 | `AiChatScaffold` | Drop-in chat body: `ChatMessageList` + `ChatComposer` wired to a `ChatController` + `ToolLoopAgent`. |
-| `ChatMessageList` | Renders a controller's history + an optimistic streaming bubble; auto-scrolls; optional `messageBuilder`. |
+| `ChatMessageList` | Renders a controller's history + an optimistic streaming bubble; follows the answer until the user scrolls up; optional `messageBuilder`. |
 | `ChatMessageBubble` | A single message styled by role (user/assistant/tool), with selectable text. |
 | `ChatComposer` | Text field + send button; disabled while loading; optional `onStop` and `onAttach` callbacks. |
 | `StreamingTextView` | Text that grows as it streams, with a subtle blinking cursor. |
@@ -294,9 +302,89 @@ class _ChatScreenState extends State<ChatScreen> {
 }
 ```
 
-Need more control? Compose the pieces yourself — e.g. `ChatMessageList` over your own scroll view
-plus a custom `ChatComposer`, or a custom `messageBuilder` that renders `ToolCallCard`,
-`ReasoningView`, and `SourceCitations` inline for richer turns.
+Need more control? Compose the pieces yourself: `ChatMessageList` over your own scroll view plus a
+`ChatComposer`. A `messageBuilder` or `chatMessageBuilder` draws each whole row, so the default look
+and its tool cards are gone there. To change only the cards, use the builders of the next section.
+
+### Your own cards for tools
+
+`toolCallBuilder` draws the card of a call and its result, and `approvalBuilder` draws the question
+before a tool runs:
+
+```dart
+final screen = AiChatScaffold.conversation(
+  conversationController: chat,
+  toolCallBuilder: (context, call, result) {
+    if (call.toolName != 'bookTable') return null; // the default card
+    if (result == null) return const Text('Booking …');
+    if (result.isError) return const Text('Not booked');
+    return Text(switch (result.output) {
+      ToolResultOutputText(:final text) => text, // "Booked for 2."
+      ToolResultOutputJson(:final value) => '$value', // a map or a list
+      _ => 'Booked',
+    });
+  },
+  approvalBuilder: (context, controller, request) => ToolApprovalCard(
+    request: request,
+    title: 'Book this table?',
+    inputBuilder: (context, input) =>
+        Text('For ${(input as Map)['guests']} guests'),
+    onApprove: (reason) => controller.addToolApprovalResponse(
+      approvalId: request.approvalId,
+      approved: true,
+      reason: reason,
+    ),
+    onDeny: (reason) => controller.addToolApprovalResponse(
+      approvalId: request.approvalId,
+      approved: false,
+      reason: reason,
+    ),
+  ),
+);
+```
+
+- **`toolCallBuilder`:** `result` is null while the tool runs, and when it was cut off. A call that the
+  user denied has `isError` too, and a `ToolResultOutputExecutionDenied` as its `output`. The types of
+  its `output` come from `package:ai_sdk_dart/ai_sdk_dart.dart`. A map that a tool returns is JSON when it
+  comes from a server, and text that holds JSON in a local chat. The builder is not
+  called when you draw the rows yourself with `messageBuilder` or `chatMessageBuilder`.
+- **`approvalBuilder`:** the user decides by what the card shows, so show everything that matters.
+  You can return any widget that calls `addToolApprovalResponse`.
+- **Colors and shapes** of the default cards follow the `ThemeData` of your app.
+- **Answers as widgets** have a `toolCallBuilder` of their own, on
+  [`OpenUiChat`](https://pub.dev/packages/open_intelligent_ui_chat#tool-calls-beside-a-page).
+
+### Other languages
+
+Our own texts are English until you translate them with `AiSdkUiStrings`. The texts of Flutter, such as
+"Copy" in the text menu, come from the delegates of `material_ui`:
+
+```dart
+import 'package:ai_sdk_flutter_ui/ai_sdk_flutter_ui.dart';
+import 'package:material_ui/material_ui.dart';
+
+final app = MaterialApp(
+  locale: const Locale('de'),
+  supportedLocales: const [Locale('de')],
+  localizationsDelegates: GlobalMaterialLocalizations.delegates,
+  builder: (context, child) => AiSdkUiStringsScope(
+    strings: const AiSdkUiStrings(
+      messageHint: 'Nachricht …',
+      sendMessage: 'Nachricht senden',
+      approve: 'Erlauben',
+      deny: 'Ablehnen',
+      denied: 'Abgelehnt',
+    ),
+    child: child!,
+  ),
+  home: Scaffold(
+    body: AiChatScaffold.conversation(conversationController: chat),
+  ),
+);
+```
+
+What you leave out stays English. Don't import `flutter_localizations` in the same file: it has a
+`GlobalMaterialLocalizations` too, for the old library.
 
 ## Riverpod and Bloc lifecycle recipes
 
@@ -307,10 +395,104 @@ owns its stream subscription and can either dispose an injected backend or
 leave it to the caller. Both recipes support replacing a session by cancelling
 the old subscription before attaching the new backend.
 
-Persist `ConversationCodec.encode(controller.conversation)` and restore with
+Persist the conversation as in [Save and restore chats](#save-and-restore-chats) and restore with
 `backend.restore(encoded)` before attaching the screen. Restore only decodes
 the snapshot and never executes tools. Call `interrupt()` before replacing or
 disposing a backend.
+
+## Save and restore chats
+
+A `ConversationController` holds a `Conversation`, which `ConversationCodec` turns into JSON and back.
+This app has several chats, saves each one after every change, and opens the newest one first:
+
+```dart
+import 'dart:convert';
+
+import 'package:ai_sdk_conversation/ai_sdk_conversation.dart';
+import 'package:ai_sdk_dart/ai_sdk_dart.dart';
+import 'package:ai_sdk_dart/test.dart';
+import 'package:ai_sdk_flutter_ui/ai_sdk_flutter_ui.dart';
+import 'package:material_ui/material_ui.dart';
+
+void main() => runApp(const MaterialApp(home: ChatsPage()));
+
+/// The chats as JSON, by id. Keep them in a file, a database or on your server:
+/// this map is empty again after a restart.
+final saved = <String, String>{};
+
+final agent = ToolLoopAgent(
+  model: MockLanguageModelV4(response: [mockText('Hello from a mock.')]),
+);
+
+ConversationController open(String id) {
+  final json = saved[id];
+  final chat = ConversationController(
+    LocalConversationBackend(
+      agent: agent,
+      initial: json == null
+          ? Conversation(id: id, messages: const [])
+          : ConversationCodec.decode(jsonDecode(json) as Map<String, dynamic>),
+    ),
+  );
+  chat.changes.listen((_) {
+    saved[id] = jsonEncode(ConversationCodec.encode(chat.conversation));
+  });
+  return chat;
+}
+
+class ChatsPage extends StatefulWidget {
+  const ChatsPage({super.key});
+
+  @override
+  State<ChatsPage> createState() => _ChatsPageState();
+}
+
+class _ChatsPageState extends State<ChatsPage> {
+  late var _chat = open(saved.keys.lastOrNull ?? 'chat-1');
+
+  Future<void> _show(String id) async {
+    Navigator.pop(context);
+    await _chat.interrupt(); // an answer that still arrives is saved as stopped
+    if (mounted) setState(() => _chat = open(id));
+  }
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    appBar: AppBar(title: Text(_chat.conversation.id)),
+    drawer: Drawer(
+      child: ListView(
+        children: [
+          for (final id in saved.keys)
+            ListTile(title: Text(id), onTap: () => _show(id)),
+          ListTile(
+            title: const Text('New chat'),
+            onTap: () => _show('chat-${saved.length + 1}'),
+          ),
+        ],
+      ),
+    ),
+    body: AiChatScaffold.conversation(
+      key: ObjectKey(_chat), // a new chat gets a new screen
+      conversationController: _chat,
+    ),
+  );
+}
+```
+
+- **Saved:** texts, reasoning, files, sources, tool calls with their results, and open questions. A
+  question that waited when the app was closed can still be answered.
+- **An answer that still ran** when the app was closed comes back as stopped.
+- **Restoring runs nothing.** It calls no model and no tool.
+- **With a server**, use a `RemoteConversationBackend` with a transport of its own for each chat. Keep
+  the id of a chat, and send it as the
+  [server guide](https://pub.dev/packages/ai_sdk_server#the-flutter-client) says. The server refuses
+  a chat that you saved without it when an answer has a tool call: start a new one, or take the calls out.
+- **A `ChatController` can't be saved this way.** Its messages are `ModelMessage`s, which have no JSON
+  form. Start with a `ConversationController` if you want to keep chats.
+- **Files are part of the JSON**, so a chat with images can get large.
+
+The [showcase](https://github.com/codenameakshay/ai_sdk_dart/tree/main/examples/showcase) does the same with a file on each platform, and with
+answers as widgets.
 
 ## Conversation backends
 
@@ -330,11 +512,9 @@ either way. When the backend also implements `ConversationRetryBackend`
 (`LocalConversationBackend` and `RemoteConversationBackend` both do),
 `controller.retryInfo`/`retryLastTurn()` report whether the last turn is
 safely retryable — a turn that already executed a tool or provider action is
-reported `unsafe` rather than silently replayed. `RemoteConversationBackend`
-always reports `unsupported` today; only `LocalConversationBackend` can report
-a retryable turn. Override any of the
-scaffold's built-in copy (button labels, status text, a11y labels) by wrapping
-it in `AiSdkUiStringsScope(strings: const AiSdkUiStrings(...))`.
+reported `unsafe` rather than silently replayed. With `RemoteConversationBackend`,
+the server may have started a tool that the app never saw, so give a tool that
+must not run twice an approval, or a check of its own.
 
 ## License
 

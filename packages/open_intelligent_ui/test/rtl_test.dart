@@ -70,6 +70,21 @@ void main() {
     expect(viewRect.right - icon.right, closeTo(8, 0.5));
   });
 
+  testWidgets('Slider middle mark centers over the track in RTL', (
+    tester,
+  ) async {
+    await pumpProgram(
+      tester,
+      r'root = Slider($v, 0, 100, 1, null, null, [{value: 50, label: "Middle"}])'
+      '\n'
+      r'$v = 50',
+      textDirection: TextDirection.rtl,
+    );
+    final slider = tester.getRect(find.byType(Slider));
+    final mark = tester.getRect(find.text('Middle'));
+    expect(mark.center.dx, closeTo(slider.center.dx, 1.0));
+  });
+
   for (final p in galleryPrograms()) {
     testWidgets('gallery ${p.id} renders RTL', (tester) async {
       tester.view.physicalSize = const Size(1170, 2532);

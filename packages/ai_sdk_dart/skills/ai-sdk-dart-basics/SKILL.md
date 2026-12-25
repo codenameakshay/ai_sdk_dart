@@ -26,12 +26,17 @@ signatures in the package source, not from memory.
   compiled in with `--define` (`ollama` needs no key, and `AzureOpenAIProvider`
   needs `endpoint:` and `apiKey:`). In a script or on a server, construct the
   provider and pass `apiKey:`, as below.
-- **Ask before a tool writes, deletes, sends or pays.** Set
-  `approvalPolicy: ToolApprovalPolicy.always` on the tool. The run then stops,
-  and a chat from `ai_sdk_flutter_ui` (or a client talking to `ai_sdk_server`)
-  asks the user. In a command line program, omit `approvalPolicy` and ask inside
-  `execute` instead, before changing anything, and return a refusal as the
-  result.
+- **Ask before a tool writes, deletes, sends or pays.** There are two ways:
+  - In an app or on a server, set `approvalPolicy: ToolApprovalPolicy.always` on
+    the tool. The run then ends at the call, and a chat from `ai_sdk_flutter_ui`
+    (or a client talking to `ai_sdk_server`) asks the user and goes on. The
+    answer can come later, or from another device.
+  - In a program where the user sits in front of it, such as a command line
+    tool, omit `approvalPolicy` and ask inside `execute`, before changing
+    anything. Wait for the answer with `await`, never with
+    `stdin.readLineSync`: it holds up time limits and a Ctrl-C handler. Return a
+    refusal as the result. `example/ask_in_tool.dart` in the package does this.
+    With `approvalPolicy`, nothing would ask: the run ends without a text.
 - **Do not write a model id from memory.** Take it from the Providers table in
   `ai_sdk_dart`'s `README.md`, or from the provider's own list of models. If you
   can open neither, ask the developer.
@@ -111,7 +116,18 @@ void main() {
 ```
 
 `streamCalls` has the calls of `streamText`. `doGenerateError` and
-`doStreamError` play a provider that refuses the request.
+`doStreamError` play a provider that refuses every request. `respond` chooses the
+answer for each call, and can throw. This provider is busy once, and the SDK
+tries again:
+
+```dart
+var calls = 0;
+final model = MockLanguageModelV4(
+  respond: (options) => calls++ == 0
+      ? throw const AiApiCallError('Busy', statusCode: 529, isRetryable: true)
+      : [mockText('Here I am.')],
+);
+```
 
 ## More
 

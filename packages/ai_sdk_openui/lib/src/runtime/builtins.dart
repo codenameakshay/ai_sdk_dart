@@ -197,7 +197,7 @@ final List<FunctionSpec> builtinFunctionSpecs = [
     returns: S.number(),
     fn: (a) {
       final factor = math.pow(
-        10,
+        10.0,
         a['decimals'] != null ? Js.toNumber(a['decimals']) : 0,
       );
       return jsRound(Js.toNumber(a['number']) * factor) / factor;

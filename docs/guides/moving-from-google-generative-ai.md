@@ -12,7 +12,7 @@
 
 [Choosing a package](https://github.com/codenameakshay/ai_sdk_dart/blob/main/docs/guides/choosing-a-package.md) compares more of them. The rest of this page is for the third row.
 
-Google's pages were read on 23 December 2026. The "before" code is for `google_generative_ai` 0.4.7, and the "after" code is for AI SDK Dart 3.3.0.
+Google's pages were read on 23 December 2026. The "before" code is for `google_generative_ai` 0.4.7, and the "after" code is for AI SDK Dart 4.0.0.
 
 **On this page:** [the key](#first-the-key) · [the model](#the-model) · [text](#text) · [streaming](#streaming) · [chat](#chat-with-history) · [images](#images-and-files) · [functions](#function-calling) · [safety](#safety-settings) · [JSON](#json-output) · [tokens](#token-counts) · [embeddings](#embeddings) · [errors](#errors) · [no counterpart](#what-has-no-counterpart-here)
 
@@ -42,7 +42,7 @@ Future<void> main() async {
   final env = Platform.environment;
   final gemini = GoogleGenerativeAIProvider(apiKey: env['GEMINI_API_KEY']);
   final chat = ChatHandler(
-    secret: env['CHAT_SECRET']!, // from: openssl rand -base64 32
+    secret: env['CHAT_SECRET']!, // 32 or more random characters, always the same
     // Check your own user session here, and return the user's id.
     authenticate: (request) =>
         request.headers['authorization'] == 'Bearer demo' ? 'user-1' : null,
@@ -52,6 +52,7 @@ Future<void> main() async {
       maxOutputTokens: 1000,
       abortSignal: turn.abortSignal,
     ),
+    onError: (error, stackTrace) => stderr.writeln(error),
   );
   final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 8080);
   server.listen(chat.serve);
@@ -74,6 +75,7 @@ final chat = ConversationController(
     transport: RemoteConversationTransport(
       endpoint: Uri.parse('http://127.0.0.1:8080/chat'),
       authHeaders: () => {'Authorization': 'Bearer demo'}, // your user's token
+      body: (chat) => {'id': chat.id}, // one id per chat, always the same
     ),
     initial: Conversation(id: 'chat-1', messages: const []),
   ),

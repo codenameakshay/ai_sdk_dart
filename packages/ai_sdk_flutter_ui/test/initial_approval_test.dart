@@ -149,6 +149,86 @@ void main() {
     expect(runs, 1);
   });
 
+  test('renewing a later step approval does not reopen an earlier settled '
+      'approval in the same turn', () async {
+    final backend = backendWith([
+      _user('u1', 'book both'),
+      ConversationMessage(
+        id: 'a1',
+        role: ConversationRole.assistant,
+        status: ConversationMessageStatus.pendingApproval,
+        parts: [
+          ToolCallPart(
+            id: 'call-1',
+            callId: 'c1',
+            name: 'book',
+            arguments: const {'seat': 1},
+          ),
+          ApprovalPart(
+            id: 'approval-1',
+            approvalId: 'approval-1',
+            callId: 'c1',
+            toolName: 'book',
+            argumentsFingerprint: '{"seat":1}',
+            policyVersion: 'old-policy',
+            status: ApprovalStatus.approved,
+          ),
+          ToolResultPart(
+            id: 'result-1',
+            callId: 'c1',
+            toolName: 'book',
+            output: 'booked 0',
+            outputKind: 'text',
+          ),
+          ToolCallPart(
+            id: 'call-2',
+            callId: 'c2',
+            name: 'book',
+            arguments: const {'seat': 2},
+          ),
+          ApprovalPart(
+            id: 'approval-2',
+            approvalId: 'approval-2',
+            callId: 'c2',
+            toolName: 'book',
+            argumentsFingerprint: '{"seat":2}',
+            policyVersion: 'old-policy',
+            status: ApprovalStatus.pending,
+          ),
+        ],
+      ),
+    ]);
+    final chat = chatOn(backend);
+    expect(chat.status, ChatStatus.awaitingApproval);
+    expect(chat.pendingApprovalRequests.map((r) => r.approvalId), [
+      'approval-2',
+    ]);
+
+    answer(chat, approved: true);
+    await pumpUntil(
+      () =>
+          backend.conversation.messages.last.parts
+              .whereType<ApprovalPart>()
+              .last
+              .policyVersion ==
+          'v1',
+    );
+    await pumpEventQueue();
+    expect(runs, 0);
+    expect(chat.pendingApprovalRequests.map((r) => r.approvalId), [
+      'approval-2',
+    ]);
+    final approvals = backend.conversation.messages.last.parts
+        .whereType<ApprovalPart>()
+        .toList();
+    expect(approvals[0].status, ApprovalStatus.approved);
+    expect(approvals[1].status, ApprovalStatus.pending);
+
+    answer(chat, approved: true);
+    await pumpUntil(() => chat.status == ChatStatus.ready);
+    expect(runs, 1);
+  });
+
   test('a message instead of an answer ends the question', () async {
     final backend = backendWith([_user('u1', 'book it'), _asks('a1')]);
     await backend.send('never mind');

@@ -1,3 +1,21 @@
+## 4.0.0
+
+- **Changed:** an answer that Google stopped for blocked content now has the finish reason
+  `contentFilter`. Before, `BLOCKLIST`, `PROHIBITED_CONTENT`, `SPII` and the image reasons arrived
+  as `other`. What to do: check code that switches on the finish reason. `rawFinishReason` is
+  unchanged.
+- The major version is for the move of the Flutter packages to `material_ui`: there is no breaking
+  API change here, and this package still needs only Dart 3.11.1.
+
+---
+
+## 3.3.1
+
+- No changes. Released with the other AI SDK Dart packages at 3.3.1; sibling
+  constraints now require `^3.3.1`.
+
+---
+
 ## 3.3.0
 
 - **Security fix: the API key is no longer in the request URL.** It is now sent in the

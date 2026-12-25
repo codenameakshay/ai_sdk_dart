@@ -8,9 +8,8 @@ const snippetPreludes = <String, String>{
       '''
 $_core
 $_flutterUi
-late LanguageModelV4 model;
-late ChatController chat;
-late Tool<Map<String, dynamic>, String> getWeather;
+late ConversationController chat;
+late Tool<Map<String, dynamic>, String> bookTable, getWeather;
 ''',
   'packages/ai_sdk_azure/README.md': '''
 import 'package:ai_sdk_azure/ai_sdk_azure.dart';
@@ -20,6 +19,7 @@ late AzureOpenAIProvider provider;
       '''
 $_core
 $_flutterUi
+late ConversationController chat;
 late Schema<Map<String, dynamic>> schema;
 late ObjectStreamController<Map<String, dynamic>> controller;
 ''',
@@ -66,6 +66,8 @@ late LanguageModelV4 model;
 late ChatController controller;
 Widget? chartFence(BuildContext context, MarkdownFence fence) => null;
 void sendUserTurn(String? message, Object? formState) {}
+late OpenUiLibrary library;
+late String instructions;
 ''',
   'packages/open_intelligent_ui_chat/README.md':
       '''
@@ -117,8 +119,7 @@ class Response {
 };
 
 const _core = '''
-import 'package:ai_sdk_dart/ai_sdk_dart.dart';
-import 'package:ai_sdk_provider/ai_sdk_provider.dart';''';
+import 'package:ai_sdk_dart/ai_sdk_dart.dart';''';
 
 const _flutterUi = '''
 import 'package:ai_sdk_flutter_ui/ai_sdk_flutter_ui.dart';''';

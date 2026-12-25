@@ -300,7 +300,10 @@ class UiMessageDecoder {
 
     // A run stops at an approval, so only the last step can wait for one.
     final lastTool = parts.lastIndexWhere(
-      (part) => part is Map && _toolName(part) != null,
+      (part) =>
+          part is Map &&
+          part['state'] != 'input-streaming' &&
+          _toolName(part) != null,
     );
     final lastAnswer = isLast ? _toolStep(parts, lastTool) : null;
 

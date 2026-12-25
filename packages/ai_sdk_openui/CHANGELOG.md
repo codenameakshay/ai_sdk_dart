@@ -1,3 +1,100 @@
+## 4.0.0
+
+- **Fixed: a computed `$variable` showed `[object Object]`.** Models write `$total = $rent + $food`.
+  The variable now has the calculated value, and follows what it reads until a control or `@Set`
+  changes it. State that an earlier version saved still loads.
+  - `OpenUiSession.state` leaves out such a variable while its default reads a Query, a Mutation, a
+    `BoundRecord` or the clock: it is calculated again.
+  - Defaults that read each other have a limit: together they may add 100,000 items to the data that
+    they start from. A default over the limit has no value, one error names the variable, and an
+    action that reads it sends nothing until something else sets the variable.
+- **Fixed: `@Max($n - 1, 1)` was 0.** `@Max`, `@Min`, `@Sum`, `@Avg`, `@Count`, `@First` and `@Last`
+  take their values as separate arguments too.
+- **Fixed: `+` of two lists was 0**, so `gear + clothes` showed an empty list. It joins them now.
+  `ValidationPolicy.allowedActions` also checks the actions in lists that are joined this way.
+- **Security fix: a program could freeze an app, or call a tool of a `Query` without a pause.**
+  `@Histogram` with very large numbers never ended, a very long refresh time of a `Query` became no
+  time at all, and `@MovingAvg` was slow for a large window. Since 3.1.0. This affects apps that run
+  programs from a model or a user. What to do: update. A refresh time over 2,147,483 seconds (about
+  24.8 days) is now none.
+- **Security fix: `validate` could accept text with `]]>openui:` lines that breaks your
+  `ValidationPolicy`.** Text after a `]]>openui:` line, even inside a string, could hide a program
+  over your limits, or a saved action that `allowedActions` does not have. Since 3.1.0. This affects
+  any code that checks untrusted text (model output, user input or stored messages) with `validate`,
+  `validateProgram` or `openui validate`. What to do: update.
+- Fixed: `@Round` with a very large number of decimals has a value outside of a browser too.
+- `OpenUiLibrary.parse` and `validate` warn about two mistakes that leave a value empty or 0 and
+  that nothing reported:
+  - `$total` is read and never declared, while `total` is a statement (`undeclared-state`);
+  - `**`, which is not an operator (`unknown-operator`). The message names `@Pow(base, exponent)`.
+
+  The page does not change, and `ValidationReport.ok` stays true. `ParseReport.isClean` is false for
+  such a program. If you ask the model again when an answer is not clean, it now also gets these.
+- Added to `lang_core.dart`: `ParseMeta.warnings`, `CompiledSchema.isReactive`, and `calculate`,
+  `expressionOf`, `followExpressions` and `revision` of `Store`.
+- Added `Props.incompleteProps`, the names of the props in which a limit left out a value, and
+  `canSet` for `OpenUiSession.field`: with false, the field stores nothing.
+- Fixed: when a program was over two limits, `errors` and `validate` could name only the first one.
+- The error for `ComponentAddition(slots: ...)` with a parent that takes any component, such as
+  `Col`, says that no slot is needed.
+- The description of `@Plural` says that the result contains the number.
+- An undefined `nil` counts as `null`, and no longer as an unknown name.
+- The major version is for the move of the Flutter packages to `material_ui`: there is no breaking
+  API change here, and this package still needs only Dart 3.11.1.
+
+---
+
+## 3.3.1
+
+- **Security fix: a program could get around `ValidationPolicy.allowedActions`.** `validate`
+  and `openui validate` did not see every action that a program can hold, and `OpenUiSession`
+  did not check the list at all. This affects you only if you set `allowedActions`, in any
+  version since 3.1.0. What to do:
+  - Update, and give the same policy to the validator on your server and to the session or the
+    chat in your app.
+  - If your list has no `ToAssistant` and your app needs buttons without an action, add
+    `ToAssistant`. Such a button sends its label to the assistant.
+  - Look at answers that `validate` now refuses: a `type` field that the program computes is an
+    `action-not-allowed` error, because its value can be an action. A choice between literals is
+    fine. `doc/validation.md` in the package has the full rule.
+  - If you wrote your own validator from that document, update it, and test it with the new
+    `conformance/vectors.json`.
+- `OpenUiSession` checks `allowedActions` when a step runs, also for a step from a Query or from
+  saved state. A refused step sends nothing, the steps after it do not run, and `errors` names
+  the action.
+- **Security fix: a control whose slot takes only certain steps (`Steps`, `S.actionRef`) could
+  run another one** when the program computed the action or wrote it as data. `OpenUiSession`
+  now checks each step when it runs. A step that the slot does not list does not run, stops its
+  plan and is in `errors`. This affects you if a component of your own library has such a slot,
+  also without `allowedActions`. The components of this package have none. You only need to
+  update. A slot that is a union with something else, such as a string, still takes any step.
+- **Fixed: an answer whose `$variable` contains itself could freeze the app**, again each time a
+  saved chat with it was opened. This affects every app that shows OpenUI answers, with or without
+  a policy. You only need to update. The rest of the page now shows, and `errors` names the
+  variable. Variables that show each other again and again stop at a limit.
+- **Fixed: a short program could use up all memory in the parser**, also when a server checked it
+  with a `ValidationPolicy`. This affects every app and server that reads programs from a model.
+  You only need to update. Every parse now has a fixed limit, far above real answers. The parser
+  leaves out the statement that goes over it, reports `too-many-nodes`, and the rest of the page
+  shows. `maxNodes` stops such a program earlier. A program that nests too deep gets the same
+  error instead of a stack overflow. `doc/validation.md` has the numbers.
+- Fixed: many components inside each other in an `@Each` template took far too long.
+- **Fixed: text and lists that a program builds could use up the memory of the app.** A text of
+  `+`, `@Replace` or `@Join` now has at most 1,000,000 characters. Each page also has a limit for
+  all that it builds. A table of 10,000 rows with 12 texts each needs less than a third of it. A
+  value over a limit is empty, and one error names what built it.
+- A `@Set` step that would let the state grow far too large now fails. The variable keeps its
+  value, the steps after it do not run, and `errors` names the variable.
+- An action whose own values are over a limit sends nothing. It fails, and `errors` names the
+  limit. A Query with such arguments is not sent and keeps its last result or its defaults.
+  A condition over a limit picks nothing.
+- Added `OpenUiAnswers.policy`, the policy for the sessions of all answers.
+- Added `Props.isComplete`: false when a limit is the reason that a value of the element is missing.
+  Don't store or send a value of such an element.
+- `doc/validation.md` says how `maxNodes` limits `@Each` loops inside each other.
+
+---
+
 ## 3.3.0
 
 - **Fixed: a retry could send a payment again under a new idempotency key.** In a plan with its

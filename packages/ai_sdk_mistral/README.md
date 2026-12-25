@@ -11,8 +11,8 @@ The `reasoning` setting is ignored.
 
 ```yaml
 dependencies:
-  ai_sdk_dart: ^3.3.0
-  ai_sdk_mistral: ^3.3.0
+  ai_sdk_dart: ^4.0.0
+  ai_sdk_mistral: ^4.0.0
 ```
 
 ## Usage

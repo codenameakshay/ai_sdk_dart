@@ -88,7 +88,7 @@ A client for the OpenAI API, also by David Miguel Lozano. Next to text, it cover
 | **Tools from MCP servers** | – | [Yes](https://github.com/codenameakshay/ai_sdk_dart#mcp) | [Yes](https://pub.dev/documentation/dartantic_ai/3.4.2/dartantic_ai/McpClient-class.html) | Not found | Not found | [Yes](https://pub.dev/packages/genkit_mcp/versions/1.0.3), and it can be a server | Not found | [Servers that OpenAI connects to](https://pub.dev/packages/openai_dart/versions/14.0.0) |
 | **Runs without a vendor account** | [Yes](https://pub.dev/packages/a2ui_flutter/versions/0.8.0) | [Ollama, or a mock model](https://github.com/codenameakshay/ai_sdk_dart#start-without-a-key) | [Ollama](https://docs.dartantic.ai/providers) | No: it needs a Firebase project, which [can be on the no-cost plan](https://firebase.google.com/docs/ai-logic/pricing) | [`EchoProvider`](https://pub.dev/documentation/flutter_ai_toolkit/1.2.0/flutter_ai_toolkit/EchoProvider-class.html), or your own provider | [A model that you define](https://pub.dev/documentation/genkit/1.0.3/genkit/Genkit/defineModel.html). Its docs also allow [your own OpenAI-compatible host](https://pub.dev/packages/genkit_openai/versions/1.0.3#openai-compatible-apis). We did not try it. | [Ollama](https://pub.dev/packages/langchain_ollama), or a [fake model](https://pub.dev/documentation/langchain_core/0.5.0/chat_models/FakeChatModel-class.html) | Its docs allow [your own OpenAI-compatible host](https://pub.dev/packages/openai_dart/versions/14.0.0#other-model-apis). We did not try it. |
 
-The column for `ai_sdk_dart` is about version 3.3.0, which this page came with.
+The column for `ai_sdk_dart` is about version 4.0.0.
 
 **Whatever you choose, do not put a vendor's key in an app.** Anyone who has the app can read it. Use Firebase, or a server of your own.
 
@@ -99,7 +99,6 @@ The column for `ai_sdk_dart` is about version 3.3.0, which this page came with.
 - **It has one maintainer.** `firebase_ai` and `genkit` are made by Google.
 - **Only Claude and Gemini are tested against the live APIs.** OpenAI, Azure, Mistral, Groq, Cohere and Ollama are tested with fakes and recorded formats. The [results](https://github.com/codenameakshay/ai_sdk_dart/blob/main/docs/provider-canaries.md) name each check.
 - **A broken stream cannot be resumed.** The user has to ask again.
-- **A stopped chat can forget tools that already ran.** This happens when the model called several tools at once, and the user stops while another one still runs or waits for an approval. A tool that must not run twice has to [check that itself](https://github.com/codenameakshay/ai_sdk_dart/blob/main/packages/ai_sdk_flutter_ui/README.md).
 - **No parts for search in your own documents**: it has embeddings and reranking, but no document loaders, text splitters or vector stores. `langchain` has them.
 - **No voice input and no file picker** in its chat widgets. `flutter_ai_toolkit` and `dartantic_chat` have both.
 - **No developer UI, and no ready-made export of traces.** It exports metrics. For traces, you write the recorder yourself. `genkit` has a developer UI that shows them.

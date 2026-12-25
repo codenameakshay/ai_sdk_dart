@@ -186,5 +186,45 @@ void main() {
       expect(find.text('Ablehnen'), findsOneWidget);
       expect(find.text('Begründung'), findsOneWidget);
     });
+
+    testWidgets(
+      'wraps action buttons without overflowing under large text on narrow '
+      'screens',
+      (tester) async {
+        tester.view.physicalSize = const Size(320, 800);
+        tester.view.devicePixelRatio = 1;
+        addTearDown(tester.view.reset);
+
+        await tester.pumpWidget(
+          MaterialApp(
+            home: MediaQuery(
+              data: const MediaQueryData(
+                size: Size(320, 800),
+                textScaler: TextScaler.linear(2.5),
+              ),
+              child: Scaffold(
+                body: SingleChildScrollView(
+                  padding: const EdgeInsets.all(16),
+                  child: AiSdkUiStringsScope(
+                    strings: const AiSdkUiStrings(
+                      approve: 'Genehmigen',
+                      deny: 'Ablehnen',
+                    ),
+                    child: ToolApprovalCard(
+                      request: _request,
+                      onApprove: (_) {},
+                      onDeny: (_) {},
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        );
+        expect(tester.takeException(), isNull);
+        expect(find.text('Genehmigen'), findsOneWidget);
+        expect(find.text('Ablehnen'), findsOneWidget);
+      },
+    );
   });
 }

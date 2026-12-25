@@ -9,3 +9,11 @@ String shortLine(String text, int length) {
       ? line
       : '${String.fromCharCodes(characters.take(length))}…';
 }
+
+/// Removes a leading schema path such as `file:///a.json#/oneOf: ` from a
+/// validation message, keeping only its trailing keyword if any.
+@internal
+String stripSchemaPathPrefix(String message) => message.replaceFirstMapped(
+  RegExp(r'^\S*#\S*?([^\s/]*): '),
+  (match) => match[1]!.isEmpty ? '' : '${match[1]}: ',
+);

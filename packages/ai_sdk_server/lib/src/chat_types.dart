@@ -122,6 +122,7 @@ class ChatException implements Exception {
   /// | `unverified-chat` | The history has a part that this server did not sign, such as after a new secret. The chat cannot go on |
   /// | `approval-not-open` | The answer to a question from another instance, or from before a restart |
   /// | `approval-too-late` | The answer came after `approvalLifetime` |
+  /// | `denial-not-open` | A denial came too late, or from before a restart. The call may have run |
   /// | `approval-already-used` | The question was answered before. The call may have run |
   /// | `tool-unavailable` | The user approved a tool that `tools` no longer has |
   /// | `too-many-messages` | More messages than `maxMessages` |

@@ -365,8 +365,8 @@ AiChatScaffold.conversation(
 
 `ConversationRetryBackend` (implemented by both `LocalConversationBackend`
 and `RemoteConversationBackend`) exposes `retryInfo` and `retryLastTurn()`.
-`RemoteConversationBackend` always reports `unsupported` today; only
-`LocalConversationBackend` can report a retryable turn.
+With a server, a tool may have started without the app knowing, so give a tool
+that must not run twice an approval, or a check of its own.
 `ConversationController` forwards both, so callers don't need to cast the
 backend:
 

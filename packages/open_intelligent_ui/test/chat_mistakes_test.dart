@@ -219,6 +219,22 @@ void main() {
     expect(found.values, everyElement(4));
     expect(printed, hasLength(2));
   });
+
+  check('a number that is no choice is not printed', (tester) async {
+    await open(
+      tester,
+      ToolLoopAgent(model: MockLanguageModelV4()),
+      saved: const [
+        ModelMessage(
+          role: ModelMessageRole.assistant,
+          content: 'root = Text("Ok", 42429999)',
+        ),
+      ],
+    );
+    await tester.pump();
+    expect(printed.single, contains('expects one of'));
+    expect(printed.single, isNot(contains('42429999')));
+  });
 }
 
 class _HandModel extends LanguageModelV4 {

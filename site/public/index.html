@@ -163,7 +163,7 @@ Future&lt;void&gt; main() async {
         <div>
           <h3>Did the model design these pages?</h3>
           <p>Yes, within limits. The model chose the widgets and their order, wrote the texts and guessed the prices. Our <a href="https://github.com/codenameakshay/ai_sdk_dart/blob/main/examples/showcase/server/lib/prompt.dart">instructions</a> say what each page is for. They ask for a map, a way to switch the day, a form, and a total that follows the number of travelers and nights. They also fix the words of the form and the list of places.</p>
-          <p id="recorded">A script checked each answer, and asked again when one failed. In the end, each model had an answer that passed for 25 of 25 questions. Claude needed one try for 19 of them, and Gemini for 14. One answer took 16 tries. The <a href="https://github.com/codenameakshay/ai_sdk_dart/tree/main/examples/showcase#what-the-model-decides-and-what-we-decide">README of the demo</a> says what was refused, and which flaws are left.</p>
+          <p id="recorded">A script checked each answer, and asked again when one failed. In the end, each model had an answer that passed for 25 of 25 questions. Claude needed one try for 19 of them, and Gemini for 14. One answer took 16 tries. Later, we added a check for texts that point to a plan that the page doesn’t show. Three of Gemini’s pages don’t pass it. The <a href="https://github.com/codenameakshay/ai_sdk_dart/tree/main/examples/showcase#what-the-model-decides-and-what-we-decide">README of the demo</a> says what was refused, and which flaws are left.</p>
         </div>
         <div>
           <h3>How often does an answer work?</h3>

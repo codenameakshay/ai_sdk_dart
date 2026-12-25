@@ -83,14 +83,15 @@ again. The line below each page says how many tries it took, and the recording k
 the reasons for each refusal. A question that never got a good answer would be left
 out, and the app would say so.
 
-| On 23 December 2026 | `claude-haiku-5-5` | `gemini-3.5-flash-lite` |
+| In the recordings | `claude-haiku-5-5` | `gemini-3.5-flash-lite` |
 | --- | --- | --- |
 | Recorded answers | 25 of 25 | 25 of 25 |
 | Good on the first try | 19 | 14 |
 | Refused answers in all | 26 | 20 |
 | Most tries for one answer | 16 | 5 |
 
-These numbers are for the last recording. We replaced two earlier ones from the same day.
+These numbers are for the last recording, from 23 December 2026, with one page from
+25 December. We replaced two earlier recordings from 23 December.
 In the first, our instructions held an example for each kind of page, and the models
 repeated its prices. In the second, one question for each model never got a good answer,
 so Claude had 20 answers and Gemini 24, and we found faults on pages that the script had
@@ -103,14 +104,19 @@ from "Add it to my calendar" and "want to change the plan". Three of the refusal
 for the second one, before the script allowed it.
 
 We also looked at every page, but we neither edited an answer nor picked one by hand.
-So the pages have flaws that a script can't see:
+So the pages still have flaws:
 
 - Gemini has five pages for "Deny". Three of them say that the plan is on the page too,
   and it is not.
 - Claude's page after "Approve" on the first plan offers to change the pace "above".
   The form is on the page before it.
 - On Gemini's first cost page, the label of the total touches the price.
-- Claude's cost page for the full plan with views calls it "the Relaxed plan".
+
+One more flawed page is gone: Claude's cost page for the full plan with views
+called it "the Relaxed plan". On 25 December 2026 the script learned to find that fault
+and the one on Gemini's "Deny" pages, and we asked for these four pages again. Claude's
+new page was good on the first try, like the one before it. Gemini gave no good page, so
+its old ones are still there. Its refused answers of that day aren't in the table.
 
 "More questions" is different: a separate test asked each model 50 questions with the
 default instructions, in two runs on 23 December 2026. The first run showed faults in our

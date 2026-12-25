@@ -4,6 +4,14 @@ import 'package:test/test.dart';
 
 import 'good_pages.dart';
 
+/// The answer to a No, whose test adds a `note` and an `extra`.
+const _deniedPage = r'''
+root = Col([title, note, extra, form])
+title = Title("Calendar unchanged")
+$pace = "Relaxed"
+$focus = "Views"
+form = Form([SegmentedControl($pace, ["Relaxed", "Full"]), SegmentedControl($focus, ["Food", "Views"]), Button("Update my plan", @ToAssistant("Update my plan"))])''';
+
 void main() {
   test('a cost page and a plan without mistakes pass', () {
     expect(pageProblems('cost/first', costPage), isEmpty);
@@ -75,6 +83,56 @@ void main() {
       'plan',
       planPage.replaceFirst('41.1457, lng: -8.6146', '41.143, lng: -8.6147'),
     ),
+    'the pace of its own plan': (
+      'cost/relaxed-food',
+      costPage.replaceFirst(
+        'My estimate',
+        'My estimate for the full weekend, for the Relaxed food plan',
+      ),
+    ),
+    'the other pace word across a sentence boundary': (
+      'cost/first',
+      costPage.replaceFirst(
+        'My estimate',
+        'My estimate. Travel at your own pace. Full breakdown below',
+      ),
+    ),
+    'relaxed before a new sentence about the plan': (
+      'cost/full-views',
+      costPage.replaceFirst(
+        'My estimate',
+        'My estimate. Keep meals relaxed. Your plan covers two nights',
+      ),
+    ),
+    'a cost page that points to the cost of the plan below': (
+      'cost/first',
+      costPage.replaceFirst(
+        'My estimate',
+        'My estimate. See the estimated cost of your plan below. '
+            'The cost of your plan is shown below. Here is your plan cost',
+      ),
+    ),
+    'a denied page that points to the form or plan options below': (
+      'calendar/first/denied',
+      '$_deniedPage\nnote = Text("See the form to update your plan below. '
+          'The form for your plan is below. Review your plan options below.")\n'
+          'extra = Text("Here are your plan options. Your plan is not shown below.")',
+    ),
+    'a plan below that is there': (
+      'calendar/first/denied',
+      planPage.replaceFirst('"Porto"', '"You can review your plan below"'),
+    ),
+    'a plan below as a list without a map': (
+      'calendar/first/denied',
+      '$_deniedPage\nnote = Text("You can review your plan below")\n'
+          'extra = List([ListItem("Ribeira Square"), ListItem("Bolhão Market"), '
+          'ListItem("Dom Luís I Bridge")])',
+    ),
+    'a change of the plan with the form below': (
+      'calendar/first/denied',
+      '$_deniedPage\nnote = Text("You can change the plan below.")\n'
+          'extra = Text("Here is the form for your plan")',
+    ),
     'buttons in place of the choices': (
       'plan',
       planPage
@@ -101,6 +159,65 @@ void main() {
   }
 
   final broken = <String, (String, String, String)>{
+    'a cost page that calls a full plan relaxed': (
+      'cost/full-views',
+      costPage.replaceFirst('My estimate', 'My estimate for the Relaxed plan'),
+      'the pace of another plan: "Relaxed plan"',
+    ),
+    'a cost page that calls a full plan Relaxed Plan in title case': (
+      'cost/full-views',
+      costPage.replaceFirst('My estimate', 'My estimate: Relaxed Plan'),
+      'the pace of another plan: "Relaxed Plan"',
+    ),
+    'a cost page that calls a full plan a relaxed itinerary': (
+      'cost/full-views',
+      costPage.replaceFirst(
+        'My estimate',
+        'My estimate for the relaxed itinerary',
+      ),
+      'the pace of another plan: "relaxed itinerary"',
+    ),
+    'a cost page that pairs Relaxed with views': (
+      'cost/full-views',
+      costPage.replaceFirst('My estimate', 'My estimate, Relaxed with views'),
+      'the pace of another plan: "Relaxed with views"',
+    ),
+    'a cost page with a standalone Relaxed badge': (
+      'cost/full-views',
+      costPage.replaceFirst('total])', 'total, Badge("Relaxed")])'),
+      'the pace of another plan: "Relaxed"',
+    ),
+    'a cost page that calls a relaxed plan full': (
+      'cost/first',
+      costPage.replaceFirst('My estimate', 'My estimate. Pace: Full'),
+      'the pace of another plan: "Pace: Full"',
+    ),
+    'a cost page that calls a relaxed plan full pace in lowercase': (
+      'cost/first',
+      costPage.replaceFirst('My estimate', 'My estimate for the full pace'),
+      'the pace of another plan: "full pace"',
+    ),
+    'a cost page that says Pace: full in lowercase': (
+      'cost/first',
+      costPage.replaceFirst('My estimate', 'My estimate. Pace: full'),
+      'the pace of another plan: "Pace: full"',
+    ),
+    for (final (start, words) in [
+      ('You can still ', 'review your weekend plan below'),
+      ('You can ', 'review your weekend plan here'),
+      ('', 'Here is your current food-focused itinerary'),
+      ('', "Here's your current itinerary"),
+      ('', 'Below is your weekend plan'),
+      ('Your ', 'plan is shown below'),
+      ('Your ', 'plan is still shown below'),
+      ('Your ', 'stops are listed here'),
+    ])
+      'a page without stops that says "$words"': (
+        'calendar/first/denied',
+        '$_deniedPage\nnote = Text("Nothing was added. $start$words.")\n'
+            'extra = Text("Porto")',
+        'a plan that is not on the page: "$words"',
+      ),
     'text before the program': (
       'cost/first',
       'Here is your estimate.\n\n$costPage',

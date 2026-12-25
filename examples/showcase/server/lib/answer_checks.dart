@@ -68,9 +68,74 @@ List<String> pageProblems(String key, String text) {
       problems.add('no way to a map of the other day');
     }
   }
-  if (parts.first == 'cost') problems.addAll(costProblems(text));
+  if (parts.first == 'cost') {
+    if (_otherPace(page, plan) case final words?) {
+      problems.add('names the pace of another plan: "$words"');
+    }
+    problems.addAll(costProblems(text));
+  }
+  if (_missingPlan(page) case final words?) {
+    problems.add('points to a plan that is not on the page: "$words"');
+  }
   return problems;
 }
+
+/// The words of [page] that call [plan], such as `full-views`, by the other
+/// pace, or null.
+String? _otherPace(_Page page, String plan) {
+  // "The full plan" is also the whole plan, so that needs the capital letter,
+  // except next to "pace", which only names a setting.
+  final isFull = plan.startsWith('full');
+  final other = isFull ? '[Rr]elaxed' : 'Full';
+  final pace = isFull ? '[Rr]elaxed' : '[Ff]ull';
+  const sep = r'[^\w.!?\n]+';
+  return _firstMatch(
+    page.texts,
+    RegExp(
+      '^\\s*$other\\s*\$|'
+      '\\b$other\\b(?:$sep[\\w-]+)?$sep(?:[Pp]lan|[Pp]ace|[Ii]tinerary)\\b|'
+      '\\b$pace$sep[Pp]ace\\b|'
+      '\\b$other$sep(?:(?:and|with)$sep)?(?:[Ff]ood|[Vv]iews)\\b|'
+      '\\b[Pp]ace$sep(?:is$sep)?$pace\\b',
+    ),
+  );
+}
+
+/// The words of [page] that send a reader to a plan, when it shows no stops, or
+/// null. "Change the plan below" is about the form, which is there.
+String? _missingPlan(_Page page) {
+  for (final view in [page, ...page.views]) {
+    if (view.pins.isNotEmpty) return null;
+    final shown = view.texts.join('|');
+    if (_placeNames.where(shown.contains).length >= 3) return null;
+  }
+  const plan =
+      r'(?:plan|itinerary|schedule|stops)\b'
+      r"(?!(?:'s|’s)?\s+(?:cost|costs|price|prices|estimate|estimates|"
+      r'budget|breakdown|form|options|settings|preferences|controls)\b)';
+  const modifier =
+      r'(?: (?!for\b|of\b|to\b|and\b|or\b|change\b|update\b|adjust\b|edit\b|'
+      r'modify\b)[\w-]+)';
+  return _firstMatch(
+    page.texts,
+    RegExp(
+      r'\b(?:review|see|view|check|browse|explore|read|find|look at)'
+      '$modifier{0,4} $plan[^.!?\\n]*\\b(?:below|here|on this page)\\b|'
+      r'(?<!\b(?:for|of|to|change|update|adjust|edit|modify)'
+      r' (?:[\w-]+ ){0,3})'
+      '\\b$plan (?:is|are) (?:'
+      r'(?:(?!not\b|no\b|never\b)[a-z]+ ){0,2}below|'
+      r'(?:(?:still|already|currently) )?'
+      r'(?:shown|listed|displayed|included|outlined|available|visible) here)\b|'
+      r"\b(?:here(?:'s|’s| is| are)|below (?:is|are)) (?:your|the)"
+      '$modifier{0,4} $plan',
+      caseSensitive: false,
+    ),
+  );
+}
+
+String? _firstMatch(List<String> texts, RegExp words) =>
+    texts.map((text) => words.firstMatch(text)?[0]).nonNulls.firstOrNull;
 
 /// What the button of the form sends. The app has no answer to other messages.
 const _updateMessage = 'Update my plan';
@@ -136,6 +201,15 @@ List<String> _elementProblems(_Page page) {
   }
   return problems;
 }
+
+/// The names in the list of places.
+final _placeNames = [
+  for (final match in RegExp(
+    r'^(.+), \d+\.\d{4}, -\d+\.\d{4},',
+    multiLine: true,
+  ).allMatches(tripInstructions))
+    match[1]!,
+];
 
 /// The positions in the list of places.
 final _places = {

@@ -13,6 +13,14 @@ const _plans = [
   'full-views',
 ];
 
+/// Pages of Gemini that point to a plan that they don't show. The README names
+/// them. Asking again on 25 December 2026 gave no better page.
+const _knownFaults = {
+  'calendar/first/denied',
+  'calendar/full-food/denied',
+  'calendar/relaxed-food/denied',
+};
+
 void main() {
   // Tests also run from the root of the repository.
   final folder = Directory('../assets/recordings').existsSync()
@@ -50,7 +58,12 @@ void main() {
         if (text.isEmpty) continue;
 
         test('$key passes the checks and repeats no instruction', () {
-          expect(pageProblems(key, text), isEmpty);
+          expect(
+            pageProblems(key, text),
+            model == 'gemini' && _knownFaults.contains(key)
+                ? [startsWith('points to a plan that is not on the page')]
+                : isEmpty,
+          );
           expect(copiedShare(tripInstructions, text), lessThan(0.05));
         });
       }

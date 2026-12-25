@@ -228,9 +228,9 @@ seen();
         contains('One answer took $most tries'),
       ),
     );
-    // The page names one day.
-    expect(days, {'2026-12-23'});
-    expect(page, contains('gave the answers on 23 December 2026'));
+    // The page names both days.
+    expect(days, {'2026-12-23', '2026-12-25'});
+    expect(page, contains('gave the answers on 23 and 25 December 2026'));
 
     final questions =
         jsonDecode(File('$assets/live_test/questions.json').readAsStringSync())

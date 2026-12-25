@@ -83,14 +83,20 @@ List<String> pageProblems(String key, String text) {
 /// The words of [page] that call [plan], such as `full-views`, by the other
 /// pace, or null.
 String? _otherPace(_Page page, String plan) {
-  // "The full plan" is also the whole plan, so that needs the capital letter.
-  final other = plan.startsWith('full') ? '[Rr]elaxed' : 'Full';
+  // "The full plan" is also the whole plan, so that needs the capital letter,
+  // except next to "pace", which only names a setting.
+  final isFull = plan.startsWith('full');
+  final other = isFull ? '[Rr]elaxed' : 'Full';
+  final pace = isFull ? '[Rr]elaxed' : '[Ff]ull';
+  const sep = r'[^\w.!?\n]+';
   return _firstMatch(
     page.texts,
     RegExp(
-      '\\b$other\\b(?:\\W+[\\w-]+)?\\W+(?:plan|pace)\\b|'
-      '\\b$other\\W+(?:and\\W+)?(?:[Ff]ood|[Vv]iews)\\b|'
-      '\\b[Pp]ace\\W+$other\\b',
+      '^\\s*$other\\s*\$|'
+      '\\b$other\\b(?:$sep[\\w-]+)?$sep(?:[Pp]lan|[Pp]ace|[Ii]tinerary)\\b|'
+      '\\b$pace$sep[Pp]ace\\b|'
+      '\\b$other$sep(?:(?:and|with)$sep)?(?:[Ff]ood|[Vv]iews)\\b|'
+      '\\b[Pp]ace$sep(?:is$sep)?$pace\\b',
     ),
   );
 }
@@ -103,15 +109,26 @@ String? _missingPlan(_Page page) {
     final shown = view.texts.join('|');
     if (_placeNames.where(shown.contains).length >= 3) return null;
   }
-  const plan = r'(?:plan|itinerary|schedule|stops)\b';
+  const plan =
+      r'(?:plan|itinerary|schedule|stops)\b'
+      r"(?!(?:'s|’s)?\s+(?:cost|costs|price|prices|estimate|estimates|"
+      r'budget|breakdown|form|options|settings|preferences|controls)\b)';
+  const modifier =
+      r'(?: (?!for\b|of\b|to\b|and\b|or\b|change\b|update\b|adjust\b|edit\b|'
+      r'modify\b)[\w-]+)';
   return _firstMatch(
     page.texts,
     RegExp(
-      r'\b(?:review|see|view|check|browse|explore|read|find|look at)\b'
-      '[^.!?]*\\b$plan[^.!?]*\\bbelow\\b|'
-      '\\b$plan (?:is|are) (?:[a-z]+ )?below\\b|'
-      r'\bhere (?:is|are) (?:your|the)(?: (?!for\b|of\b|to\b)[\w-]+){0,4} '
-      '$plan',
+      r'\b(?:review|see|view|check|browse|explore|read|find|look at)'
+      '$modifier{0,4} $plan[^.!?\\n]*\\b(?:below|here|on this page)\\b|'
+      r'(?<!\b(?:for|of|to|change|update|adjust|edit|modify)'
+      r' (?:[\w-]+ ){0,3})'
+      '\\b$plan (?:is|are) (?:'
+      r'(?:(?!not\b|no\b|never\b)[a-z]+ ){0,2}below|'
+      r'(?:(?:still|already|currently) )?'
+      r'(?:shown|listed|displayed|included|outlined|available|visible) here)\b|'
+      r"\b(?:here(?:'s|’s| is| are)|below (?:is|are)) (?:your|the)"
+      '$modifier{0,4} $plan',
       caseSensitive: false,
     ),
   );
